@@ -4,8 +4,7 @@
     <p class="crumbs"><a href="{{ link(home) }}">File Anatomy</a> / <a href="{{ link(blog.path) }}">Blog</a></p>
     <h1>{{ post.title }}</h1>
     <p class="lede">{{ post.description }}</p>
-    <p class="pmeta"><time datetime="{{ post.date }}">{{ post.dateText }}</time>{{ post.updated ? ' · ' + t('updated', 'güncellendi') + ' ' + post.updated : '' }} · {{ post.minutes }} {{ t('min read', 'dk okuma') }} · <a href="{{ link(post.md) }}">Markdown</a></p>
-    <button type="button" class="pb psum" cw-action="ask#summary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8z"/><path d="M19 15l.8 1.7L21.5 17.5l-1.7.8L19 20l-.8-1.7-1.7-.8 1.7-.8z"/></svg>{{ t('Summarise with on-device AI', 'Cihazdaki yapay zekâyla özetle') }}</button>
+    <p class="pmeta"><time datetime="{{ post.date }}">{{ post.dateText }}</time>{{ post.updated ? ' · ' + t('updated', 'güncellendi') + ' ' + post.updated : '' }} · {{ post.minutes }} {{ t('min read', 'dk okuma') }} · <a href="{{ link(post.md) }}">Markdown</a> · <button type="button" class="psum" cw-action="ask#summary">{{ t('Summarise', 'Özetle') }}</button></p>
   </header>
   <figure class="pfig">
     <img src="{{ link(post.og) }}" alt="{{ post.title }}" width="1200" height="630" fetchpriority="high" decoding="async">

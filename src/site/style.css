@@ -368,10 +368,9 @@ body:has(.ask){padding-bottom:132px}
 .post h1{font-size:clamp(28px,4vw,44px);letter-spacing:-.02em;line-height:1.12;margin:0}
 .post .pmeta{margin:12px 0 0}
 .post .pmeta a{color:inherit}
-.psum{display:inline-flex;align-items:center;gap:8px;margin-top:14px;color:var(--sel);border-color:color-mix(in srgb,var(--sel) 45%,transparent)}
-.psum svg{width:18px;height:18px;fill:currentColor}
+.psum{padding:0;border:0;background:none;font:inherit;color:var(--sel);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .pfig{margin:28px 0 0}
-.pfig img{display:block;width:100%;height:auto;max-height:560px;object-fit:cover;border:1px solid var(--ln);border-radius:12px}
+.pfig img{display:block;width:100%;height:auto;aspect-ratio:1200/630;object-fit:contain;background:var(--pn);border:1px solid var(--ln);border-radius:12px}
 .pfig figcaption{margin-top:8px;color:var(--mu);font-size:14px}
 .pgrid{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:48px;align-items:start;margin-top:12px}
 .toc{position:sticky;top:16px;order:2;padding:14px 18px;border:1px solid var(--ln);border-radius:10px;font-size:14px;margin-top:28px}

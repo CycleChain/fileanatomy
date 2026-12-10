@@ -430,6 +430,7 @@ async function autoSummary() {
 
 /** The "Summarise" button on a post, and the page-load hook for people who turned the AI on before. */
 export function summary() {
+  if (document.documentElement.hasAttribute('data-fold')) fold(); // a folded dock opens for the answer
   if (document.documentElement.dataset.ai === 'on') {
     summarised = location.pathname;
     return void ask().catch(() => {});

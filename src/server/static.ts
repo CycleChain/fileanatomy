@@ -31,7 +31,8 @@ export async function loadSite(root: string, edge: number) {
     if ((await f.stat()).isDirectory()) continue;
     const path = relative(root, full).split('\\').join('/');
     const body = new Uint8Array(await f.arrayBuffer());
-    const type = f.type;
+    // Bun gives text/markdown no charset, so browsers misread Turkish letters
+    const type = /^text\/(markdown|plain)$/.test(f.type) ? f.type + ';charset=utf-8' : f.type;
     const gz = TEXT.test(type) && body.length > 1024 ? (Bun.gzipSync(body, { level: 9 }) as Uint8Array<ArrayBuffer>) : null;
     files.set(path, {
       body,
