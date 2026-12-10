@@ -8,6 +8,8 @@ import { swallowClick } from '../click';
 import { archiveEntries } from '../../core/archive';
 import type { ParseRequest } from '../parse-worker';
 import { reveal, sync as syncRibbon } from './ribbon';
+import { mapSvg } from '../../view/map';
+import { reset as resetMap } from './map';
 
 export interface State {
   m: Model;
@@ -153,6 +155,8 @@ function show(m: Model, b: Uint8Array, name: string | null) {
   $('arc').innerHTML = entries ? archiveTree(entries, l) : '';
   $('vtabs').hidden = !entries;
   if (!entries) showTab('lst');
+  $('map').innerHTML = mapSvg(m, name ?? opened?.name ?? '', b.length, l);
+  resetMap($('map').querySelector('svg')!);
   renderHex();
   select(Math.min(1, m.fields.length - 1));
   if (!observed.has(hex)) {
@@ -263,6 +267,9 @@ function select(fi: number, from?: 'hex' | 'list') {
     row.classList.add('on');
     if (from !== 'list') lst.scrollTop = row.offsetTop - lst.clientHeight / 3;
   }
+  const map = $('map');
+  map.querySelector('.mn.on')?.classList.remove('on');
+  map.querySelector(`.mn[data-f="${fi}"]:not([data-g])`)?.classList.add('on');
   const rib = $('rib');
   rib.querySelector('.seg.on')?.classList.remove('on');
   const seg = rib.firstElementChild?.children[Math.floor(f.gi / ribbonStep(s.m))];
@@ -329,6 +336,8 @@ export async function pick({ event, target }: Context) {
   }
   const row = t.closest<HTMLElement>('tr[data-f]');
   if (row) return select(Number(row.dataset.f), 'list');
+  const mn = t.closest<SVGElement>('#map [data-f]');
+  if (mn) return select(Number(mn.dataset.f));
   const i = byteIndex(t);
   if (i === null) return;
   if ((event as MouseEvent | null)?.shiftKey) {

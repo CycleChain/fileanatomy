@@ -15,6 +15,7 @@ start({
     code: () => import('./actions/code'),
     aiset: () => import('./actions/aiset'),
     magic: () => import('./actions/magic'),
+    map: () => import('./actions/map'),
   },
 });
 
@@ -31,9 +32,16 @@ applyPrefs();
 window.addEventListener(
   'wheel',
   (e) => {
-    if (!(e.ctrlKey || (MAC && e.metaKey)) || !(e.target instanceof Element) || !e.target.closest('#rib')) return;
-    e.preventDefault();
-    void import('./actions/ribbon').then((r) => r.wheel(e));
+    if (!(e.target instanceof Element)) return;
+    const zoom = e.ctrlKey || (MAC && e.metaKey);
+    if (zoom && e.target.closest('#rib')) {
+      e.preventDefault();
+      void import('./actions/ribbon').then((r) => r.wheel(e));
+    } else if (e.target.closest('#map') && (zoom || document.fullscreenElement || document.querySelector('.mapw.fs'))) {
+      // in full screen there is no page to scroll, so the plain wheel zooms too
+      e.preventDefault();
+      void import('./actions/map').then((r) => r.wheel(e));
+    }
   },
   { passive: false },
 );

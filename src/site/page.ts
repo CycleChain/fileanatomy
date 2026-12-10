@@ -12,6 +12,7 @@ import { definitions } from './defs';
 import { DEFAULT_MODEL, MODELS } from './models';
 import { archiveEntries } from '../core/archive';
 import type { Post } from './blog';
+import { mapSvg } from '../view/map';
 import type { Model } from '../core/model';
 import { archiveTree, details, fieldList, hexView, legend, readout, ribbon, ruler, zoomControls } from '../view/render';
 
@@ -154,6 +155,7 @@ function panels(lang: Lang, bytes?: Uint8Array, name = '', note = '') {
       details: m && bytes ? details(m, bytes, sel, lang) : '',
       list: m ? fieldList(m, lang, sel) : '',
       tree: tree(m, bytes, lang),
+      map: m && bytes ? mapSvg(m, name, bytes.length, lang) : '',
     },
   };
 }
