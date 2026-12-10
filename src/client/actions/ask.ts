@@ -219,7 +219,8 @@ function lengthNow(): Length {
 }
 
 function bubble(cls: string, text: string, field = '') {
-  const p = document.createElement('p');
+  // answers hold Markdown blocks (p, ul, pre), which a <p> cannot contain
+  const p = document.createElement(cls === 'a' ? 'div' : 'p');
   p.className = cls;
   p.textContent = text;
   if (field) {
