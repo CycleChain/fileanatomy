@@ -6,9 +6,10 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "build": "bun scripts/build.ts",
-    "preview": "bun scripts/build.ts && bun scripts/preview.ts",
-    "test": "bun test",
+    "build:wasm": "cargo build --manifest-path wasm/Cargo.toml --release --target wasm32-unknown-unknown",
+    "build": "bun run build:wasm && bun scripts/build.ts",
+    "preview": "bun run build && bun scripts/preview.ts",
+    "test": "cargo test --manifest-path wasm/Cargo.toml -q && bun run build:wasm && bun test",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

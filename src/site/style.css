@@ -3,7 +3,7 @@
    PICTURE the structure ribbon (whole file as a proportional strip of blocks, field colours inside) over the live hex grid
    COLOUR aluminium ground, black ink, orange pointer for selection, six field-kind hues
    TYPE Geist 500/700 + Geist Mono for bytes
-   LAYOUT laptop: title row with format switch, full-width ribbon, hex left / inspector + field list right; phone: title, ribbon, inspector, hex (8 columns), list */
+   LAYOUT laptop: slim header bar, intro row with open button, full-width ribbon, hex left / inspector + field list right; phone: title, ribbon, inspector, hex (8 columns), list */
 :root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--pn:light-dark(#f7f7f8,#1c1d20);--ln:light-dark(#c6c8cd,#30333a);--ink:light-dark(#111214,#e8e8ea);--mu:light-dark(#555960,#a0a4ac);--sel:#ff4f00;--sig:#d6336c;--hdr:#2f6bff;--len:#8a4dff;--dat:light-dark(#868b92,#80858d);--chk:#13a36b;--str:#0096a6}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
@@ -11,14 +11,34 @@
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-serif;overflow-x:clip}
 .band{padding:20px max(4vw,16px)}
-.top{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:end;justify-content:space-between;padding-top:clamp(24px,3vw,40px)}
+.topbar{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;padding-block:14px;border-bottom:1px solid var(--ln)}
+.brand{font:700 20px Geist,system-ui,sans-serif;letter-spacing:-.01em;color:var(--ink);text-decoration:none}
+.intro{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:end;justify-content:space-between;padding-top:clamp(24px,3vw,40px)}
+.crumbs{margin:0 0 10px;font-size:14px;color:var(--mu)}
+.crumbs a{color:inherit}
 h1{font-size:clamp(32px,4vw,46px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:700;text-wrap:balance}
 .lede{margin:8px 0 0;color:var(--mu);max-width:60ch}
 .sw{display:flex;flex-wrap:wrap;gap:8px}
-.sw a,.sw label{font:500 15px Geist,system-ui,sans-serif;min-height:44px;padding:0 16px;border:1px solid var(--ln);background:var(--pn);color:var(--ink);border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;position:relative;text-decoration:none}
+.sw a,.sw button,.open{font:500 15px Geist,system-ui,sans-serif;min-height:44px;padding:0 16px;border:1px solid var(--ln);background:var(--pn);color:var(--ink);border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;position:relative;text-decoration:none}
 .sw [aria-current=page]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.sw input{position:absolute;opacity:0;width:1px;height:1px}
-.sw label:focus-within,a:focus-visible,button:focus-visible,tr:focus-visible,.hex:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
+.open input{position:absolute;opacity:0;width:1px;height:1px}
+.open{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.theme .tl,.theme .td{display:none}
+:root[data-theme=light] .theme .ts,:root[data-theme=dark] .theme .ts{display:none}
+:root[data-theme=light] .theme .tl,:root[data-theme=dark] .theme .td{display:inline}
+.cats{display:grid;gap:28px;padding-bottom:48px}
+.cat h2{margin:0;font-size:24px;letter-spacing:-.01em}
+.cat h2 a{color:var(--ink);text-decoration:none}
+.cat>p{margin:4px 0 12px;color:var(--mu);max-width:70ch}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px}
+.card{display:grid;gap:4px;padding:16px 18px;background:var(--pn);border:1px solid var(--ln);border-radius:10px;color:var(--ink);text-decoration:none}
+.card b{font-size:20px}
+.card span{color:var(--mu);font-size:15px}
+.card:hover{border-color:var(--ink)}
+.foot{border-top:1px solid var(--ln);color:var(--mu);font-size:14px}
+.foot p{margin:0}
+.foot a{color:inherit}
+.open:focus-within,a:focus-visible,button:focus-visible,tr:focus-visible,.hex:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
 .read{font:14px/1.5 'Geist Mono',ui-monospace,monospace;color:var(--mu);margin:14px 0 0;display:flex;flex-wrap:wrap;gap:2px 18px}
 .read b{color:var(--ink);font-weight:500;overflow-wrap:anywhere}
 .read .note,.read .warn{font-family:Geist,system-ui,sans-serif;margin:0}

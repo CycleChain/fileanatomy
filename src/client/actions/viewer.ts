@@ -1,8 +1,11 @@
 import type { Context } from 'cyclewire';
-import { H2 } from '../../core/bytes';
+import { H2, useCrc32 } from '../../core/bytes';
+import type { Lang } from '../../core/i18n';
+import { translator } from '../../core/i18n';
 import type { Model } from '../../core/model';
 import { parse } from '../../formats';
 import { details, fieldAt, fieldList, hexView, readout, ribbon, ruler, windowSize } from '../../view/render';
+import { loadCrc32 } from '../wasm';
 
 interface State {
   m: Model;
@@ -15,23 +18,34 @@ interface State {
 const MAX_FILE = 512 * 1024 * 1024;
 
 let S: State | null = null;
-let loading: Promise<State> | null = null;
+let loading: Promise<State | null> | null = null;
+let wasm: Promise<void> | null = null;
 let hexCells: HTMLCollectionOf<Element> | Element[] = [];
 let asciiCells: HTMLCollectionOf<Element> | Element[] = [];
 const marks: Record<'sel' | 'hov', Element[]> = { sel: [], hov: [] };
 
 const $ = (id: string) => document.getElementById(id)!;
+const lang = () => (document.documentElement.lang === 'tr' ? 'tr' : 'en') as Lang;
 const colsFor = (el: HTMLElement) => (el.clientWidth >= 600 ? 16 : 8);
 
-/** The model behind the page: on a static page, the sample it was rendered from. */
-function state(): Promise<State> {
+/** Switches CRC-32 to the Rust/WASM core once; keeps the JS version if it cannot load. */
+function core(): Promise<void> {
+  wasm ??= loadCrc32(new URL('fa_core.wasm', import.meta.url)).then((fn) => {
+    if (fn) useCrc32(fn);
+  });
+  return wasm;
+}
+
+/** The model behind the page: on a format page, the sample it was rendered from; null before a file is opened on the home page. */
+function state(): Promise<State | null> {
   if (S) return Promise.resolve(S);
+  const src = $('viewer').dataset.src;
+  if (!src) return Promise.resolve(null);
   loading ??= (async () => {
-    const src = $('viewer').dataset.src!;
-    const res = await fetch(src);
-    if (!res.ok) throw new Error(`Örnek dosya yüklenemedi (${res.status})`);
+    const [res] = await Promise.all([fetch(src), core()]);
+    if (!res.ok) throw new Error(`Sample failed to load (${res.status})`);
     show(new Uint8Array(await res.arrayBuffer()), null);
-    return S!;
+    return S;
   })().catch((e: unknown) => {
     loading = null;
     throw e;
@@ -41,17 +55,16 @@ function state(): Promise<State> {
 
 /** Renders every panel for `b`; `name` null keeps the page's own readout. */
 function show(b: Uint8Array, name: string | null) {
-  const m = parse(b);
+  const l = lang();
+  const m = parse(b, l);
   const hex = $('hex');
   const first = !S;
+  $('viewer-wrap').hidden = false;
   S = { m, b, sel: -1, base: 0, cols: colsFor(hex) };
-  if (name !== null) {
-    $('read').innerHTML = readout(m, name, b.length);
-    for (const a of document.querySelectorAll('.sw a')) a.removeAttribute('aria-current');
-  }
+  if (name !== null) $('read').innerHTML = readout(m, name, b.length, l);
   $('rib').innerHTML = ribbon(m);
-  $('ruler').innerHTML = ruler(b.length);
-  $('tb').innerHTML = fieldList(m);
+  $('ruler').innerHTML = ruler(b.length, l);
+  $('tb').innerHTML = fieldList(m, l);
   renderHex();
   select(Math.min(1, m.fields.length - 1));
   if (first) new ResizeObserver(resize).observe(hex);
@@ -69,7 +82,7 @@ function resize() {
 function renderHex() {
   const s = S!;
   const hex = $('hex');
-  hex.innerHTML = hexView(s.m, s.b, s.base, s.cols);
+  hex.innerHTML = hexView(s.m, s.b, s.base, s.cols, lang());
   hexCells = hex.getElementsByTagName('i');
   asciiCells = hex.getElementsByTagName('b');
   marks.sel = [];
@@ -107,7 +120,7 @@ function select(fi: number, from?: 'hex' | 'list') {
     const cell = hexCells[f.o - s.base] as HTMLElement | undefined;
     if (cell) hex.scrollTop = cell.offsetTop - hex.clientHeight / 3;
   }
-  $('det').innerHTML = details(s.m, s.b, fi);
+  $('det').innerHTML = details(s.m, s.b, fi, lang());
   const lst = $('lst');
   lst.querySelector('tr.on')?.classList.remove('on');
   const row = lst.querySelector<HTMLElement>(`tr[data-f="${fi}"]`);
@@ -130,15 +143,20 @@ function byteIndex(t: Element): number | null {
 async function openFile(file: File | undefined) {
   if (!file) return;
   if (file.size > MAX_FILE) {
-    $('read').innerHTML = '<span class=warn>Dosya 512 MB’tan büyük; tarayıcıda açılmadı.</span>';
+    const t = translator(lang());
+    $('viewer-wrap').hidden = false;
+    $('read').innerHTML = `<span class=warn>${t('The file is larger than 512 MB and was not opened in the browser.', 'Dosya 512 MB’tan büyük; tarayıcıda açılmadı.')}</span>`;
     return;
   }
-  show(new Uint8Array(await file.arrayBuffer()), file.name);
+  const [buf] = await Promise.all([file.arrayBuffer(), core()]);
+  show(new Uint8Array(buf), file.name);
+  $('viewer-wrap').scrollIntoView({ block: 'start' });
 }
 
 export async function pick({ target }: Context) {
   const t = target as Element;
   const s = await state();
+  if (!s) return;
   const nav = t.closest<HTMLElement>('[data-nav]');
   if (nav) {
     const step = Number(nav.dataset.nav);
@@ -160,7 +178,7 @@ export async function hover({ target }: Context) {
   const i = byteIndex(target as Element);
   if (i === null) return;
   const s = await state();
-  mark('hov', fieldAt(s.m, i));
+  if (s) mark('hov', fieldAt(s.m, i));
 }
 
 export function out({ event, element }: Context) {
@@ -180,18 +198,20 @@ export async function keys({ event, target, element }: Context) {
   const d = STEPS[key];
   if (!d) return;
   const s = await state();
-  select(Math.max(0, Math.min(s.m.fields.length - 1, s.sel + d)));
+  if (s) select(Math.max(0, Math.min(s.m.fields.length - 1, s.sel + d)));
 }
 
 export async function copy({ element }: Context) {
   const s = await state();
+  if (!s) return;
+  const t = translator(lang());
   const f = s.m.fields[s.sel]!;
   const n = Math.min(f.n, 65536);
   try {
     await navigator.clipboard.writeText([...s.b.subarray(f.o, f.o + n)].map((v) => H2[v]).join(' '));
-    element.textContent = n < f.n ? 'İlk 64 KB kopyalandı' : 'Kopyalandı';
+    element.textContent = n < f.n ? t('First 64 KB copied', 'İlk 64 KB kopyalandı') : t('Copied', 'Kopyalandı');
   } catch {
-    element.textContent = 'Kopyalanamadı';
+    element.textContent = t('Could not copy', 'Kopyalanamadı');
   }
 }
 

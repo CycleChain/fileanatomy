@@ -7,7 +7,7 @@ const load = async (name: string) => new Uint8Array(await Bun.file(`samples/${na
 const field = (m: Model, name: string) => m.fields.find((f) => f.name === name);
 
 /** The invariant the viewer relies on: sorted, contiguous, non-empty fields covering every byte. */
-function expectCoverage(m: Model, size: number) {
+export function expectCoverage(m: Model, size: number) {
   let end = 0;
   for (const f of m.fields) {
     expect(f.o).toBe(end);
@@ -25,11 +25,11 @@ describe('samples', () => {
     expect(m.fmt).toBe('PNG');
     expect(m.err).toBe('');
     expectCoverage(m, b.length);
-    expect(m.groups.map((g) => g.name)).toEqual(['PNG imzası', 'IHDR bloğu', 'tEXt bloğu', 'IDAT bloğu', 'IEND bloğu']);
-    expect(field(m, 'Genişlik')?.val).toBe('4 px');
+    expect(m.groups.map((g) => g.name)).toEqual(['PNG signature', 'IHDR chunk', 'tEXt chunk', 'IDAT chunk', 'IEND chunk']);
+    expect(field(m, 'Width')?.val).toBe('4 px');
     const crcs = m.fields.filter((f) => f.name === 'CRC-32');
     expect(crcs).toHaveLength(4);
-    for (const c of crcs) expect(c.val).toEndWith('doğru');
+    for (const c of crcs) expect(c.val).toEndWith('valid');
     expect(m.fields.some((f) => f.k === 'gap')).toBe(false);
   });
 
@@ -40,13 +40,13 @@ describe('samples', () => {
     expect(m.err).toBe('');
     expectCoverage(m, b.length);
     expect(m.groups.map((g) => g.name)).toEqual([
-      'Yerel dosya · hello.txt',
-      'Yerel dosya · notes/readme.md',
-      'Merkezi dizin · hello.txt',
-      'Merkezi dizin · notes/readme.md',
-      'Merkezi dizin sonu (EOCD)',
+      'Local file · hello.txt',
+      'Local file · notes/readme.md',
+      'Central directory · hello.txt',
+      'Central directory · notes/readme.md',
+      'End of central directory (EOCD)',
     ]);
-    expect(m.fields.find((f) => f.name === 'Dosya verisi')?.val).toBe('17 byte · CRC doğru');
+    expect(field(m, 'File data')?.val).toBe('17 byte · CRC valid');
     expect(m.fields.some((f) => f.k === 'gap')).toBe(false);
   });
 
@@ -62,6 +62,18 @@ describe('samples', () => {
     expect(field(m, '.shstrtab')?.val).toBe('.text · .shstrtab');
     // only the alignment padding before the section header table is unexplained
     expect(m.fields.filter((f) => f.k === 'gap').map((f) => f.n)).toEqual([3]);
+  });
+
+  test('Turkish gives the same structure with Turkish text', async () => {
+    for (const name of ['sample.png', 'sample.zip', 'exit42.elf']) {
+      const b = await load(name);
+      const en = parse(b, 'en');
+      const tr = parse(b, 'tr');
+      expect(tr.fields.map((f) => [f.o, f.n, f.k])).toEqual(en.fields.map((f) => [f.o, f.n, f.k]));
+    }
+    const m = parse(await load('sample.png'), 'tr');
+    expect(m.groups[1]!.name).toBe('IHDR bloğu');
+    expect(field(m, 'Genişlik')?.val).toBe('4 px');
   });
 });
 
@@ -88,7 +100,7 @@ describe('hostile input', () => {
 
   test('file bytes are escaped in the ASCII column', () => {
     const b = new TextEncoder().encode('<img src=x onerror=alert(1)>');
-    const html = hexView(parse(b), b, 0, 16);
+    const html = hexView(parse(b), b, 0, 16, 'en');
     expect(html).not.toContain('<img');
     expect(html).toContain('&lt;');
   });

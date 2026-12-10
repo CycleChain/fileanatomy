@@ -1,0 +1,25 @@
+[package]
+name = "fa-core"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+description = "WebAssembly core of File Anatomy: hot loops that run on whole files."
+
+[lib]
+crate-type = ["cdylib"]
+
+# Small artifacts: no debug info and stripped symbols in every profile.
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
+strip = "symbols"
+
+[profile.dev]
+debug = false
+strip = "symbols"
+incremental = false
+panic = "abort"

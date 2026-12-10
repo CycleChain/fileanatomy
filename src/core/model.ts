@@ -1,18 +1,21 @@
 import type { Int, Reader } from './bytes';
-import { by } from './bytes';
+import type { T } from './i18n';
 
 /** Colour class of a field; the viewer gives each kind its own hue. */
 export type Kind = 'sig' | 'hdr' | 'len' | 'dat' | 'chk' | 'str' | 'gap';
 
-export const KINDS: Record<Kind, string> = {
-  sig: 'İmza (magic)',
-  hdr: 'Başlık alanı',
-  len: 'Boyut / ofset',
-  dat: 'Veri',
-  chk: 'Sağlama',
-  str: 'Metin',
-  gap: 'Tanımsız',
-};
+export const KIND_ORDER: Kind[] = ['sig', 'hdr', 'len', 'dat', 'chk', 'str'];
+
+export const kindLabel = (k: Kind, t: T) =>
+  ({
+    sig: t('Signature (magic)', 'İmza (magic)'),
+    hdr: t('Header field', 'Başlık alanı'),
+    len: t('Size / offset', 'Boyut / ofset'),
+    dat: t('Data', 'Veri'),
+    chk: t('Checksum', 'Sağlama'),
+    str: t('Text', 'Metin'),
+    gap: t('Unmapped', 'Tanımsız'),
+  })[k];
 
 export interface Group {
   name: string;
@@ -52,16 +55,17 @@ interface Draft {
 }
 
 export interface Builder {
+  /** Translator for names, values and descriptions. */
+  t: T;
   group(name: string): void;
   add(o: number, n: number, k: Kind, name: string, val?: unknown, desc?: string): number;
 }
 
-const GAP_DESC = 'Ayrıştırıcının hiçbir alana bağlamadığı byte’lar: hizalama dolgusu, bilinmeyen yapı ya da desteklenmeyen kısım.';
-
-export function builder() {
+export function builder(t: T) {
   const drafts: Draft[] = [];
   let cur = { name: '' };
   const api: Builder = {
+    t,
     group(name) {
       cur = { name };
     },
@@ -78,7 +82,12 @@ export function builder() {
       .filter((x) => x.n > 0 && x.o >= 0 && x.o < b.length)
       .map((x) => ({ ...x, n: Math.min(x.n, b.length - x.o) }))
       .sort((a, c) => a.o - c.o);
-    const gap = (o: number, z: number): Draft => ({ o, n: z - o, k: 'gap', name: 'Tanımsız bölge', val: by(z - o), desc: GAP_DESC, g: { name: 'Tanımsız bölge' } });
+    const gapName = t('Unmapped region', 'Tanımsız bölge');
+    const gapDesc = t(
+      'Bytes the parser did not assign to any field: alignment padding, unknown structure or an unsupported part.',
+      'Ayrıştırıcının hiçbir alana bağlamadığı byte’lar: hizalama dolgusu, bilinmeyen yapı ya da desteklenmeyen kısım.',
+    );
+    const gap = (o: number, z: number): Draft => ({ o, n: z - o, k: 'gap', name: gapName, val: z - o + ' byte', desc: gapDesc, g: { name: gapName } });
     const out: Draft[] = [];
     let end = 0;
     for (const x of sorted) {

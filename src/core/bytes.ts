@@ -40,8 +40,18 @@ const CRC = new Uint32Array(256).map((_, n) => {
   for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
   return n >>> 0;
 });
-export function crc32(b: Uint8Array, a: number, z: number): number {
+export type Crc32 = (b: Uint8Array, a: number, z: number) => number;
+
+/** Plain JS CRC-32 over b[a..z); the reference and the fallback for the Rust/WASM one. */
+export const crc32js: Crc32 = (b, a, z) => {
   let c = ~0;
   for (let i = a; i < z; i++) c = CRC[(c ^ b[i]!) & 255]! ^ (c >>> 8);
   return ~c >>> 0;
-}
+};
+
+let crcImpl: Crc32 = crc32js;
+export const crc32: Crc32 = (b, a, z) => crcImpl(b, a, z);
+/** Swaps in a faster implementation (the WASM core in the browser). */
+export const useCrc32 = (fn: Crc32) => {
+  crcImpl = fn;
+};
