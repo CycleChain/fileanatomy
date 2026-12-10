@@ -9,7 +9,7 @@ import { archiveEntries } from '../../core/archive';
 import type { ParseRequest } from '../parse-worker';
 import { reveal, sync as syncRibbon } from './ribbon';
 import { mapSvg } from '../../view/map';
-import { reset as resetMap } from './map';
+import { dirNow, reset as resetMap } from './map';
 
 export interface State {
   m: Model;
@@ -155,7 +155,7 @@ function show(m: Model, b: Uint8Array, name: string | null) {
   $('arc').innerHTML = entries ? archiveTree(entries, l) : '';
   $('vtabs').hidden = !entries;
   if (!entries) showTab('lst');
-  $('map').innerHTML = mapSvg(m, name ?? opened?.name ?? '', b.length, l);
+  $('map').innerHTML = mapSvg(m, name ?? opened?.name ?? '', b.length, l, dirNow());
   resetMap($('map').querySelector('svg')!);
   renderHex();
   select(Math.min(1, m.fields.length - 1));
@@ -284,7 +284,7 @@ function byteIndex(t: Element): number | null {
   return parseInt(row.firstElementChild!.textContent!, 16) + Array.prototype.indexOf.call(t.parentElement.children, t);
 }
 
-async function openFile(file: File | undefined) {
+export async function openFile(file: File | undefined) {
   if (!file) return;
   const t = translator(lang());
   if (file.size > MAX_FILE) {

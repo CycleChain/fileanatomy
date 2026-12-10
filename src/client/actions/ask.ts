@@ -117,6 +117,7 @@ function load(): Promise<MLCEngineInterface> {
     reset();
     document.documentElement.dataset.ai = 'on';
     document.documentElement.dataset.aimodel = id; // the settings mark it as the loaded model
+    queueMicrotask(() => void autoSummary()); // a post summarises itself once the model is up
     try {
       localStorage.setItem(KEY, 'on');
     } catch {
@@ -155,7 +156,17 @@ export function minimise() {
 }
 
 /** What the model sees: the format, the selected field and its neighbours. */
+/** On a blog post the AI reads the article instead of a field. */
+const article = () => document.querySelector<HTMLElement>('.post .prose');
+/** About 2,000 tokens of article: the small models have a 4k context and need room to answer. */
+const ARTICLE_MAX = 7000;
+
 async function context(): Promise<string | null> {
+  const a = article();
+  if (a) {
+    const title = document.querySelector('.post h1')?.textContent ?? '';
+    return `Article title: ${title}\n\n${a.innerText.replace(/\n{3,}/g, '\n\n').slice(0, ARTICLE_MAX)}`;
+  }
   const s = await state();
   if (!s || s.sel < 0) return null;
   const tr = translator(lang());
@@ -240,7 +251,12 @@ async function answer() {
   if (mine !== gen || !ctx) return;
   const box = $('aq') as HTMLTextAreaElement;
   const typed = box.value.trim();
-  const q = typed || t('Explain this field: what it is for and what its value means here.', 'Bu alanı açıkla: ne işe yarar ve buradaki değeri ne anlama gelir?');
+  const post = !!article();
+  const q =
+    typed ||
+    (post
+      ? t('Summarise this article: its main points and what a reader learns from it.', 'Bu yazıyı özetle: ana noktaları ve okurun ondan ne öğrendiği.')
+      : t('Explain this field: what it is for and what its value means here.', 'Bu alanı açıkla: ne işe yarar ve buradaki değeri ne anlama gelir?'));
   const fresh = ctx !== lastCtx;
   lastCtx = ctx;
   const turn: ChatCompletionMessageParam = { role: 'user', content: q };
@@ -248,12 +264,15 @@ async function answer() {
     {
       role: 'system',
       // the facts go with every request, so follow-ups never lose them as old turns drop out
-      content:
-        'You explain binary file formats to developers. Use only the facts given about the selected field and what the format specification says; if unsure, say so. Answer follow-up questions in the context of the conversation. ' +
-        LENGTHS[lengthNow()].say +
-        ' ' +
-        (lang() === 'tr' ? 'Always answer in Turkish.' : 'Always answer in English.') +
-        `\n\nThe field selected now:\n${ctx}`,
+      content: post
+        ? 'You summarise and answer questions about the article below for developers. Use only what the article says; if it does not cover something, say so. ' +
+          (lang() === 'tr' ? 'Always answer in Turkish.' : 'Always answer in English.') +
+          `\n\n${ctx}`
+        : 'You explain binary file formats to developers. Use only the facts given about the selected field and what the format specification says; if unsure, say so. Answer follow-up questions in the context of the conversation. ' +
+          LENGTHS[lengthNow()].say +
+          ' ' +
+          (lang() === 'tr' ? 'Always answer in Turkish.' : 'Always answer in English.') +
+          `\n\nThe field selected now:\n${ctx}`,
     },
     ...history.slice(-KEEP * 2),
     turn,
@@ -366,8 +385,27 @@ export function clear() {
 }
 
 /** A page swapped in without a reload: new file, new conversation; a download in progress shows on the new dock. */
+/** Posts already summarised on this page view; a follow-up question is the reader's to ask. */
+let summarised = '';
+/** On a blog post with the model loaded, writes the summary without being asked (once per post). */
+async function autoSummary() {
+  if (!article() || summarised === location.pathname || busy || document.documentElement.dataset.ai !== 'on') return;
+  summarised = location.pathname;
+  await ask();
+}
+
+/** The "Summarise" button on a post, and the page-load hook for people who turned the AI on before. */
+export function summary() {
+  if (document.documentElement.dataset.ai === 'on') {
+    summarised = location.pathname;
+    return void ask().catch(() => {});
+  }
+  void ask().catch(() => {}); // loads the model first, then answers
+}
+
 export function swapped() {
   clear();
+  void autoSummary();
   const go = document.getElementById('ago');
   if (job && go) {
     go.setAttribute('aria-busy', 'true');

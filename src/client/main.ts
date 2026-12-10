@@ -16,11 +16,33 @@ start({
     aiset: () => import('./actions/aiset'),
     magic: () => import('./actions/magic'),
     map: () => import('./actions/map'),
+    blog: () => import('./actions/blog'),
   },
 });
 
 startNav();
 fitHex();
+
+// a file picked in a blog demo opens here in place of the sample (see actions/magic.ts)
+if (location.hash === '#open' && document.getElementById('viewer') && 'caches' in window) {
+  history.replaceState(null, '', location.pathname + location.search);
+  void caches.open('handoff').then(async (c) => {
+    const r = await c.match('/handoff');
+    await c.delete('/handoff');
+    if (!r) return;
+    const file = new File([await r.blob()], decodeURIComponent(r.headers.get('x-name') ?? 'file'));
+    const viewer = await import('./actions/viewer');
+    await viewer.state().catch(() => null); // let the sample finish first: a parse started later cancels an earlier one
+    await viewer.openFile(file);
+  });
+}
+
+// a post summarises itself for someone who turned the on-device AI on before (the model comes from cache)
+try {
+  if (document.querySelector('.post .prose') && localStorage.getItem('ai') === 'on') void import('./actions/ask').then((a) => a.warm());
+} catch {
+  // storage blocked
+}
 
 // Apple keyboards zoom with Cmd; the hint and the wheel handler follow the platform.
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);

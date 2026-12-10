@@ -6,13 +6,22 @@
     <p class="lede">{{ seo.description }}</p>
   </div>
 </section>
-<div class="band posts">
-  @each(p in posts)
-  <article class="pcard">
-    <p class="pmeta"><time datetime="{{ p.date }}">{{ p.dateText }}</time> · {{ p.minutes }} {{ t('min read', 'dk okuma') }}</p>
-    <h2><a href="{{ link(p.path) }}">{{ p.title }}</a></h2>
-    <p>{{ p.description }}</p>
-  </article>
-  @end
+<div class="band posts" id="posts" data-view="grid">
+  <div class="pview" role="group" aria-label="{{ t('Layout', 'Görünüm') }}">
+    <button type="button" class="pb" data-v="grid" aria-pressed="true" cw-action="blog#view" aria-label="{{ t('Grid', 'Izgara') }}" title="{{ t('Grid', 'Izgara') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg></button>
+    <button type="button" class="pb" data-v="list" aria-pressed="false" cw-action="blog#view" aria-label="{{ t('List', 'Liste') }}" title="{{ t('List', 'Liste') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><rect x="3.5" y="4.5" width="3" height="3" rx=".5"/><rect x="3.5" y="10.5" width="3" height="3" rx=".5"/><rect x="3.5" y="16.5" width="3" height="3" rx=".5"/></svg></button>
+  </div>
+  <div class="plist">
+    @each(p in posts)
+    <article class="pcard">
+      <a class="pimg" href="{{ link(p.path) }}" tabindex="-1" aria-hidden="true"><img src="{{ link(p.og) }}" alt="" width="1200" height="630" loading="lazy" decoding="async"></a>
+      <div class="pbody">
+        <p class="pmeta"><time datetime="{{ p.date }}">{{ p.dateText }}</time> · {{ p.minutes }} {{ t('min read', 'dk okuma') }}</p>
+        <h2><a href="{{ link(p.path) }}">{{ p.title }}</a></h2>
+        <p>{{ p.description }}</p>
+      </div>
+    </article>
+    @end
+  </div>
 </div>
 @end

@@ -32,7 +32,9 @@ async function go(url: URL, push: boolean) {
   viewer.reset();
   document.title = doc.title;
   for (const sel of ['link[rel=canonical]', 'meta[name=description]']) document.querySelector(sel)?.replaceWith(doc.querySelector(sel)!.cloneNode());
-  for (const a of ['cw-on-dragover', 'cw-on-dragleave', 'cw-on-drop', 'cw-prevent']) document.body.setAttribute(a, doc.body.getAttribute(a) ?? '');
+  // every body attribute follows the page: data-root is relative to it, so a stale one breaks links
+  for (const a of [...document.body.attributes]) if (!doc.body.hasAttribute(a.name)) document.body.removeAttribute(a.name);
+  for (const a of [...doc.body.attributes]) document.body.setAttribute(a.name, a.value);
   document.body.replaceChildren(...doc.body.childNodes);
   if (push) history.pushState(null, '', url);
   shown = url.pathname;

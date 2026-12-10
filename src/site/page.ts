@@ -99,6 +99,8 @@ const exts = (f: Format) => f.exts.map((e) => '.' + e).join(' ');
 const card = (f: Format, lang: Lang, t: T) => ({ name: f.name, path: pathOf(lang, f.key), exts: exts(f), summary: f.summary(t) });
 
 function base(lang: Lang, slug: string, title: string, description: string, ogType: string, jsonld: object[], imageAlt: string) {
+  // search results show about 60 characters of a title: drop the site suffix when it would pass that
+  if (title.length > 60) title = title.replace(/ · File Anatomy$/, '');
   const t = translator(lang);
   const here = pathOf(lang, slug);
   const other = LANGS.find((l) => l !== lang)!;
@@ -283,7 +285,7 @@ export async function formatPage(lang: Lang, f: Format, bytes: Uint8Array): Prom
 
 const BLOG_NAME = (t: T) => t('File Anatomy blog', 'File Anatomy blogu');
 const dateText = (lang: Lang, d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString(locale(lang), { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
-const postCard = (p: Post) => ({ title: p.title, description: p.description, path: pathOf(p.lang, 'blog/' + p.slug), date: p.date, dateText: dateText(p.lang, p.date), minutes: Math.max(1, Math.round(p.words / 220)) });
+const postCard = (p: Post) => ({ og: ogPath(p.lang, 'blog/' + p.slug), title: p.title, description: p.description, path: pathOf(p.lang, 'blog/' + p.slug), date: p.date, dateText: dateText(p.lang, p.date), minutes: Math.max(1, Math.round(p.words / 220)) });
 
 export function blogPage(lang: Lang, posts: Post[]): Promise<string> {
   const t = translator(lang);

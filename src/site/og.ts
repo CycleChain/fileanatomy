@@ -26,7 +26,7 @@ interface Node {
 }
 
 const camel = (k: string) => k.trim().replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
-const unescape = (s: string) => s.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const unescape = (s: string) => s.replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16))).replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
 /** Our own og.edge output to satori's element tree. shortcut: handles only plain tags, quoted attributes and text, enough for that template. */
 export function toNode(markup: string): Node {

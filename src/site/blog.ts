@@ -72,6 +72,7 @@ export async function loadPosts(): Promise<Post[]> {
       if (!(await file.exists())) throw new Error(`blog: ${slug} has no ${lang}.md`);
       const [meta, md] = frontMatter(await file.text());
       for (const k of ['title', 'description', 'date']) if (!meta[k]) throw new Error(`blog: ${slug}/${lang}.md needs ${k}`);
+      if (meta.title!.length > 60) throw new Error(`blog: ${slug}/${lang}.md title is ${meta.title!.length} characters; search results show about 60`);
       if (!/^\d{4}-\d\d-\d\d$/.test(meta.date!)) throw new Error(`blog: ${slug}/${lang}.md date must be YYYY-MM-DD`);
       const [html, toc] = await render(md);
       const list = (k: string) => (meta[k] ?? '').split(',').map((x) => x.trim()).filter(Boolean);

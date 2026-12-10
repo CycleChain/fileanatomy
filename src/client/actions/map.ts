@@ -2,6 +2,9 @@
 // full screen. The view is one transform on the inner <g>, so pointer maths stays in screen pixels.
 import type { Context } from 'cyclewire';
 import { swallowClick } from '../click';
+import { mapSvg } from '../../view/map';
+import type { MapDir } from '../../view/map';
+import type { Lang } from '../../core/i18n';
 
 interface View {
   x: number;
@@ -134,4 +137,41 @@ export function pan({ event, element }: Context) {
   window.addEventListener('pointerup', up);
   window.addEventListener('pointercancel', up);
   (element as HTMLElement).addEventListener('pointerdown', down);
+}
+
+/** The direction the person chose last; horizontal by default. */
+export function dirNow(): MapDir {
+  try {
+    return localStorage.getItem('mapdir') === 'v' ? 'v' : 'h';
+  } catch {
+    return 'h';
+  }
+}
+
+/** Redraws the map of the file in the viewer in direction `d` and marks the matching button. */
+export async function draw(d: MapDir) {
+  const box = document.getElementById('map');
+  if (!box) return;
+  for (const b of document.querySelectorAll<HTMLElement>('.mdir [data-d]')) b.setAttribute('aria-pressed', String(b.dataset.d === d));
+  const old = box.querySelector<SVGSVGElement>('svg.msvg');
+  if (old?.dataset.dir === d) return;
+  const { state } = await import('./viewer');
+  const s = await state();
+  if (!s) return;
+  const lang = (document.documentElement.lang === 'tr' ? 'tr' : 'en') as Lang;
+  box.innerHTML = mapSvg(s.m, old?.dataset.name ?? '', s.b.length, lang, d);
+  const svg = box.querySelector<SVGSVGElement>('svg.msvg')!;
+  reset(svg);
+  if (s.sel >= 0) box.querySelector(`.mn[data-f="${s.sel}"]:not([data-g])`)?.classList.add('on');
+}
+
+/** The horizontal / vertical buttons. */
+export async function dir({ element }: Context) {
+  const d: MapDir = (element as HTMLElement).dataset.d === 'v' ? 'v' : 'h';
+  try {
+    localStorage.setItem('mapdir', d);
+  } catch {
+    // storage blocked: this page only
+  }
+  await draw(d);
 }

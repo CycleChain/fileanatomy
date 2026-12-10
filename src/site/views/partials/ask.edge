@@ -24,10 +24,10 @@
     <button type="button" class="fold" cw-action="ask#fold" aria-label="{{ t('Hide the AI assistant', 'Yapay zekâ asistanını gizle') }}" title="{{ t('Hide the AI assistant', 'Yapay zekâ asistanını gizle') }}">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
     </button>
-    <button type="button" class="ctx" id="ctx" cw-action="ask#focus" title="{{ t('Show this field', 'Bu alana git') }}">{{ field || t('Selected field', 'Seçili alan') }}</button>
+    <button type="button" class="ctx" id="ctx" cw-action="ask#focus" title="{{ t('Show this field', 'Bu alana git') }}">{{ field || (post ? post.title : t('Selected field', 'Seçili alan')) }}</button>
     <label class="vh" for="aq">{{ t('Question', 'Soru') }}</label>
     <textarea id="aq" rows="1" cw-on-keydown="ask#keys" cw-on-focusin="ask#warm"
-      placeholder="{{ t('Ask about the selected field, or press Enter to explain it', 'Seçili alanı sorun ya da açıklaması için Enter’a basın') }}"></textarea>
+      placeholder="{{ post ? t('Ask about this article, or press Enter for a summary', 'Bu yazı hakkında sorun ya da özet için Enter’a basın') : t('Ask about the selected field, or press Enter to explain it', 'Seçili alanı sorun ya da açıklaması için Enter’a basın') }}"></textarea>
     <button type="button" class="mcpb" popovertarget="aiset" cw-action="aiset#open" title="{{ t('Answer settings', 'Cevap ayarları') }}">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
       <span class="vh">{{ t('Answer settings', 'Cevap ayarları') }}</span>

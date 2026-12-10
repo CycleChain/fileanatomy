@@ -4,6 +4,10 @@ import { showModel } from './modelinfo';
 export function applyPrefs() {
   try {
     document.documentElement.toggleAttribute('data-fold', !!localStorage.getItem('fold'));
+    // the pages ship a horizontal map; redraw it for someone who picked vertical
+    if (localStorage.getItem('mapdir') === 'v' && document.getElementById('map')?.firstElementChild) void import('./actions/map').then((m) => m.draw('v'));
+    const bview = localStorage.getItem('bview');
+    if (bview) void import('./actions/blog').then((b) => b.apply(bview));
     const len = localStorage.getItem('alen');
     const radio = len && document.querySelector<HTMLInputElement>(`#aiset input[value="${CSS.escape(len)}"]`);
     if (radio) radio.checked = true;

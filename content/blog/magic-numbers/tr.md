@@ -1,5 +1,5 @@
 ---
-title: Sihirli sayılar: bir dosya kendini nasıl tanıtır
+title: Sihirli sayılar: dosya kendini nasıl tanıtır
 description: Dosya uzantısı yanıltabilir. Çoğu binary formatın ilk birkaç byte'ı formatın adını söyler, bazıları ise bozuk aktarımları yakalamak için tasarlanmıştır.
 date: 2026-12-11
 tags: sihirli sayılar, dosya imzaları, dosya türü tespiti

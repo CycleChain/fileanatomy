@@ -26,6 +26,10 @@
       <h2 id="map-h">{{ t('Structure map', 'Yapı haritası') }}</h2>
       <span class="mhint">{{ t('Drag to move · Ctrl/⌘ + wheel or pinch to zoom · click a node to select it', 'Sürükleyerek gezin · Ctrl/⌘ + tekerlek ya da iki parmakla yakınlaştırın · seçmek için bir düğüme tıklayın') }}</span>
       <div class="mtools">
+        <div class="mdir" role="group" aria-label="{{ t('Direction', 'Yön') }}">
+          <button type="button" class="pb mi" data-d="h" aria-pressed="true" cw-action="map#dir" aria-label="{{ t('Horizontal', 'Yatay') }}" title="{{ t('Horizontal', 'Yatay') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="10" width="5" height="4" rx="1"/><rect x="16" y="4" width="6" height="4" rx="1"/><rect x="16" y="16" width="6" height="4" rx="1"/><path d="M7 12h4M11 6v12M11 6h5M11 18h5"/></svg></button>
+          <button type="button" class="pb mi" data-d="v" aria-pressed="false" cw-action="map#dir" aria-label="{{ t('Vertical', 'Dikey') }}" title="{{ t('Vertical', 'Dikey') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="10" y="2" width="4" height="5" rx="1"/><rect x="4" y="16" width="4" height="6" rx="1"/><rect x="16" y="16" width="4" height="6" rx="1"/><path d="M12 7v4M6 11h12M6 11v5M18 11v5"/></svg></button>
+        </div>
         <button type="button" class="pb mi" cw-action="map#zoomOut" aria-label="{{ t('Zoom out', 'Uzaklaştır') }}">−</button>
         <span class="mzp" aria-live="polite">100%</span>
         <button type="button" class="pb mi" cw-action="map#zoomIn" aria-label="{{ t('Zoom in', 'Yakınlaştır') }}">+</button>
