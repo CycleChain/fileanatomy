@@ -19,3 +19,11 @@ Open `demo/index.html` in a browser. No build step, no server.
 - Unrecognised formats are shown as raw hex with a best-guess format name.
 
 Known limits of the prototype: no ZIP64, the hex view pages through 16 KB windows, and the field list stops at 3000 rows.
+
+## License
+
+- Source code (site, tools, generators, MCP server): [Apache License 2.0](LICENSE). See [NOTICE](NOTICE).
+- Format definitions and written descriptions: will be published under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) once they move into their own folder.
+- Parser code that File Anatomy generates for you: free to use under [MIT-0](https://github.com/aws/mit-0), with no attribution required, so it can be pasted into any project.
+
+Copyright 2026 CycleChain.
