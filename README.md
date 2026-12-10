@@ -11,7 +11,7 @@ Built by [CycleChain](https://github.com/CycleChain). Site: [fileanatomy.com](ht
 Early preview, with hand-written parsers for 21 formats.
 
 <details>
-<summary><b>Supported formats (24)</b></summary>
+<summary><b>Supported formats (25)</b></summary>
 
 | Format | Category | What is mapped |
 |---|---|---|
@@ -22,6 +22,7 @@ Early preview, with hand-written parsers for 21 formats.
 | [BMP](SPEC.md#bmp) | Images | Windows bitmap: a file header, a DIB header that names its version, an optional colour table and rows of pixels. |
 | [ICO](SPEC.md#ico--cur) | Images | Windows icon or cursor: a directory of sizes, each pointing to a BMP-style image or a full PNG. |
 | [SVG](SPEC.md#svg) | Images | XML prolog, root `<svg>` attributes (width, height, viewBox), every tag, text run and whitespace, one region per top-level element. |
+| [TGA](SPEC.md#tga) | Images | Header, image ID, colour map, raw pixels or RLE packets, TGA 2.0 extension area and footer. |
 | [WAV](SPEC.md#wav) | Audio | Uncompressed audio in a RIFF container: a fmt chunk describing the samples, then a data chunk, plus optional metadata chunks. |
 | [FLAC](SPEC.md#flac) | Audio | Lossless audio: metadata blocks (STREAMINFO, tags, seek table) followed by frames, each with a CRC-8 header and a CRC-16 trailer. |
 | [MP3](SPEC.md#mp3) | Audio | MPEG audio: an ID3v2 tag with text frames, then self-contained frames, each starting with a 4-byte sync header, and an optional ID3v1 tag at the end. |

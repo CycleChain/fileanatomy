@@ -27,6 +27,7 @@ import { zip } from './zip';
 import { x509, x509Match } from './x509';
 import { deb, debMatch } from './deb';
 import { svg, svgMatch } from './svg';
+import { tga, tgaMatch } from './tga';
 
 export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security';
 
@@ -185,6 +186,11 @@ export const FORMATS: Format[] = [
     key: 'svg', name: 'SVG', category: 'images', match: svgMatch, parser: svg, sample: 'svg/sample.svg', exts: ['svg'], mime: 'image/svg+xml',
     summary: (t) => t('Scalable Vector Graphics: XML text with an optional prolog (XML declaration, comments, DOCTYPE) and an <svg> root element whose width, height and viewBox set the drawing size; each top-level element, tag and text run is a field.', 'Ölçeklenebilir vektör grafikleri: isteğe bağlı bir girişi (XML bildirimi, yorumlar, DOCTYPE) ve width, height ile viewBox öznitelikleri çizim boyutunu belirleyen bir <svg> kök öğesi olan XML metni; her üst düzey öğe, etiket ve metin parçası bir alandır.'),
     sampleNote: (t) => t('Sample: a 595-byte drawing with a gradient, a rectangle, a circle and a text label, written by hand for this project.', 'Örnek: bir gradyan, bir dikdörtgen, bir daire ve bir metin etiketi içeren 595 byte’lık çizim; bu proje için elle yazıldı.'),
+  },
+  {
+    key: 'tga', name: 'TGA', category: 'images', match: tgaMatch, parser: tga, sample: 'tga/sample.tga', exts: ['tga', 'icb', 'vda', 'vst'], mime: 'image/x-tga',
+    summary: (t) => t('Truevision TGA: an 18-byte header with the image type, size and pixel depth, an optional image ID and colour map, pixels stored raw or as run-length packets, and the TGA 2.0 extension area and footer at the end.', 'Truevision TGA: görüntü türünü, boyutu ve piksel derinliğini taşıyan 18 byte’lık başlık, isteğe bağlı görüntü kimliği ve palet, ham ya da run-length paketleri olarak saklanan pikseller, sonda da TGA 2.0 uzantı alanı ve alt bilgisi.'),
+    sampleNote: (t) => t('Sample: an 8×4 true-colour image with RLE packets, an extension area and the TGA 2.0 footer (592 bytes), made for this project.', 'Örnek: RLE paketleri, uzantı alanı ve TGA 2.0 alt bilgisi olan 8×4 gerçek renkli görüntü (592 byte); bu proje için hazırlandı.'),
   },
 ];
 

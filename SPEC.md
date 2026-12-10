@@ -120,6 +120,23 @@ Limits:
 - At most 20 000 tokens are mapped; the rest is one field.
 - Entities are not expanded, and attributes of elements other than the root stay in their tag's field.
 
+### TGA
+
+Specification: Truevision TGA File Format Specification, version 2.0 (1989)
+
+Mapped structures:
+- 18-byte header: image ID length, colour map type, image type, colour map spec, origin, width, height, pixel depth, image descriptor (alpha bits, row order)
+- Image ID and colour map
+- Pixel data: one field when uncompressed, one field per RLE packet when run-length encoded
+- Developer area bytes before the extension area
+- TGA 2.0 extension area (495 bytes): author, comments, timestamp, job, software, key colour, aspect ratio, gamma, table offsets, attributes type
+- TGA 2.0 footer: extension and developer offsets, `TRUEVISION-XFILE.` signature
+
+Limits:
+- TGA has no leading magic; files without the 2.0 footer are recognised only when the header is consistent with the file size.
+- At most 2 000 RLE packets are mapped one by one; the rest are one field.
+- The developer directory, colour correction table, postage stamp and scan line table are not decoded.
+
 ## Audio
 
 ### WAV
