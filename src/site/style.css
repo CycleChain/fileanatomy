@@ -429,3 +429,13 @@ body:has(.ask){padding-bottom:132px}
 .mapw:fullscreen .map,.mapw.fs .map{height:auto;flex:1}
 .mapw.fs{position:fixed;inset:0;z-index:60;border-radius:0}
 @media(max-width:760px){.mhint{display:none}.map{height:420px}}
+.ah .amd{font:600 13px 'Geist Mono',ui-monospace,monospace;color:var(--mu);margin-left:auto}
+.ah .amd[aria-pressed=true]{color:var(--sel);border-color:color-mix(in srgb,var(--sel) 45%,transparent)}
+#ant .a.md{white-space:normal}
+#ant .a.md>:first-child{margin-top:0}
+#ant .a.md p,#ant .a.md ul,#ant .a.md ol{margin:0 0 8px}
+#ant .a.md ul,#ant .a.md ol{padding-left:20px}
+#ant .a.md h3,#ant .a.md h4,#ant .a.md h5,#ant .a.md h6{font-size:15px;margin:10px 0 4px}
+#ant .a.md code{font:.9em 'Geist Mono',ui-monospace,monospace;background:var(--bg);border:1px solid var(--ln);border-radius:4px;padding:0 4px}
+#ant .a.md pre{margin:0 0 8px;padding:8px 10px;background:var(--bg);border:1px solid var(--ln);border-radius:8px;overflow-x:auto}
+#ant .a.md pre code{border:0;padding:0;background:none}

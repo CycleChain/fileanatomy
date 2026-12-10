@@ -1,5 +1,6 @@
 import type { Context } from 'cyclewire';
 import { repeatCut } from '../repeat';
+import { md } from '../md';
 import type { ChatCompletionMessageParam, MLCEngineInterface } from '@mlc-ai/web-llm';
 import { esc, H2 } from '../../core/bytes';
 import { translator } from '../../core/i18n';
@@ -232,6 +233,36 @@ function bubble(cls: string, text: string, field = '') {
   return p;
 }
 
+/** Each answer's text as the model wrote it, so the .md toggle can show it rendered or raw. */
+const RAW = new WeakMap<Element, string>();
+function mdOn() {
+  try {
+    return localStorage.getItem('amd') !== 'off';
+  } catch {
+    return true;
+  }
+}
+function paint(el: Element, text: string) {
+  RAW.set(el, text);
+  el.classList.toggle('md', mdOn());
+  if (mdOn()) el.innerHTML = md(text);
+  else el.textContent = text;
+}
+
+/** The .md button: answers rendered as Markdown or shown as plain text. */
+export function markdown({ element }: Context) {
+  try {
+    localStorage.setItem('amd', mdOn() ? 'off' : 'on');
+  } catch {
+    // storage blocked
+  }
+  element.setAttribute('aria-pressed', String(mdOn()));
+  for (const a of document.querySelectorAll('#ant .a')) {
+    const text = RAW.get(a);
+    if (text !== undefined) paint(a, text);
+  }
+}
+
 async function ask() {
   if (busy) return;
   busy = true;
@@ -286,6 +317,7 @@ async function answer() {
   const out = bubble('a', '');
   const pane = $('ans');
   pane.scrollTop = pane.scrollHeight;
+  let raw = '';
   try {
     // the penalties keep small models from looping; repeatCut stops one that loops anyway
     const chunks = await e.chat.completions.create({ messages, stream: true, temperature: 0.3, frequency_penalty: 0.4, presence_penalty: 0.2, max_tokens: LENGTHS[lengthNow()].tokens });
@@ -293,16 +325,17 @@ async function answer() {
       if (mine !== gen) return; // cleared or another page: clear() already interrupted the engine
       // follow the answer unless the reader scrolled up to read something earlier
       const atEnd = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 48;
-      out.textContent += c.choices[0]?.delta.content ?? '';
-      const cut = repeatCut(out.textContent ?? '');
+      raw += c.choices[0]?.delta.content ?? '';
+      const cut = repeatCut(raw);
       if (cut >= 0) {
-        out.textContent = (out.textContent ?? '').slice(0, cut).trimEnd();
+        paint(out, raw.slice(0, cut).trimEnd());
         await e.interruptGenerate();
         break;
       }
+      paint(out, raw);
       if (atEnd) pane.scrollTop = pane.scrollHeight;
     }
-    if (mine === gen) history.push(turn, { role: 'assistant', content: out.textContent ?? '' });
+    if (mine === gen) history.push(turn, { role: 'assistant', content: RAW.get(out) ?? '' });
   } catch (err) {
     out.textContent = err instanceof Error ? err.message : String(err);
     out.className = 'warn';

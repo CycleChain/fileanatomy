@@ -8,6 +8,7 @@ export function applyPrefs() {
     if (localStorage.getItem('mapdir') === 'v' && document.getElementById('map')?.firstElementChild) void import('./actions/map').then((m) => m.draw('v'));
     const bview = localStorage.getItem('bview');
     if (bview) void import('./actions/blog').then((b) => b.apply(bview));
+    document.getElementById('amd')?.setAttribute('aria-pressed', String(localStorage.getItem('amd') !== 'off'));
     const len = localStorage.getItem('alen');
     const radio = len && document.querySelector<HTMLInputElement>(`#aiset input[value="${CSS.escape(len)}"]`);
     if (radio) radio.checked = true;

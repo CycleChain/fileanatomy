@@ -2,6 +2,7 @@
   <div class="ans" id="ans" hidden aria-live="polite">
     <div class="ah">
       <b class="at">{{ t('On-device AI', 'Cihazdaki yapay zekâ') }}</b>
+      <button type="button" class="pb amd" id="amd" cw-action="ask#markdown" aria-pressed="true" title="{{ t('Show answers as Markdown or plain text', 'Yanıtları Markdown ya da düz metin göster') }}">.md</button>
       <button type="button" class="pb anew" cw-action="ask#clear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>{{ t('New chat', 'Yeni sohbet') }}</button>
       <button type="button" class="x" cw-action="ask#hide" aria-label="{{ t('Hide the conversation', 'Sohbeti gizle') }}">×</button>
     </div>
