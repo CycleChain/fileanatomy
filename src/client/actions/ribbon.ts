@@ -2,6 +2,7 @@
 // the track inside #rib (a scroll box with its scrollbar hidden), and the overview lens in the
 // ruler row takes the scrollbar's place.
 import type { Context } from 'cyclewire';
+import { swallowClick } from '../click';
 
 /** Smallest region, in pixels, the deepest zoom aims for. */
 const TARGET_PX = 160;
@@ -20,6 +21,9 @@ const hex = (x: number) => '0x' + Math.round(x).toString(16).toUpperCase();
 const label = (z: number) => (z < 10 ? String(Math.round(z * 10) / 10) : String(Math.round(z))) + '×';
 
 const bound = new WeakSet<Element>();
+let glide = 0;
+/** Any other way of moving the ribbon ends a flick's glide. */
+const stopGlide = () => cancelAnimationFrame(glide);
 
 /** Brings the lens, the visible offsets and the buttons in line with the current zoom and scroll. */
 export function sync() {
@@ -29,6 +33,7 @@ export function sync() {
   if (!bound.has(rib)) {
     bound.add(rib);
     rib.addEventListener('scroll', sync, { passive: true });
+    rib.addEventListener('wheel', stopGlide, { passive: true });
     new ResizeObserver(() => setZoom(zoomOf(parts()?.rt ?? rt))).observe(rib);
   }
   const z = zoomOf(rt);
@@ -36,6 +41,7 @@ export function sync() {
   const w = rt.offsetWidth || 1;
   const size = Number(rt.dataset.size || 0);
   ruler.classList.toggle('zoomed', zoomed);
+  rib.classList.toggle('zoomed', zoomed);
   const lens = ruler.querySelector<HTMLElement>('.ov i');
   if (lens) {
     lens.style.left = (rib.scrollLeft / w) * 100 + '%';
@@ -61,6 +67,7 @@ export function setZoom(z: number, anchor?: number) {
   const p = parts();
   if (!p) return;
   const { rib, rt } = p;
+  stopGlide();
   const z0 = zoomOf(rt);
   const z1 = Math.min(maxZoom(rib, rt), Math.max(1, z));
   const a = anchor ?? rib.clientWidth / 2;
@@ -84,6 +91,7 @@ export function reveal(seg: Element | undefined) {
   const p = parts();
   if (!p || !(seg instanceof HTMLElement) || zoomOf(p.rt) === 1) return;
   const { rib } = p;
+  stopGlide();
   const l = seg.offsetLeft;
   const r = l + Math.max(seg.offsetWidth, 3);
   if (l < rib.scrollLeft + 16 || r > rib.scrollLeft + rib.clientWidth - 16) rib.scrollLeft = (l + r) / 2 - rib.clientWidth / 2;
@@ -101,6 +109,7 @@ export function scrub({ event, element: el }: Context) {
   const e = event as PointerEvent;
   if (!p || zoomOf(p.rt) === 1 || e.button !== 0) return;
   const { rib, rt } = p;
+  stopGlide();
   const track = element.getBoundingClientRect();
   const lens = element.querySelector<HTMLElement>('i')!.getBoundingClientRect();
   // grab the lens where it was pressed; pressing the track centres the lens there
@@ -121,4 +130,57 @@ export function scrub({ event, element: el }: Context) {
   element.addEventListener('pointermove', onMove);
   element.addEventListener('pointerup', done);
   element.addEventListener('pointercancel', done);
+}
+
+/** Drag the zoomed ribbon with the mouse to pan it; a flick keeps it gliding. Touch already pans natively. */
+export function pan({ event }: Context) {
+  const p = parts();
+  const e = event as PointerEvent;
+  if (!p || zoomOf(p.rt) === 1 || e.button !== 0 || e.pointerType === 'touch') return;
+  const { rib } = p;
+  e.preventDefault(); // keeps the drag from selecting page text; the click on a segment still fires
+  stopGlide();
+  const x0 = e.clientX;
+  const left0 = rib.scrollLeft;
+  let dragging = false;
+  let lastX = x0;
+  let lastT = e.timeStamp;
+  let v = 0; // px per ms, smoothed
+  const onMove = (m: PointerEvent) => {
+    if (!dragging) {
+      if (Math.abs(m.clientX - x0) < 4) return; // a press without moving stays a click
+      dragging = true;
+      rib.setPointerCapture(m.pointerId);
+      rib.classList.add('panning');
+    }
+    const dt = Math.max(1, m.timeStamp - lastT);
+    v = 0.8 * ((lastX - m.clientX) / dt) + 0.2 * v;
+    lastX = m.clientX;
+    lastT = m.timeStamp;
+    rib.scrollLeft = left0 - (m.clientX - x0);
+  };
+  const done = (u: PointerEvent) => {
+    removeEventListener('pointermove', onMove);
+    removeEventListener('pointerup', done);
+    removeEventListener('pointercancel', done);
+    if (!dragging) return;
+    rib.classList.remove('panning');
+    swallowClick();
+    if (u.type === 'pointercancel' || u.timeStamp - lastT > 80 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let t = performance.now();
+    const step = (now: number) => {
+      const dt = now - t;
+      t = now;
+      v *= Math.pow(0.95, dt / 16);
+      if (Math.abs(v) < 0.02) return;
+      const before = rib.scrollLeft;
+      rib.scrollLeft += v * dt;
+      if (rib.scrollLeft !== before) glide = requestAnimationFrame(step);
+    };
+    glide = requestAnimationFrame(step);
+  };
+  // on window: a release outside the ribbon before the drag began must still end it
+  addEventListener('pointermove', onMove);
+  addEventListener('pointerup', done);
+  addEventListener('pointercancel', done);
 }

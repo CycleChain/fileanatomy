@@ -3,7 +3,8 @@ import { esc, H2 } from '../../core/bytes';
 import type { Lang } from '../../core/i18n';
 import { translator } from '../../core/i18n';
 import type { Model } from '../../core/model';
-import { details, fieldAt, fieldList, hexView, readout, ribbon, ribbonStep, ruler, windowSize } from '../../view/render';
+import { details, fieldAt, fieldList, hexView, rangeDetails, readout, ribbon, ribbonStep, ruler, windowSize } from '../../view/render';
+import { swallowClick } from '../click';
 import type { ParseRequest } from '../parse-worker';
 import { reveal, sync as syncRibbon } from './ribbon';
 
@@ -13,6 +14,8 @@ export interface State {
   sel: number;
   base: number;
   cols: number;
+  /** A byte range chosen in the hex view: the byte it started from and the byte it reaches. */
+  range: { from: number; to: number } | null;
 }
 
 const MAX_FILE = 512 * 1024 * 1024;
@@ -22,7 +25,7 @@ let loading: Promise<State | null> | null = null;
 let job: { worker: Worker; reject: (e: Error) => void } | null = null;
 let hexCells: HTMLCollectionOf<Element> | Element[] = [];
 let asciiCells: HTMLCollectionOf<Element> | Element[] = [];
-const marks: Record<'sel' | 'hov', Element[]> = { sel: [], hov: [] };
+const marks: Record<'sel' | 'hov' | 'rng', Element[]> = { sel: [], hov: [], rng: [] };
 
 const $ = (id: string) => document.getElementById(id)!;
 const lang = () => (document.documentElement.lang === 'tr' ? 'tr' : 'en') as Lang;
@@ -88,7 +91,7 @@ function show(m: Model, b: Uint8Array, name: string | null) {
   const hex = $('hex');
   const first = !S;
   $('viewer-wrap').hidden = false;
-  S = { m, b, sel: -1, base: 0, cols: colsFor(hex) };
+  S = { m, b, sel: -1, base: 0, cols: colsFor(hex), range: null };
   if (name !== null) $('read').innerHTML = readout(m, name, b.length, l);
   $('rib').innerHTML = ribbon(m);
   $('ruler').innerHTML = ruler(b.length, l);
@@ -116,16 +119,23 @@ function renderHex() {
   asciiCells = hex.getElementsByTagName('b');
   marks.sel = [];
   marks.hov = [];
-  if (s.sel >= 0) mark('sel', s.sel);
+  marks.rng = [];
+  if (s.range) markRange();
+  else if (s.sel >= 0) mark('sel', s.sel);
 }
 
 function mark(cls: 'sel' | 'hov', fi: number) {
+  const f = S && fi >= 0 ? S.m.fields[fi]! : null;
+  paint(cls, f ? f.o : 0, f ? f.o + f.n : 0);
+}
+
+/** Puts `cls` on the hex and ASCII cells of bytes [start, end) that are in the current window. */
+function paint(cls: 'sel' | 'hov' | 'rng', start: number, end: number) {
   for (const e of marks[cls]) e.classList.remove(cls);
   marks[cls] = [];
-  if (!S || fi < 0) return;
-  const f = S.m.fields[fi]!;
-  const a = Math.max(f.o, S.base) - S.base;
-  const z = Math.min(f.o + f.n, S.base + hexCells.length) - S.base;
+  if (!S || end <= start) return;
+  const a = Math.max(start, S.base) - S.base;
+  const z = Math.min(end, S.base + hexCells.length) - S.base;
   for (let i = a; i < z; i++) {
     const h = hexCells[i]!;
     const c = asciiCells[i]!;
@@ -135,11 +145,46 @@ function mark(cls: 'sel' | 'hov', fi: number) {
   }
 }
 
+const bounds = (r: { from: number; to: number }) => [Math.min(r.from, r.to), Math.max(r.from, r.to)] as const;
+
+function markRange() {
+  const r = S?.range;
+  if (!r) return paint('rng', 0, 0);
+  const [lo, hi] = bounds(r);
+  paint('rng', lo, hi + 1);
+}
+
+/** Selects bytes from `from` to `to` (both included, any order) and shows them in the inspector. */
+function selectRange(from: number, to: number, scroll = false) {
+  const s = S!;
+  const last = s.b.length - 1;
+  s.range = { from: Math.max(0, Math.min(last, from)), to: Math.max(0, Math.min(last, to)) };
+  const focus = s.range.to;
+  // the field under the moving end is "selected", so arrows, Esc and the AI dock carry on from there
+  s.sel = fieldAt(s.m, focus);
+  const ctx = document.getElementById('ctx');
+  if (ctx) ctx.textContent = s.m.fields[s.sel]!.name;
+  if (focus < s.base || focus >= s.base + windowSize(s.cols)) {
+    s.base = Math.max(0, Math.floor(focus / s.cols) * s.cols - s.cols * 8);
+    renderHex();
+  } else {
+    mark('sel', -1);
+    markRange();
+  }
+  if (scroll) (hexCells[focus - s.base] as HTMLElement | undefined)?.scrollIntoView({ block: 'nearest' });
+  const [lo, hi] = bounds(s.range);
+  $('det').innerHTML = rangeDetails(s.m, s.b, lo, hi, lang());
+}
+
 function select(fi: number, from?: 'hex' | 'list') {
   const s = S!;
   const f = s.m.fields[fi];
   if (!f) return;
   s.sel = fi;
+  if (s.range) {
+    s.range = null;
+    markRange();
+  }
   const ctx = document.getElementById('ctx'); // the AI dock names the field it will explain
   if (ctx) ctx.textContent = f.name;
   const hex = $('hex');
@@ -194,7 +239,7 @@ async function openFile(file: File | undefined) {
   }
 }
 
-export async function pick({ target }: Context) {
+export async function pick({ event, target }: Context) {
   const t = target as Element;
   const s = await state();
   if (!s) return;
@@ -212,7 +257,93 @@ export async function pick({ target }: Context) {
   const row = t.closest<HTMLElement>('tr[data-f]');
   if (row) return select(Number(row.dataset.f), 'list');
   const i = byteIndex(t);
-  if (i !== null) select(fieldAt(s.m, i), 'hex');
+  if (i === null) return;
+  if ((event as MouseEvent | null)?.shiftKey) {
+    const from = s.range ? s.range.from : (s.m.fields[s.sel]?.o ?? i);
+    return selectRange(from, i);
+  }
+  select(fieldAt(s.m, i), 'hex');
+}
+
+/** Pressing on a byte and dragging selects a range; a press without moving stays a click. On touch a
+ * long press starts the selection, so a quick swipe still scrolls. */
+export async function press({ event, target, element }: Context) {
+  const e = event as PointerEvent;
+  if (e.button !== 0 || byteIndex(target as Element) === null) return;
+  const touch = e.pointerType === 'touch';
+  if (!touch) e.preventDefault(); // no native text selection, nor its Shift + click extension
+  if (e.shiftKey) return; // pick() extends the byte range on the click
+  const hex = element as HTMLElement;
+  if (!touch) hex.focus({ preventScroll: true });
+  let x = e.clientX;
+  let y = e.clientY;
+  let moved = false;
+  let dragging = false;
+  let raf = 0;
+  const at = () => {
+    const r = hex.getBoundingClientRect();
+    const el = document.elementFromPoint(Math.max(r.left + 1, Math.min(r.right - 1, x)), Math.max(r.top + 1, Math.min(r.bottom - 1, y)));
+    return el ? byteIndex(el) : null;
+  };
+  // the first press may load and re-render the sample, and a touch must be held still first
+  let released = false;
+  const release = () => (released = true);
+  const drift = (m: PointerEvent) => {
+    if (m.pointerId === e.pointerId && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) > 8) released = true;
+  };
+  addEventListener('pointerup', release);
+  addEventListener('pointercancel', release);
+  if (touch) addEventListener('pointermove', drift);
+  const [s] = await Promise.all([state(), touch ? new Promise((r) => setTimeout(r, 350)) : null]);
+  removeEventListener('pointerup', release);
+  removeEventListener('pointercancel', release);
+  removeEventListener('pointermove', drift);
+  const start = s && !released ? at() : null;
+  if (!s || start === null) return;
+  const update = () => {
+    const i = at();
+    if (i !== null && (moved || i !== start)) {
+      moved = true;
+      if (!s.range || s.range.to !== i || s.range.from !== start) selectRange(start, i);
+    }
+  };
+  // past the top or bottom edge the view keeps scrolling while the button is held
+  const tick = () => {
+    const r = hex.getBoundingClientRect();
+    const d = y < r.top + 20 ? y - (r.top + 20) : y > r.bottom - 20 ? y - (r.bottom - 20) : 0;
+    if (d) {
+      hex.scrollTop += Math.max(-40, Math.min(40, d / 2));
+      update();
+    }
+    raf = requestAnimationFrame(tick);
+  };
+  const onMove = (m: PointerEvent) => {
+    x = m.clientX;
+    y = m.clientY;
+    update();
+  };
+  const hold = (t: Event) => dragging && t.preventDefault(); // the finger selects instead of scrolling
+  const done = () => {
+    dragging = false;
+    cancelAnimationFrame(raf);
+    hex.classList.remove('drag');
+    hex.removeEventListener('pointermove', onMove);
+    hex.removeEventListener('pointerup', done);
+    hex.removeEventListener('pointercancel', done);
+    hex.removeEventListener('touchmove', hold);
+    hex.removeEventListener('contextmenu', hold);
+    if (moved || touch) swallowClick();
+  };
+  dragging = true;
+  hex.setPointerCapture(e.pointerId);
+  hex.classList.add('drag');
+  hex.addEventListener('pointermove', onMove);
+  hex.addEventListener('pointerup', done);
+  hex.addEventListener('pointercancel', done);
+  hex.addEventListener('touchmove', hold, { passive: false });
+  hex.addEventListener('contextmenu', hold);
+  if (touch) selectRange(start, start); // the long press itself selects the byte under the finger
+  raf = requestAnimationFrame(tick);
 }
 
 export async function hover({ target }: Context) {
@@ -236,10 +367,26 @@ export async function keys({ event, target, element }: Context) {
     if (row && (key === 'Enter' || key === ' ')) select(Number(row.dataset.f), 'list');
     return;
   }
+  const k = event as KeyboardEvent;
   const d = STEPS[key];
-  if (!d) return;
+  if (key !== 'Escape' && !d) return;
   const s = await state();
-  if (s) select(Math.max(0, Math.min(s.m.fields.length - 1, s.sel + d)));
+  if (!s) return;
+  if (key === 'Escape') {
+    if (!s.range) return;
+    s.range = null; // clear in place: no paging or scrolling away from where the range was
+    markRange();
+    mark('sel', s.sel);
+    $('det').innerHTML = details(s.m, s.b, s.sel, lang());
+    return;
+  }
+  k.preventDefault();
+  if (k.shiftKey) {
+    const f = s.m.fields[s.sel];
+    const r = s.range ?? { from: f?.o ?? 0, to: f ? f.o + f.n - 1 : 0 };
+    return selectRange(r.from, r.to + d * (key === 'ArrowUp' || key === 'ArrowDown' ? s.cols : 1), true);
+  }
+  select(Math.max(0, Math.min(s.m.fields.length - 1, s.sel + d)));
 }
 
 export async function copy({ element }: Context) {
@@ -247,10 +394,11 @@ export async function copy({ element }: Context) {
   if (!s) return;
   const t = translator(lang());
   const f = s.m.fields[s.sel]!;
-  const n = Math.min(f.n, 65536);
+  const [o, size] = s.range ? [Math.min(s.range.from, s.range.to), Math.abs(s.range.to - s.range.from) + 1] : [f.o, f.n];
+  const n = Math.min(size, 65536);
   try {
-    await navigator.clipboard.writeText([...s.b.subarray(f.o, f.o + n)].map((v) => H2[v]).join(' '));
-    element.textContent = n < f.n ? t('First 64 KB copied', 'İlk 64 KB kopyalandı') : t('Copied', 'Kopyalandı');
+    await navigator.clipboard.writeText([...s.b.subarray(o, o + n)].map((v) => H2[v]).join(' '));
+    element.textContent = n < size ? t('First 64 KB copied', 'İlk 64 KB kopyalandı') : t('Copied', 'Kopyalandı');
   } catch {
     element.textContent = t('Could not copy', 'Kopyalanamadı');
   }

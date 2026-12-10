@@ -1,13 +1,13 @@
 <div id="viewer-wrap" {{{ m ? '' : 'hidden' }}}>
 <section class="band" style="padding-top:4px">
-  <div class="rib" id="rib" aria-label="{{ t('File structure', 'Dosya yapısı') }}" cw-action="viewer#pick">{{{ panels.ribbon }}}</div>
+  <div class="rib" id="rib" aria-label="{{ t('File structure', 'Dosya yapısı') }}" cw-action="viewer#pick" cw-on-pointerdown="ribbon#pan">{{{ panels.ribbon }}}</div>
   <div class="ruler" id="ruler">{{{ panels.ruler }}}</div>
   <div class="legrow"><div class="leg">{{{ panels.legend }}}</div>{{{ panels.zoom }}}</div>
   <p class="read" id="read">{{{ panels.readout }}}</p>
 </section>
 <main class="band" style="padding-top:0" id="viewer" {{{ src ? 'data-src="' + src + '"' : '' }}}>
-  <div class="pn hex" id="hex" tabindex="0" aria-label="{{ t('Hex view; arrow keys move between fields', 'Hex görünümü; ok tuşları alanlar arasında gezer') }}"
-    cw-action="viewer#pick" cw-on-pointerover="viewer#hover" cw-on-pointerout="viewer#out" cw-on-keydown="viewer#keys">{{{ panels.hex }}}</div>
+  <div class="pn hex" id="hex" tabindex="0" aria-label="{{ t('Hex view; arrow keys move between fields, drag or Shift + arrows select a byte range', 'Hex görünümü; ok tuşları alanlar arasında gezer, sürükleyerek ya da Shift + oklarla byte aralığı seçilir') }}"
+    cw-action="viewer#pick" cw-on-pointerdown="viewer#press" cw-on-pointerover="viewer#hover" cw-on-pointerout="viewer#out" cw-on-keydown="viewer#keys">{{{ panels.hex }}}</div>
   <div class="side">
     <div class="pn det" id="det" aria-live="polite">{{{ panels.details }}}</div>
     <div class="pn lst" id="lst"><table><tbody id="tb" cw-action="viewer#pick" cw-on-keydown="viewer#keys">{{{ panels.list }}}</tbody></table></div>

@@ -104,7 +104,7 @@ export function zoomControls(lang: Lang) {
   const t = translator(lang);
   const icon = (d: string) => `<svg viewBox="0 0 16 16" aria-hidden=true><path d="${d}" fill=none stroke=currentColor stroke-width=1.75 stroke-linecap=round /></svg>`;
   return `<div class=zoom role=group aria-label="${t('Ribbon zoom', 'Şerit yakınlaştırma')}">
-<span class=zh>${t('Pinch or Ctrl + scroll to zoom', 'İki parmakla ya da Ctrl + kaydırarak yakınlaştırın')}</span>
+<span class=zh>${t('Pinch or Ctrl + scroll to zoom, drag to pan', 'İki parmakla ya da Ctrl + kaydırarak yakınlaştırın, sürükleyerek kaydırın')}</span>
 <button class=zb type=button cw-action="ribbon#zoomOut" aria-label="${t('Zoom out', 'Uzaklaştır')}" disabled>${icon('M3.5 8h9')}</button>
 <button class="zb zf" type=button cw-action="ribbon#fit" aria-label="${t('Fit the whole file', 'Dosyanın tamamını sığdır')}" disabled><output id=zl>1×</output></button>
 <button class=zb type=button cw-action="ribbon#zoomIn" aria-label="${t('Zoom in', 'Yakınlaştır')}">${icon('M3.5 8h9M8 3.5v9')}</button>
@@ -149,6 +149,45 @@ export function details(m: Model, b: Uint8Array, sel: number, lang: Lang) {
 <dl><dt>${t('Offset', 'Ofset')}</dt><dd>${hx(f.o)} · ${f.o}</dd><dt>${t('Size', 'Boyut')}</dt><dd>${by(f.n)}</dd><dt>${t('Value', 'Değer')}</dt><dd>${esc(f.val) || '—'}</dd><dt>${t('Bytes', 'Byte’lar')}</dt><dd>${bytes}</dd></dl>${
     f.desc ? `<p>${esc(f.desc)}</p>` : ''
   }`;
+}
+
+/** Numbers a 1–8 byte selection can be read as. */
+export function readings(b: Uint8Array): [string, string][] {
+  const n = b.length;
+  if (n < 1 || n > 8) return [];
+  let le = 0n;
+  let be = 0n;
+  for (let i = 0; i < n; i++) {
+    le |= BigInt(b[i]!) << BigInt(8 * i);
+    be = (be << 8n) | BigInt(b[i]!);
+  }
+  const signed = (v: bigint) => BigInt.asIntN(8 * n, v);
+  const out: [string, string][] = [
+    [`u${8 * n} LE`, le.toString()],
+    [`i${8 * n} LE`, signed(le).toString()],
+  ];
+  if (n > 1) out.push([`u${8 * n} BE`, be.toString()], [`i${8 * n} BE`, signed(be).toString()]);
+  const v = new DataView(b.buffer, b.byteOffset, n);
+  if (n === 4) out.push(['f32 LE', String(v.getFloat32(0, true))]);
+  if (n === 8) out.push(['f64 LE', String(v.getFloat64(0, true))]);
+  return out;
+}
+
+/** The inspector for a byte range chosen in the hex view: bounds, the fields it crosses, readings and text. */
+export function rangeDetails(m: Model, b: Uint8Array, lo: number, hi: number, lang: Lang) {
+  const t = translator(lang);
+  const n = hi - lo + 1;
+  const first = fieldAt(m, lo);
+  const last = fieldAt(m, hi);
+  const bytes = b.subarray(lo, hi + 1);
+  const shown = [...bytes.subarray(0, 24)].map((v) => H2[v]).join(' ') + (n > 24 ? ' …' : '');
+  const text = [...bytes.subarray(0, 64)].map((v) => (v >= 32 && v < 127 ? String.fromCharCode(v) : '·')).join('') + (n > 64 ? '…' : '');
+  const fields = first === last ? esc(m.fields[first]!.name) : `${last - first + 1} · ${esc(m.fields[first]!.name)} → ${esc(m.fields[last]!.name)}`;
+  const rows = readings(bytes).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  return `<div class=dh><span><span class="dot rg"></span>${t('Byte range', 'Byte aralığı')}</span><button class=cp type=button cw-action="viewer#copy">${t('Copy hex', 'Hex’i kopyala')}</button></div>
+<h2>${by(n)}</h2><p class=gn>${hx(lo)} – ${hx(hi)}</p>
+<dl><dt>${t('Start', 'Başlangıç')}</dt><dd>${hx(lo)} · ${lo}</dd><dt>${t('End', 'Bitiş')}</dt><dd>${hx(hi)} · ${hi}</dd><dt>${t('Fields', 'Alanlar')}</dt><dd>${fields}</dd><dt>${t('Bytes', 'Byte’lar')}</dt><dd>${shown}</dd><dt>${t('Text', 'Metin')}</dt><dd>${esc(text)}</dd>${rows}</dl>
+<p class=note>${t('Shift + click or Shift + arrows to change the range, Esc to clear.', 'Aralığı Shift + tıklama ya da Shift + oklarla değiştirin, Esc ile kaldırın.')}</p>`;
 }
 
 export function fieldList(m: Model, lang: Lang, sel = -1) {
