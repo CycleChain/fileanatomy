@@ -33,7 +33,9 @@ export function readout(m: Model, name: string, size: number, lang: Lang, note =
   const count = m.fields.filter((f) => f.k !== 'gap').length;
   return `<b>${esc(name)}</b><span>${esc(m.fmt)}</span><span>${size.toLocaleString(locale(lang))} byte</span><span>${count} ${t('fields', 'alan')} · ${m.groups.length} ${t('regions', 'bölge')}</span>${
     note ? `<span class=note>${esc(note)}</span>` : ''
-  }${m.err ? `<span class=warn>${esc(m.err)}</span>` : ''}`;
+  }${m.err ? `<span class=warn>${esc(m.err)}</span>` : ''}${
+    m.raw ? `<button type=button class=nav cw-action="report#open">${t('Request this format on GitHub', 'Bu formatı GitHub’da isteyin')}</button>` : ''
+  }`;
 }
 
 /** Most segments the ribbon draws; past this, neighbouring regions share one segment. */
@@ -104,7 +106,7 @@ export function zoomControls(lang: Lang) {
   const t = translator(lang);
   const icon = (d: string) => `<svg viewBox="0 0 16 16" aria-hidden=true><path d="${d}" fill=none stroke=currentColor stroke-width=1.75 stroke-linecap=round /></svg>`;
   return `<div class=zoom role=group aria-label="${t('Ribbon zoom', 'Şerit yakınlaştırma')}">
-<span class=zh>${t('Pinch or Ctrl + scroll to zoom, drag to pan', 'İki parmakla ya da Ctrl + kaydırarak yakınlaştırın, sürükleyerek kaydırın')}</span>
+<span class=zh>${t('Pinch or <kbd class=kc>Ctrl</kbd><kbd class=km>⌘ Cmd</kbd> + scroll to zoom, drag to pan', 'İki parmakla ya da <kbd class=kc>Ctrl</kbd><kbd class=km>⌘ Cmd</kbd> + kaydırarak yakınlaştırın, sürükleyerek kaydırın')}</span>
 <button class=zb type=button cw-action="ribbon#zoomOut" aria-label="${t('Zoom out', 'Uzaklaştır')}" disabled>${icon('M3.5 8h9')}</button>
 <button class="zb zf" type=button cw-action="ribbon#fit" aria-label="${t('Fit the whole file', 'Dosyanın tamamını sığdır')}" disabled><output id=zl>1×</output></button>
 <button class=zb type=button cw-action="ribbon#zoomIn" aria-label="${t('Zoom in', 'Yakınlaştır')}">${icon('M3.5 8h9M8 3.5v9')}</button>

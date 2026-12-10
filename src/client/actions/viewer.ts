@@ -21,15 +21,58 @@ export interface State {
 const MAX_FILE = 512 * 1024 * 1024;
 
 let S: State | null = null;
+/** The file the person opened last, for a format request. */
+let opened: File | null = null;
+export const openedFile = () => opened;
 let loading: Promise<State | null> | null = null;
 let job: { worker: Worker; reject: (e: Error) => void } | null = null;
 let hexCells: HTMLCollectionOf<Element> | Element[] = [];
 let asciiCells: HTMLCollectionOf<Element> | Element[] = [];
 const marks: Record<'sel' | 'hov' | 'rng', Element[]> = { sel: [], hov: [], rng: [] };
 
+const observed = new WeakSet<Element>();
+
 const $ = (id: string) => document.getElementById(id)!;
+
+/** Scrolls the viewer to the selected field (or range) and shows it in the hex view. */
+export async function showSelected() {
+  const s = await state();
+  if (!s || s.sel < 0) return;
+  $('viewer-wrap').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  if (s.range) {
+    const [, hi] = bounds(s.range);
+    (hexCells[hi - s.base] as HTMLElement | undefined)?.scrollIntoView({ block: 'nearest' });
+  } else select(s.sel);
+  $('hex').focus({ preventScroll: true });
+}
+
+/** Forgets the file shown, for a page swapped in without a reload. */
+export function reset() {
+  job?.worker.terminate();
+  job = null;
+  S = null;
+  loading = null;
+  hexCells = asciiCells = [];
+  marks.sel = [];
+  marks.hov = [];
+  marks.rng = [];
+}
 const lang = () => (document.documentElement.lang === 'tr' ? 'tr' : 'en') as Lang;
-const colsFor = (el: HTMLElement) => (el.clientWidth >= 600 ? 16 : 8);
+/** Bytes per row that fit the panel, a multiple of 4 (4–48); the CSS stretches cells over the rest. */
+function colsFor(hex: HTMLElement) {
+  const probe = document.createElement('span');
+  probe.textContent = '0'.repeat(20);
+  probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre';
+  hex.append(probe);
+  const ch = probe.getBoundingClientRect().width / 20 || 8;
+  probe.remove();
+  const row = getComputedStyle(hex.querySelector('.r') ?? hex);
+  const gap = parseFloat(row.columnGap) || 16;
+  const pad = (parseFloat(row.paddingLeft) || 14) + (parseFloat(row.paddingRight) || 14);
+  const free = hex.clientWidth - pad - 2 * gap - 8 * ch; // offset column is 8 hex digits
+  const perByte = (2.6 + 1.05 + 0.8 / 8) * ch; // hex cell, ASCII cell, share of the gap after every 8
+  return Math.max(4, Math.min(48, Math.floor(free / perByte / 4) * 4));
+}
 
 /** Parses in a worker; a newer file cancels the one still being parsed. */
 function parseOff(src: Blob | ArrayBuffer): Promise<{ m: Model; b: Uint8Array }> {
@@ -89,7 +132,6 @@ export function state(): Promise<State | null> {
 function show(m: Model, b: Uint8Array, name: string | null) {
   const l = lang();
   const hex = $('hex');
-  const first = !S;
   $('viewer-wrap').hidden = false;
   S = { m, b, sel: -1, base: 0, cols: colsFor(hex), range: null };
   if (name !== null) $('read').innerHTML = readout(m, name, b.length, l);
@@ -99,7 +141,10 @@ function show(m: Model, b: Uint8Array, name: string | null) {
   $('tb').innerHTML = fieldList(m, l);
   renderHex();
   select(Math.min(1, m.fields.length - 1));
-  if (first) new ResizeObserver(resize).observe(hex);
+  if (!observed.has(hex)) {
+    observed.add(hex);
+    new ResizeObserver(resize).observe(hex);
+  }
 }
 
 function resize() {
@@ -230,6 +275,7 @@ async function openFile(file: File | undefined) {
   try {
     const { m, b } = await parseOff(file);
     busy(null);
+    opened = file;
     show(m, b, file.name);
     $('viewer-wrap').scrollIntoView({ block: 'start' });
   } catch (e) {
@@ -303,6 +349,8 @@ export async function press({ event, target, element }: Context) {
   const update = () => {
     const i = at();
     if (i !== null && (moved || i !== start)) {
+      // capture only once it is a drag: a captured plain click would land on the panel, not the byte
+      if (!moved) hex.setPointerCapture(e.pointerId);
       moved = true;
       if (!s.range || s.range.to !== i || s.range.from !== start) selectRange(start, i);
     }
@@ -327,19 +375,19 @@ export async function press({ event, target, element }: Context) {
     dragging = false;
     cancelAnimationFrame(raf);
     hex.classList.remove('drag');
-    hex.removeEventListener('pointermove', onMove);
-    hex.removeEventListener('pointerup', done);
-    hex.removeEventListener('pointercancel', done);
+    removeEventListener('pointermove', onMove);
+    removeEventListener('pointerup', done);
+    removeEventListener('pointercancel', done);
     hex.removeEventListener('touchmove', hold);
     hex.removeEventListener('contextmenu', hold);
     if (moved || touch) swallowClick();
   };
   dragging = true;
-  hex.setPointerCapture(e.pointerId);
   hex.classList.add('drag');
-  hex.addEventListener('pointermove', onMove);
-  hex.addEventListener('pointerup', done);
-  hex.addEventListener('pointercancel', done);
+  // on window: before the pointer is captured it may leave the panel and be released elsewhere
+  addEventListener('pointermove', onMove);
+  addEventListener('pointerup', done);
+  addEventListener('pointercancel', done);
   hex.addEventListener('touchmove', hold, { passive: false });
   hex.addEventListener('contextmenu', hold);
   if (touch) selectRange(start, start); // the long press itself selects the byte under the finger

@@ -1,10 +1,29 @@
 <form class="ask" id="ask" cw-on-submit="ask#send" cw-prevent="submit" aria-label="{{ t('Ask the on-device AI about the selected field', 'Seçili alanı cihazdaki yapay zekâya sorun') }}">
   <div class="ans" id="ans" hidden aria-live="polite">
-    <button type="button" class="x" cw-action="ask#hide" aria-label="{{ t('Close the answer', 'Cevabı kapat') }}">×</button>
+    <div class="ah">
+      <button type="button" class="pb" cw-action="ask#clear">{{ t('New chat', 'Yeni sohbet') }}</button>
+      <button type="button" class="x" cw-action="ask#hide" aria-label="{{ t('Hide the conversation', 'Sohbeti gizle') }}">×</button>
+    </div>
     <div id="ant"></div>
   </div>
+  <div class="prog" id="prog" hidden role="status">
+    <div class="ph"><b id="pst">{{ t('Downloading the model', 'Model indiriliyor') }}</b><span id="ppc">%0</span></div>
+    <progress id="pbar" max="1" value="0"></progress>
+    <div class="pf">
+      <span id="pgb" class="mu"></span>
+      <button type="button" class="pb" cw-action="ask#minimise">{{ t('Hide', 'Gizle') }}</button>
+      <button type="button" class="pb" cw-action="ask#cancel">{{ t('Cancel', 'İptal') }}</button>
+    </div>
+    <p class="mu ps">{{ t('Downloaded parts stay in the browser cache, so a later start continues from there.', 'İnen parçalar tarayıcı önbelleğinde kalır; sonraki açılış kaldığı yerden sürer.') }}</p>
+  </div>
+  <button type="button" class="unfold" cw-action="ask#fold" aria-label="{{ t('Show the AI assistant', 'Yapay zekâ asistanını göster') }}" title="{{ t('Show the AI assistant', 'Yapay zekâ asistanını göster') }}">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z"/></svg>
+  </button>
   <div class="bar2">
-    <span class="ctx" id="ctx" title="{{ t('The AI explains this field', 'Yapay zekâ bu alanı açıklar') }}">{{ field || t('Selected field', 'Seçili alan') }}</span>
+    <button type="button" class="fold" cw-action="ask#fold" aria-label="{{ t('Hide the AI assistant', 'Yapay zekâ asistanını gizle') }}" title="{{ t('Hide the AI assistant', 'Yapay zekâ asistanını gizle') }}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+    <button type="button" class="ctx" id="ctx" cw-action="ask#focus" title="{{ t('Show this field', 'Bu alana git') }}">{{ field || t('Selected field', 'Seçili alan') }}</button>
     <label class="vh" for="aq">{{ t('Question', 'Soru') }}</label>
     <textarea id="aq" rows="1" cw-on-keydown="ask#keys" cw-on-focusin="ask#warm"
       placeholder="{{ t('Ask about the selected field, or press Enter to explain it', 'Seçili alanı sorun ya da açıklaması için Enter’a basın') }}"></textarea>

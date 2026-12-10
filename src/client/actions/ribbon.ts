@@ -78,7 +78,7 @@ export function setZoom(z: number, anchor?: number) {
   sync();
 }
 
-/** Ctrl + wheel, which is also what a trackpad pinch sends. */
+/** Ctrl (Cmd on a Mac) + wheel; a trackpad pinch sends Ctrl + wheel. */
 export function wheel(e: WheelEvent) {
   const p = parts();
   if (!p) return;

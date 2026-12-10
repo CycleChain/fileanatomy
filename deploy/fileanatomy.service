@@ -1,0 +1,21 @@
+[Unit]
+Description=File Anatomy (static site, MCP and format requests)
+After=network.target
+
+[Service]
+User=www-data
+Group=www-data
+WorkingDirectory=/home/fileanatomy.com
+Environment=PORT=4173
+Environment=TRUST_PROXY=1
+# GITHUB_TOKEN=... for format requests (fine-grained: Issues and Contents read/write on the repo)
+EnvironmentFile=-/home/fileanatomy.com/.env
+ExecStart=/usr/local/bin/bun server.js
+Restart=always
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

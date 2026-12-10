@@ -40,6 +40,8 @@ export interface Field {
 export interface Model {
   fmt: string;
   err: string;
+  /** No parser knows this format: the bytes are shown unmapped. */
+  raw?: true;
   fields: Field[];
   groups: Group[];
 }

@@ -204,5 +204,5 @@ export function parse(b: Uint8Array, lang: Lang = 'en'): Model {
   }
   const { fields, groups, full } = B.done(b);
   if (full && !err) err = t(`Only the first ${MAX_FIELDS.toLocaleString('en-US')} fields are shown; the rest is marked unmapped.`, `Yalnızca ilk ${MAX_FIELDS.toLocaleString('tr-TR')} alan gösteriliyor; kalanı tanımsız işaretlendi.`);
-  return { fmt: name === '?' ? t('Unknown', 'Tanınmadı') : name, err, fields, groups };
+  return { fmt: name === '?' ? t('Unknown', 'Tanınmadı') : name, err, fields, groups, ...(format ? {} : { raw: true as const }) };
 }

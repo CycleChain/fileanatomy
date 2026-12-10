@@ -1,1 +1,6 @@
-<label class="open">{{ t('Open a file', 'Dosya aç') }}<input type="file" id="fi" cw-action="viewer#open"></label>
+<div class="acts">
+  <button type="button" class="ib tip" cw-action="report#open" aria-label="{{ t('Request a format we do not support yet', 'Henüz desteklemediğimiz bir formatı isteyin') }}" data-tip="{{ t('Request a format', 'Format isteyin') }}">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14h6"/></svg>
+  </button>
+  <label class="open">{{ t('Open a file', 'Dosya aç') }}<input type="file" id="fi" cw-action="viewer#open"></label>
+</div>

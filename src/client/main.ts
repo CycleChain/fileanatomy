@@ -1,4 +1,5 @@
 import { start } from 'cyclewire';
+import { fitHex, startNav } from './nav';
 
 // Pages are complete static HTML; each action's code loads only when someone reaches for it.
 start({
@@ -9,15 +10,28 @@ start({
     ribbon: () => import('./actions/ribbon'),
     search: () => import('./actions/search'),
     ask: () => import('./actions/ask'),
+    report: () => import('./actions/report'),
   },
 });
 
-// Ctrl + wheel (and trackpad pinch) over the ribbon zooms it instead of the page. The listener
+startNav();
+fitHex();
+
+// Apple keyboards zoom with Cmd; the hint and the wheel handler follow the platform.
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+if (MAC) document.documentElement.classList.add('mac');
+try {
+  if (localStorage.getItem('fold')) document.documentElement.setAttribute('data-fold', '');
+} catch {
+  // storage blocked
+}
+
+// Ctrl (Cmd on a Mac) + wheel (and trackpad pinch) over the ribbon zooms it instead of the page. The listener
 // must be non-passive to stop the browser zoom, so it lives here rather than in an action.
 window.addEventListener(
   'wheel',
   (e) => {
-    if (!e.ctrlKey || !(e.target instanceof Element) || !e.target.closest('#rib')) return;
+    if (!(e.ctrlKey || (MAC && e.metaKey)) || !(e.target instanceof Element) || !e.target.closest('#rib')) return;
     e.preventDefault();
     void import('./actions/ribbon').then((r) => r.wheel(e));
   },

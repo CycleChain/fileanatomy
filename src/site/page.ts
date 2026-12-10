@@ -6,6 +6,7 @@ import type { Lang, T } from '../core/i18n';
 import { CATEGORIES, FORMATS, parse } from '../formats';
 import type { Category, Format } from '../formats';
 import { faqFor } from '../formats/faq';
+import { specLinks, specOf, specText } from './spec';
 import { details, fieldList, hexView, legend, readout, ribbon, ruler, zoomControls } from '../view/render';
 
 export const SITE = 'https://fileanatomy.com/';
@@ -22,7 +23,67 @@ export const ogPath = (lang: Lang, slug = '') => `og/${lang}${slug ? '-' + slug 
 const edge = Edge.create();
 edge.mount(new URL('./views', import.meta.url));
 
-const ORG = { '@type': 'Organization', name: 'CycleChain', url: 'https://github.com/CycleChain' };
+/** The developer, described once per page and referenced by @id everywhere else. */
+export const CYCLECHAIN = 'https://cyclechain.io';
+const ORG_ID = CYCLECHAIN + '/#organization';
+const ORG = { '@id': ORG_ID };
+const ORGANIZATION = {
+  '@type': 'Organization',
+  '@id': ORG_ID,
+  name: 'CycleChain',
+  url: CYCLECHAIN,
+  logo: SITE + 'assets/icons/icon-512.png',
+  sameAs: ['https://github.com/CycleChain'],
+};
+const REPO = 'https://github.com/CycleChain/fileanatomy';
+/** Site-wide nodes every page carries, so the @id references on it resolve. */
+const common = (lang: Lang, t: T) => [
+  ORGANIZATION,
+  {
+    '@type': 'WebSite',
+    '@id': SITE + '#website',
+    name: 'File Anatomy',
+    url: SITE,
+    inLanguage: LANGS.map(locale),
+    description: t('Every byte of a file format, visualised and explained.', 'Dosya formatlarının her byte’ı, görsel ve açıklamalı.'),
+    publisher: ORG,
+    creator: ORG,
+  },
+  {
+    '@type': 'WebApplication',
+    '@id': SITE + '#app',
+    name: 'File Anatomy',
+    url: SITE + pathOf(lang),
+    applicationCategory: 'DeveloperApplication',
+    operatingSystem: 'Any (web browser)',
+    browserRequirements: t('Requires JavaScript. The optional AI explanations need WebGPU.', 'JavaScript gerekir. İsteğe bağlı yapay zekâ açıklamaları WebGPU ister.'),
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    isAccessibleForFree: true,
+    featureList: [
+      t('Maps every byte of a file to a named field', 'Dosyanın her byte’ını adlandırılmış bir alana eşler'),
+      t('Runs in the browser; files never leave the device', 'Tarayıcıda çalışır; dosyalar cihazdan çıkmaz'),
+      t('Hex view with byte range selection', 'Byte aralığı seçilebilen hex görünümü'),
+      t('Zoomable structure ribbon', 'Yakınlaştırılabilen yapı şeridi'),
+      t('On-device AI explanations of fields', 'Alanların cihaz üzerinde yapay zekâyla açıklanması'),
+      t('MCP server for AI assistants', 'Yapay zekâ asistanları için MCP sunucusu'),
+    ],
+    screenshot: SITE + ogPath(lang),
+    creator: ORG,
+    publisher: ORG,
+    isPartOf: { '@id': SITE + '#website' },
+  },
+  {
+    '@type': 'SoftwareSourceCode',
+    '@id': REPO,
+    name: 'File Anatomy',
+    codeRepository: REPO,
+    license: 'https://www.apache.org/licenses/LICENSE-2.0',
+    programmingLanguage: ['TypeScript', 'Rust'],
+    runtimePlatform: 'Bun',
+    author: ORG,
+    targetProduct: { '@id': SITE + '#app' },
+  },
+];
 /** JSON for a <script> block: no "</script>" can close it early. */
 const ld = (x: unknown) => JSON.stringify(x).replace(/</g, '\\u003c');
 
@@ -90,9 +151,24 @@ export function homePage(lang: Lang): Promise<string> {
     `${FORMATS.length} dosya formatının binary yapısını byte byte görün: ofsetler, boyutlar, çözülmüş değerler ve her alanın anlamı. Kendi dosyanızı açın; tarayıcınızdan çıkmaz.`,
   );
   const page = base(lang, '', title, description, 'website', [
-    { '@type': 'WebSite', '@id': SITE + '#website', name: 'File Anatomy', url: SITE + pathOf(lang), inLanguage: locale(lang), description, publisher: ORG },
-    { '@type': 'WebApplication', name: 'File Anatomy', url: SITE + pathOf(lang), applicationCategory: 'DeveloperApplication', operatingSystem: 'Any (web browser)', offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, isAccessibleForFree: true, publisher: ORG },
-    ORG,
+    ...common(lang, t),
+    {
+      '@type': 'WebPage',
+      '@id': SITE + pathOf(lang) + '#page',
+      url: SITE + pathOf(lang),
+      name: title,
+      description,
+      inLanguage: locale(lang),
+      isPartOf: { '@id': SITE + '#website' },
+      about: { '@id': SITE + '#app' },
+      publisher: ORG,
+    },
+    {
+      '@type': 'ItemList',
+      name: t('Supported file formats', 'Desteklenen dosya formatları'),
+      numberOfItems: FORMATS.length,
+      itemListElement: FORMATS.map((f, i) => ({ '@type': 'ListItem', position: i + 1, name: f.name, url: SITE + pathOf(lang, f.key), description: f.summary(t) })),
+    },
   ], t('File Anatomy: the byte structure of file formats', 'File Anatomy: dosya formatlarının byte yapısı'));
   const categories = CATEGORIES.map((c) => ({
     name: c.name(t),
@@ -110,8 +186,9 @@ export function categoryPage(lang: Lang, c: Category): Promise<string> {
   const description = `${c.summary(t)} ${formats.map((f) => f.name).join(', ')}.`;
   const url = SITE + pathOf(lang, c.key);
   const page = base(lang, c.key, title, description, 'website', [
-    { '@type': 'CollectionPage', name: c.name(t), url, inLanguage: locale(lang), description, isPartOf: { '@id': SITE + '#website' } },
-    { '@type': 'ItemList', itemListElement: formats.map((f, i) => ({ '@type': 'ListItem', position: i + 1, name: f.name, url: SITE + pathOf(lang, f.key) })) },
+    ...common(lang, t),
+    { '@type': 'CollectionPage', '@id': url + '#page', name: c.name(t), url, inLanguage: locale(lang), description, isPartOf: { '@id': SITE + '#website' }, publisher: ORG },
+    { '@type': 'ItemList', numberOfItems: formats.length, itemListElement: formats.map((f, i) => ({ '@type': 'ListItem', position: i + 1, name: f.name, url: SITE + pathOf(lang, f.key), description: f.summary(t) })) },
     crumbs([['File Anatomy', SITE + pathOf(lang)], [c.name(t), url]]),
   ], c.name(t));
   return edge.render('category', { page, ...page, category: { name: c.name(t), summary: c.summary(t), formats: formats.map((f) => card(f, lang, t)) } });
@@ -124,23 +201,55 @@ export function formatPage(lang: Lang, f: Format, bytes: Uint8Array): Promise<st
   const title = t(`${f.name} file format, byte by byte · File Anatomy`, `${f.name} dosya formatı, byte byte · File Anatomy`);
   const description = `${f.summary(t)} ${t('Every field with its offset, size, value and meaning.', 'Her alan ofseti, boyutu, değeri ve anlamıyla.')}`;
   const url = SITE + pathOf(lang, f.key);
+  const section = specOf(f.name);
   const graph: object[] = [
+    ...common(lang, t),
     {
       '@type': 'TechArticle',
+      '@id': url + '#article',
       headline: title,
       description,
       url,
+      mainEntityOfPage: url,
       inLanguage: locale(lang),
-      about: { '@type': 'Thing', name: `${f.name} (${f.mime})` },
-      keywords: [f.name, ...f.exts.map((e) => '.' + e), f.mime].join(', '),
+      about: {
+        '@type': 'Thing',
+        name: f.name,
+        alternateName: f.exts.map((e) => '.' + e),
+        identifier: f.mime,
+        description: f.summary(t),
+      },
+      articleSection: c.name(t),
+      // what the parser maps and its limits, from SPEC.md (English)
+      articleBody: specText(section),
+      isBasedOn: specLinks(section).map((l) => ({ '@type': 'CreativeWork', name: l.name, url: l.url })),
+      associatedMedia: {
+        '@type': 'MediaObject',
+        name: f.sample,
+        contentUrl: SITE + 'samples/' + f.sample,
+        encodingFormat: f.mime,
+        contentSize: `${bytes.length} B`,
+      },
+      keywords: [f.name, ...f.exts.map((e) => '.' + e), f.mime, t('file format', 'dosya formatı'), t('hex viewer', 'hex görüntüleyici')].join(', '),
       image: SITE + ogPath(lang, f.key),
       author: ORG,
       publisher: ORG,
+      isPartOf: { '@id': SITE + '#website' },
       isAccessibleForFree: true,
     },
     crumbs([['File Anatomy', SITE + pathOf(lang)], [c.name(t), SITE + pathOf(lang, c.key)], [f.name, url]]),
   ];
-  if (faq.length) graph.push({ '@type': 'FAQPage', mainEntity: faq.map((x) => ({ '@type': 'Question', name: x.q, acceptedAnswer: { '@type': 'Answer', text: x.a } })) });
+  if (faq.length)
+    graph.push({
+      '@type': 'FAQPage',
+      '@id': url + '#faq',
+      url,
+      name: t(`${f.name}: frequently asked questions`, `${f.name}: sık sorulan sorular`),
+      inLanguage: locale(lang),
+      isPartOf: { '@id': SITE + '#website' },
+      about: { '@id': url + '#article' },
+      mainEntity: faq.map((x) => ({ '@type': 'Question', name: x.q, acceptedAnswer: { '@type': 'Answer', text: x.a, author: ORG } })),
+    });
   const page = base(lang, f.key, title, description, 'article', graph, t(`Byte structure of a ${f.name} file`, `${f.name} dosyasının byte yapısı`));
   const link = page.link;
   return edge.render('format', {
