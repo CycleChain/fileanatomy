@@ -30,6 +30,7 @@ import { svg, svgMatch } from './svg';
 import { tga, tgaMatch } from './tga';
 import { dds, ddsMatch } from './dds';
 import { aac, aacMatch } from './aac';
+import { avi, aviMatch } from './avi';
 
 export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security';
 
@@ -204,11 +205,16 @@ export const FORMATS: Format[] = [
     summary: (t) => t('DirectDraw Surface texture: the "DDS " magic, a 124-byte header with the size, mip count and pixel format (FourCC or bit masks), an optional DX10 header with the DXGI format, then every mip level of every face and array slice.', 'DirectDraw Surface dokusu: "DDS " sihirli sayısı, boyutu, mip sayısını ve piksel biçimini (FourCC ya da bit maskeleri) taşıyan 124 byte’lık başlık, DXGI biçimli isteğe bağlı DX10 başlığı, ardından her yüzün ve dizi diliminin her mip seviyesi.'),
     sampleNote: (t) => t('Sample: a 16×16 DXT1 texture with five mip levels (312 bytes), written by ImageMagick for this project.', 'Örnek: beş mip seviyeli 16×16 DXT1 dokusu (312 byte); bu proje için ImageMagick ile yazıldı.'),
   },
+  {
+    key: 'avi', name: 'AVI', category: 'video', match: aviMatch, parser: avi, sample: 'avi/sample.avi', exts: ['avi'], mime: 'video/x-msvideo',
+    summary: (t) => t('Audio Video Interleave: a RIFF form of chunks. LIST hdrl holds the main header and one stream list per track (stream header, BITMAPINFOHEADER or WAVEFORMATEX), LIST movi holds the interleaved frames, and idx1 indexes them.', 'Audio Video Interleave: parçalardan oluşan bir RIFF formu. LIST hdrl ana başlığı ve her iz için bir akış listesini (akış başlığı, BITMAPINFOHEADER ya da WAVEFORMATEX), LIST movi iç içe kareleri taşır, idx1 bunları dizinler.'),
+    sampleNote: (t) => t('Sample: one second of a 16×16 MJPEG test pattern at 2 fps with 8 kHz PCM audio (18 894 bytes, most of it OpenDML padding), written by FFmpeg for this project.', 'Örnek: 2 fps hızında 16×16 MJPEG test deseni ve 8 kHz PCM sesten oluşan bir saniye (18 894 byte, çoğu OpenDML dolgusu); bu proje için FFmpeg ile yazıldı.'),
+  },
 ];
 
 /** Formats recognised by magic bytes but not parsed yet. */
 const GUESSES: [string, string][] = [
-  ['RIFF', 'RIFF (AVI)'],
+
   ['7z\xbc\xaf', '7-Zip'],
   ['\xca\xfe\xba\xbe', 'Mach-O fat binary'],
   ['Rar!', 'RAR'],

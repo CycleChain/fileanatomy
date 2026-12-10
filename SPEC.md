@@ -267,6 +267,23 @@ Limits:
 - Unknown box bodies (esds, colr, hvcC, sgpd…) are one data field
 - Handler and URL names are decoded from at most the first 512 bytes
 
+### AVI
+
+Specification: [AVI RIFF File Reference](https://learn.microsoft.com/en-us/windows/win32/directshow/avi-riff-file-reference), OpenDML AVI File Format Extensions 1.02
+
+Mapped structures:
+- RIFF and LIST chunk headers (id, size, form or list type) and pad bytes, recursively
+- avih main header: frame duration, flags, frame and stream counts, size
+- strh stream header: type, handler FourCC, scale, rate, length, sample size, frame rectangle
+- strf as BITMAPINFOHEADER for video and WAVEFORMAT(EX) for audio
+- strn names, INFO text chunks, JUNK padding, vprp, indx and dmlh as blocks
+- movi data chunks named by stream number and type (dc, db, wb, pc, tx)
+- idx1 entries: chunk id, keyframe flag, offset, size
+
+Limits:
+- At most 5 000 data chunks and 5 000 index entries are mapped one by one; the rest are one field each.
+- OpenDML super and standard indexes are not decoded.
+
 ## Archives
 
 ### ZIP

@@ -11,7 +11,7 @@ Built by [CycleChain](https://github.com/CycleChain). Site: [fileanatomy.com](ht
 Early preview, with hand-written parsers for 21 formats.
 
 <details>
-<summary><b>Supported formats (27)</b></summary>
+<summary><b>Supported formats (28)</b></summary>
 
 | Format | Category | What is mapped |
 |---|---|---|
@@ -30,6 +30,7 @@ Early preview, with hand-written parsers for 21 formats.
 | [Ogg](SPEC.md#ogg-opus-vorbis) | Audio | Stream of pages, each with a capture pattern, a granule position, a lacing table and a CRC; carries Opus, Vorbis, FLAC or Theora. |
 | [AAC](SPEC.md#aac) | Audio | ID3v2 tag, ADTS frame headers (profile, sample rate, channels, frame length), CRC, raw data blocks. |
 | [MP4](SPEC.md#mp4--iso-base-media) | Video | ISO base media file: nested boxes (ftyp, moov, mdat), each with a size and a four-character type. |
+| [AVI](SPEC.md#avi) | Video | RIFF/LIST chunks, main and stream headers, BITMAPINFOHEADER, WAVEFORMATEX, movi frames per stream, idx1 index. |
 | [ZIP](SPEC.md#zip) | Archives | Local headers, file data with CRC check, central directory, end record. |
 | [gzip](SPEC.md#gzip) | Archives | Single compressed file (RFC 1952): a small header with optional name, comment and extra field, a DEFLATE stream and a CRC-32/size trailer. |
 | [tar](SPEC.md#tar-posix-ustar--pax--gnu) | Archives | Uncompressed archive of 512-byte blocks: a header per entry with octal fields and a checksum, followed by the file data. |
