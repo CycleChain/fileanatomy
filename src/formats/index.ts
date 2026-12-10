@@ -31,6 +31,7 @@ import { tga, tgaMatch } from './tga';
 import { dds, ddsMatch } from './dds';
 import { aac, aacMatch } from './aac';
 import { avi, aviMatch } from './avi';
+import { mkv, mkvMatch, webmMatch } from './mkv';
 
 export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security';
 
@@ -209,6 +210,16 @@ export const FORMATS: Format[] = [
     key: 'avi', name: 'AVI', category: 'video', match: aviMatch, parser: avi, sample: 'avi/sample.avi', exts: ['avi'], mime: 'video/x-msvideo',
     summary: (t) => t('Audio Video Interleave: a RIFF form of chunks. LIST hdrl holds the main header and one stream list per track (stream header, BITMAPINFOHEADER or WAVEFORMATEX), LIST movi holds the interleaved frames, and idx1 indexes them.', 'Audio Video Interleave: parçalardan oluşan bir RIFF formu. LIST hdrl ana başlığı ve her iz için bir akış listesini (akış başlığı, BITMAPINFOHEADER ya da WAVEFORMATEX), LIST movi iç içe kareleri taşır, idx1 bunları dizinler.'),
     sampleNote: (t) => t('Sample: one second of a 16×16 MJPEG test pattern at 2 fps with 8 kHz PCM audio (18 894 bytes, most of it OpenDML padding), written by FFmpeg for this project.', 'Örnek: 2 fps hızında 16×16 MJPEG test deseni ve 8 kHz PCM sesten oluşan bir saniye (18 894 byte, çoğu OpenDML dolgusu); bu proje için FFmpeg ile yazıldı.'),
+  },
+  {
+    key: 'mkv', name: 'Matroska', category: 'video', match: mkvMatch, parser: mkv, sample: 'mkv/sample.mkv', exts: ['mkv', 'mka', 'mks', 'mk3d'], mime: 'video/x-matroska',
+    summary: (t) => t('Matroska: an EBML tree of elements, each a variable-length ID, size and data. The EBML header names the document type; one Segment holds SeekHead, Info, Tracks, Clusters of SimpleBlocks, Cues and Tags.', 'Matroska: her biri değişken uzunluklu kimlik, boyut ve veriden oluşan EBML öğe ağacı. EBML başlığı belge türünü söyler; tek bir Segment SeekHead, Info, Tracks, SimpleBlock’lardan oluşan Cluster’lar, Cues ve Tags taşır.'),
+    sampleNote: (t) => t('Sample: one second of a 16×16 MJPEG test pattern at 2 fps with a title tag (1 241 bytes), written by FFmpeg for this project.', 'Örnek: 2 fps hızında 16×16 MJPEG test deseninin bir saniyesi ve başlık etiketi (1 241 byte); bu proje için FFmpeg ile yazıldı.'),
+  },
+  {
+    key: 'webm', name: 'WebM', category: 'video', match: webmMatch, parser: mkv, sample: 'webm/sample.webm', exts: ['webm'], mime: 'video/webm',
+    summary: (t) => t('WebM: the Matroska EBML layout with DocType "webm" and royalty-free codecs. The map shows the header, SeekHead, Info, the VP8/VP9/AV1 and Opus/Vorbis tracks, each Cluster with its blocks, and Cues.', 'WebM: DocType "webm" ve telifsiz codec’lerle Matroska EBML düzeni. Harita başlığı, SeekHead’i, Info’yu, VP8/VP9/AV1 ve Opus/Vorbis izlerini, bloklarıyla her Cluster’ı ve Cues’u gösterir.'),
+    sampleNote: (t) => t('Sample: one second of a 16×16 VP8 test pattern with Opus audio (2 255 bytes), written by FFmpeg for this project.', 'Örnek: Opus sesli 16×16 VP8 test deseninin bir saniyesi (2 255 byte); bu proje için FFmpeg ile yazıldı.'),
   },
 ];
 

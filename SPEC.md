@@ -284,6 +284,30 @@ Limits:
 - At most 5 000 data chunks and 5 000 index entries are mapped one by one; the rest are one field each.
 - OpenDML super and standard indexes are not decoded.
 
+### Matroska
+
+Specification: [RFC 9559 Matroska](https://www.rfc-editor.org/rfc/rfc9559), [RFC 8794 EBML](https://www.rfc-editor.org/rfc/rfc8794)
+
+Mapped structures:
+- Every EBML element: ID (marker bits kept), size (variable-length, unknown size shown), data
+- About 100 named elements decoded by type: unsigned and signed integers, floats, ASCII and UTF-8 strings, dates (nanoseconds since 2001), binary
+- Master elements recursively; each child of Segment is its own region
+- SeekID with the element it points to, Duration in seconds using TimestampScale, TrackType names
+- SimpleBlock and Block: track number, relative timestamp, flags (keyframe, invisible, lacing, discardable), frame data
+- Unknown-size Segments and Clusters, ended by the next level-1 element
+
+Limits:
+- At most 20 000 elements are mapped; the rest of each element is one field.
+- Laced frames are not split, and encrypted or compressed tracks are not decoded.
+
+### WebM
+
+Specification: [WebM container guidelines](https://www.webmproject.org/docs/container/), [RFC 9559](https://www.rfc-editor.org/rfc/rfc9559)
+
+Mapped structures: the same EBML element tree as Matroska; the matcher picks WebM when DocType is `webm`.
+
+Limits: as for Matroska.
+
 ## Archives
 
 ### ZIP

@@ -28,11 +28,13 @@ import { faq as tga } from './tga';
 import { faq as dds } from './dds';
 import { faq as aac } from './aac';
 import { faq as avi } from './avi';
+import { faq as mkv } from './mkv';
+import { faq as webm } from './webm';
 
 export type { Faq };
 
 const ALL: Record<string, (t: T) => Faq[]> = {
-  bmp, class: cls, elf, flac, gif, gzip, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, webp, x509, zip, deb, svg, tga, dds, aac, avi,
+  bmp, class: cls, elf, flac, gif, gzip, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, webp, x509, zip, deb, svg, tga, dds, aac, avi, mkv, webm,
 };
 
 /** The FAQ of a format in the translator's language; empty when it has none. */
