@@ -1,4 +1,5 @@
 import type { Context } from 'cyclewire';
+import { repeatCut } from '../repeat';
 import type { ChatCompletionMessageParam, MLCEngineInterface } from '@mlc-ai/web-llm';
 import { esc, H2 } from '../../core/bytes';
 import { translator } from '../../core/i18n';
@@ -267,12 +268,19 @@ async function answer() {
   const pane = $('ans');
   pane.scrollTop = pane.scrollHeight;
   try {
-    const chunks = await e.chat.completions.create({ messages, stream: true, temperature: 0.3, max_tokens: LENGTHS[lengthNow()].tokens });
+    // the penalties keep small models from looping; repeatCut stops one that loops anyway
+    const chunks = await e.chat.completions.create({ messages, stream: true, temperature: 0.3, frequency_penalty: 0.4, presence_penalty: 0.2, max_tokens: LENGTHS[lengthNow()].tokens });
     for await (const c of chunks) {
       if (mine !== gen) return; // cleared or another page: clear() already interrupted the engine
       // follow the answer unless the reader scrolled up to read something earlier
       const atEnd = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 48;
       out.textContent += c.choices[0]?.delta.content ?? '';
+      const cut = repeatCut(out.textContent ?? '');
+      if (cut >= 0) {
+        out.textContent = (out.textContent ?? '').slice(0, cut).trimEnd();
+        await e.interruptGenerate();
+        break;
+      }
       if (atEnd) pane.scrollTop = pane.scrollHeight;
     }
     if (mine === gen) history.push(turn, { role: 'assistant', content: out.textContent ?? '' });
