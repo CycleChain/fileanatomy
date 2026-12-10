@@ -1,7 +1,8 @@
 <form class="ask" id="ask" cw-on-submit="ask#send" cw-prevent="submit" aria-label="{{ t('Ask the on-device AI about the selected field', 'Seçili alanı cihazdaki yapay zekâya sorun') }}">
   <div class="ans" id="ans" hidden aria-live="polite">
     <div class="ah">
-      <button type="button" class="pb" cw-action="ask#clear">{{ t('New chat', 'Yeni sohbet') }}</button>
+      <b class="at">{{ t('On-device AI', 'Cihazdaki yapay zekâ') }}</b>
+      <button type="button" class="pb anew" cw-action="ask#clear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>{{ t('New chat', 'Yeni sohbet') }}</button>
       <button type="button" class="x" cw-action="ask#hide" aria-label="{{ t('Hide the conversation', 'Sohbeti gizle') }}">×</button>
     </div>
     <div id="ant"></div>
@@ -56,7 +57,10 @@
       </div>
     </fieldset>
     <div class="aset">
-      <label class="lg" for="amodel">{{ t('Model', 'Model') }}</label>
+      <div class="lgr">
+        <label class="lg" for="amodel">{{ t('Model', 'Model') }}</label>
+        <button type="button" class="pb adef" id="adef" cw-action="aiset#reset" hidden>{{ t('Use the default model', 'Varsayılan modeli seç') }}</button>
+      </div>
       <select id="amodel" cw-on-change="ask#model" placeholder="{{ t('Search by name or size, e.g. qwen, 3B', 'Ada ya da boyuta göre ara, örn. qwen, 3B') }}">
         @each(m in models)
         <option value="{{ m.id }}" data-gb="{{ m.gb }}" data-card="{{ m.card }}" data-name="{{ m.name }}" data-quant="{{ m.quant }}"{{{ m.id === defaultModel ? ' data-rec="' + t('recommended', 'önerilen') + '"' : '' }}} {{ m.id === defaultModel ? 'selected' : '' }}>{{ m.name }} {{ m.quant }} · {{ m.gb }} GB{{ m.id === defaultModel ? ' · ' + t('recommended', 'önerilen') : '' }}</option>

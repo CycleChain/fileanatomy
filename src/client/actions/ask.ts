@@ -115,6 +115,7 @@ function load(): Promise<MLCEngineInterface> {
     llm = w;
     reset();
     document.documentElement.dataset.ai = 'on';
+    document.documentElement.dataset.aimodel = id; // the settings mark it as the loaded model
     try {
       localStorage.setItem(KEY, 'on');
     } catch {
@@ -127,6 +128,7 @@ function load(): Promise<MLCEngineInterface> {
     if (gen !== loads) throw err; // a newer load owns the page state now
     engine = null;
     delete document.documentElement.dataset.ai;
+    delete document.documentElement.dataset.aimodel;
     reset();
     if (!(err instanceof DOMException && err.name === 'AbortError')) say(`<p class="warn">${esc(err instanceof Error ? err.message : String(err))}</p>`);
     throw err;
@@ -312,6 +314,7 @@ export function model({ element }: Context) {
   llm = null;
   loadedModel = '';
   delete document.documentElement.dataset.ai;
+  delete document.documentElement.dataset.aimodel;
   const go = document.getElementById('ago');
   if (go) go.querySelector('.off')!.textContent = t('Enable AI', 'Yapay zekâyı aç');
   if (job) {
