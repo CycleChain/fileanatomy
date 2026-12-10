@@ -28,6 +28,13 @@ export function reader(b: Uint8Array, littleEndian: boolean): Reader {
   };
 }
 
+/** True when b holds the Latin-1 string `sig` at offset `o`. */
+export const at = (b: Uint8Array, o: number, sig: string) => {
+  if (o + sig.length > b.length) return false;
+  for (let i = 0; i < sig.length; i++) if (b[o + i] !== sig.charCodeAt(i)) return false;
+  return true;
+};
+
 export const hx = (x: Int) => '0x' + x.toString(16).toUpperCase();
 export const pad = (x: number) => String(x).padStart(2, '0');
 export const by = (x: Int) => x + ' byte';

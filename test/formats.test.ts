@@ -1,22 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import type { Model } from '../src/core/model';
-import { parse } from '../src/formats';
-import { hexView } from '../src/view/render';
-
-const load = async (name: string) => new Uint8Array(await Bun.file(`samples/${name}`).arrayBuffer());
-const field = (m: Model, name: string) => m.fields.find((f) => f.name === name);
-
-/** The invariant the viewer relies on: sorted, contiguous, non-empty fields covering every byte. */
-export function expectCoverage(m: Model, size: number) {
-  let end = 0;
-  for (const f of m.fields) {
-    expect(f.o).toBe(end);
-    expect(f.n).toBeGreaterThan(0);
-    expect(m.groups[f.gi]).toBeDefined();
-    end = f.o + f.n;
-  }
-  expect(end).toBe(size);
-}
+import { FORMATS, parse } from '../src/formats';
+import { expectCoverage, field, load, mutations } from './helpers';
+import { translator } from '../src/core/i18n';
+import { builder, MAX_FIELDS } from '../src/core/model';
+import { hexView, ribbon, RIBBON_MAX, ribbonStep } from '../src/view/render';
 
 describe('samples', () => {
   test('PNG: chunks, IHDR and CRCs', async () => {
@@ -65,8 +52,8 @@ describe('samples', () => {
   });
 
   test('Turkish gives the same structure with Turkish text', async () => {
-    for (const name of ['sample.png', 'sample.zip', 'exit42.elf']) {
-      const b = await load(name);
+    for (const { sample } of FORMATS) {
+      const b = await load(sample);
       const en = parse(b, 'en');
       const tr = parse(b, 'tr');
       expect(tr.fields.map((f) => [f.o, f.n, f.k])).toEqual(en.fields.map((f) => [f.o, f.n, f.k]));
@@ -78,17 +65,37 @@ describe('samples', () => {
 });
 
 describe('hostile input', () => {
+  test('every sample is detected as its own format', async () => {
+    for (const f of FORMATS) {
+      const m = parse(await load(f.sample));
+      expect(m.fmt).toBe(f.name);
+      expect(m.err).toBe('');
+    }
+  });
+
   test('every truncation of every sample parses without throwing and stays covered', async () => {
-    for (const name of ['sample.png', 'sample.zip', 'exit42.elf']) {
-      const b = await load(name);
-      for (let n = 0; n <= b.length; n++) expectCoverage(parse(b.subarray(0, n)), n);
+    for (const { sample } of FORMATS) {
+      const b = await load(sample);
+      // large samples: check every byte of the first 4 KB, then every 61st length
+      for (let n = 0; n <= b.length; n += n < 4096 ? 1 : 61) {
+        const m = parse(b.subarray(0, n));
+        expectCoverage(m, n);
+        expect(m.err).not.toStartWith('Parsing stopped');
+      }
+    }
+  });
+
+  test('corrupted samples never hang or throw out of a parser', async () => {
+    for (const { sample } of FORMATS) {
+      const b = await load(sample);
+      for (const c of mutations(b, 300)) expectCoverage(parse(c), c.length);
     }
   });
 
   test('unknown formats become one raw region', () => {
-    const b = new TextEncoder().encode('%PDF-1.7 hello');
+    const b = new Uint8Array([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c, 0, 4, 1, 2, 3]);
     const m = parse(b);
-    expect(m.fmt).toBe('PDF');
+    expect(m.fmt).toBe('7-Zip');
     expect(m.err).not.toBe('');
     expectCoverage(m, b.length);
   });
@@ -103,5 +110,30 @@ describe('hostile input', () => {
     const html = hexView(parse(b), b, 0, 16, 'en');
     expect(html).not.toContain('<img');
     expect(html).toContain('&lt;');
+  });
+});
+
+describe('large files', () => {
+  const regions = (count: number) => {
+    const B = builder(translator('en'));
+    for (let i = 0; i < count; i++) {
+      B.group('r' + i);
+      B.add(i * 4, 4, 'dat', 'x');
+    }
+    return B.done(new Uint8Array(count * 4));
+  };
+
+  test('the ribbon draws at most RIBBON_MAX segments and marks the selected one', () => {
+    const m = { fmt: '', err: '', ...regions(2000) };
+    const html = ribbon(m, 1999);
+    const step = ribbonStep(m);
+    expect(html.match(/class="seg/g)!.length).toBeLessThanOrEqual(RIBBON_MAX);
+    expect(html).toContain(`seg on" type=button data-g=${Math.floor(1999 / step) * step} `);
+  });
+
+  test('field count is capped and reported', () => {
+    const out = regions(MAX_FIELDS + 10);
+    expect(out.full).toBe(true);
+    expect(out.fields.filter((f) => f.k !== 'gap')).toHaveLength(MAX_FIELDS);
   });
 });

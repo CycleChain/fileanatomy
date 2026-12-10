@@ -3,7 +3,7 @@ import { LANGS, translator } from '../core/i18n';
 import type { Lang, T } from '../core/i18n';
 import { CATEGORIES, FORMATS, parse } from '../formats';
 import type { Category, Format } from '../formats';
-import { details, fieldList, hexView, legend, readout, ribbon, ruler } from '../view/render';
+import { details, fieldList, hexView, legend, readout, ribbon, ruler, zoomControls } from '../view/render';
 
 export const SITE = 'https://fileanatomy.com/';
 
@@ -42,6 +42,11 @@ ${alternates}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="manifest" href="${link('manifest.webmanifest')}">
+<link rel="icon" type="image/png" sizes="32x32" href="${link('assets/icons/icon-32.png')}">
+<link rel="apple-touch-icon" href="${link('assets/icons/icon-180.png')}">
+<meta name="theme-color" content="#e9eaec" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141517" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="${link('assets/style.css')}">
 <script type="module" src="${link('assets/main.js')}"></script>
 </head>
@@ -73,7 +78,7 @@ function viewer(lang: Lang, opts: { src?: string; name?: string; bytes?: Uint8Ar
 <section class="band" style="padding-top:4px">
   <div class="rib" id="rib" aria-label="${t('File structure', 'Dosya yapısı')}" cw-action="viewer#pick">${m ? ribbon(m, sel) : ''}</div>
   <div class="ruler" id="ruler">${bytes ? ruler(bytes.length, lang) : ''}</div>
-  <div class="leg">${legend(lang)}</div>
+  <div class="legrow"><div class="leg">${legend(lang)}</div>${zoomControls(lang)}</div>
   <p class="read" id="read">${m && bytes ? readout(m, opts.name!, bytes.length, lang, opts.note) : ''}</p>
 </section>
 <main class="band" style="padding-top:0" id="viewer"${opts.src ? ` data-src="${opts.src}"` : ''}>

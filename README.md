@@ -8,15 +8,46 @@ Built by [CycleChain](https://github.com/CycleChain). Site: [fileanatomy.com](ht
 
 ## Status
 
-Early preview, with hand-written parsers for PNG, ZIP and ELF.
+Early preview, with hand-written parsers for 21 formats.
 
-- Formats are grouped by category: images (PNG), archives (ZIP), executables (ELF).
+<details>
+<summary><b>Supported formats (21)</b></summary>
+
+| Format | Category | What is mapped |
+|---|---|---|
+| [PNG](SPEC.md#png) | Images | Signature, chunks with CRC-32 check, IHDR fields, text chunks. |
+| [JPEG](SPEC.md#jpeg) | Images | Marker segments of a JPEG/JFIF file: SOI, APP0 JFIF header, APP1 Exif (TIFF IFDs with tag names and values, thumbnail), comments, quantization and Huffman tables, frame and scan headers, entropy-coded scan data with restart markers, EOI and trailing data. |
+| [GIF](SPEC.md#gif) | Images | Blocks of a GIF87a/89a file: header, logical screen descriptor, global and local colour tables, graphic control, comment, plain text and application extensions (NETSCAPE loop count), image descriptors, LZW image data and the trailer. |
+| [WebP](SPEC.md#webp) | Images | Google image format in a RIFF container: VP8 lossy or VP8L lossless data, with optional alpha, animation and metadata chunks. |
+| [BMP](SPEC.md#bmp) | Images | Windows bitmap: a file header, a DIB header that names its version, an optional colour table and rows of pixels. |
+| [ICO](SPEC.md#ico--cur) | Images | Windows icon or cursor: a directory of sizes, each pointing to a BMP-style image or a full PNG. |
+| [WAV](SPEC.md#wav) | Audio | Uncompressed audio in a RIFF container: a fmt chunk describing the samples, then a data chunk, plus optional metadata chunks. |
+| [FLAC](SPEC.md#flac) | Audio | Lossless audio: metadata blocks (STREAMINFO, tags, seek table) followed by frames, each with a CRC-8 header and a CRC-16 trailer. |
+| [MP3](SPEC.md#mp3) | Audio | MPEG audio: an ID3v2 tag with text frames, then self-contained frames, each starting with a 4-byte sync header, and an optional ID3v1 tag at the end. |
+| [Ogg](SPEC.md#ogg-opus-vorbis) | Audio | Stream of pages, each with a capture pattern, a granule position, a lacing table and a CRC; carries Opus, Vorbis, FLAC or Theora. |
+| [MP4](SPEC.md#mp4--iso-base-media) | Video | ISO base media file: nested boxes (ftyp, moov, mdat), each with a size and a four-character type. |
+| [ZIP](SPEC.md#zip) | Archives | Local headers, file data with CRC check, central directory, end record. |
+| [gzip](SPEC.md#gzip) | Archives | Single compressed file (RFC 1952): a small header with optional name, comment and extra field, a DEFLATE stream and a CRC-32/size trailer. |
+| [tar](SPEC.md#tar-posix-ustar--pax--gnu) | Archives | Uncompressed archive of 512-byte blocks: a header per entry with octal fields and a checksum, followed by the file data. |
+| [ELF](SPEC.md#elf) | Executables | Identification, ELF header, program headers, section headers and contents. |
+| [PE / EXE](SPEC.md#pe--exe-windows) | Executables | Windows executables and DLLs: MS-DOS header and stub, Rich header, COFF and optional headers, data directories, section table, imports and the image checksum. |
+| [Mach-O](SPEC.md#mach-o) | Executables | macOS and iOS 64-bit binaries: mach_header_64, load commands, segments and sections, symbol and string tables, chained fixups and the embedded code signature. |
+| [WebAssembly](SPEC.md#webassembly) | Executables | WebAssembly binary module: the \0asm header, then every section (type, import, function, table, memory, global, export, start, element, datacount, code, data, tag, custom) with its id and LEB128 size, decoded entries, function signatures, typed references, constant init expressions, function bodies and the debug name section. |
+| [Java class](SPEC.md#java-class) | Executables | Java class file: magic, version (mapped to the Java release), every constant pool entry with resolved references, class flags, this/super class and interfaces, each field and method with its access flags and descriptor, and attributes such as Code, ConstantValue, LineNumberTable and SourceFile. |
+| [PDF](SPEC.md#pdf) | Documents | PDF document: header and binary marker, indirect objects with dictionaries and streams, cross-reference table entries checked against object offsets, trailer, startxref and %%EOF. |
+| [SQLite](SPEC.md#sqlite-3) | Databases | SQLite 3 database: 100-byte header, b-tree pages with cell pointers, cells, records and column values, overflow chains, freelist trunk and leaf pages, pointer-map pages. |
+
+Details and limits per format: [SPEC.md](SPEC.md).
+
+</details>
+
+- Formats are grouped by category: images, audio, video, archives, executables, documents, databases.
 - Each format page shows a sample; open or drop your own file on any page. Files never leave the browser.
 - Click a byte, a field or a block in the structure ribbon to see its offset, size, value and description.
 - Unrecognised formats are shown as raw hex with a best-guess format name.
 - English by default (`/`), Turkish under `/tr/`. Light, dark or system theme.
 
-Known limits: no ZIP64, the hex view pages through 16 KB windows, and the field list stops at 3000 rows.
+Known limits: the hex view pages through 16 KB windows, the field list stops at 3000 rows and a file shows at most 200,000 fields. Per-format limits are in [SPEC.md](SPEC.md).
 
 ## How it works
 

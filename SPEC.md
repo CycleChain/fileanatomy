@@ -1,0 +1,391 @@
+# File Anatomy format reference
+
+What each parser maps, the specification it follows, and its known limits. Every limit also appears in the code as a `shortcut:` comment.
+
+## Images
+
+### PNG
+
+[PNG specification (W3C, 3rd edition)](https://www.w3.org/TR/png-3/)
+
+- 8-byte signature
+- Every chunk: length, type (with the meaning of each letter's case), data, CRC-32 recomputed and compared
+- IHDR: width, height, bit depth, colour type, compression, filter, interlace
+- tEXt: keyword, separator, Latin-1 text
+- Other chunks: data as one field, with a description for the common types
+
+Limits:
+- Compressed IDAT data is not inflated.
+- zTXt and iTXt are shown as one data field.
+
+### JPEG
+
+[ITU-T T.81](https://www.w3.org/Graphics/JPEG/itu-t81.pdf), [JFIF 1.02](https://www.w3.org/Graphics/JPEG/jfif3.pdf), [Exif 2.32 (CIPA DC-008)](https://www.cipa.jp/std/documents/e/DC-008-Translation-2019-E.pdf)
+
+- Markers and fill bytes; segment length
+- APP0 JFIF: version, density units and values, RGB thumbnail
+- APP1 Exif: byte order, TIFF magic, IFD0/IFD1 and Exif/GPS/Interop IFDs (tag, type, count, inline value or offset, out-of-line value), JPEG thumbnail
+- Other APPn: null-terminated identifier and data
+- COM text, DQT tables (8- and 16-bit), DHT class/id, code counts and symbols
+- SOFn: precision, size, components with sampling factors and table ids
+- SOS: components with DC/AC tables, spectral range, successive approximation
+- DRI restart interval
+- Entropy-coded scan data (one field, RST count), EOI, data after EOI
+
+Limits:
+- Exif bytes no IFD entry points at (padding, MakerNote internals) stay as gaps.
+- Stray non-0xFF bytes between segments end the walk; the rest stays unmapped.
+- At most 100 000 segments and 16 IFDs; DQT/DHT at most 64 tables per segment.
+
+### GIF
+
+[GIF89a specification (W3C copy)](https://www.w3.org/Graphics/GIF/spec-gif89a.txt)
+
+- Header: signature and version
+- Logical screen descriptor: canvas size, packed flags, background index, aspect ratio
+- Global and local colour tables
+- Graphic control extension: disposal, transparency flag, delay, transparent index
+- Application extension: identifier, authentication code, NETSCAPE2.0/ANIMEXTS1.0 loop count, other data
+- Comment and plain text extensions, unknown extensions as sub-blocks
+- Image descriptor: position, size, flags; LZW minimum code size; LZW sub-blocks as one field; block terminators
+- Trailer and data after it
+
+Limits:
+- A comment's value shows only its first sub-block's text.
+- LZW data is not decompressed.
+- At most 100 000 blocks.
+
+### WebP
+
+Spec: [WebP Container Specification](https://developers.google.com/speed/webp/docs/riff_container) (RFC 9649)
+
+Maps:
+- RIFF header: `RIFF`, size (compared with the file), `WEBP` form type
+- Chunks: ID, size, data, pad byte for odd sizes; trailing bytes after the RIFF size
+- VP8X: feature flags (ICC, alpha, Exif, XMP, animation), canvas width/height (minus one)
+- VP8: frame tag (key frame, version, first partition size), start code 9D 01 2A (checked), 14-bit width/height with scale
+- VP8L: 0x2F signature (checked), packed width/height/alpha/version
+- ALPH: compression (none, lossless, invalid), filter, preprocessing bits
+- ANIM: background colour, loop count; ANMF: position, size, duration, blend/dispose flags, nested image chunks
+- ICCP, EXIF as data, XMP as text
+
+Limits:
+- VP8 partitions and VP8L transforms are one field each.
+- At most 10,000 chunks (MAX_CHUNKS); ANMF nesting depth capped at 2.
+
+### BMP
+
+Spec: [Microsoft BITMAPINFOHEADER / BITMAPV5HEADER](https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-structures)
+
+Maps:
+- BITMAPFILEHEADER: `BM` signature, file size (compared with the real size), reserved words, pixel data offset
+- DIB header by size: BITMAPCOREHEADER (12), BITMAPINFOHEADER (40), V2/V3 (52/56), V4 (108: masks, colour space, endpoints, gamma), V5 (124: rendering intent, profile offset/size)
+- Signed height (bottom-up vs top-down), compression names (BI_RGB, RLE, BITFIELDS, JPEG, PNG, ALPHABITFIELDS, CMYK)
+- BI_BITFIELDS / BI_ALPHABITFIELDS masks after a 40-byte header
+- Colour table: one field per entry (as #RRGGBB) up to 256 entries, one field beyond that; never past the pixel data offset; none for bpp 0 (JPEG/PNG)
+- Embedded (MBED) ICC profile or linked (LINK) profile file name for V5
+- Pixel array as one field with row stride; trailing bytes after it
+
+Limits:
+- Header bytes past the known fields (OS/2 2.x, future versions) are one field.
+- Compressed pixel data (RLE, JPEG, PNG) is not decoded.
+
+### ICO / CUR
+
+Spec: [Microsoft Icons (ICONDIR / ICONDIRENTRY)](https://learn.microsoft.com/en-us/previous-versions/ms997538(v=msdn.10))
+
+Maps:
+- ICONDIR: reserved, type (1 icon, 2 cursor), image count
+- ICONDIRENTRY: width/height (0 = 256), palette colours, reserved, planes/bpp or cursor hotspot X/Y, data size, data offset
+- BMP images: DIB header (shared with the BMP parser, height = XOR + AND), colour table, XOR colour bitmap, AND transparency mask; all kept inside the entry's declared size
+- PNG images: mapped by the PNG parser at their offset (chunks, CRC-32 checked)
+
+Limits:
+- At most 1024 directory entries are read (MAX_IMAGES).
+- Images sharing an offset are mapped once; overlapping images keep the first fields.
+
+## Audio
+
+### WAV
+
+Spec: [Microsoft RIFF / WAVE (Multimedia Programming Interface and Data Specifications 1.0)](https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/WAVE/Docs/riffmci.pdf), [WAVE_FORMAT_EXTENSIBLE](https://learn.microsoft.com/en-us/windows/win32/api/mmreg/ns-mmreg-waveformatextensible)
+
+- RIFF header: signature, RIFF size (compared with the file size), WAVE form type
+- Chunk header for every chunk: ID, size, odd-size pad byte
+- `fmt `: format tag, channels, sample rate, byte rate, block align, bits per sample, extension size; EXTENSIBLE valid bits, channel mask, sub-format GUID
+- `data`: one field with frame count and duration
+- `LIST`: list type, sub-chunks (INFO decoded as text: title, artist, software…), remaining list bytes
+- `fact`: sample length
+- Other chunks (cue, smpl, bext, iXML, id3, JUNK…): one described data field each
+
+Limits:
+- RF64/BW64 (ds64 64-bit sizes) are not parsed; upgrade when files over 4 GB matter
+- At most 10 000 chunks and 1 000 LIST sub-chunks are mapped (the rest of a LIST is one field)
+
+### FLAC
+
+Spec: [RFC 9639 – Free Lossless Audio Codec (FLAC)](https://www.rfc-editor.org/rfc/rfc9639)
+
+- `fLaC` signature
+- Metadata block header: last-block flag + type, 24-bit length
+- STREAMINFO: min/max block size, min/max frame size, bit-packed sample rate / channels / bits / total samples (one field), MD5
+- SEEKTABLE: every seek point (sample, offset, samples; placeholders marked)
+- VORBIS_COMMENT: vendor string, comment count, each NAME=value (little-endian lengths)
+- PICTURE: type (all 21 ID3 picture types), MIME, description, dimensions, depth, colours, picture data
+- APPLICATION: ID + data; PADDING and CUESHEET as one field
+- Frames: sync + blocking strategy, block size / sample rate, channels / sample size, coded frame or sample number, explicit size/rate bytes, CRC-8 (recomputed), subframes, CRC-16 (recomputed, valid/MISMATCH)
+- Frame boundaries: a valid header (CRC-8) preceded by bytes whose CRC-16 matches; bytes before the first valid header are one field
+
+Limits:
+- CUESHEET contents are one field; upgrade when cue sheets need a per-track view
+- Only the first 5 000 frames are mapped one by one, the rest is one field; upgrade with paging in the viewer
+- Subframes (prediction, residual) are not decoded
+- After false syncs exhaust a scan budget (4× file size), the next valid CRC-8 header is taken as the boundary
+
+### MP3
+
+Spec: [ISO/IEC 11172-3 and 13818-3 (MPEG audio)](https://www.iso.org/standard/22412.html), [ID3v2.3](https://id3.org/id3v2.3.0), [ID3v2.4](https://id3.org/id3v2.4.0-structure), [ID3v1](https://id3.org/ID3v1)
+
+- ID3v2 header: signature, version, flags, syncsafe size; extended header as one field; footer (2.4)
+- ID3v2 frames (2.2, 2.3, 2.4): ID, size, flags; text frames and WXXX (encoding + decoded text), URL frames, COMM/USLT (encoding, language, text), APIC/PIC (encoding, MIME, picture type, description, picture data); padding
+- MPEG frame header split into sync/version/layer, bitrate/sample rate/padding, channel mode
+- CRC-16 when protected (recomputed for Layer III), Layer III side information, audio data
+- Xing/Info VBR header in the first frame: flags, frame count, byte count, seek TOC, quality, LAME encoder string and tag
+- Lost sync: bytes up to the next valid header (or trailing bytes too short for one) become one non-audio field
+- ID3v1/1.1 tag: title, artist, album, year, comment, track, genre
+
+Limits:
+- Free-format bitrate (index 0) is rejected; upgrade if such files show up
+- Unsynchronised ID3v2 tags are mapped as stored, without undoing the 0xFF 0x00 escaping
+- Layer I/II CRCs are not checked
+- LAME tag fields (gain, delays, CRCs) are one field; upgrade for gapless-playback details
+- APEv2 tags, VBRI headers and ID3v2 tags at the end of the file stay unmapped
+- Only the first 5 000 frames are mapped one by one, the rest is one field with a frame count
+
+### Ogg (Opus, Vorbis)
+
+Spec: [RFC 3533 (Ogg encapsulation)](https://www.rfc-editor.org/rfc/rfc3533), [RFC 7845 (Ogg Opus)](https://www.rfc-editor.org/rfc/rfc7845), [RFC 6716 §3.1 (Opus TOC)](https://www.rfc-editor.org/rfc/rfc6716), [Vorbis I spec](https://xiph.org/vorbis/doc/Vorbis_I_spec.html).
+
+Mapped structures:
+- Page header: capture pattern `OggS`, version, header type flags (continued, BOS, EOS), granule position, serial number, page sequence, CRC-32, segment count, lacing table
+- Page CRC (polynomial 0x04C11DB7, not reflected) recomputed and shown as valid/MISMATCH
+- Packets split from the lacing table, including packets that continue across pages
+- `OpusHead`: version, channels, pre-skip, input rate, output gain, mapping family
+- `OpusTags` and Vorbis comment header: vendor and each comment
+- Vorbis identification header: channels, rate, signed bit rates, block sizes, framing bit; setup header magic
+- Opus audio packets: TOC byte (config, mode, bandwidth, frame duration, stereo, frame count)
+- Junk between pages is skipped by searching for the next `OggS`
+
+Limits:
+- At most 10 000 pages (to stay under the viewer's field limit); later pages are one "Not listed" field
+- Codec headers are decoded only when the packet sits wholly in one page
+- Vorbis setup codebooks and FLAC/Theora/Speex headers are one data field; only the codec is named
+- Junk between pages stays an unmapped region
+
+## Video
+
+### MP4 / ISO base media
+
+Spec: [ISO/IEC 14496-12 (ISO base media file format)](https://www.iso.org/standard/83102.html), QuickTime File Format for `meta` and sound description quirks.
+
+Mapped structures:
+- Box header: 32-bit size, type, 64-bit `largesize` (size 1), size 0 to end of parent, `uuid` extended type
+- Containers walked recursively: moov, trak, edts, mdia, minf, dinf, stbl, udta, mvex, moof, traf, mfra, meta, dref, stsd, sample entries
+- `ftyp`/`styp`: major brand, minor version, compatible brands
+- `mvhd`, `tkhd`, `mdhd` (version 0 and 1): times (1904 epoch), timescale, duration, rate, volume, matrix, track ID, width/height (16.16), language
+- `hdlr`, `vmhd`, `smhd` (signed balance), `url `, `pasp`, `btrt`
+- Visual (avc1, hvc1, av01, vp09…) and audio (mp4a, Opus, fLaC…) sample entries, including QuickTime sound description versions 1 and 2; `avcC` profile, level, NAL length size
+- Tables `stts`, `ctts`, `stss`, `stsc`, `stsz`, `stco`, `co64`, `elst` (signed media time): entry count plus one field with the first entries decoded
+- `mdat`, `free`/`skip`: one field each
+
+Limits:
+- Fragment boxes (moof/traf/trun) and mdat samples are shown as data blocks, not per sample
+- At most 50 000 boxes and depth 16; the rest is one "Not listed" field
+- Unknown box bodies (esds, colr, hvcC, sgpd…) are one data field
+- Handler and URL names are decoded from at most the first 512 bytes
+
+## Archives
+
+### ZIP
+
+[PKWARE APPNOTE.TXT](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)
+
+- Local file headers: version, flags, method, DOS time and date, CRC-32, sizes, name, extra field, file data
+- CRC-32 checked for stored (uncompressed) entries
+- Data descriptors (with or without signature)
+- Central directory entries: made-by system and version, attributes, Unix mode, local header offset, comment
+- End of central directory record and archive comment
+
+Limits:
+- ZIP64 records are not followed.
+- Without an end of central directory record, local headers are walked in order.
+- At most 5000 entries.
+
+### gzip
+
+Specification: [RFC 1952 – GZIP file format](https://www.rfc-editor.org/rfc/rfc1952)
+
+Mapped structures:
+- Member header: ID1 ID2, CM, FLG (decoded bits), MTIME, XFL, OS
+- FEXTRA: XLEN and each subfield (SI1 SI2, LEN, data)
+- FNAME and FCOMMENT zero-terminated strings
+- FHCRC header CRC-16, recomputed and shown as valid/MISMATCH
+- DEFLATE stream as one field, with BFINAL/BTYPE of the first block
+- Trailer: CRC-32 and ISIZE
+
+Limits:
+- The end of the DEFLATE stream is not found by inflating: the last 8 bytes are taken as the trailer, so concatenated members stay inside the data field.
+- The trailer CRC-32 and ISIZE are shown but not checked, as that needs the inflated data.
+
+### tar (POSIX ustar / pax / GNU)
+
+Specification: [POSIX.1-2017 pax – ustar Interchange Format](https://pubs.opengroup.org/onlinepubs/9699919799/utilities/pax.html#tag_20_92_13_06), [GNU tar header format](https://www.gnu.org/software/tar/manual/html_node/Standard.html)
+
+Mapped structures:
+- 512-byte header: name, mode, uid, gid, size, mtime, checksum (recomputed, valid/MISMATCH), typeflag, linkname
+- ustar part: magic, version, uname, gname, devmajor, devminor, prefix, padding
+- Old GNU headers (`ustar  \0`): atime, ctime and the sparse/multi-volume area; pre-POSIX (V7) headers get one padding field
+- Octal numbers and GNU base-256 numbers
+- File data and padding to the next 512-byte boundary
+- PAX extended/global headers ('x', 'g'): each `length key=value` record; `path` renames and `size` resizes the next entry
+- GNU long name/link ('L', 'K')
+- Two end-of-archive zero blocks, record padding, trailing data
+
+Limits:
+- Entries past 20000 show as trailing data.
+- Sparse files (GNU 'S') are shown as plain data; their extension blocks are not followed.
+- Long names and PAX values are decoded up to 4096 bytes.
+
+## Executables
+
+### ELF
+
+[System V ABI / ELF specification](https://refspecs.linuxfoundation.org/elf/gabi4+/contents.html)
+
+- e_ident: magic, class, byte order, version, OS ABI, padding
+- ELF header: type, machine, entry point, table offsets and sizes
+- Program headers: type, flags (RWX), offsets, addresses, sizes, alignment (32- and 64-bit layouts)
+- Section headers with names from .shstrtab, and each section's contents
+
+Limits:
+- At most 256 program headers and 512 sections.
+- Symbol and relocation tables are shown as one field per section.
+
+### PE / EXE (Windows)
+
+Spec: [Microsoft PE Format](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)
+
+- DOS header (`e_magic` … `e_lfanew`); for plain MS-DOS files the relocation table and load module
+- DOS stub with its message, and the Rich header (DanS block, tool entries, “Rich” + XOR key, key verified as the Rich checksum)
+- PE signature and COFF file header (machine, sections, timestamp, characteristics)
+- Optional header, PE32 and PE32+, read only within `SizeOfOptionalHeader`; `CheckSum` verified (valid / MISMATCH / not set)
+- 16 data directories (RVA + size; the certificate entry as a file offset)
+- Section table and each section's raw data
+- Import directory: descriptors, DLL names, ILT/IAT entries (by name or ordinal), hint/name entries
+- Authenticode certificate table (WIN_CERTIFICATE headers + blob)
+- COFF symbol table and string table, overlay past the last section, zero alignment padding
+
+Limits:
+- Long section names (`/123` into the COFF string table) are shown as-is.
+- Exports, resources, base relocations and debug data are not decoded; they stay inside their section field.
+- The PE checksum assumes an even `e_lfanew` (CheckSum field 2-byte aligned).
+
+### Mach-O
+
+Spec: [Apple `mach-o/loader.h`](https://github.com/apple-oss-distributions/xnu/blob/main/EXTERNAL_HEADERS/mach-o/loader.h), code signature from `cs_blobs.h`
+
+- `mach_header_64` (magic, cputype, filetype, ncmds, flags), little- or big-endian
+- Load commands: `cmd`/`cmdsize` for all; decoded bodies for LC_SEGMENT_64 (+ section_64 headers), LC_SYMTAB, LC_DYSYMTAB, dylinker/dylib/rpath paths, LC_UUID, LC_BUILD_VERSION (+ tools), LC_VERSION_MIN_*, LC_SOURCE_VERSION, LC_MAIN, linkedit_data commands, LC_DYLD_INFO(_ONLY), LC_ENCRYPTION_INFO_64
+- Section contents (C strings shown as text; zero-fill sections skipped) and section relocation entries
+- __LINKEDIT: chained fixups header, exports trie, function starts, data-in-code, rebase/bind opcode blobs
+- nlist_64 symbol entries (name, type, value) and the string table, indirect symbol table
+- Code signature SuperBlob: index with slot types, blob headers, CodeDirectory fields by version (up to 0x20600), identifier, hash slots
+- Zero runs from page/section alignment and header padding are labelled as padding
+
+Limits:
+- 32-bit (0xFEEDFACE) and fat/universal files are not parsed.
+- LC_NOTE, LC_LINKER_OPTION, LC_THREAD and other rare commands keep their body as one field.
+- Code signature page hashes are shown but not re-computed.
+- At most 10 000 symbols are listed one by one; the rest is one field.
+
+### WebAssembly
+
+Spec: [WebAssembly Core Specification, Binary Format](https://webassembly.github.io/spec/core/binary/index.html)
+
+Mapped structures:
+- Module header: `\0asm` magic and version (core module vs component layer)
+- Every section: id byte and LEB128 size
+- type: function types (form, parameter and result value types, incl. typed refs `ref null <heaptype>` and GC/EH shorthands)
+- import: module/item names, kind, type index, table/memory limits, global type, tag
+- function, table, memory (limits incl. shared and 64-bit), global (type, mutability, init expr; i64 constants exact)
+- export: name, kind, index; start function; datacount; tag
+- code: body size, run-length local declarations, instructions as one field
+- data: mode (active/passive/explicit memory), offset expression, bytes with a text preview
+- custom sections: name; the `name` section split into subsections
+
+Limits:
+- Component-model binaries are shown as one body field, not decoded
+- Only constant-expression opcodes are decoded in init expressions (no GC struct.new etc.)
+- GC proposal rec/sub/struct/array types are not decoded; the rest of the type section is one field
+- Tables with an explicit init expression stop the table section
+- Element segments are one field after the count (8 encodings not decoded)
+- Instructions are not disassembled; past 1,000 local declarations the rest of the body is one field
+- Signatures show the first 16 value types (all are read)
+- Entries are capped at 50,000 per section and 200,000 per module, sections at 10,000; each tail is one field
+
+### Java class
+
+Spec: [JVM Specification, Chapter 4: The class File Format](https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-4.html)
+
+Mapped structures:
+- Header: 0xCAFEBABE, minor/major version (mapped to the Java release, preview flag)
+- Constant pool: every entry (Utf8, Integer, Float, Long, Double, Class, String, refs, NameAndType, MethodHandle with named reference kind, MethodType, Dynamic, InvokeDynamic, Module, Package) with references resolved to text; Long/Double take two slots
+- Class: access flags, this_class, super_class, interfaces
+- Fields and methods: access flags, name, descriptor, attributes
+- Attributes: name and length; Code (max_stack, max_locals, bytecode, exception table, nested attributes), ConstantValue, SourceFile, Signature, LineNumberTable
+
+Limits:
+- Other attributes (StackMapTable, BootstrapMethods, InnerClasses, annotations…) are one info field each
+- Bytecode is not disassembled
+- An unknown constant pool tag stops parsing: later offsets cannot be located
+- Nested attributes are followed at most 3 levels deep
+- After 50,000 listed attributes, each further attribute table is one field
+- Modified UTF-8 is decoded as UTF-8; values show at most 200 bytes
+
+## Documents
+
+### PDF
+
+Specification: [ISO 32000-2 (PDF 2.0)](https://pdfa.org/resource/iso-32000-pdf/)
+
+- Header: %PDF- signature, version, binary marker comment
+- Indirect objects: N G obj header, dictionary or value, endobj; object type in the group name
+- Streams: stream keyword, raw data checked against a direct /Length, filter name, endstream
+- Cross-reference table: xref keyword, subsection headers, 20-byte entries checked against the object they point to
+- Trailer dictionary, startxref offset (checked), %%EOF; incremental updates appear as repeated sections
+- Comments and whitespace between tokens
+
+Limits:
+- Keywords are found by plain search, so stream/endobj inside a (string) can mislead the split.
+- Indirect /Length (N G R) is not resolved; the endstream keyword is searched instead.
+- Stream filters (FlateDecode, DCT...) are not decoded, so object streams and xref streams show as opaque data.
+- Only the first 50 000 xref entries of the file are shown one by one; the rest of each subsection is one field.
+- Whitespace inside an "N G obj" header is read up to 256 bytes.
+
+## Databases
+
+### SQLite 3
+
+Specification: [Database File Format](https://www.sqlite.org/fileformat.html)
+
+- 100-byte database header: magic string, page size, reserved space, payload fractions, change counter, page count, freelist head, schema cookie, text encoding, user version, application id, version-valid-for, library version
+- B-tree pages (table/index, interior/leaf): page header, right-most child, cell pointer array, unallocated space, freeblock chain, reserved tail
+- Cells: left child page, payload size and rowid varints (exact 64-bit, signed), first overflow page
+- Records: header with serial types, then each column value (integer, real, text, blob) decoded; sqlite_schema columns named, also when the schema spans interior pages
+- Overflow page chains, freelist trunk pages with leaf lists, freelist leaf pages, pointer-map pages (auto-vacuum)
+
+Limits:
+- Parsing of cells stops after 400 000 cells plus decoded columns (MAX_WORK); later cells stay unmapped.
+- Fragmented free bytes (1-3 byte holes) stay unmapped.
+- Column names are shown only for sqlite_schema rows; other tables show Column N. Schema pages numbered below their parent interior page get no names.
+- WAL and rollback journal files are not parsed; the lock-byte page at 1 GiB is not special-cased.

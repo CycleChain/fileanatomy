@@ -54,6 +54,9 @@ interface Draft {
   g: { name: string };
 }
 
+/** Fields kept per file. Past this, the rest of the file shows as unmapped, so huge files stay responsive. */
+export const MAX_FIELDS = 200_000;
+
 export interface Builder {
   /** Translator for names, values and descriptions. */
   t: T;
@@ -64,12 +67,17 @@ export interface Builder {
 export function builder(t: T) {
   const drafts: Draft[] = [];
   let cur = { name: '' };
+  let full = false;
   const api: Builder = {
     t,
     group(name) {
       cur = { name };
     },
     add(o, n, k, name, val = '', desc = '') {
+      if (drafts.length >= MAX_FIELDS) {
+        full = true;
+        return o + n;
+      }
       let v = String(val);
       if (v.length > 160) v = v.slice(0, 160) + '…';
       drafts.push({ o, n, k, name, val: v, desc, g: cur });
@@ -77,7 +85,7 @@ export function builder(t: T) {
     },
   };
   /** Sorts fields, drops overlaps (earliest offset wins) and fills holes with gap fields. */
-  function done(b: Uint8Array): Pick<Model, 'fields' | 'groups'> {
+  function done(b: Uint8Array): Pick<Model, 'fields' | 'groups'> & { full: boolean } {
     const sorted = drafts
       .filter((x) => x.n > 0 && x.o >= 0 && x.o < b.length)
       .map((x) => ({ ...x, n: Math.min(x.n, b.length - x.o) }))
@@ -110,7 +118,7 @@ export function builder(t: T) {
       g.n = x.o + x.n - g.o;
       return { o: x.o, n: x.n, k: x.k, name: x.name, val: x.val, desc: x.desc, gi };
     });
-    return { fields, groups };
+    return { fields, groups, full };
   }
   return { ...api, done };
 }

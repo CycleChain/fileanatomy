@@ -1,0 +1,107 @@
+import { describe, expect, test } from 'bun:test';
+import { jpeg } from '../../src/formats/jpeg';
+import { expectCoverage, field, load, mutations, run } from '../helpers';
+
+describe('JPEG', async () => {
+  const b = await load('sample.jpg');
+
+  test('segments, JFIF, Exif and frame header', () => {
+    const m = run(jpeg, b);
+    expectCoverage(m, b.length);
+    const names = [...new Set(m.groups.map((g) => g.name))];
+    expect(names).toEqual(['SOI marker', 'APP0 segment · JFIF', 'APP1 segment · Exif', 'APP1 · Exif IFD0', 'Unmapped region', 'COM segment', 'DQT segment', 'SOF0 segment', 'DHT segment', 'SOS segment', 'Scan data', 'EOI marker']);
+    expect(field(m, 'JFIF version')?.val).toBe('1.01');
+    expect(field(m, 'Density units')?.val).toBe('1 · dots per inch');
+    expect(field(m, 'Byte order')?.val).toBe('MM · big-endian');
+    expect(field(m, 'Make')?.val).toBe('File Anatomy');
+    expect(field(m, 'Make data')?.val).toBe('File Anatomy');
+    expect(field(m, 'Software')?.val).toBe('PIL');
+    expect(field(m, 'Orientation')?.val).toBe('1');
+    expect(field(m, 'Comment')?.val).toBe('File Anatomy sample');
+    expect(field(m, 'Width')?.val).toBe('16 px');
+    expect(field(m, 'Height')?.val).toBe('8 px');
+    expect(field(m, 'Component count')?.val).toBe('3');
+    expect(m.fields.filter((f) => f.name === 'Quantization table')).toHaveLength(2);
+    expect(m.fields.filter((f) => f.name === 'Symbols').map((f) => f.n)).toEqual([12, 162, 12, 162]);
+    expect(field(m, 'Entropy-coded data')?.n).toBe(88);
+    expect(m.fields.at(-1)?.val).toBe('FF D9 · EOI');
+    // only the even-alignment pad byte after the Make string is unexplained
+    expect(m.fields.filter((f) => f.k === 'gap').map((f) => [f.o, f.n])).toEqual([[93, 1]]);
+  });
+
+  test('Turkish: same offsets, Turkish names', () => {
+    const en = run(jpeg, b);
+    const tr = run(jpeg, b, 'tr');
+    expect(tr.fields.map((f) => [f.o, f.n, f.k])).toEqual(en.fields.map((f) => [f.o, f.n, f.k]));
+    expect(field(tr, 'Genişlik')?.val).toBe('16 px');
+    expect(field(tr, 'İşaretçi')?.val).toBe('FF D8 · SOI');
+    expect(tr.groups.some((g) => g.name === 'Tarama verisi')).toBe(true);
+  });
+
+  test('every truncation stays covered', () => {
+    for (let n = 0; n <= b.length; n++) expectCoverage(run(jpeg, b.subarray(0, n)), n);
+  });
+
+  test('mutations do not throw', () => {
+    for (const c of mutations(b, 300)) expectCoverage(run(jpeg, c), c.length);
+  });
+
+  test('restart markers and trailing data', () => {
+    const sos = b.indexOf(0xda, 700) - 1;
+    const scan = sos + 14;
+    const c = new Uint8Array([...b.subarray(0, scan), 1, 2, 0xff, 0x00, 0xff, 0xd0, 3, 0xff, 0xff, 0xd9, 9, 9]);
+    const m = run(jpeg, c);
+    expectCoverage(m, c.length);
+    expect(field(m, 'Entropy-coded data')?.val).toBe('7 byte · 1 RST');
+    expect(field(m, 'Fill bytes')?.n).toBe(1);
+    expect(field(m, 'Data after EOI')?.n).toBe(2);
+  });
+
+  test('20 MB scan and 20 MB of tiny segments parse quickly', () => {
+    const big = new Uint8Array(20_000_000);
+    big.set(b.subarray(0, 720));
+    big.set([0xff, 0xd9], big.length - 2);
+    let t0 = performance.now();
+    let m = run(jpeg, big);
+    expect(performance.now() - t0).toBeLessThan(2000);
+    expectCoverage(m, big.length);
+    expect(field(m, 'Entropy-coded data')?.n).toBe(big.length - 722);
+
+    const segs = new Uint8Array(20_000_000);
+    segs.set([0xff, 0xd8]);
+    for (let i = 2; i + 4 <= segs.length; i += 4) segs.set([0xff, 0xfe, 0, 2], i);
+    t0 = performance.now();
+    m = run(jpeg, segs);
+    expect(performance.now() - t0).toBeLessThan(2000);
+    expectCoverage(m, segs.length);
+  });
+
+  test('regression: a corrupt DHT or DQT length does not swallow the next marker', () => {
+    const c = new Uint8Array([0xff, 0xd8, 0xff, 0xc4, 0, 20, 0, 255, ...new Array(15).fill(0), 1, 0xff, 0xfe, 0, 3, 65, 0xff, 0xd9]);
+    const m = run(jpeg, c);
+    expectCoverage(m, c.length);
+    expect(field(m, 'Symbols')?.n).toBe(1);
+    expect(field(m, 'Comment')?.val).toBe('A');
+    expect(m.fields.at(-1)?.val).toBe('FF D9 · EOI');
+
+    const d = new Uint8Array([0xff, 0xd8, 0xff, 0xdb, 0, 11, 0x10, 0, 1, 0, 2, 0, 3, 0, 4, 0xff, 0xd9]);
+    const q = run(jpeg, d);
+    expectCoverage(q, d.length);
+    expect(field(q, 'Quantization table')?.val).toBe('1 2 3 4 …');
+    expect(q.fields.at(-1)?.val).toBe('FF D9 · EOI');
+  });
+
+  test('regression: unknown TIFF type, FLOAT values and binary APP ids', () => {
+    // Exif with two IFD0 entries: tag 0x9999 of type 99, tag 0x9998 FLOAT 1.5
+    const tiff = [0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 2, 0x99, 0x99, 0, 99, 0, 0, 0, 1, 0, 0, 0, 0, 0x99, 0x98, 0, 11, 0, 0, 0, 1, 0x3f, 0xc0, 0, 0, 0, 0, 0, 0];
+    const app1 = [0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff];
+    const app2 = [1, 2, 0, 9];
+    const c = new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, app1.length + 2, ...app1, 0xff, 0xe2, 0, 6, ...app2, 0xff, 0xd9]);
+    const m = run(jpeg, c);
+    expectCoverage(m, c.length);
+    expect(field(m, 'Tag 0x9999')?.val).toBe('unknown type');
+    expect(field(m, 'Tag 0x9998')?.val).toBe('1.5');
+    expect(m.groups.some((g) => g.name === 'APP2 segment')).toBe(true);
+    expect(run(jpeg, c, 'tr').fields.find((f) => f.name === 'Etiket 0x9999')?.val).toBe('bilinmeyen tür');
+  });
+});

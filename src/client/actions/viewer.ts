@@ -1,11 +1,11 @@
 import type { Context } from 'cyclewire';
-import { H2, useCrc32 } from '../../core/bytes';
+import { esc, H2 } from '../../core/bytes';
 import type { Lang } from '../../core/i18n';
 import { translator } from '../../core/i18n';
 import type { Model } from '../../core/model';
-import { parse } from '../../formats';
-import { details, fieldAt, fieldList, hexView, readout, ribbon, ruler, windowSize } from '../../view/render';
-import { loadCrc32 } from '../wasm';
+import { details, fieldAt, fieldList, hexView, readout, ribbon, ribbonStep, ruler, windowSize } from '../../view/render';
+import type { ParseRequest } from '../parse-worker';
+import { reveal, sync as syncRibbon } from './ribbon';
 
 interface State {
   m: Model;
@@ -19,7 +19,7 @@ const MAX_FILE = 512 * 1024 * 1024;
 
 let S: State | null = null;
 let loading: Promise<State | null> | null = null;
-let wasm: Promise<void> | null = null;
+let job: { worker: Worker; reject: (e: Error) => void } | null = null;
 let hexCells: HTMLCollectionOf<Element> | Element[] = [];
 let asciiCells: HTMLCollectionOf<Element> | Element[] = [];
 const marks: Record<'sel' | 'hov', Element[]> = { sel: [], hov: [] };
@@ -28,12 +28,39 @@ const $ = (id: string) => document.getElementById(id)!;
 const lang = () => (document.documentElement.lang === 'tr' ? 'tr' : 'en') as Lang;
 const colsFor = (el: HTMLElement) => (el.clientWidth >= 600 ? 16 : 8);
 
-/** Switches CRC-32 to the Rust/WASM core once; keeps the JS version if it cannot load. */
-function core(): Promise<void> {
-  wasm ??= loadCrc32(new URL('fa_core.wasm', import.meta.url)).then((fn) => {
-    if (fn) useCrc32(fn);
+/** Parses in a worker; a newer file cancels the one still being parsed. */
+function parseOff(src: Blob | ArrayBuffer): Promise<{ m: Model; b: Uint8Array }> {
+  if (job) {
+    job.worker.terminate();
+    job.reject(new DOMException('Superseded', 'AbortError'));
+  }
+  const worker = new Worker(new URL('parse-worker.js', import.meta.url), { type: 'module' });
+  return new Promise((resolve, reject) => {
+    const mine = (job = { worker, reject });
+    const end = () => {
+      worker.terminate();
+      if (job === mine) job = null;
+    };
+    worker.onmessage = ({ data }) => {
+      end();
+      if (data.error) reject(new Error(data.error));
+      else resolve({ m: data.m, b: new Uint8Array(data.buf) });
+    };
+    worker.onerror = (e) => {
+      end();
+      reject(new Error(e.message || 'Worker failed'));
+    };
+    const req: ParseRequest = { src, lang: lang() };
+    worker.postMessage(req, src instanceof ArrayBuffer ? [src] : []);
   });
-  return wasm;
+}
+
+function busy(text: string | null) {
+  $('viewer').toggleAttribute('aria-busy', text !== null);
+  if (text !== null) {
+    $('viewer-wrap').hidden = false;
+    $('read').innerHTML = `<span class=note>${esc(text)}</span>`;
+  }
 }
 
 /** The model behind the page: on a format page, the sample it was rendered from; null before a file is opened on the home page. */
@@ -42,9 +69,10 @@ function state(): Promise<State | null> {
   const src = $('viewer').dataset.src;
   if (!src) return Promise.resolve(null);
   loading ??= (async () => {
-    const [res] = await Promise.all([fetch(src), core()]);
+    const res = await fetch(src);
     if (!res.ok) throw new Error(`Sample failed to load (${res.status})`);
-    show(new Uint8Array(await res.arrayBuffer()), null);
+    const { m, b } = await parseOff(await res.arrayBuffer());
+    show(m, b, null);
     return S;
   })().catch((e: unknown) => {
     loading = null;
@@ -54,9 +82,8 @@ function state(): Promise<State | null> {
 }
 
 /** Renders every panel for `b`; `name` null keeps the page's own readout. */
-function show(b: Uint8Array, name: string | null) {
+function show(m: Model, b: Uint8Array, name: string | null) {
   const l = lang();
-  const m = parse(b, l);
   const hex = $('hex');
   const first = !S;
   $('viewer-wrap').hidden = false;
@@ -64,6 +91,7 @@ function show(b: Uint8Array, name: string | null) {
   if (name !== null) $('read').innerHTML = readout(m, name, b.length, l);
   $('rib').innerHTML = ribbon(m);
   $('ruler').innerHTML = ruler(b.length, l);
+  syncRibbon();
   $('tb').innerHTML = fieldList(m, l);
   renderHex();
   select(Math.min(1, m.fields.length - 1));
@@ -130,7 +158,9 @@ function select(fi: number, from?: 'hex' | 'list') {
   }
   const rib = $('rib');
   rib.querySelector('.seg.on')?.classList.remove('on');
-  rib.children[f.gi]?.classList.add('on');
+  const seg = rib.firstElementChild?.children[Math.floor(f.gi / ribbonStep(s.m))];
+  seg?.classList.add('on');
+  reveal(seg);
 }
 
 /** A hex or ASCII cell: <i>/<b> inside .h/.a inside a row. */
@@ -142,15 +172,23 @@ function byteIndex(t: Element): number | null {
 
 async function openFile(file: File | undefined) {
   if (!file) return;
+  const t = translator(lang());
   if (file.size > MAX_FILE) {
-    const t = translator(lang());
     $('viewer-wrap').hidden = false;
     $('read').innerHTML = `<span class=warn>${t('The file is larger than 512 MB and was not opened in the browser.', 'Dosya 512 MB’tan büyük; tarayıcıda açılmadı.')}</span>`;
     return;
   }
-  const [buf] = await Promise.all([file.arrayBuffer(), core()]);
-  show(new Uint8Array(buf), file.name);
-  $('viewer-wrap').scrollIntoView({ block: 'start' });
+  busy(t(`Reading ${file.name}…`, `${file.name} okunuyor…`));
+  try {
+    const { m, b } = await parseOff(file);
+    busy(null);
+    show(m, b, file.name);
+    $('viewer-wrap').scrollIntoView({ block: 'start' });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') return;
+    busy(null);
+    $('read').innerHTML = `<span class=warn>${esc(t('Could not read the file: ', 'Dosya okunamadı: ') + (e instanceof Error ? e.message : String(e)))}</span>`;
+  }
 }
 
 export async function pick({ target }: Context) {

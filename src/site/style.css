@@ -43,18 +43,40 @@ h1{font-size:clamp(32px,4vw,46px);line-height:1.05;letter-spacing:-.02em;margin:
 .read b{color:var(--ink);font-weight:500;overflow-wrap:anywhere}
 .read .note,.read .warn{font-family:Geist,system-ui,sans-serif;margin:0}
 .read .warn{color:var(--sel)}
-.rib{display:flex;gap:2px;overflow-x:auto;padding:4px 0}
-.seg{flex:1 1 0;min-width:8px;display:flex;flex-direction:column;gap:6px;border:0;padding:0;background:none;color:var(--mu);cursor:pointer;text-align:left;font:13px Geist,system-ui,sans-serif}
-.seg .lb{white-space:nowrap;overflow:hidden;height:20px}
-.seg .bar{display:flex;height:84px;border-radius:3px;overflow:hidden}
+.rib{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;padding:4px 0}
+.rib::-webkit-scrollbar{display:none}
+.rt{position:relative;height:110px;width:100%}
+.seg{position:absolute;top:0;bottom:0;container-type:inline-size;display:flex;flex-direction:column;gap:6px;border:0;padding:0;background:none;color:var(--mu);cursor:pointer;text-align:left;font:13px Geist,system-ui,sans-serif}
+.seg .lb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:20px;padding:0 2px}
+.seg .bar{flex:1;display:flex;margin-left:2px;border-radius:3px;overflow:hidden}
 .seg .bar i{flex:1 1 0;min-width:1px;background:var(--c)}
 .seg .bar i+i{box-shadow:inset 1px 0 0 var(--bg)}
 .seg .bar i.k-gap{background:repeating-linear-gradient(45deg,var(--ln) 0 2px,transparent 2px 6px)}
-.seg.on{color:var(--ink);font-weight:500}
-.seg.on .bar{box-shadow:inset 0 0 0 3px var(--sel)}
+@container (width < 64px){.seg .lb{visibility:hidden}}
+@container (width < 10px){.seg .bar{margin-left:1px;border-radius:1px}}
+@container (width < 4px){.seg .bar{margin-left:0;border-radius:0}}
+.seg.on{z-index:1;color:var(--ink);font-weight:500}
+.seg.on .bar{min-width:3px;box-shadow:inset 0 0 0 3px var(--sel)}
 .seg:hover .bar{filter:brightness(1.1)}
-.ruler{display:flex;justify-content:space-between;gap:12px;font:13px 'Geist Mono',ui-monospace,monospace;color:var(--mu);margin-top:6px}
-.leg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin-top:12px;color:var(--mu)}
+.ruler{display:flex;align-items:center;gap:14px;font:13px 'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums;color:var(--mu);margin-top:6px}
+.ruler span{white-space:nowrap}
+.ruler .r1{margin-left:auto}
+.ov{flex:1;position:relative;height:16px;cursor:grab;touch-action:none;visibility:hidden}
+.ov::before{content:'';position:absolute;inset:5px 0;border-radius:3px;background:var(--ln)}
+.ov i{position:absolute;top:4px;height:8px;left:0;width:100%;min-width:24px;border-radius:4px;background:var(--ink);opacity:.5}
+.ov:hover i,.ov.drag i{opacity:.8}
+.ov.drag{cursor:grabbing}
+.ruler.zoomed .ov{visibility:visible}
+.legrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 24px;margin-top:12px}
+.zoom{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--mu)}
+.zh{margin-right:8px}
+.zb{display:inline-grid;place-items:center;min-width:36px;height:36px;padding:0 9px;border:1px solid var(--ln);border-radius:8px;background:var(--pn);color:var(--ink);cursor:pointer;font:500 13px 'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.zb svg{width:14px;height:14px}
+.zb:hover:not(:disabled){border-color:var(--ink)}
+.zb:disabled{opacity:.4;cursor:default}
+.zf{min-width:58px}
+@media(hover:none){.zh{display:none}}
+.leg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mu)}
 .dot{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--c);vertical-align:-1px;margin-right:6px}
 .k-sig{--c:var(--sig)}
 .k-hdr{--c:var(--hdr)}
@@ -100,5 +122,5 @@ tr.on td{background:color-mix(in srgb,var(--sel) 18%,transparent)}
 .note{font-size:14px;color:var(--mu);margin:10px}
 body.drag main{outline:3px dashed var(--sel);outline-offset:6px;border-radius:10px}
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}.side{display:contents}.det{order:-1}.lst{order:1;max-height:520px}.hex{height:460px}}
-@media(max-width:600px){.hex{font-size:13px}.r{gap:10px;padding:0 10px}.seg .bar{height:64px}.det h2{font-size:21px}th,td{padding:5px 6px}}
+@media(max-width:600px){.hex{font-size:13px}.r{gap:10px;padding:0 10px}.rt{height:90px}.det h2{font-size:21px}th,td{padding:5px 6px}}
 @media(prefers-reduced-motion:no-preference){.seg .bar{transition:box-shadow .18s}}

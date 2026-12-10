@@ -4,7 +4,7 @@ import { by, esc, H2, hx } from '../core/bytes';
 import { locale, translator } from '../core/i18n';
 import type { Lang } from '../core/i18n';
 import { KIND_ORDER, kindLabel } from '../core/model';
-import type { Model } from '../core/model';
+import type { Kind, Model } from '../core/model';
 
 /** Bytes in one hex window: 1024 rows. */
 export const windowSize = (cols: number) => cols * 1024;
@@ -36,20 +36,80 @@ export function readout(m: Model, name: string, size: number, lang: Lang, note =
   }${m.err ? `<span class=warn>${esc(m.err)}</span>` : ''}`;
 }
 
-export function ribbon(m: Model, sel = -1) {
-  const on = sel >= 0 ? m.fields[sel]!.gi : -1;
-  return m.groups
-    .map((g, gi) => {
-      const bar =
-        g.fs.length > 64
-          ? `<i class="k-${m.fields[g.fs[0]!]!.k}"></i>`
-          : g.fs.map((i) => `<i class="k-${m.fields[i]!.k}" style="flex-grow:${m.fields[i]!.n}"></i>`).join('');
-      return `<button class="seg${gi === on ? ' on' : ''}" type=button data-g=${gi} style="flex-grow:${g.n}" title="${esc(g.name)} · ${by(g.n)}"><span class=lb>${esc(g.name)}</span><span class=bar>${bar}</span></button>`;
-    })
-    .join('');
+/** Most segments the ribbon draws; past this, neighbouring regions share one segment. */
+export const RIBBON_MAX = 400;
+/** Regions per ribbon segment. */
+export const ribbonStep = (m: Model) => Math.max(1, Math.ceil(m.groups.length / RIBBON_MAX));
+
+/** Colour strip for a segment: adjacent same-kind fields merge (regions keep their edges); past 64 parts, each of 64 slices shows its largest kind. */
+function strip(parts: { k: Kind; n: number }[], merge: boolean) {
+  const runs: { k: Kind; n: number }[] = [];
+  for (const p of parts) {
+    const last = runs[runs.length - 1];
+    if (merge && last && last.k === p.k) last.n += p.n;
+    else runs.push({ k: p.k, n: p.n });
+  }
+  let out = runs;
+  if (runs.length > 64) {
+    out = [];
+    const per = runs.length / 64;
+    for (let i = 0; i < 64; i++) {
+      const slice = runs.slice(Math.round(i * per), Math.round((i + 1) * per));
+      const top = slice.reduce((a, c) => (c.n > a.n ? c : a));
+      out.push({ k: top.k, n: slice.reduce((a, c) => a + c.n, 0) });
+    }
+  }
+  return out.map((p) => `<i class="k-${p.k}" style="flex-grow:${p.n}"></i>`).join('');
 }
 
-export const ruler = (size: number, lang: Lang) => `<span>0x0</span><span>${hx(size)} · ${size.toLocaleString(locale(lang))} byte</span>`;
+/** The kind that covers most bytes of a group. */
+function dominant(m: Model, gi: number): Kind {
+  const by = new Map<Kind, number>();
+  for (const i of m.groups[gi]!.fs) by.set(m.fields[i]!.k, (by.get(m.fields[i]!.k) ?? 0) + m.fields[i]!.n);
+  return [...by].reduce((a, c) => (c[1] > a[1] ? c : a))[0];
+}
+
+export function ribbon(m: Model, sel = -1) {
+  const last = m.fields[m.fields.length - 1];
+  const size = last ? last.o + last.n : 0;
+  const step = ribbonStep(m);
+  const on = sel >= 0 ? Math.floor(m.fields[sel]!.gi / step) : -1;
+  const pct = (x: number) => ((x / size) * 100).toFixed(5) + '%';
+  let h = '';
+  let min = size;
+  for (let s = 0; s * step < m.groups.length; s++) {
+    const first = s * step;
+    const end = Math.min(m.groups.length, first + step) - 1;
+    const g = m.groups[first]!;
+    const n = m.groups[end]!.o + m.groups[end]!.n - g.o;
+    if (n < min) min = n;
+    const name = g.name + (end > first ? ` +${end - first}` : '');
+    const parts = [];
+    if (end > first) for (let gi = first; gi <= end; gi++) parts.push({ k: dominant(m, gi), n: m.groups[gi]!.n });
+    else for (const i of g.fs) parts.push(m.fields[i]!);
+    const bar = strip(parts, end === first);
+    h += `<button class="seg${s === on ? ' on' : ''}" type=button data-g=${first} style="left:${pct(g.o)};width:${pct(n)}" title="${esc(name)} · ${by(n)}"><span class=lb>${esc(name)}</span><span class=bar>${bar}</span></button>`;
+  }
+  // data-size and data-min let the zoom control work out how far in a reader can usefully go
+  return `<div class=rt data-size=${size} data-min=${Math.max(1, min)}>${h}</div>`;
+}
+
+export const ruler = (size: number, lang: Lang) => {
+  const full = `${hx(size)} · ${size.toLocaleString(locale(lang))} byte`;
+  return `<span class=r0>0x0</span><div class=ov aria-hidden=true cw-on-pointerdown="ribbon#scrub"><i></i></div><span class=r1 data-full="${full}">${full}</span>`;
+};
+
+/** Zoom buttons and the hint under the ribbon. */
+export function zoomControls(lang: Lang) {
+  const t = translator(lang);
+  const icon = (d: string) => `<svg viewBox="0 0 16 16" aria-hidden=true><path d="${d}" fill=none stroke=currentColor stroke-width=1.75 stroke-linecap=round /></svg>`;
+  return `<div class=zoom role=group aria-label="${t('Ribbon zoom', 'Şerit yakınlaştırma')}">
+<span class=zh>${t('Pinch or Ctrl + scroll to zoom', 'İki parmakla ya da Ctrl + kaydırarak yakınlaştırın')}</span>
+<button class=zb type=button cw-action="ribbon#zoomOut" aria-label="${t('Zoom out', 'Uzaklaştır')}" disabled>${icon('M3.5 8h9')}</button>
+<button class="zb zf" type=button cw-action="ribbon#fit" aria-label="${t('Fit the whole file', 'Dosyanın tamamını sığdır')}" disabled><output id=zl>1×</output></button>
+<button class=zb type=button cw-action="ribbon#zoomIn" aria-label="${t('Zoom in', 'Yakınlaştır')}">${icon('M3.5 8h9M8 3.5v9')}</button>
+</div>`;
+}
 
 export function hexView(m: Model, b: Uint8Array, base: number, cols: number, lang: Lang, sel = -1) {
   const t = translator(lang);

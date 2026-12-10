@@ -28,3 +28,13 @@ test('pages declare their language, link both languages and use relative asset p
   expect(formatPage('tr', png, bytes)).toContain('IHDR bloğu');
   expect(formatPage('en', png, bytes)).toContain('IHDR chunk');
 });
+
+test('README and SPEC.md list every format', async () => {
+  const readme = await Bun.file('README.md').text();
+  const spec = await Bun.file('SPEC.md').text();
+  expect(readme).toContain(`Supported formats (${FORMATS.length})`);
+  for (const f of FORMATS) {
+    expect(readme).toContain(`[${f.name}](SPEC.md#`);
+    expect(spec).toContain(`### ${f.name}`);
+  }
+});

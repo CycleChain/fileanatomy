@@ -1,12 +1,31 @@
+import { at } from '../core/bytes';
 import { translator } from '../core/i18n';
 import type { Lang, T } from '../core/i18n';
-import { builder } from '../core/model';
+import { builder, MAX_FIELDS } from '../core/model';
 import type { Builder, Model } from '../core/model';
 import { elf } from './elf';
+import { jpeg } from './jpeg';
+import { gif } from './gif';
+import { webp } from './webp';
+import { bmp } from './bmp';
+import { wav } from './wav';
+import { flac } from './flac';
+import { ogg } from './ogg';
+import { gzip } from './gzip';
+import { wasm } from './wasm';
+import { javaClass } from './javaClass';
+import { sqlite } from './sqlite';
+import { pdf } from './pdf';
+import { pe } from './pe';
+import { macho } from './macho';
+import { mp4 } from './mp4';
+import { tar } from './tar';
+import { ico } from './ico';
+import { mp3 } from './mp3';
 import { png } from './png';
 import { zip } from './zip';
 
-export type CategoryKey = 'images' | 'archives' | 'executables';
+export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases';
 
 export interface Category {
   key: CategoryKey;
@@ -16,8 +35,12 @@ export interface Category {
 
 export const CATEGORIES: Category[] = [
   { key: 'images', name: (t) => t('Images', 'Görseller'), summary: (t) => t('Raster and vector image formats: headers, palettes, compressed pixel data.', 'Raster ve vektör görsel formatları: başlıklar, paletler, sıkıştırılmış piksel verisi.') },
+  { key: 'audio', name: (t) => t('Audio', 'Ses'), summary: (t) => t('Sound files: stream headers, metadata tags, frames and sample data.', 'Ses dosyaları: akış başlıkları, meta veri etiketleri, çerçeveler ve örnek verisi.') },
+  { key: 'video', name: (t) => t('Video', 'Video'), summary: (t) => t('Media containers: boxes and pages that carry tracks, timing and codec setup.', 'Medya kapsayıcıları: izleri, zamanlamayı ve codec ayarlarını taşıyan kutular ve sayfalar.') },
   { key: 'archives', name: (t) => t('Archives', 'Arşivler'), summary: (t) => t('Containers that pack and compress files: entries, directories, checksums.', 'Dosyaları paketleyip sıkıştıran kapsayıcılar: kayıtlar, dizinler, sağlamalar.') },
   { key: 'executables', name: (t) => t('Executables', 'Çalıştırılabilirler'), summary: (t) => t('Programs and libraries: headers, segments, sections the loader maps into memory.', 'Programlar ve kütüphaneler: yükleyicinin belleğe eşlediği başlıklar, segmentler, bölümler.') },
+  { key: 'documents', name: (t) => t('Documents', 'Belgeler'), summary: (t) => t('Page and document formats: objects, cross-reference tables, trailers.', 'Sayfa ve belge formatları: nesneler, çapraz başvuru tabloları, kapanış kayıtları.') },
+  { key: 'databases', name: (t) => t('Databases', 'Veritabanları'), summary: (t) => t('Single-file databases: headers, pages and B-tree cells.', 'Tek dosyalık veritabanları: başlıklar, sayfalar ve B-ağacı hücreleri.') },
 ];
 
 type Parser = (b: Uint8Array, B: Builder) => void;
@@ -26,7 +49,8 @@ export interface Format {
   key: string;
   name: string;
   category: CategoryKey;
-  magics: string[];
+  /** True when the file looks like this format; gets the whole file, reads only its first bytes. */
+  match: (b: Uint8Array) => boolean;
   parser: Parser;
   sample: string;
   summary: (t: T) => string;
@@ -35,43 +59,130 @@ export interface Format {
 
 export const FORMATS: Format[] = [
   {
-    key: 'png', name: 'PNG', category: 'images', magics: ['\x89PNG'], parser: png, sample: 'sample.png',
+    key: 'png', name: 'PNG', category: 'images', match: (b) => at(b, 0, '\x89PNG\r\n\x1a\n'), parser: png, sample: 'sample.png',
     summary: (t) => t('Lossless image made of chunks, each with a length, a type and a CRC-32.', 'Bloklardan oluşan kayıpsız görsel; her blokta uzunluk, tür ve CRC-32 var.'),
     sampleNote: (t) => t('Sample: 4×4 RGB image with a tEXt comment (made for this project).', 'Örnek: 4×4 RGB görüntü, tEXt yorumu ile (bu proje için üretildi).'),
   },
   {
-    key: 'zip', name: 'ZIP', category: 'archives', magics: ['PK\x03\x04', 'PK\x05\x06'], parser: zip, sample: 'sample.zip',
+    key: 'zip', name: 'ZIP', category: 'archives', match: (b) => at(b, 0, 'PK\x03\x04') || at(b, 0, 'PK\x05\x06'), parser: zip, sample: 'sample.zip',
     summary: (t) => t('Archive with a local header before each file and a central directory at the end.', 'Her dosyadan önce yerel başlık, sonda merkezi dizin bulunan arşiv.'),
     sampleNote: (t) => t('Sample: two files, one stored and one deflated (made for this project).', 'Örnek: biri sıkıştırmasız, biri deflate iki dosya (bu proje için üretildi).'),
   },
   {
-    key: 'elf', name: 'ELF', category: 'executables', magics: ['\x7fELF'], parser: elf, sample: 'exit42.elf',
+    key: 'elf', name: 'ELF', category: 'executables', match: (b) => at(b, 0, '\x7fELF'), parser: elf, sample: 'exit42.elf',
     summary: (t) => t('Executable and object format of Linux and most Unix systems.', 'Linux ve çoğu Unix sisteminin çalıştırılabilir ve nesne dosyası formatı.'),
     sampleNote: (t) => t('Sample: a tiny x86-64 program that calls exit(42) (made for this project).', 'Örnek: x86-64’te exit(42) çağıran küçük program (bu proje için üretildi).'),
+  },
+  {
+    key: 'jpeg', name: 'JPEG', category: 'images', match: (b) => at(b, 0, '\xff\xd8\xff'), parser: jpeg, sample: 'sample.jpg',
+    summary: (t) => t('Marker segments of a JPEG/JFIF file: SOI, APP0 JFIF header, APP1 Exif (TIFF IFDs with tag names and values, thumbnail), comments, quantization and Huffman tables, frame and scan headers, entropy-coded scan data with restart markers, EOI and trailing data.', 'JPEG/JFIF dosyasının işaretçi segmentleri: SOI, APP0 JFIF başlığı, APP1 Exif (etiket adları ve değerleriyle TIFF IFD’leri, küçük resim), yorumlar, niceleme ve Huffman tabloları, çerçeve ve tarama başlıkları, RST işaretçileriyle entropi kodlu tarama verisi, EOI ve sondaki veri.'),
+    sampleNote: (t) => t('A 16×8 baseline JPEG made for this site with Pillow: JFIF APP0, an Exif APP1 with three IFD0 tags, a comment, two DQT, SOF0 with 4:2:0 sampling, four DHT and one scan.', 'Bu site için Pillow ile üretilmiş 16×8 temel (baseline) JPEG: JFIF APP0, üç IFD0 etiketli Exif APP1, bir yorum, iki DQT, 4:2:0 örneklemeli SOF0, dört DHT ve bir tarama.'),
+  },
+  {
+    key: 'gif', name: 'GIF', category: 'images', match: (b) => at(b, 0, 'GIF8'), parser: gif, sample: 'sample.gif',
+    summary: (t) => t('Blocks of a GIF87a/89a file: header, logical screen descriptor, global and local colour tables, graphic control, comment, plain text and application extensions (NETSCAPE loop count), image descriptors, LZW image data and the trailer.', 'GIF87a/89a dosyasının blokları: başlık, mantıksal ekran tanımlayıcısı, genel ve yerel renk tabloları, grafik kontrol, yorum, düz metin ve uygulama uzantıları (NETSCAPE döngü sayısı), görüntü tanımlayıcıları, LZW görüntü verisi ve sonlandırıcı.'),
+    sampleNote: (t) => t('A two-frame animated GIF made for this site with Pillow: 8×8 canvas, 4-colour global palette, NETSCAPE2.0 looping, a comment, graphic control extensions with transparency, and a 6×6 second frame with its own local colour table.', 'Bu site için Pillow ile üretilmiş iki kareli animasyonlu GIF: 8×8 tuval, 4 renkli genel palet, NETSCAPE2.0 döngüsü, bir yorum, saydamlıklı grafik kontrol uzantıları ve kendi yerel renk tablosu olan 6×6 ikinci kare.'),
+  },
+  {
+    key: 'webp', name: 'WebP', category: 'images', match: (b) => at(b, 0, 'RIFF') && at(b, 8, 'WEBP'), parser: webp, sample: 'sample.webp',
+    summary: (t) => t('Google image format in a RIFF container: VP8 lossy or VP8L lossless data, with optional alpha, animation and metadata chunks.', 'RIFF kapsayıcısında Google görsel formatı: VP8 kayıplı ya da VP8L kayıpsız veri; isteğe bağlı alfa, animasyon ve meta veri blokları.'),
+    sampleNote: (t) => t('Sample: 8×8 lossy image with an alpha channel and XMP metadata (made for this project).', 'Örnek: alfa kanalı ve XMP meta verisi olan 8×8 kayıplı görüntü (bu proje için üretildi).'),
+  },
+  {
+    key: 'bmp', name: 'BMP', category: 'images', match: (b) => at(b, 0, 'BM') && b.length >= 18, parser: bmp, sample: 'sample.bmp',
+    summary: (t) => t('Windows bitmap: a file header, a DIB header that names its version, an optional colour table and rows of pixels.', 'Windows bit eşlemi: dosya başlığı, sürümünü belirten DIB başlığı, isteğe bağlı renk tablosu ve piksel satırları.'),
+    sampleNote: (t) => t('Sample: 5×3 8-bit image with a 4-colour palette and padded rows (made for this project).', 'Örnek: 4 renkli paleti ve dolgulu satırları olan 5×3, 8 bit görüntü (bu proje için üretildi).'),
+  },
+  {
+    key: 'wav', name: 'WAV', category: 'audio', match: (b) => at(b, 0, 'RIFF') && at(b, 8, 'WAVE'), parser: wav, sample: 'tone.wav',
+    summary: (t) => t('Uncompressed audio in a RIFF container: a fmt chunk describing the samples, then a data chunk, plus optional metadata chunks.', 'RIFF kapsayıcısında sıkıştırılmamış ses: örnekleri tanımlayan bir fmt bloğu, ardından data bloğu ve isteğe bağlı meta veri blokları.'),
+    sampleNote: (t) => t('Sample: 50 ms 440 Hz tone, 8 kHz mono 16-bit PCM, with a LIST INFO title (made for this project).', 'Örnek: 50 ms’lik 440 Hz ton, 8 kHz mono 16 bit PCM, LIST INFO başlığı ile (bu proje için üretildi).'),
+  },
+  {
+    key: 'flac', name: 'FLAC', category: 'audio', match: (b) => at(b, 0, 'fLaC'), parser: flac, sample: 'tone.flac',
+    summary: (t) => t('Lossless audio: metadata blocks (STREAMINFO, tags, seek table) followed by frames, each with a CRC-8 header and a CRC-16 trailer.', 'Kayıpsız ses: meta veri blokları (STREAMINFO, etiketler, arama tablosu) ve ardından her biri CRC-8 başlık ve CRC-16 kapanışı olan çerçeveler.'),
+    sampleNote: (t) => t('Sample: 0.2 s 440 Hz tone, 8 kHz mono 16-bit, four frames, with a seek table, a TITLE tag and padding (made for this project).', 'Örnek: 0,2 sn’lik 440 Hz ton, 8 kHz mono 16 bit, dört çerçeve; arama tablosu, TITLE etiketi ve dolgu ile (bu proje için üretildi).'),
+  },
+  {
+    key: 'ogg', name: 'Ogg', category: 'audio', match: (b) => at(b, 0, 'OggS'), parser: ogg, sample: 'sample.opus',
+    summary: (t) => t('Stream of pages, each with a capture pattern, a granule position, a lacing table and a CRC; carries Opus, Vorbis, FLAC or Theora.', 'Her biri yakalama deseni, granül konumu, segment tablosu ve CRC taşıyan sayfalardan oluşan akış; Opus, Vorbis, FLAC ya da Theora taşır.'),
+    sampleNote: (t) => t('Sample: 0.1 s of a 440 Hz tone encoded as mono Opus in three pages (made for this project).', 'Örnek: mono Opus olarak kodlanmış 0,1 sn’lik 440 Hz ton, üç sayfada (bu proje için üretildi).'),
+  },
+  {
+    key: 'gzip', name: 'gzip', category: 'archives', match: (b) => at(b, 0, '\x1f\x8b'), parser: gzip, sample: 'sample.txt.gz',
+    summary: (t) => t('Single compressed file (RFC 1952): a small header with optional name, comment and extra field, a DEFLATE stream and a CRC-32/size trailer.', 'Tek bir sıkıştırılmış dosya (RFC 1952): isteğe bağlı ad, yorum ve ek alan içeren küçük bir başlık, DEFLATE akışı ve CRC-32/boyut kapanışı.'),
+    sampleNote: (t) => t('Sample: a short text with every optional header field (extra, name, comment, header CRC) set (made for this project).', 'Örnek: tüm isteğe bağlı başlık alanları (ek alan, ad, yorum, başlık CRC’si) dolu kısa bir metin (bu proje için üretildi).'),
+  },
+  {
+    key: 'wasm', name: 'WebAssembly', category: 'executables', match: (b) => at(b, 0, '\0asm'), parser: wasm, sample: 'anatomy.wasm',
+    summary: (t) => t('WebAssembly binary module: the \\0asm header, then every section (type, import, function, table, memory, global, export, start, element, datacount, code, data, tag, custom) with its id and LEB128 size, decoded entries, function signatures, typed references, constant init expressions, function bodies and the debug name section.', 'WebAssembly ikili modülü: \\0asm başlığı, ardından kimliği ve LEB128 boyutuyla her bölüm (type, import, function, table, memory, global, export, start, element, datacount, code, data, tag, custom); çözülmüş kayıtlar, fonksiyon imzaları, türlü referanslar, sabit başlangıç ifadeleri, fonksiyon gövdeleri ve hata ayıklama ad bölümü.'),
+    sampleNote: (t) => t('A 170-byte module written byte by byte for this site: an imported env.log, an exported add(i32, i32) function, a start function, one table, one memory, a mutable global, a data segment holding “hello wasm” and a name section.', 'Bu site için byte byte yazılmış 170 byte’lık modül: içe aktarılan env.log, dışa aktarılan add(i32, i32) fonksiyonu, bir başlangıç fonksiyonu, bir tablo, bir bellek, değiştirilebilir bir global, “hello wasm” içeren bir veri segmenti ve bir ad bölümü.'),
+  },
+  {
+    key: 'class', name: 'Java class', category: 'executables', match: (b) => at(b, 0, '\xca\xfe\xba\xbe') && b.length >= 8 && ((b[6]! << 8) | b[7]!) >= 45, parser: javaClass, sample: 'Anatomy.class',
+    summary: (t) => t('Java class file: magic, version (mapped to the Java release), every constant pool entry with resolved references, class flags, this/super class and interfaces, each field and method with its access flags and descriptor, and attributes such as Code, ConstantValue, LineNumberTable and SourceFile.', 'Java sınıf dosyası: imza, sürüm (Java sürümüne eşlenmiş), referansları çözülmüş her sabit havuzu kaydı, sınıf bayrakları, this/super sınıfı ve arayüzler, erişim bayrakları ve tanımlayıcısıyla her alan ve metot; Code, ConstantValue, LineNumberTable ve SourceFile gibi öznitelikler.'),
+    sampleNote: (t) => t('A 1.1 KB class compiled for this site with javac --release 17: a Runnable with a long and a double constant, a loop and a string concatenation through invokedynamic.', 'Bu site için javac --release 17 ile derlenmiş 1,1 KB’lık sınıf: bir long ve bir double sabiti, bir döngü ve invokedynamic üzerinden string birleştirme içeren bir Runnable.'),
+  },
+  {
+    key: 'sqlite', name: 'SQLite', category: 'databases', match: (b) => at(b, 0, 'SQLite format 3\0'), parser: sqlite, sample: 'sample.sqlite',
+    summary: (t) => t('SQLite 3 database: 100-byte header, b-tree pages with cell pointers, cells, records and column values, overflow chains, freelist trunk and leaf pages, pointer-map pages.', 'SQLite 3 veritabanı: 100 byte’lık başlık, hücre işaretçileri, hücreler, kayıtlar ve sütun değerleriyle b-tree sayfaları, taşma zincirleri, boş liste gövde ve yaprak sayfaları, işaretçi haritası sayfaları.'),
+    sampleNote: (t) => t('A 4 KB database with 512-byte pages: one table with four rows (one long enough to spill onto an overflow page), an index, and a dropped table whose pages now sit on the freelist.', '512 byte’lık sayfalı 4 KB’lık veritabanı: dört satırlı bir tablo (biri taşma sayfasına geçecek kadar uzun), bir dizin ve sayfaları artık boş listede duran silinmiş bir tablo.'),
+  },
+  {
+    key: 'pdf', name: 'PDF', category: 'documents', match: (b) => at(b, 0, '%PDF-'), parser: pdf, sample: 'sample.pdf',
+    summary: (t) => t('PDF document: header and binary marker, indirect objects with dictionaries and streams, cross-reference table entries checked against object offsets, trailer, startxref and %%EOF.', 'PDF belgesi: başlık ve ikili veri işareti, sözlük ve akışlarıyla dolaylı nesneler, nesne ofsetlerine göre doğrulanan çapraz başvuru tablosu kayıtları, trailer, startxref ve %%EOF.'),
+    sampleNote: (t) => t('An 822-byte one-page PDF made for this site: catalog, page tree, a plain and a FlateDecode content stream, a font, document info and a classic xref table.', 'Bu site için hazırlanmış 822 byte’lık tek sayfalık PDF: katalog, sayfa ağacı, düz ve FlateDecode içerik akışı, bir yazı tipi, belge bilgisi ve klasik xref tablosu.'),
+  },
+  {
+    key: 'pe', name: 'PE / EXE', category: 'executables', match: (b) => at(b, 0, 'MZ'), parser: pe, sample: 'hello.exe',
+    summary: (t) => t('Windows executables and DLLs: MS-DOS header and stub, Rich header, COFF and optional headers, data directories, section table, imports and the image checksum.', 'Windows çalıştırılabilirleri ve DLL’leri: MS-DOS başlığı ve saplaması, Rich başlığı, COFF ve isteğe bağlı başlıklar, veri dizinleri, bölüm tablosu, içe aktarımlar ve görüntü sağlaması.'),
+    sampleNote: (t) => t('A 2 KB 64-bit console program written byte by byte for this site: it calls ExitProcess(42) from KERNEL32.dll, carries a small Rich header with a valid key, an empty .bss section, a valid checksum and a 16-byte overlay.', 'Bu site için byte byte yazılmış 2 KB’lık 64-bit konsol programı: KERNEL32.dll’den ExitProcess(42) çağırır; anahtarı doğru küçük bir Rich başlığı, boş bir .bss bölümü, doğru bir sağlama ve 16 byte’lık ek veri (overlay) taşır.'),
+  },
+  {
+    key: 'macho', name: 'Mach-O', category: 'executables', match: (b) => at(b, 0, '\xCF\xFA\xED\xFE') || at(b, 0, '\xFE\xED\xFA\xCF'), parser: macho, sample: 'hello.macho',
+    summary: (t) => t('macOS and iOS 64-bit binaries: mach_header_64, load commands, segments and sections, symbol and string tables, chained fixups and the embedded code signature.', 'macOS ve iOS 64-bit ikilileri: mach_header_64, yükleme komutları, segmentler ve bölümler, sembol ve string tabloları, zincirli düzeltmeler ve gömülü kod imzası.'),
+    sampleNote: (t) => t('A tiny arm64 macOS program compiled with clang for this site: it returns a byte of the string “Hello from File Anatomy”. It has __PAGEZERO, __TEXT with three sections, __LINKEDIT and an ad-hoc code signature; most of its 16 KB is page-alignment padding.', 'Bu site için clang ile derlenmiş küçük bir arm64 macOS programı: “Hello from File Anatomy” string’inden bir byte döndürür. __PAGEZERO, üç bölümlü __TEXT, __LINKEDIT ve ad-hoc kod imzası içerir; 16 KB’ının çoğu sayfa hizalama dolgusudur.'),
+  },
+  {
+    key: 'mp4', name: 'MP4', category: 'video', match: (b) => ['ftyp', 'styp', 'moov', 'mdat'].some((s) => at(b, 4, s)), parser: mp4, sample: 'sample.mp4',
+    summary: (t) => t('ISO base media file: nested boxes (ftyp, moov, mdat), each with a size and a four-character type.', 'ISO temel medya dosyası: her biri boyut ve dört karakterli tür taşıyan iç içe kutular (ftyp, moov, mdat).'),
+    sampleNote: (t) => t('Sample: 1-second, 16×16 H.264 video with two frames, moov before mdat (made for this project).', 'Örnek: iki kareli, 1 saniyelik 16×16 H.264 video; moov, mdat’tan önce (bu proje için üretildi).'),
+  },
+  {
+    key: 'tar', name: 'tar', category: 'archives', match: (b) => at(b, 257, 'ustar'), parser: tar, sample: 'sample.tar',
+    summary: (t) => t('Uncompressed archive of 512-byte blocks: a header per entry with octal fields and a checksum, followed by the file data.', '512 byte’lık bloklardan oluşan sıkıştırmasız arşiv: her kayıt için sekizlik alanlar ve sağlama içeren bir başlık, ardından dosya verisi.'),
+    sampleNote: (t) => t('Sample: a directory, a file with a PAX comment record and a symbolic link (made for this project).', 'Örnek: bir dizin, PAX yorum kaydı olan bir dosya ve bir sembolik bağlantı (bu proje için üretildi).'),
+  },
+  {
+    key: 'ico', name: 'ICO', category: 'images', match: (b) => (at(b, 0, '\0\0\x01\0') || at(b, 0, '\0\0\x02\0')) && b.length > 6 && b[4]! + b[5]! > 0, parser: ico, sample: 'sample.ico',
+    summary: (t) => t('Windows icon or cursor: a directory of sizes, each pointing to a BMP-style image or a full PNG.', 'Windows simgesi ya da imleci: her biri BMP tarzı bir görüntüyü ya da tam bir PNG’yi gösteren boyut dizini.'),
+    sampleNote: (t) => t('Sample: a 16×16 32-bit BMP icon and a 32×32 PNG icon in one file (made for this project).', 'Örnek: tek dosyada 16×16, 32 bit BMP simgesi ve 32×32 PNG simgesi (bu proje için üretildi).'),
+  },
+  {
+    key: 'mp3', name: 'MP3', category: 'audio', match: (b) => at(b, 0, 'ID3') || (b.length >= 4 && b[0] === 0xff && (b[1]! & 0xe0) === 0xe0 && (b[1]! & 0x18) !== 0x08 && (b[1]! & 0x06) !== 0 && b[2]! >> 4 !== 15 && b[2]! >> 4 !== 0 && (b[2]! & 0x0c) !== 0x0c), parser: mp3, sample: 'tone.mp3',
+    summary: (t) => t('MPEG audio: an ID3v2 tag with text frames, then self-contained frames, each starting with a 4-byte sync header, and an optional ID3v1 tag at the end.', 'MPEG ses: metin çerçeveli bir ID3v2 etiketi, ardından her biri 4 byte’lık eşleme başlığıyla başlayan bağımsız çerçeveler ve sonda isteğe bağlı ID3v1 etiketi.'),
+    sampleNote: (t) => t('Sample: 0.25 s 440 Hz tone, MPEG-2.5 Layer III 8 kbps mono, with ID3v2.3 and ID3v1 titles and a LAME Info frame (made for this project).', 'Örnek: 0,25 sn’lik 440 Hz ton, MPEG-2.5 Layer III 8 kbps mono; ID3v2.3 ve ID3v1 başlıkları ve LAME Info çerçevesi ile (bu proje için üretildi).'),
   },
 ];
 
 /** Formats recognised by magic bytes but not parsed yet. */
 const GUESSES: [string, string][] = [
-  ['%PDF', 'PDF'],
-  ['GIF8', 'GIF'],
-  ['\xff\xd8\xff', 'JPEG'],
-  ['MZ', 'Windows PE/EXE'],
-  ['RIFF', 'RIFF (WAV, AVI, WebP)'],
-  ['\x1f\x8b', 'gzip'],
+  ['RIFF', 'RIFF (AVI)'],
   ['7z\xbc\xaf', '7-Zip'],
-  ['ID3', 'MP3'],
-  ['\0asm', 'WebAssembly'],
-  ['\xca\xfe\xba\xbe', 'Java class / Mach-O fat'],
-  ['\xcf\xfa\xed\xfe', 'Mach-O 64-bit'],
-  ['SQLite format 3', 'SQLite'],
+  ['\xca\xfe\xba\xbe', 'Mach-O fat binary'],
+  ['Rar!', 'RAR'],
+  ['\x28\xb5\x2f\xfd', 'Zstandard'],
+  ['\xfd7zXZ', 'xz'],
+  ['BZh', 'bzip2'],
+  ['wOF2', 'WOFF2'],
+  ['\0\x01\0\0', 'TrueType font'],
+  ['OTTO', 'OpenType font'],
 ];
 
 export function detect(b: Uint8Array): { name: string; format: Format | null } {
-  const head = String.fromCharCode(...b.subarray(0, 16));
-  const format = FORMATS.find((f) => f.magics.some((m) => head.startsWith(m)));
+  const format = FORMATS.find((f) => f.match(b));
   if (format) return { name: format.name, format };
-  return { name: GUESSES.find(([m]) => head.startsWith(m))?.[1] ?? '?', format: null };
+  return { name: GUESSES.find(([m]) => at(b, 0, m))?.[1] ?? '?', format: null };
 }
 
 /** Never throws: a parser that fails midway keeps the fields it found and reports why. */
@@ -88,5 +199,7 @@ export function parse(b: Uint8Array, lang: Lang = 'en'): Model {
       err = t('Parsing stopped early: ', 'Ayrıştırma yarıda kaldı: ') + (e instanceof Error ? e.message : String(e));
     }
   }
-  return { fmt: name === '?' ? t('Unknown', 'Tanınmadı') : name, err, ...B.done(b) };
+  const { fields, groups, full } = B.done(b);
+  if (full && !err) err = t(`Only the first ${MAX_FIELDS.toLocaleString('en-US')} fields are shown; the rest is marked unmapped.`, `Yalnızca ilk ${MAX_FIELDS.toLocaleString('tr-TR')} alan gösteriliyor; kalanı tanımsız işaretlendi.`);
+  return { fmt: name === '?' ? t('Unknown', 'Tanınmadı') : name, err, fields, groups };
 }
