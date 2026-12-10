@@ -84,7 +84,7 @@ h1{font-size:clamp(32px,4vw,46px);line-height:1.05;letter-spacing:-.02em;margin:
 .card span{color:var(--mu);font-size:15px}
 .card:hover{border-color:var(--ink)}
 .foot{border-top:1px solid var(--ln);color:var(--mu);font-size:14px}
-.foot p{margin:0}
+.foot p{margin:0;text-align:center}
 .foot a{color:inherit}
 .open:focus-within,a:focus-visible,button:focus-visible,tr:focus-visible,.hex:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
 .read{font:14px/1.5 'Geist Mono',ui-monospace,monospace;color:var(--mu);margin:14px 0 0;display:flex;flex-wrap:wrap;gap:2px 18px}
@@ -247,6 +247,10 @@ body:has(.ask){padding-bottom:132px}
 .ask .fold{flex:none;align-self:center;display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:none;color:var(--mu);cursor:pointer}
 .ask .fold svg,.ask .unfold svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .ask .unfold{display:none}
+/* folded: the dock is one round button, so the page keeps its normal bottom space */
+:root[data-fold] body:has(.ask){padding-bottom:0}
+:root[data-fold] .faq{padding-bottom:40px}
+@media(max-width:600px){:root[data-fold] body:has(.ask){padding-bottom:72px}}
 :root[data-fold] .ask{left:auto;right:16px;translate:none;width:auto}
 :root[data-fold] .ask>:not(.unfold){display:none}
 :root[data-fold] .ask .unfold{display:grid;place-items:center;width:48px;height:48px;padding:0;border:1px solid var(--ln);border-radius:50%;background:var(--pn);color:var(--sel);box-shadow:0 10px 30px rgb(0 0 0/.25);cursor:pointer}
