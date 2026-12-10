@@ -28,6 +28,7 @@ import { x509, x509Match } from './x509';
 import { deb, debMatch } from './deb';
 import { svg, svgMatch } from './svg';
 import { tga, tgaMatch } from './tga';
+import { dds, ddsMatch } from './dds';
 
 export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security';
 
@@ -191,6 +192,11 @@ export const FORMATS: Format[] = [
     key: 'tga', name: 'TGA', category: 'images', match: tgaMatch, parser: tga, sample: 'tga/sample.tga', exts: ['tga', 'icb', 'vda', 'vst'], mime: 'image/x-tga',
     summary: (t) => t('Truevision TGA: an 18-byte header with the image type, size and pixel depth, an optional image ID and colour map, pixels stored raw or as run-length packets, and the TGA 2.0 extension area and footer at the end.', 'Truevision TGA: görüntü türünü, boyutu ve piksel derinliğini taşıyan 18 byte’lık başlık, isteğe bağlı görüntü kimliği ve palet, ham ya da run-length paketleri olarak saklanan pikseller, sonda da TGA 2.0 uzantı alanı ve alt bilgisi.'),
     sampleNote: (t) => t('Sample: an 8×4 true-colour image with RLE packets, an extension area and the TGA 2.0 footer (592 bytes), made for this project.', 'Örnek: RLE paketleri, uzantı alanı ve TGA 2.0 alt bilgisi olan 8×4 gerçek renkli görüntü (592 byte); bu proje için hazırlandı.'),
+  },
+  {
+    key: 'dds', name: 'DDS', category: 'images', match: ddsMatch, parser: dds, sample: 'dds/sample.dds', exts: ['dds'], mime: 'image/vnd-ms.dds',
+    summary: (t) => t('DirectDraw Surface texture: the "DDS " magic, a 124-byte header with the size, mip count and pixel format (FourCC or bit masks), an optional DX10 header with the DXGI format, then every mip level of every face and array slice.', 'DirectDraw Surface dokusu: "DDS " sihirli sayısı, boyutu, mip sayısını ve piksel biçimini (FourCC ya da bit maskeleri) taşıyan 124 byte’lık başlık, DXGI biçimli isteğe bağlı DX10 başlığı, ardından her yüzün ve dizi diliminin her mip seviyesi.'),
+    sampleNote: (t) => t('Sample: a 16×16 DXT1 texture with five mip levels (312 bytes), written by ImageMagick for this project.', 'Örnek: beş mip seviyeli 16×16 DXT1 dokusu (312 byte); bu proje için ImageMagick ile yazıldı.'),
   },
 ];
 

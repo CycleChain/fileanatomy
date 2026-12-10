@@ -137,6 +137,22 @@ Limits:
 - At most 2 000 RLE packets are mapped one by one; the rest are one field.
 - The developer directory, colour correction table, postage stamp and scan line table are not decoded.
 
+### DDS
+
+Specification: [DDS_HEADER](https://learn.microsoft.com/en-us/windows/win32/direct3ddds/dds-header), [DDS_PIXELFORMAT](https://learn.microsoft.com/en-us/windows/win32/direct3ddds/dds-pixelformat), [DDS_HEADER_DXT10](https://learn.microsoft.com/en-us/windows/win32/direct3ddds/dds-header-dxt10)
+
+Mapped structures:
+- `DDS ` magic and the 124-byte header: flags, height, width, pitch or linear size, depth, mipmap count, reserved words (often the writing tool's name)
+- Pixel format: flags, FourCC (DXT1-DXT5, ATI1/ATI2, DX10 or a Direct3D 9 format number), bit count and channel masks
+- Caps 1-4 with cube map faces and the volume flag
+- DX10 header: DXGI format with its name, resource dimension, cube flag, array size, alpha mode
+- One field per surface (array slice × cube face × mip level), sized from the format: 8 or 16 bytes per 4×4 block, or bits per pixel
+
+Limits:
+- At most 2 000 surfaces are mapped one by one; the rest are one field.
+- Formats whose size is unknown (planar video formats, rare D3D9 codes) leave the surface data as one field.
+- Block contents (endpoint colours and indices) are not decoded.
+
 ## Audio
 
 ### WAV
