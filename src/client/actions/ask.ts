@@ -5,6 +5,7 @@ import { translator } from '../../core/i18n';
 import type { Lang } from '../../core/i18n';
 import { kindLabel } from '../../core/model';
 import { state } from './viewer';
+import { showModel } from '../modelinfo';
 
 // Small multilingual instruct model: about 1 GB to download, good enough Turkish and English.
 // Experts may pick another in the settings; keep in step with src/site/models.ts.
@@ -288,25 +289,8 @@ export function length({ event }: Context) {
   chosen = v as Length;
 }
 
-/** The hardware note for a model choice. */
-export function modelNote(gb: number, recommended: boolean, l: Lang) {
-  const tr = translator(l);
-  const n = gb.toLocaleString(l, { maximumFractionDigits: 1 });
-  if (recommended) return tr(`The recommended model needs about ${n} GB of GPU memory and works on most laptops from the last few years.`, `Önerilen model yaklaşık ${n} GB GPU belleği ister ve son birkaç yılın çoğu dizüstünde çalışır.`);
-  const level =
-    gb <= 2
-      ? tr('Most recent laptops can run it.', 'Son yılların çoğu dizüstü bilgisayarı çalıştırabilir.')
-      : gb <= 4
-        ? tr('Needs a capable GPU: a recent dedicated card or Apple silicon with 16 GB of memory.', 'Güçlü bir GPU ister: yeni bir harici ekran kartı ya da 16 GB belleğe sahip Apple silicon.')
-        : tr('Needs a strong GPU: a dedicated card with this much video memory, or Apple silicon with 32 GB or more.', 'Güçlü bir GPU ister: bu kadar video belleğine sahip bir ekran kartı ya da 32 GB ve üzeri Apple silicon.');
-  return tr(
-    `Needs about ${n} GB of GPU memory (VRAM). ${level} With too little memory the tab can freeze or crash, and the download is of a similar size.`,
-    `Yaklaşık ${n} GB GPU belleği (VRAM) ister. ${level} Bellek yetmezse sekme donabilir ya da çökebilir; indirme boyutu da benzerdir.`,
-  );
-}
-
 /** Another model: stored, explained, and the loaded one let go so the next question loads it. */
-export function model({ element, event }: Context) {
+export function model({ element }: Context) {
   const sel = element as HTMLSelectElement;
   const opt = sel.selectedOptions[0];
   if (!opt) return;
@@ -316,9 +300,8 @@ export function model({ element, event }: Context) {
   } catch {
     // storage blocked
   }
-  $('amodelw').textContent = modelNote(Number(opt.dataset.gb), sel.value === MODEL, lang());
-  // prefs.ts replays the stored choice after a page swap only to show its note: never drop a model for that
-  if (event?.isTrusted === false || !engine || loadedModel === sel.value) return;
+  showModel(sel);
+  if (!engine || loadedModel === sel.value) return;
   loads++;
   const old = engine;
   const w = llm;

@@ -1,3 +1,5 @@
+import { showModel } from './modelinfo';
+
 // Choices kept in localStorage that the static HTML cannot know: applied on load and after a page swap.
 export function applyPrefs() {
   try {
@@ -9,7 +11,7 @@ export function applyPrefs() {
     const select = document.getElementById('amodel') as HTMLSelectElement | null;
     if (model && select && [...select.options].some((o) => o.value === model)) {
       select.value = model;
-      select.dispatchEvent(new Event('change', { bubbles: true })); // shows its hardware note
+      showModel(select); // no change event: that would drop a model that is loading
     }
   } catch {
     // storage blocked: defaults stay

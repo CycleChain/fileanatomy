@@ -38,8 +38,8 @@
 <link rel="apple-touch-icon" href="{{ link('assets/icons/icon-180.png') }}">
 <meta name="theme-color" content="#e9eaec" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#141517" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="{{ link('assets/style.css') }}">
-<script type="module" src="{{ link('assets/main.js') }}"></script>
+<link rel="stylesheet" href="{{ link('assets/style.css') }}?v={{ assetv }}">
+<script type="module" src="{{ link('assets/main.js') }}?v={{ assetv }}"></script>
 </head>
 <body cw-on-dragover="viewer#drag" cw-on-dragleave="viewer#dragEnd" cw-on-drop="viewer#drop" cw-prevent="dragover drop" data-root="{{ link('') }}">
 <header class="band topbar">

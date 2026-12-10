@@ -24,6 +24,10 @@ const edge = Edge.create();
 edge.mount(new URL('./views', import.meta.url));
 edge.global('models', MODELS);
 edge.global('defaultModel', DEFAULT_MODEL);
+edge.global('assetv', '');
+
+/** Content hash appended to the unhashed CSS and entry script, so a deploy never meets a cached copy. */
+export const setAssetVersion = (v: string) => edge.global('assetv', v);
 
 /** The developer, described once per page and referenced by @id everywhere else. */
 export const CYCLECHAIN = 'https://cyclechain.io';

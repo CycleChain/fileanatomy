@@ -6,7 +6,7 @@ import { CATEGORIES, FORMATS } from '../src/formats';
 import { formatLlms, searchIndex, siteLlms } from '../src/site/llms';
 import { parse } from '../src/formats';
 import { ogImage } from '../src/site/og';
-import { categoryPage, formatPage, homePage, ogPath, pathOf, SITE } from '../src/site/page';
+import { categoryPage, formatPage, homePage, ogPath, pathOf, setAssetVersion, SITE } from '../src/site/page';
 
 const OUT = 'dist';
 const WASM = 'wasm/target/wasm32-unknown-unknown/release/fa_core.wasm';
@@ -29,8 +29,14 @@ if (!(await Bun.file(WASM).exists())) {
   process.exit(1);
 }
 await cp(WASM, `${OUT}/assets/fa_core.wasm`);
-await cp('src/site/style.css', `${OUT}/assets/style.css`);
+// Tom Select's structural CSS first, then ours on top (the model picker is themed in style.css)
+await Bun.write(`${OUT}/assets/style.css`, (await Bun.file('node_modules/tom-select/dist/css/tom-select.min.css').text()) + '\n' + (await Bun.file('src/site/style.css').text()));
 await cp('samples', `${OUT}/samples`, { recursive: true });
+{
+  const v = new Bun.CryptoHasher('sha256');
+  for (const f of ['style.css', 'main.js']) v.update(await Bun.file(`${OUT}/assets/${f}`).arrayBuffer());
+  setAssetVersion(v.digest('hex').slice(0, 10));
+}
 
 const pages: [string, Promise<string>][] = [];
 for (const lang of LANGS) {

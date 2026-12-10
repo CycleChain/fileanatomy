@@ -27,7 +27,7 @@
     <label class="vh" for="aq">{{ t('Question', 'Soru') }}</label>
     <textarea id="aq" rows="1" cw-on-keydown="ask#keys" cw-on-focusin="ask#warm"
       placeholder="{{ t('Ask about the selected field, or press Enter to explain it', 'Seçili alanı sorun ya da açıklaması için Enter’a basın') }}"></textarea>
-    <button type="button" class="mcpb" popovertarget="aiset" title="{{ t('Answer settings', 'Cevap ayarları') }}">
+    <button type="button" class="mcpb" popovertarget="aiset" cw-action="aiset#open" title="{{ t('Answer settings', 'Cevap ayarları') }}">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
       <span class="vh">{{ t('Answer settings', 'Cevap ayarları') }}</span>
     </button>
@@ -43,21 +43,31 @@
   </div>
   <p class="note" id="anote">{{ t('Runs on your device with WebGPU. The first start downloads a ~1 GB model (Qwen2.5 1.5B) once; nothing you open is sent anywhere.', 'Cihazınızda WebGPU ile çalışır. İlk açılışta ~1 GB’lık model (Qwen2.5 1.5B) bir kez indirilir; açtığınız hiçbir şey bir yere gönderilmez.') }}</p>
   <div class="mcpp aiset" id="aiset" popover>
-    <h2>{{ t('AI settings', 'Yapay zekâ ayarları') }}</h2>
-    <h3>{{ t('Answer length', 'Cevap uzunluğu') }}</h3>
-    <fieldset cw-on-change="ask#length">
-      <legend class="vh">{{ t('Answer length', 'Cevap uzunluğu') }}</legend>
-      <label><input type="radio" name="alen" value="short"> <b>{{ t('Short', 'Kısa') }}</b> <span class="mu">{{ t('a few sentences', 'birkaç cümle') }}</span></label>
-      <label><input type="radio" name="alen" value="detailed" checked> <b>{{ t('Detailed', 'Ayrıntılı') }}</b> <span class="mu">{{ t('two or three paragraphs', 'iki üç paragraf') }}</span></label>
-      <label><input type="radio" name="alen" value="deep"> <b>{{ t('In depth', 'Derinlemesine') }}</b> <span class="mu">{{ t('structure, edge cases, examples; slower', 'yapı, uç durumlar, örnekler; daha yavaş') }}</span></label>
+    <div class="ash">
+      <h2>{{ t('AI settings', 'Yapay zekâ ayarları') }}</h2>
+      <button type="button" class="ib" popovertarget="aiset" popovertargetaction="hide" aria-label="{{ t('Close', 'Kapat') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <fieldset class="aset" cw-on-change="ask#length">
+      <legend>{{ t('Answer length', 'Cevap uzunluğu') }}</legend>
+      <div class="seg3">
+        <label><input type="radio" name="alen" value="short"><b>{{ t('Short', 'Kısa') }}</b><span>{{ t('A few sentences', 'Birkaç cümle') }}</span></label>
+        <label><input type="radio" name="alen" value="detailed" checked><b>{{ t('Detailed', 'Ayrıntılı') }}</b><span>{{ t('Two or three paragraphs', 'İki üç paragraf') }}</span></label>
+        <label><input type="radio" name="alen" value="deep"><b>{{ t('In depth', 'Derinlemesine') }}</b><span>{{ t('Edge cases, examples; slower', 'Uç durumlar, örnekler; daha yavaş') }}</span></label>
+      </div>
     </fieldset>
-    <h3><label for="amodel">{{ t('Model', 'Model') }}</label></h3>
-    <select id="amodel" cw-on-change="ask#model">
-      @each(m in models)
-      <option value="{{ m.id }}" data-gb="{{ m.gb }}" {{ m.id === defaultModel ? 'selected' : '' }}>{{ m.id.replace(/-MLC$/, '') }} · {{ m.gb }} GB{{ m.id === defaultModel ? ' · ' + t('recommended', 'önerilen') : '' }}</option>
-      @end
-    </select>
-    <p class="mu mw" id="amodelw" aria-live="polite">{{ t('The recommended model needs about 1.6 GB of GPU memory and works on most laptops from the last few years.', 'Önerilen model yaklaşık 1,6 GB GPU belleği ister ve son birkaç yılın çoğu dizüstünde çalışır.') }}</p>
+    <div class="aset">
+      <label class="lg" for="amodel">{{ t('Model', 'Model') }}</label>
+      <select id="amodel" cw-on-change="ask#model" placeholder="{{ t('Search models', 'Model ara') }}">
+        @each(m in models)
+        <option value="{{ m.id }}" data-gb="{{ m.gb }}" data-card="{{ m.card }}" data-name="{{ m.name }}" data-quant="{{ m.quant }}"{{{ m.id === defaultModel ? ' data-rec="' + t('recommended', 'önerilen') + '"' : '' }}} {{ m.id === defaultModel ? 'selected' : '' }}>{{ m.name }} {{ m.quant }} · {{ m.gb }} GB{{ m.id === defaultModel ? ' · ' + t('recommended', 'önerilen') : '' }}</option>
+        @end
+      </select>
+      <div class="mnote">
+        <p id="amodelw" aria-live="polite">{{ t('The recommended model needs about 1.6 GB of GPU memory and works on most laptops from the last few years.', 'Önerilen model yaklaşık 1,6 GB GPU belleği ister ve son birkaç yılın çoğu dizüstünde çalışır.') }}</p>
+        <a id="amodelc" href="{{ models.find((m) => m.id === defaultModel).card }}" target="_blank" rel="nofollow noopener">{{ t('Model card on Hugging Face', 'Hugging Face’te model kartı') }}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h9v9M18 6L6 18"/></svg></a>
+      </div>
+      <p class="mu hint">{{ t('A new model loads with your next question.', 'Yeni model bir sonraki sorunuzla yüklenir.') }}</p>
+    </div>
   </div>
   <div class="mcpp" id="mcpp" popover>
     <h2>{{ t('File Anatomy MCP server', 'File Anatomy MCP sunucusu') }}</h2>

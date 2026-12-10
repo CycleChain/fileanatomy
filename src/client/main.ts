@@ -13,6 +13,7 @@ start({
     ask: () => import('./actions/ask'),
     report: () => import('./actions/report'),
     code: () => import('./actions/code'),
+    aiset: () => import('./actions/aiset'),
   },
 });
 

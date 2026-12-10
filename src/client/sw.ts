@@ -44,6 +44,6 @@ sw.addEventListener('fetch', (e) => {
         }
         return res;
       })
-      .catch(async () => (await caches.match(req)) ?? (req.mode === 'navigate' ? await caches.match(new URL('./', sw.location.href).href) : undefined) ?? Response.error()),
+      .catch(async () => (await caches.match(req, { ignoreSearch: true })) ?? (req.mode === 'navigate' ? await caches.match(new URL('./', sw.location.href).href) : undefined) ?? Response.error()),
   );
 });

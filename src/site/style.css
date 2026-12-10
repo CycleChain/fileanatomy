@@ -261,12 +261,6 @@ body:has(.ask){padding-bottom:132px}
 .code pre{margin:0;padding:14px 16px;max-height:480px;overflow:auto;font:13px/1.6 'Geist Mono',ui-monospace,monospace;background:none!important;tab-size:2}
 .code .shiki span{color:light-dark(var(--shiki-light),var(--shiki-dark))}
 
-.aiset fieldset{display:grid;gap:8px;margin:0;padding:0;border:0}
-.aiset label{display:grid;grid-template-columns:auto 1fr;column-gap:8px;align-items:baseline;cursor:pointer}
-.aiset label .mu{grid-column:2;font-size:13px}
-.aiset h3{margin:14px 0 6px;font-size:14px}
-.aiset select{width:100%;min-height:36px;padding:0 8px;font:13px 'Geist Mono',ui-monospace,monospace;color:var(--ink);background:var(--bg);border:1px solid var(--ln);border-radius:8px}
-.aiset .mw{margin:8px 0 0;font-size:13px;max-width:none}
 
 .tree,.tree ul{list-style:none;margin:0;padding:0}
 .tree{padding:8px 6px;font:13px/1.5 'Geist Mono',ui-monospace,monospace}
@@ -278,3 +272,46 @@ body:has(.ask){padding-bottom:132px}
 .tf span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tf .mu{flex:none}
 .tnote{padding:8px 12px;margin:0}
+
+/* AI settings popover */
+.aiset{width:min(560px,calc(100% - 24px));padding:0;overflow:visible}
+.ash{display:flex;align-items:center;justify-content:space-between;padding:16px 16px 12px 20px;border-bottom:1px solid var(--ln)}
+.ash h2{margin:0;font-size:17px}
+.aset{margin:0;padding:16px 20px;border:0;min-width:0}
+.aset+.aset{border-top:1px solid var(--ln)}
+.aset legend,.aset .lg{display:block;float:left;width:100%;margin:0 0 10px;padding:0;font:500 13px Geist,system-ui,sans-serif;color:var(--mu);letter-spacing:.02em;text-transform:uppercase}
+.seg3{clear:both;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.seg3 label{position:relative;display:grid;gap:2px;padding:10px 12px;border:1px solid var(--ln);border-radius:10px;background:var(--bg);cursor:pointer;transition:border-color .15s,background-color .15s}
+.seg3 label:hover{border-color:color-mix(in srgb,var(--sel) 50%,var(--ln))}
+.seg3 input{position:absolute;opacity:0;pointer-events:none}
+.seg3 b{font-size:14px}
+.seg3 span{font-size:12.5px;line-height:1.35;color:var(--mu)}
+.seg3 label:has(input:checked){border-color:var(--sel);background:color-mix(in srgb,var(--sel) 10%,var(--bg))}
+.seg3 label:has(input:focus-visible){outline:2px solid var(--sel);outline-offset:2px}
+@media (max-width:520px){.seg3{grid-template-columns:1fr}}
+.mnote{display:grid;gap:8px;margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--bg);font-size:13px;line-height:1.5}
+.mnote p{margin:0;color:var(--mu)}
+.mnote a{display:inline-flex;align-items:center;gap:4px;justify-self:start;color:var(--ink);font-weight:500}
+.mnote a svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2}
+.aset .hint{margin:8px 0 0;font-size:12.5px}
+/* the model picker (Tom Select) and its fallback <select> before it loads */
+#amodel{width:100%;min-height:40px;padding:0 10px;font:13px Geist,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--ln);border-radius:10px}
+.aset .ts-wrapper{clear:both}
+.aset .ts-control{min-height:40px;padding:8px 32px 8px 10px;color:var(--ink);background:var(--bg);border:1px solid var(--ln);border-radius:10px;box-shadow:none;font:13px Geist,system-ui,sans-serif}
+.aset .ts-wrapper.focus .ts-control{border-color:var(--sel);box-shadow:0 0 0 3px color-mix(in srgb,var(--sel) 20%,transparent)}
+.aset .ts-control input{color:var(--ink);font:inherit}
+.aset .ts-control input::placeholder{color:var(--mu)}
+.aset .ts-wrapper.single .ts-control::after{border-color:var(--mu) transparent transparent;right:12px}
+.aset .ts-dropdown{margin-top:6px;color:var(--ink);background:var(--pn);border:1px solid var(--ln);border-radius:10px;box-shadow:0 16px 40px rgb(0 0 0/.35);overflow:hidden;z-index:20}
+.aset .ts-dropdown-content{max-height:260px}
+.aset .ts-dropdown .option{padding:8px 10px}
+.aset .ts-dropdown .active{color:var(--ink);background:color-mix(in srgb,var(--sel) 14%,transparent)}
+.aset .ts-dropdown .selected{background:color-mix(in srgb,var(--sel) 8%,transparent)}
+.aset .ts-dropdown .highlight{background:color-mix(in srgb,var(--sel) 30%,transparent);color:inherit;border-radius:2px}
+.aset .ts-dropdown .no-results{padding:10px;color:var(--mu)}
+.mo{display:flex;align-items:baseline;gap:8px;min-width:0}
+.mo .mn{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mo .mq{font:12px 'Geist Mono',ui-monospace,monospace;color:var(--mu)}
+.mo .mg{margin-left:auto;font:12px 'Geist Mono',ui-monospace,monospace;color:var(--mu);white-space:nowrap}
+.mo .mr{padding:1px 6px;font-size:11px;font-weight:500;color:var(--sel);border:1px solid color-mix(in srgb,var(--sel) 50%,transparent);border-radius:99px;white-space:nowrap}
+.ts-control .mo{flex:1}
