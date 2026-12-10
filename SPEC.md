@@ -544,6 +544,19 @@ Limits:
 - Optional gzip header fields (name, comment) stay inside the compressed data field.
 - At most 10 000 members and 2 000 tar entries per uncompressed member are mapped.
 
+### APK
+
+Specification: [APK Signature Scheme v2](https://source.android.com/docs/security/features/apksigning/v2), [v3](https://source.android.com/docs/security/features/apksigning/v3)
+
+Mapped structures:
+- Every ZIP record, with AndroidManifest.xml, classes.dex, resources.arsc, res/, lib/, assets/ and the META-INF v1 signature files described
+- APK Signing Block: block size, each ID-value pair (v2, v3, v3.1, verity padding, source stamp, Play metadata), size again and the "APK Sig Block 42" magic
+- Zero padding before the block
+- Contents tab: the file tree
+
+Limits:
+- Binary XML, DEX and the signer structures inside each pair are not decoded.
+
 ## Documents
 
 ### PDF
@@ -563,6 +576,34 @@ Limits:
 - Stream filters (FlateDecode, DCT...) are not decoded, so object streams and xref streams show as opaque data.
 - Only the first 50 000 xref entries of the file are shown one by one; the rest of each subsection is one field.
 - Whitespace inside an "N G obj" header is read up to 256 bytes.
+
+### DOCX
+
+Specification: [ECMA-376 Office Open XML](https://ecma-international.org/publications-and-standards/standards/ecma-376/), [ZIP APPNOTE](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)
+
+Mapped structures:
+- Every ZIP record, as for ZIP: local headers, names, extra fields, compressed parts, central directory, EOCD
+- Each part name described: [Content_Types].xml, relationships, word/document.xml, styles, settings, numbering, fonts, headers and footers, comments, theme, core and app properties, media
+- Contents tab: the part tree
+
+Limits:
+- The XML inside the parts is not inflated or shown.
+
+### XLSX
+
+Specification: [ECMA-376 Office Open XML](https://ecma-international.org/publications-and-standards/standards/ecma-376/)
+
+Mapped structures: the ZIP records, with workbook, worksheets, shared strings, styles, calculation chain, theme, relationships and properties described; Contents tab.
+
+Limits: as for DOCX.
+
+### PPTX
+
+Specification: [ECMA-376 Office Open XML](https://ecma-international.org/publications-and-standards/standards/ecma-376/)
+
+Mapped structures: the ZIP records, with presentation, slides, layouts, masters, notes, printer settings, theme, media, relationships and properties described; Contents tab.
+
+Limits: as for DOCX.
 
 ## Databases
 

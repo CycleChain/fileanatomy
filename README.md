@@ -11,7 +11,7 @@ Built by [CycleChain](https://github.com/CycleChain). Site: [fileanatomy.com](ht
 Early preview, with hand-written parsers for 21 formats.
 
 <details>
-<summary><b>Supported formats (35)</b></summary>
+<summary><b>Supported formats (39)</b></summary>
 
 | Format | Category | What is mapped |
 |---|---|---|
@@ -47,7 +47,11 @@ Early preview, with hand-written parsers for 21 formats.
 | [WebAssembly](SPEC.md#webassembly) | Executables | WebAssembly binary module: the \0asm header, then every section (type, import, function, table, memory, global, export, start, element, datacount, code, data, tag, custom) with its id and LEB128 size, decoded entries, function signatures, typed references, constant init expressions, function bodies and the debug name section. |
 | [Java class](SPEC.md#java-class) | Executables | Java class file: magic, version (mapped to the Java release), every constant pool entry with resolved references, class flags, this/super class and interfaces, each field and method with its access flags and descriptor, and attributes such as Code, ConstantValue, LineNumberTable and SourceFile. |
 | [Debian package](SPEC.md#debian-package-deb) | Executables | ar archive members with their 60-byte headers, debian-binary, control and data tars with their compression named. |
+| [APK](SPEC.md#apk) | Executables | Android package: ZIP records with manifest, DEX and resources named, APK Signing Block pairs (v2, v3, padding); contents tree. |
 | [PDF](SPEC.md#pdf) | Documents | PDF document: header and binary marker, indirect objects with dictionaries and streams, cross-reference table entries checked against object offsets, trailer, startxref and %%EOF. |
+| [DOCX](SPEC.md#docx) | Documents | Word package: ZIP records with each part named (document.xml, styles, relationships, properties); contents tree. |
+| [XLSX](SPEC.md#xlsx) | Documents | Excel package: ZIP records with workbook, worksheets, shared strings and styles named; contents tree. |
+| [PPTX](SPEC.md#pptx) | Documents | PowerPoint package: ZIP records with presentation, slides, layouts and masters named; contents tree. |
 | [SQLite](SPEC.md#sqlite-3) | Databases | SQLite 3 database: 100-byte header, b-tree pages with cell pointers, cells, records and column values, overflow chains, freelist trunk and leaf pages, pointer-map pages. |
 | [X.509 / PEM](SPEC.md#x509--pem) | Certificates & keys | X.509 certificates, CSRs and keys in PEM or DER: every ASN.1 element mapped back to its base64 characters, with the key type and size, curve, signature algorithm and private-key encryption (PBES2 or legacy DEK-Info) named. |
 

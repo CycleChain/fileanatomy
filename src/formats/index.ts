@@ -35,6 +35,7 @@ import { mkv, mkvMatch, webmMatch } from './mkv';
 import { sevenZip, sevenZipMatch } from './sevenzip';
 import { rar, rarMatch } from './rar';
 import { iso, isoMatch } from './iso';
+import { apk, apkMatch, docx, docxMatch, pptx, pptxMatch, xlsx, xlsxMatch } from './ooxml';
 
 export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security';
 
@@ -50,7 +51,7 @@ export const CATEGORIES: Category[] = [
   { key: 'video', name: (t) => t('Video', 'Video'), summary: (t) => t('Media containers: boxes and pages that carry tracks, timing and codec setup.', 'Medya kapsayıcıları: izleri, zamanlamayı ve codec ayarlarını taşıyan kutular ve sayfalar.') },
   { key: 'archives', name: (t) => t('Archives', 'Arşivler'), summary: (t) => t('Containers that pack and compress files: entries, directories, checksums.', 'Dosyaları paketleyip sıkıştıran kapsayıcılar: kayıtlar, dizinler, sağlamalar.') },
   { key: 'executables', name: (t) => t('Executables', 'Çalıştırılabilirler'), summary: (t) => t('Programs and libraries: headers, segments, sections the loader maps into memory.', 'Programlar ve kütüphaneler: yükleyicinin belleğe eşlediği başlıklar, segmentler, bölümler.') },
-  { key: 'documents', name: (t) => t('Documents', 'Belgeler'), summary: (t) => t('Page and document formats: objects, cross-reference tables, trailers.', 'Sayfa ve belge formatları: nesneler, çapraz başvuru tabloları, kapanış kayıtları.') },
+  { key: 'documents', name: (t) => t('Documents', 'Belgeler'), summary: (t) => t('Page and office document formats: PDF objects and cross-reference tables, Word, Excel and PowerPoint packages and their XML parts.', 'Sayfa ve ofis belgesi formatları: PDF nesneleri ve çapraz başvuru tabloları, Word, Excel ve PowerPoint paketleri ve XML parçaları.') },
   { key: 'databases', name: (t) => t('Databases', 'Veritabanları'), summary: (t) => t('Single-file databases: headers, pages and B-tree cells.', 'Tek dosyalık veritabanları: başlıklar, sayfalar ve B-ağacı hücreleri.') },
   { key: 'security', name: (t) => t('Certificates & keys', 'Sertifikalar ve anahtarlar'), summary: (t) => t('Certificates and keys: ASN.1 DER structures, the algorithms they use and how private keys are encrypted.', 'Sertifikalar ve anahtarlar: ASN.1 DER yapıları, kullandıkları algoritmalar ve özel anahtarların nasıl şifrelendiği.') },
 ];
@@ -80,7 +81,27 @@ export const FORMATS: Format[] = [
     sampleNote: (t) => t('Sample: 4×4 RGB image with a tEXt comment (made for this project).', 'Örnek: 4×4 RGB görüntü, tEXt yorumu ile (bu proje için üretildi).'),
   },
   {
-    key: 'zip', name: 'ZIP', category: 'archives', match: (b) => at(b, 0, 'PK\x03\x04') || at(b, 0, 'PK\x05\x06'), parser: zip, sample: 'zip/sample.zip', exts: ['zip', 'jar', 'apk', 'docx', 'xlsx', 'pptx', 'epub', 'odt'], mime: 'application/zip',
+    key: 'docx', name: 'DOCX', category: 'documents', match: docxMatch, parser: docx, sample: 'docx/sample.docx', exts: ['docx', 'docm', 'dotx'], mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    summary: (t) => t('Word document (Office Open XML): a ZIP package of XML parts. Each local header, name and compressed part is mapped and named: [Content_Types].xml, the relationships, word/document.xml with the body, styles, settings, theme and the core and app properties.', 'Word belgesi (Office Open XML): XML parçalarından oluşan bir ZIP paketi. Her yerel başlık, ad ve sıkıştırılmış parça eşlenir ve adlandırılır: [Content_Types].xml, ilişkiler, gövdeyi taşıyan word/document.xml, stiller, ayarlar, tema ve temel ile uygulama özellikleri.'),
+    sampleNote: (t) => t('Sample: a heading and one paragraph (3.4 KB), saved by macOS textutil for this project.', 'Örnek: bir başlık ve bir paragraf (3,4 KB); bu proje için macOS textutil ile kaydedildi.'),
+  },
+  {
+    key: 'xlsx', name: 'XLSX', category: 'documents', match: xlsxMatch, parser: xlsx, sample: 'xlsx/sample.xlsx', exts: ['xlsx', 'xlsm', 'xltx'], mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    summary: (t) => t('Excel workbook (Office Open XML): a ZIP package of XML parts. The map names each part: the workbook with its sheet list, one XML part per worksheet, shared strings, styles, theme, relationships and properties.', 'Excel çalışma kitabı (Office Open XML): XML parçalarından oluşan bir ZIP paketi. Harita her parçayı adlandırır: sayfa listesiyle çalışma kitabı, her çalışma sayfası için bir XML parçası, paylaşılan dizeler, stiller, tema, ilişkiler ve özellikler.'),
+    sampleNote: (t) => t('Sample: one sheet with two text cells, a number and a formula (4.9 KB), written with openpyxl for this project.', 'Örnek: iki metin hücresi, bir sayı ve bir formül içeren tek sayfa (4,9 KB); bu proje için openpyxl ile yazıldı.'),
+  },
+  {
+    key: 'pptx', name: 'PPTX', category: 'documents', match: pptxMatch, parser: pptx, sample: 'pptx/sample.pptx', exts: ['pptx', 'pptm', 'potx'], mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    summary: (t) => t('PowerPoint presentation (Office Open XML): a ZIP package of XML parts. The map names each part: presentation.xml with the slide list, every slide, layout and master, the theme, media, relationships and properties.', 'PowerPoint sunumu (Office Open XML): XML parçalarından oluşan bir ZIP paketi. Harita her parçayı adlandırır: slayt listesiyle presentation.xml, her slayt, düzen ve asıl, tema, medya, ilişkiler ve özellikler.'),
+    sampleNote: (t) => t('Sample: one title slide on the default template (28 KB, 38 parts), written with python-pptx for this project.', 'Örnek: varsayılan şablonda tek başlık slaydı (28 KB, 38 parça); bu proje için python-pptx ile yazıldı.'),
+  },
+  {
+    key: 'apk', name: 'APK', category: 'executables', match: apkMatch, parser: apk, sample: 'apk/sample.apk', exts: ['apk'], mime: 'application/vnd.android.package-archive',
+    summary: (t) => t('Android package: a ZIP archive with AndroidManifest.xml, classes.dex, resources.arsc and the META-INF v1 signature, plus the APK Signing Block before the central directory, mapped pair by pair (v2, v3, padding) with its size and magic.', 'Android paketi: AndroidManifest.xml, classes.dex, resources.arsc ve META-INF v1 imzası içeren bir ZIP arşivi; ayrıca merkezi dizinden önce gelen ve çift çift (v2, v3, dolgu), boyutu ve sihirli değeriyle eşlenen APK İmza Bloğu.'),
+    sampleNote: (t) => t('Sample: an app with one class and no activity (8.4 KB), built with aapt2 and d8 and signed with apksigner (v2 and v3) using a throwaway key for this project.', 'Örnek: tek sınıflı, etkinliği olmayan bir uygulama (8,4 KB); bu proje için aapt2 ve d8 ile derlendi, geçici bir anahtarla apksigner (v2 ve v3) ile imzalandı.'),
+  },
+  {
+    key: 'zip', name: 'ZIP', category: 'archives', match: (b) => at(b, 0, 'PK\x03\x04') || at(b, 0, 'PK\x05\x06'), parser: zip, sample: 'zip/sample.zip', exts: ['zip', 'jar', 'epub', 'odt'], mime: 'application/zip',
     summary: (t) => t('Archive with a local header before each file and a central directory at the end.', 'Her dosyadan önce yerel başlık, sonda merkezi dizin bulunan arşiv.'),
     sampleNote: (t) => t('Sample: two files, one stored and one deflated (made for this project).', 'Örnek: biri sıkıştırmasız, biri deflate iki dosya (bu proje için üretildi).'),
   },

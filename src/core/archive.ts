@@ -101,7 +101,8 @@ function tgz(b: Uint8Array): ArchiveEntry[] | null {
 
 /** The archive's entries, or null for formats that are not archives. */
 export function archiveEntries(fmt: string, b: Uint8Array): ArchiveEntry[] | null {
-  if (fmt === 'ZIP') return zip(b);
+  // Office documents and Android packages are ZIP archives
+  if (fmt === 'ZIP' || fmt === 'DOCX' || fmt === 'XLSX' || fmt === 'PPTX' || fmt === 'APK') return zip(b);
   if (fmt === 'tar') return tar(b);
   if (fmt === 'Debian package') return debEntries(b);
   if (fmt === '7-Zip') return sevenZipEntries(b);
