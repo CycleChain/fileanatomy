@@ -32,6 +32,7 @@ import { dds, ddsMatch } from './dds';
 import { aac, aacMatch } from './aac';
 import { avi, aviMatch } from './avi';
 import { mkv, mkvMatch, webmMatch } from './mkv';
+import { sevenZip, sevenZipMatch } from './sevenzip';
 
 export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security';
 
@@ -231,12 +232,16 @@ export const FORMATS: Format[] = [
     summary: (t) => t('WebM: the Matroska EBML layout with DocType "webm" and royalty-free codecs. The map shows the header, SeekHead, Info, the VP8/VP9/AV1 and Opus/Vorbis tracks, each Cluster with its blocks, and Cues.', 'WebM: DocType "webm" ve telifsiz codec’lerle Matroska EBML düzeni. Harita başlığı, SeekHead’i, Info’yu, VP8/VP9/AV1 ve Opus/Vorbis izlerini, bloklarıyla her Cluster’ı ve Cues’u gösterir.'),
     sampleNote: (t) => t('Sample: one second of a 16×16 VP8 test pattern with Opus audio (2 255 bytes), written by FFmpeg for this project.', 'Örnek: Opus sesli 16×16 VP8 test deseninin bir saniyesi (2 255 byte); bu proje için FFmpeg ile yazıldı.'),
   },
+  {
+    key: 'sevenzip', name: '7-Zip', category: 'archives', match: sevenZipMatch, parser: sevenZip, sample: 'sevenzip/sample.7z', exts: ['7z'], mime: 'application/x-7z-compressed',
+    summary: (t) => t('7-Zip archive: a 32-byte signature header with the offset, size and CRC of the header at the end, the packed streams, then the header: pack info, folders with their coder chains (LZMA2, LZMA, BCJ, AES...), unpack sizes, substreams and the file list with names, times and attributes.', '7-Zip arşivi: sondaki başlığın konumunu, boyutunu ve CRC’sini taşıyan 32 byte’lık imza başlığı, paketli akışlar, ardından başlık: paket bilgisi, kodlayıcı zincirleriyle (LZMA2, LZMA, BCJ, AES...) klasörler, açılmış boyutlar, alt akışlar ve adlar, zamanlar ve özniteliklerle dosya listesi.'),
+    sampleNote: (t) => t('Sample: a folder with notes.md and hello.txt, compressed with LZMA2 in one solid block and a plain header (236 bytes), made with 7-Zip -mhc=off for this project.', 'Örnek: notes.md içeren bir klasör ve hello.txt; tek bir katı blokta LZMA2 ile sıkıştırılmış, düz başlıklı (236 byte); bu proje için 7-Zip -mhc=off ile yapıldı.'),
+  },
 ];
 
 /** Formats recognised by magic bytes but not parsed yet. */
 const GUESSES: [string, string][] = [
 
-  ['7z\xbc\xaf', '7-Zip'],
   ['\xca\xfe\xba\xbe', 'Mach-O fat binary'],
   ['Rar!', 'RAR'],
   ['\x28\xb5\x2f\xfd', 'Zstandard'],

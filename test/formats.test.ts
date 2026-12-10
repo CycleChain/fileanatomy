@@ -93,9 +93,9 @@ describe('hostile input', () => {
   });
 
   test('unknown formats become one raw region', () => {
-    const b = new Uint8Array([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c, 0, 4, 1, 2, 3]);
+    const b = new Uint8Array([0xfd, 0x37, 0x7a, 0x58, 0x5a, 0, 0, 4, 1, 2, 3]);
     const m = parse(b);
-    expect(m.fmt).toBe('7-Zip');
+    expect(m.fmt).toBe('xz');
     expect(m.err).not.toBe('');
     expectCoverage(m, b.length);
   });

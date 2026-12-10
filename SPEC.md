@@ -383,6 +383,21 @@ Limits:
 - Sparse files (GNU 'S') are shown as plain data; their extension blocks are not followed.
 - Long names and PAX values are decoded up to 4096 bytes.
 
+### 7-Zip
+
+Specification: [7zFormat.txt](https://github.com/ip7z/7zip/blob/main/DOC/7zFormat.txt)
+
+Mapped structures:
+- Signature header: signature, version, start header CRC (checked), next header offset, size and CRC (checked)
+- Packed streams as one region
+- Plain header, property by property: pack info (position, sizes, CRCs), folders with each coder chain and dictionary size, unpack sizes, substreams (files per folder, sizes, CRCs)
+- Files info: empty streams, empty files, names, creation, access and modification times, attributes
+- Contents tab: the file tree with sizes, from a plain header
+
+Limits:
+- An encoded (compressed) header is shown as its streams info; the file names inside it are not decompressed.
+- Packed data is not decompressed.
+
 ## Executables
 
 ### ELF

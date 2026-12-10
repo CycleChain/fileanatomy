@@ -1,7 +1,9 @@
 // The files inside an archive, read straight from its bytes for the Contents tree: ZIP from its
-// central directory, tar from its 512-byte headers (with GNU long names and pax paths).
+// central directory, tar from its 512-byte headers (with GNU long names and pax paths), 7-Zip from
+// its plain header.
 
 import { debEntries } from '../formats/deb';
+import { sevenZipEntries } from '../formats/sevenzip';
 
 export interface ArchiveEntry {
   path: string;
@@ -73,5 +75,6 @@ export function archiveEntries(fmt: string, b: Uint8Array): ArchiveEntry[] | nul
   if (fmt === 'ZIP') return zip(b);
   if (fmt === 'tar') return tar(b);
   if (fmt === 'Debian package') return debEntries(b);
+  if (fmt === '7-Zip') return sevenZipEntries(b);
   return null;
 }
