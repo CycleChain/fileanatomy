@@ -34,6 +34,7 @@ import { avi, aviMatch } from './avi';
 import { mkv, mkvMatch, webmMatch } from './mkv';
 import { sevenZip, sevenZipMatch } from './sevenzip';
 import { rar, rarMatch } from './rar';
+import { iso, isoMatch } from './iso';
 
 export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security';
 
@@ -242,6 +243,11 @@ export const FORMATS: Format[] = [
     key: 'rar', name: 'RAR', category: 'archives', match: rarMatch, parser: rar, sample: 'rar/sample.rar', exts: ['rar'], mime: 'application/vnd.rar',
     summary: (t) => t('RAR archive: the signature, then blocks, each with a header CRC, size, type and flags. RAR 5 uses variable-length integers: a main header, file headers (flags, sizes, attributes, time, data CRC, compression, host OS, name) followed by the packed data, service headers and an end block. RAR 4 block headers are mapped too.', 'RAR arşivi: imza, ardından her biri başlık CRC’si, boyut, tür ve bayraklar taşıyan bloklar. RAR 5 değişken uzunluklu tamsayılar kullanır: bir ana başlık, ardından paketli verinin geldiği dosya başlıkları (bayraklar, boyutlar, öznitelikler, zaman, veri CRC’si, sıkıştırma, ana işletim sistemi, ad), hizmet başlıkları ve bir son bloğu. RAR 4 blok başlıkları da eşlenir.'),
     sampleNote: (t) => t('Sample: a folder with notes.md and hello.txt, stored uncompressed in RAR 5 (164 bytes), built byte by byte for this project and checked with 7-Zip.', 'Örnek: notes.md içeren bir klasör ve hello.txt; RAR 5 içinde sıkıştırılmadan saklandı (164 byte); bu proje için byte byte oluşturuldu ve 7-Zip ile denetlendi.'),
+  },
+  {
+    key: 'iso', name: 'ISO 9660', category: 'archives', match: isoMatch, parser: iso, sample: 'iso/sample.iso', exts: ['iso'], mime: 'application/x-iso9660-image',
+    summary: (t) => t('ISO 9660 disc image: 2048-byte sectors. A 32 KiB system area, volume descriptors from sector 16 (primary, Joliet, El Torito boot record, terminator), L and M path tables, directory records with Rock Ridge entries, and file data on sector boundaries.', 'ISO 9660 disk kalıbı: 2048 byte’lık sektörler. 32 KiB sistem alanı, 16. sektörden itibaren birim tanımlayıcıları (birincil, Joliet, El Torito önyükleme kaydı, sonlandırıcı), L ve M yol tabloları, Rock Ridge kayıtlı dizin kayıtları ve sektör sınırlarında dosya verisi.'),
+    sampleNote: (t) => t('Sample: a DOCS folder with NOTES.MD and HELLO.TXT, with Joliet and Rock Ridge (29 sectors, 59 392 bytes), made with hdiutil makehybrid for this project.', 'Örnek: NOTES.MD içeren bir DOCS klasörü ve HELLO.TXT; Joliet ve Rock Ridge ile (29 sektör, 59 392 byte); bu proje için hdiutil makehybrid ile yapıldı.'),
   },
 ];
 

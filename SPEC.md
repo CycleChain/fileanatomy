@@ -415,6 +415,22 @@ Limits:
 - Extra area records and packed data are not decoded.
 - At most 20 000 blocks are mapped.
 
+### ISO 9660
+
+Specification: [ECMA-119](https://ecma-international.org/publications-and-standards/standards/ecma-119/), Joliet, IEEE P1282 (Rock Ridge), El Torito
+
+Mapped structures:
+- System area (zeros, or an MBR on hybrid images)
+- Volume descriptors: primary and supplementary (Joliet) with every field, boot record with the El Torito catalog pointer, terminator
+- L and M path tables, one entry per directory
+- Directory records of every directory in both trees: extent, length, time, flags, name, SUSP / Rock Ridge entries (PX, NM, TF, ER...)
+- File data and sector padding
+- Contents tab: the Joliet (or primary) tree with sizes
+
+Limits:
+- At most 50 000 directory records and 32 directory levels are read.
+- UDF structures and the boot images are not decoded.
+
 ## Executables
 
 ### ELF
