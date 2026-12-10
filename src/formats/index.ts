@@ -26,6 +26,7 @@ import { png } from './png';
 import { zip } from './zip';
 import { x509, x509Match } from './x509';
 import { deb, debMatch } from './deb';
+import { svg, svgMatch } from './svg';
 
 export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security';
 
@@ -179,6 +180,11 @@ export const FORMATS: Format[] = [
     key: 'deb', name: 'Debian package', category: 'executables', match: debMatch, parser: deb, sample: 'deb/sample.deb', exts: ['deb', 'udeb'], mime: 'application/vnd.debian.binary-package',
     summary: (t) => t('Debian package: a Unix ar archive with three members (debian-binary, control.tar, data.tar), each behind a 60-byte text header; the compression of each tar is named and gzip members are split into header, DEFLATE data and trailer. Static libraries (.a) use the same ar container.', 'Debian paketi: her biri 60 byte’lık metin başlığının ardında duran üç üyeli (debian-binary, control.tar, data.tar) bir Unix ar arşivi; her tar’ın sıkıştırması adlandırılır, gzip üyeleri başlık, DEFLATE verisi ve kapanış olarak ayrılır. Statik kütüphaneler (.a) da aynı ar kapsayıcısını kullanır.'),
     sampleNote: (t) => t('Sample: a 766-byte package with a control file and one README, built with Python’s tarfile and gzip (made for this project).', 'Örnek: bir control dosyası ve tek bir README içeren 766 byte’lık paket; Python’un tarfile ve gzip modülleriyle üretildi (bu proje için).'),
+  },
+  {
+    key: 'svg', name: 'SVG', category: 'images', match: svgMatch, parser: svg, sample: 'svg/sample.svg', exts: ['svg'], mime: 'image/svg+xml',
+    summary: (t) => t('Scalable Vector Graphics: XML text with an optional prolog (XML declaration, comments, DOCTYPE) and an <svg> root element whose width, height and viewBox set the drawing size; each top-level element, tag and text run is a field.', 'Ölçeklenebilir vektör grafikleri: isteğe bağlı bir girişi (XML bildirimi, yorumlar, DOCTYPE) ve width, height ile viewBox öznitelikleri çizim boyutunu belirleyen bir <svg> kök öğesi olan XML metni; her üst düzey öğe, etiket ve metin parçası bir alandır.'),
+    sampleNote: (t) => t('Sample: a 595-byte drawing with a gradient, a rectangle, a circle and a text label, written by hand for this project.', 'Örnek: bir gradyan, bir dikdörtgen, bir daire ve bir metin etiketi içeren 595 byte’lık çizim; bu proje için elle yazıldı.'),
   },
 ];
 

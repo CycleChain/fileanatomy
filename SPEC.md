@@ -104,6 +104,22 @@ Limits:
 - At most 1024 directory entries are read (MAX_IMAGES).
 - Images sharing an offset are mapped once; overlapping images keep the first fields.
 
+### SVG
+
+Specification: [SVG 2, Document structure](https://www.w3.org/TR/SVG2/struct.html), [XML 1.0](https://www.w3.org/TR/xml/)
+
+Mapped structures:
+- UTF-8 byte order mark
+- XML declaration and other processing instructions, comments, DOCTYPE (with an internal subset), CDATA sections
+- The root `<svg>` start tag split into its name, each attribute (xmlns, width, height, viewBox and the rest) and the tag end
+- Every other start tag with its attributes listed, end tags, text runs and whitespace between tags
+- One region per top-level child of the root element
+
+Limits:
+- Gzip-compressed SVG (.svgz) is shown as gzip.
+- At most 20 000 tokens are mapped; the rest is one field.
+- Entities are not expanded, and attributes of elements other than the root stay in their tag's field.
+
 ## Audio
 
 ### WAV
