@@ -1,7 +1,8 @@
 // The files inside an archive, read straight from its bytes for the Contents tree: ZIP from its
 // central directory, tar from its 512-byte headers (with GNU long names and pax paths), 7-Zip from
-// its plain header.
+// its plain header, and a gzip-compressed tar after inflating it.
 
+import { Gunzip } from 'fflate';
 import { debEntries } from '../formats/deb';
 import { sevenZipEntries } from '../formats/sevenzip';
 
@@ -70,11 +71,38 @@ function tar(b: Uint8Array): ArchiveEntry[] {
   return out;
 }
 
+/** A gzip file is listed only when it inflates to a tar; at most this much is inflated. */
+const TGZ_MAX = 64 << 20;
+
+function tgz(b: Uint8Array): ArchiveEntry[] | null {
+  const parts: Uint8Array[] = [];
+  let n = 0;
+  try {
+    const g = new Gunzip((c) => {
+      if (n < TGZ_MAX) parts.push(c);
+      n += c.length;
+    });
+    for (let p = 0; p < b.length && n < TGZ_MAX; p += 1 << 16) g.push(b.subarray(p, p + (1 << 16)), p + (1 << 16) >= b.length);
+  } catch {
+    // a corrupt or truncated stream: list what inflated so far
+  }
+  const out = new Uint8Array(Math.min(n, TGZ_MAX));
+  let o = 0;
+  for (const c of parts) {
+    out.set(c.subarray(0, out.length - o), o);
+    o += Math.min(c.length, out.length - o);
+  }
+  if (out.length < 512 || cstr(out, 257, 5) !== 'ustar') return null;
+  // the tar offsets are inside the inflated data, so every entry points at the compressed data
+  return tar(out).map((e) => ({ ...e, o: 10 }));
+}
+
 /** The archive's entries, or null for formats that are not archives. */
 export function archiveEntries(fmt: string, b: Uint8Array): ArchiveEntry[] | null {
   if (fmt === 'ZIP') return zip(b);
   if (fmt === 'tar') return tar(b);
   if (fmt === 'Debian package') return debEntries(b);
   if (fmt === '7-Zip') return sevenZipEntries(b);
+  if (fmt === 'gzip') return tgz(b);
   return null;
 }

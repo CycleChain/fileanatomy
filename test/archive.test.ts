@@ -45,3 +45,20 @@ test('a negative tar size cannot loop forever', () => {
   h[156] = 'L'.charCodeAt(0);
   expect(Array.isArray(archiveEntries('tar', h))).toBe(true);
 });
+
+test('a gzip-compressed tar lists its files; plain gzip has no contents', async () => {
+  const { gzipSync } = await import('fflate');
+  const tar = new Uint8Array(2048);
+  const head = (o: number, name: string, size: number, type: string) => {
+    tar.set(new TextEncoder().encode(name), o);
+    tar.set(new TextEncoder().encode(size.toString(8).padStart(11, '0')), o + 124);
+    tar[o + 156] = type.charCodeAt(0);
+    tar.set(new TextEncoder().encode('ustar'), o + 257);
+  };
+  head(0, 'docs/', 0, '5');
+  head(512, 'docs/a.txt', 3, '0');
+  const e = archiveEntries('gzip', gzipSync(tar))!;
+  expect(e.map((x) => [x.path, x.dir])).toEqual([['docs/', true], ['docs/a.txt', false]]);
+  expect(archiveEntries('gzip', await load('gzip/sample.txt.gz'))).toBeNull();
+  expect(archiveEntries('gzip', gzipSync(tar).subarray(0, 30))).toBeNull();
+});

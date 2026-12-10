@@ -359,6 +359,7 @@ Mapped structures:
 - FHCRC header CRC-16, recomputed and shown as valid/MISMATCH
 - DEFLATE stream as one field, with BFINAL/BTYPE of the first block
 - Trailer: CRC-32 and ISIZE
+- Contents tab for .tar.gz: the stream is inflated (up to 64 MiB) and, when it holds a tar, its files are listed
 
 Limits:
 - The end of the DEFLATE stream is not found by inflating: the last 8 bytes are taken as the trailer, so concatenated members stay inside the data field.
