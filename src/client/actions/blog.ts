@@ -15,5 +15,5 @@ export function apply(v: string) {
   const box = document.getElementById('posts');
   if (!box) return;
   box.dataset.view = v;
-  for (const b of box.querySelectorAll<HTMLElement>('[data-v]')) b.setAttribute('aria-pressed', String(b.dataset.v === v));
+  for (const b of document.querySelectorAll<HTMLElement>('.pview [data-v]')) b.setAttribute('aria-pressed', String(b.dataset.v === v));
 }

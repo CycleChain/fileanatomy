@@ -1,3 +1,4 @@
+import { colsFor } from './cols';
 // While the on-device model is loaded (or loading), links within the site swap the page in place
 // instead of reloading it: a reload would drop the model from GPU memory and start it again.
 import { applyPrefs } from './prefs';
@@ -45,10 +46,33 @@ async function go(url: URL, push: boolean) {
   (await import('./actions/ask')).swapped();
 }
 
-/** The static hex has 16 columns; a narrower panel loads the viewer so it re-renders to fit. */
+/**
+ * The static hex has 16 columns. A narrower panel gets its rows re-chunked at once, so the first
+ * paint fits, and then loads the viewer, which re-renders the same window from the parsed model.
+ */
 export function fitHex() {
   const hex = document.getElementById('hex');
-  if (hex && hex.scrollWidth > hex.clientWidth + 1) void import('./actions/viewer').then((v) => v.state()).catch(() => {});
+  if (!hex || hex.scrollWidth <= hex.clientWidth + 1) return;
+  const rows = [...hex.querySelectorAll<HTMLElement>(':scope > .r')];
+  const cols = colsFor(hex);
+  if (rows.length && cols < rows[0]!.querySelector('.h')!.children.length) {
+    const base = parseInt(rows[0]!.querySelector('.o')!.textContent!, 16) || 0;
+    const cells = (sel: string) => rows.flatMap((r) => [...r.querySelector(sel)!.children].filter((c) => c.tagName !== 'S'));
+    const [hs, as] = [cells('.h'), cells('.a')];
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < hs.length; i += cols) {
+      const r = document.createElement('div');
+      r.className = 'r';
+      r.innerHTML = `<span class=o>${(base + i).toString(16).padStart(8, '0')}</span><span class=h></span><span class=a></span>`;
+      const pad = Array.from({ length: Math.max(0, i + cols - hs.length) }, () => document.createElement('s'));
+      r.children[1]!.append(...hs.slice(i, i + cols), ...pad);
+      r.children[2]!.append(...as.slice(i, i + cols), ...pad.map(() => document.createElement('s')));
+      frag.append(r);
+    }
+    rows[0]!.before(frag);
+    for (const r of rows) r.remove();
+  }
+  void import('./actions/viewer').then((v) => v.state()).catch(() => {});
 }
 
 export function startNav() {

@@ -1,16 +1,18 @@
 @component('components/layout', page)
 <section class="band intro">
   <div>
-    <p class="crumbs"><a href="{{ link(home) }}">File Anatomy</a> / Blog</p>
+    <div class="top">
+      <p class="crumbs"><a href="{{ link(home) }}">File Anatomy</a> / Blog</p>
+      <div class="pview acts" role="group" aria-label="{{ t('Layout', 'Görünüm') }}">
+        <button type="button" class="pb" data-v="grid" aria-pressed="true" cw-action="blog#view" aria-label="{{ t('Grid', 'Izgara') }}" title="{{ t('Grid', 'Izgara') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg></button>
+        <button type="button" class="pb" data-v="list" aria-pressed="false" cw-action="blog#view" aria-label="{{ t('List', 'Liste') }}" title="{{ t('List', 'Liste') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><rect x="3.5" y="4.5" width="3" height="3" rx=".5"/><rect x="3.5" y="10.5" width="3" height="3" rx=".5"/><rect x="3.5" y="16.5" width="3" height="3" rx=".5"/></svg></button>
+      </div>
+    </div>
     <h1>Blog</h1>
     <p class="lede">{{ seo.description }}</p>
   </div>
 </section>
 <div class="band posts" id="posts" data-view="grid">
-  <div class="pview" role="group" aria-label="{{ t('Layout', 'Görünüm') }}">
-    <button type="button" class="pb" data-v="grid" aria-pressed="true" cw-action="blog#view" aria-label="{{ t('Grid', 'Izgara') }}" title="{{ t('Grid', 'Izgara') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg></button>
-    <button type="button" class="pb" data-v="list" aria-pressed="false" cw-action="blog#view" aria-label="{{ t('List', 'Liste') }}" title="{{ t('List', 'Liste') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><rect x="3.5" y="4.5" width="3" height="3" rx=".5"/><rect x="3.5" y="10.5" width="3" height="3" rx=".5"/><rect x="3.5" y="16.5" width="3" height="3" rx=".5"/></svg></button>
-  </div>
   <div class="plist">
     @each(p in posts)
     <article class="pcard">
