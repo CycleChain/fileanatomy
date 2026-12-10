@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>File Anatomy</title>
+<meta name="claude:search" content="Dosya formatlarının binary yapısını byte byte gösteren etkileşimli hex görüntüleyici. PNG, ZIP ve ELF örneklerini açar ya da bırakılan dosyayı ayrıştırır; her byte renkli bir alana bağlanır, alana tıklayınca ofset, boyut, değer ve açıklama görünür. Hex editör, format spesifikasyonu ve Kaitai Web IDE benzeri bir inceleme aracı.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a technical reference tool for reverse engineers and students
+   IDEA a hex editor's inspector crossed with a format datasheet: every byte belongs to a named field
+   PICTURE the structure ribbon (whole file as a proportional strip of blocks, field colours inside) over the live hex grid
+   COLOUR aluminium ground, black ink, orange pointer for selection, six field-kind hues
+   TYPE Geist 500/700 + Geist Mono for bytes
+   LAYOUT laptop: title row with format switch, full-width ribbon, hex left / inspector + field list right; phone: title, ribbon, inspector, hex (8 columns), list */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--pn:light-dark(#f7f7f8,#1c1d20);--ln:light-dark(#c6c8cd,#30333a);--ink:light-dark(#111214,#e8e8ea);--mu:light-dark(#555960,#a0a4ac);--sel:#ff4f00;--sig:#d6336c;--hdr:#2f6bff;--len:#8a4dff;--dat:light-dark(#868b92,#80858d);--chk:#13a36b;--str:#0096a6}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-serif;overflow-x:clip}
+.band{padding:20px max(4vw,16px)}
+.top{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:end;justify-content:space-between;padding-top:clamp(24px,3vw,40px)}
+h1{font-size:clamp(32px,4vw,46px);line-height:1.05;letter-spacing:-.02em;margin:0;font-weight:700;text-wrap:balance}
+.lede{margin:8px 0 0;color:var(--mu);max-width:60ch}
+.sw{display:flex;flex-wrap:wrap;gap:8px}
+.sw button,.sw label{font:500 15px Geist,system-ui,sans-serif;min-height:44px;padding:0 16px;border:1px solid var(--ln);background:var(--pn);color:var(--ink);border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;position:relative}
+.sw [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sw input{position:absolute;opacity:0;width:1px;height:1px}
+.sw label:focus-within,button:focus-visible,tr:focus-visible,.hex:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
+.read{font:14px/1.5 'Geist Mono',ui-monospace,monospace;color:var(--mu);margin:14px 0 0;display:flex;flex-wrap:wrap;gap:2px 18px}
+.read b{color:var(--ink);font-weight:500;overflow-wrap:anywhere}
+.read .warn{color:var(--sel);font-family:Geist,system-ui,sans-serif}
+.rib{display:flex;gap:2px;overflow-x:auto;padding:4px 0}
+.seg{flex:1 1 0;min-width:8px;display:flex;flex-direction:column;gap:6px;border:0;padding:0;background:none;color:var(--mu);cursor:pointer;text-align:left;font:13px Geist,system-ui,sans-serif}
+.seg .lb{white-space:nowrap;overflow:hidden;height:20px}
+.seg .bar{display:flex;height:84px;border-radius:3px;overflow:hidden}
+.seg .bar i{flex:1 1 0;min-width:1px;background:var(--c)}
+.seg .bar i+i{box-shadow:inset 1px 0 0 var(--bg)}
+.seg .bar i.k-gap{background:repeating-linear-gradient(45deg,var(--ln) 0 2px,transparent 2px 6px)}
+.seg.on{color:var(--ink);font-weight:500}
+.seg.on .bar{box-shadow:inset 0 0 0 3px var(--sel)}
+.seg:hover .bar{filter:brightness(1.1)}
+.ruler{display:flex;justify-content:space-between;gap:12px;font:13px 'Geist Mono',ui-monospace,monospace;color:var(--mu);margin-top:6px}
+.leg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin-top:12px;color:var(--mu)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--c);vertical-align:-1px;margin-right:6px}
+.k-sig{--c:var(--sig)}
+.k-hdr{--c:var(--hdr)}
+.k-len{--c:var(--len)}
+.k-dat{--c:var(--dat)}
+.k-chk{--c:var(--chk)}
+.k-str{--c:var(--str)}
+.k-gap{--c:transparent}
+main{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;padding-top:4px;padding-bottom:40px}
+.pn{background:var(--pn);border:1px solid var(--ln);border-radius:10px}
+.hex{position:relative;height:620px;overflow:auto;font:14px/1.8 'Geist Mono',ui-monospace,monospace;padding:8px 0}
+.r{display:flex;gap:16px;padding:0 14px;white-space:nowrap;width:max-content}
+.o{color:var(--mu)}
+.h,.a{display:flex}
+.h i,.h s{font-style:normal;text-decoration:none;width:2.6ch;text-align:center;cursor:pointer}
+.h i:nth-child(8),.h s:nth-child(8){margin-right:.8ch}
+.a b,.a s{font-weight:400;width:1.05ch;text-align:center;cursor:pointer;text-decoration:none}
+.h i,.a b{background:color-mix(in srgb,var(--c,transparent) 20%,transparent)}
+.h i.alt,.a b.alt{background:color-mix(in srgb,var(--c,transparent) 36%,transparent)}
+.h i.hov,.a b.hov{background:color-mix(in srgb,var(--c,var(--mu)) 68%,transparent)}
+.h i.sel,.a b.sel{background:var(--sel);color:#fff}
+.nav{display:block;margin:6px 14px;min-height:40px;padding:0 14px;font:500 14px Geist,system-ui,sans-serif;border:1px solid var(--ln);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer}
+.side{display:grid;grid-template-rows:auto minmax(0,1fr);gap:16px;height:620px}
+.det{padding:16px 18px}
+.dh{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;color:var(--mu)}
+.det h2{margin:6px 0 0;font-size:24px;line-height:1.15;letter-spacing:-.01em;overflow-wrap:anywhere}
+.gn{color:var(--mu);font-size:14px;margin:2px 0 12px;overflow-wrap:anywhere}
+.det dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;margin:0;font-size:14px}
+.det dt{color:var(--mu)}
+.det dd{margin:0;font-family:'Geist Mono',ui-monospace,monospace;overflow-wrap:anywhere}
+.det p{margin:12px 0 0;font-size:15px}
+.cp{font:500 14px Geist,system-ui,sans-serif;min-height:36px;padding:0 12px;border:1px solid var(--ln);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer}
+.lst{position:relative;overflow:auto;min-height:0}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:5px 10px;text-align:left;vertical-align:top}
+.gh th{background:var(--bg);font-weight:500;font-size:13px;border-top:1px solid var(--ln);overflow-wrap:anywhere}
+.gh span{color:var(--mu);font-weight:400;white-space:nowrap;font-family:'Geist Mono',ui-monospace,monospace}
+td.n{font-family:'Geist Mono',ui-monospace,monospace;text-align:right;white-space:nowrap;color:var(--mu);font-variant-numeric:tabular-nums}
+td.v{font-family:'Geist Mono',ui-monospace,monospace;overflow-wrap:anywhere}
+tr[data-f]{cursor:pointer}
+tr[data-f]:hover td{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+tr.on td{background:color-mix(in srgb,var(--sel) 18%,transparent)}
+.note{font-size:14px;color:var(--mu);margin:10px}
+body.drag main{outline:3px dashed var(--sel);outline-offset:6px;border-radius:10px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}.side{display:contents}.det{order:-1}.lst{order:1;max-height:520px}.hex{height:460px}}
+@media(max-width:600px){.hex{font-size:13px}.r{gap:10px;padding:0 10px}.seg .bar{height:64px}.det h2{font-size:21px}th,td{padding:5px 6px}}
+@media(prefers-reduced-motion:no-preference){.seg .bar{transition:box-shadow .18s}}
+</style>
+</head>
+<body>
+<header class="band top">
+  <div>
+    <h1>File Anatomy</h1>
+    <p class="lede">Her byte bir alana ait. Alanın üstüne gelin ya da tıklayın: ofset, boyut, çözülmüş değer ve spesifikasyondaki anlamı görünür.</p>
+  </div>
+  <div class="sw" id="sw">
+    <button type="button" data-s="png" aria-pressed="false">PNG</button>
+    <button type="button" data-s="zip" aria-pressed="false">ZIP</button>
+    <button type="button" data-s="elf" aria-pressed="false">ELF</button>
+    <label data-s="file" aria-pressed="false">Dosya aç<input type="file" id="fi"></label>
+  </div>
+</header>
+<section class="band" style="padding-top:4px">
+  <div class="rib" id="rib" aria-label="Dosya yapısı"></div>
+  <div class="ruler" id="ruler"></div>
+  <div class="leg" id="leg"></div>
+  <p class="read" id="read"></p>
+</section>
+<main class="band" style="padding-top:0">
+  <div class="pn hex" id="hex" tabindex="0" aria-label="Hex görünümü; ok tuşları alanlar arasında gezer"></div>
+  <div class="side">
+    <div class="pn det" id="det" aria-live="polite"></div>
+    <div class="pn lst" id="lst"><table><tbody id="tb"></tbody></table></div>
+  </div>
+</main>
+<script>
+{
+const S={"png": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAG3RFWHRDb21tZW50AGJpbmFyeSBhdGxhcyBzYW1wbGU2zaYEAAAAKUlEQVR42g3HMQEAAAzCMIQhDGEVUVlbviSxcZGY1NZV+pmdm+yDxSF4F/IXwVmoCzoAAAAASUVORK5CYII=", "zip": "UEsDBBQAAAAAAABgil2zHYdpEQAAABEAAAAJAAAAaGVsbG8udHh0TWVyaGFiYSwgYmluYXJ5IQpQSwMEFAAAAAgAAGCKXYDnUhsUAAAAeQAAAA8AAABub3Rlcy9yZWFkbWUubWRTVvDLL0kt5ipJzS5KLFKgG8UFAFBLAQIUAxQAAAAAAABgil2zHYdpEQAAABEAAAAJAAAAAAAAAAAAAACAAQAAAABoZWxsby50eHRQSwECFAMUAAAACAAAYIpdgOdSGxQAAAB5AAAADwAAAAAAAAAAAAAAgAE4AAAAbm90ZXMvcmVhZG1lLm1kUEsFBgAAAAACAAIAdAAAAHkAAAAAAA==", "elf": "f0VMRgIBAQAAAAAAAAAAAAIAPgABAAAAeABAAAAAAABAAAAAAAAAAJgAAAAAAAAAAAAAAEAAOAABAEAAAwACAAEAAAAFAAAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAAAAAhAAAAAAAAACEAAAAAAAAAAAQAAAAAAAAuDwAAAC/KgAAAA8FAC50ZXh0AC5zaHN0cnRhYgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAEAAAAGAAAAAAAAAHgAQAAAAAAAeAAAAAAAAAAMAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAcAAAADAAAAAAAAAAAAAAAAAAAAAAAAAIQAAAAAAAAAEQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAA="};
+const NOTES={png:'Örnek: 4×4 RGB görüntü, tEXt yorumu ile (bu sayfa için üretildi).',zip:'Örnek: biri sıkıştırmasız, biri deflate iki dosya (bu sayfa için üretildi).',elf:'Örnek: x86-64’te exit(42) çağıran küçük program (bu sayfa için üretildi).'};
+const KINDS={sig:'İmza (magic)',hdr:'Başlık alanı',len:'Boyut / ofset',dat:'Veri',chk:'Sağlama',str:'Metin',gap:'Tanımsız'};
+const H2=[...Array(256)].map((_,i)=>i.toString(16).toUpperCase().padStart(2,'0'));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hx=x=>'0x'+x.toString(16).toUpperCase();
+const pad=x=>String(x).padStart(2,'0');
+const by=x=>x+' byte';
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const CRC=new Uint32Array(256).map((_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0});
+const crc32=(b,a,z)=>{let c=~0;for(let i=a;i<z;i++)c=CRC[(c^b[i])&255]^(c>>>8);return(~c)>>>0};
+
+function reader(b,le){
+  const v=new DataView(b.buffer,b.byteOffset,b.byteLength);
+  return{len:b.length,u8:o=>v.getUint8(o),u16:o=>v.getUint16(o,le),u32:o=>v.getUint32(o,le),big:o=>v.getBigUint64(o,le),
+    str:(o,n)=>{let s='';for(let i=o;i<o+n&&i<b.length;i++)s+=String.fromCharCode(b[i]);return s},
+    utf:(o,n)=>new TextDecoder().decode(b.subarray(o,o+n))};
+}
+function builder(){
+  const f=[];let cur=null;
+  return{
+    group(name){cur={name};},
+    add(o,n,k,name,val='',desc=''){val=String(val);if(val.length>160)val=val.slice(0,160)+'…';f.push({o,n,k,name,val,desc,g:cur});return o+n},
+    done(b){
+      const fs=f.filter(x=>x.n>0&&x.o>=0&&x.o<b.length).map(x=>(x.n=Math.min(x.n,b.length-x.o),x)).sort((a,c)=>a.o-c.o);
+      const out=[],gap=(o,z)=>({o,n:z-o,k:'gap',name:'Tanımsız bölge',val:by(z-o),desc:'Ayrıştırıcının hiçbir alana bağlamadığı byte’lar: hizalama dolgusu, bilinmeyen yapı ya da desteklenmeyen kısım.',g:{name:'Tanımsız bölge'}});
+      let end=0;
+      for(const x of fs){if(x.o<end)continue;if(x.o>end)out.push(gap(end,x.o));out.push(x);end=x.o+x.n}
+      if(end<b.length)out.push(gap(end,b.length));
+      const groups=[];
+      out.forEach((x,i)=>{const g=x.g;if(!g.fs){g.fs=[];g.o=x.o;groups.push(g)}g.fs.push(i);g.n=x.o+x.n-g.o;x.gi=groups.indexOf(g)});
+      return{fields:out,groups};
+    }};
+}
+function seq(r,B,p,spec){
+  const v={};
+  for(const[key,sz,k,name,fmt,desc]of spec){
+    if(p+sz>r.len)break;
+    const x=sz===1?r.u8(p):sz===2?r.u16(p):sz===4?r.u32(p):r.big(p);
+    v[key]=x;B.add(p,sz,k,name,fmt?fmt(x):String(x),desc||'');p+=sz;
+  }
+  v._end=p;return v;
+}
+
+/* ---------- PNG ---------- */
+const CH={IHDR:'Görüntü başlığı: boyutlar, bit derinliği, renk tipi.',PLTE:'Renk paleti (RGB üçlüleri).',IDAT:'Sıkıştırılmış (zlib/DEFLATE) piksel verisi. Birden çok IDAT bloğu art arda birleştirilerek açılır.',IEND:'Dosya sonu işareti; verisi her zaman boştur.',tEXt:'Anahtar kelime, 0x00, Latin-1 metin.',zTXt:'Sıkıştırılmış metin.',iTXt:'UTF-8 metin.',pHYs:'Fiziksel piksel boyutu (DPI).',gAMA:'Gama değeri.',sRGB:'sRGB renk uzayı amacı.',iCCP:'Gömülü ICC renk profili.',tIME:'Son değişiklik zamanı.',bKGD:'Önerilen arka plan rengi.',tRNS:'Saydamlık bilgisi.',cHRM:'Renk kromatisiteleri.',eXIf:'Exif meta verisi.',acTL:'APNG animasyon kontrolü.'};
+const CT={0:'gri tonlama',2:'RGB',3:'paletli',4:'gri + alfa',6:'RGBA'};
+const caseNote=t=>t.length<4?'':` Harf büyüklüğü bit taşır: ${t.charCodeAt(0)<97?'kritik':'yardımcı'} blok, ${t.charCodeAt(1)<97?'standart':'özel'} tür, ${t.charCodeAt(3)<97?'düzenlemeden sonra kopyalanmamalı':'güvenle kopyalanabilir'}.`;
+function png(b,B){
+  const r=reader(b,false);
+  B.group('PNG imzası');
+  B.add(0,8,'sig','İmza','89 50 4E 47 0D 0A 1A 0A','Her PNG bu 8 byte ile başlar. 0x89 7-bit aktarımı, \\r\\n ve \\n satır sonu dönüşümlerini yakalar; 0x1A DOS’ta type komutunu durdurur.');
+  let p=8;
+  while(p+12<=b.length){
+    const L=r.u32(p),t=r.str(p+4,4),d=p+8;
+    B.group(t+' bloğu');
+    B.add(p,4,'len','Uzunluk',by(L),'Veri alanının uzunluğu (big-endian). Tür ve CRC alanlarını kapsamaz.');
+    B.add(p+4,4,'hdr','Blok türü',t,(CH[t]||'Bu sayfada açıklaması olmayan blok türü.')+caseNote(t));
+    if(t==='IHDR'&&L>=13){
+      B.add(d,4,'hdr','Genişlik',r.u32(d)+' px');B.add(d+4,4,'hdr','Yükseklik',r.u32(d+4)+' px');
+      B.add(d+8,1,'hdr','Bit derinliği',b[d+8],'Kanal ya da palet indeksi başına bit.');
+      B.add(d+9,1,'hdr','Renk tipi',b[d+9]+' · '+(CT[b[d+9]]||'geçersiz'),'Bit 0 palet, bit 1 renk, bit 2 alfa kanalı demektir.');
+      B.add(d+10,1,'hdr','Sıkıştırma yöntemi',b[d+10]+(b[d+10]?' · geçersiz':' · deflate'));
+      B.add(d+11,1,'hdr','Filtre yöntemi',b[d+11]+(b[d+11]?' · geçersiz':' · uyarlamalı (satır başına 5 filtre)'));
+      B.add(d+12,1,'hdr','Geçmeli (interlace)',b[d+12]?'1 · Adam7':'0 · yok');
+      if(L>13)B.add(d+13,L-13,'dat','Fazla veri',by(L-13));
+    }else if(t==='tEXt'&&L){
+      const z=b.indexOf(0,d);
+      if(z>=d&&z<d+L){B.add(d,z-d,'str','Anahtar kelime',r.str(d,z-d));B.add(z,1,'hdr','Ayırıcı','0x00');B.add(z+1,d+L-z-1,'str','Metin',r.str(z+1,d+L-z-1),'Latin-1 kodlu metin.')}
+      else B.add(d,L,'dat','Veri',by(L));
+    }else if(L)B.add(d,L,'dat','Veri',by(L),CH[t]||'');
+    if(d+L+4>b.length)break;
+    const c=r.u32(d+L),ok=crc32(b,p+4,d+L)===c;
+    B.add(d+L,4,'chk','CRC-32',hx(c)+(ok?' · doğru':' · UYUŞMUYOR'),'Tür ve veri byte’ları üzerinden hesaplanan CRC-32. Bu sayfa yeniden hesaplayıp karşılaştırır.');
+    p=d+L+4;
+    if(t==='IEND')break;
+  }
+}
+
+/* ---------- ZIP ---------- */
+const METH={0:'stored (sıkıştırmasız)',8:'deflate',9:'deflate64',12:'bzip2',14:'LZMA',93:'zstd',95:'xz',99:'AES şifreli'};
+const OS={0:'MS-DOS',3:'Unix',10:'NTFS',19:'macOS'};
+const zf={
+  ver:x=>(x/10|0)+'.'+x%10,
+  fl:x=>{const a=[];if(x&1)a.push('şifreli');if(x&8)a.push('veri tanımlayıcı var');if(x&0x800)a.push('UTF-8 ad');return hx(x)+(a.length?' · '+a.join(', '):'')},
+  m:x=>x+' · '+(METH[x]||'bilinmiyor'),
+  t:x=>`${pad(x>>11)}:${pad(x>>5&63)}:${pad((x&31)*2)}`,
+  d:x=>`${(x>>9)+1980}-${pad(x>>5&15)}-${pad(x&31)}`
+};
+const zcommon=[
+  ['fl',2,'hdr','Genel amaçlı bayraklar',zf.fl,'Bit 0 şifreleme, bit 3 boyutların veriden sonra gelmesi, bit 11 UTF-8 dosya adı.'],
+  ['m',2,'hdr','Sıkıştırma yöntemi',zf.m],
+  ['t',2,'hdr','Değişiklik saati (DOS)',zf.t,'DOS biçimi: saat 5 bit, dakika 6 bit, saniye/2 5 bit.'],
+  ['d',2,'hdr','Değişiklik tarihi (DOS)',zf.d,'DOS biçimi: 1980’den itibaren yıl 7 bit, ay 4 bit, gün 5 bit.'],
+  ['crc',4,'chk','CRC-32',hx,'Sıkıştırılmamış verinin CRC-32’si.'],
+  ['cs',4,'len','Sıkıştırılmış boyut',by],
+  ['us',4,'len','Açık boyut',by],
+  ['nl',2,'len','Ad uzunluğu',by],
+  ['xl',2,'len','Ek alan uzunluğu',by]
+];
+function zip(b,B){
+  const r=reader(b,true),locals=[];
+  const local=(p,cs)=>{
+    const nl=r.u16(p+26),xl=r.u16(p+28);
+    B.group('Yerel dosya · '+r.utf(p+30,nl));
+    const v=seq(r,B,p,[['sig',4,'sig','İmza',()=>'PK 03 04','Yerel dosya başlığı (0x04034B50). “PK”, formatın yaratıcısı Phil Katz’ın baş harfleri.'],['ver',2,'hdr','Gereken sürüm',zf.ver],...zcommon]);
+    let q=v._end;
+    q=B.add(q,nl,'str','Dosya adı',r.utf(q,nl));
+    if(xl)q=B.add(q,xl,'dat','Ek alan',by(xl),'Etiket-uzunluk kayıtları: ZIP64 boyutları, Unix zaman damgaları, NTFS zamanları.');
+    let ok='';
+    if(v.m===0&&q+cs<=b.length)ok=crc32(b,q,q+cs)===v.crc?' · CRC doğru':' · CRC UYUŞMUYOR';
+    q=B.add(q,cs,'dat','Dosya verisi',by(cs)+ok,v.m===0?'Sıkıştırılmamış içerik; olduğu gibi okunabilir.':'Sıkıştırılmış içerik ('+(METH[v.m]||'bilinmeyen yöntem')+').');
+    if(v.fl&8&&q+12<=b.length){
+      B.group('Veri tanımlayıcı · '+r.utf(p+30,nl));
+      if(r.u32(q)===0x08074b50)q=B.add(q,4,'sig','İmza','PK 07 08','İsteğe bağlı veri tanımlayıcı imzası.');
+      seq(r,B,q,[['crc',4,'chk','CRC-32',hx],['cs',4,'len','Sıkıştırılmış boyut',by],['us',4,'len','Açık boyut',by]]);
+    }
+    return q;
+  };
+  let e=-1;
+  for(let i=b.length-22;i>=Math.max(0,b.length-65557);i--)if(r.u32(i)===0x06054b50){e=i;break}
+  if(e<0){
+    // shortcut: no EOCD means truncated or streamed ZIP; walk local headers in order instead
+    let p=0;while(p+30<=b.length&&r.u32(p)===0x04034b50)p=local(p,r.u32(p+18));
+    return;
+  }
+  let p=r.u32(e+16);
+  for(let k=0;k<r.u16(e+10)&&k<5000&&p+46<=b.length&&r.u32(p)===0x02014b50;k++){
+    const nl=r.u16(p+28),xl=r.u16(p+30),cl=r.u16(p+32);
+    B.group('Merkezi dizin · '+r.utf(p+46,nl));
+    const v=seq(r,B,p,[['sig',4,'sig','İmza',()=>'PK 01 02','Merkezi dizin kaydı (0x02014B50). Arşivleyiciler dosya listesini buradan okur.'],
+      ['mb',2,'hdr','Oluşturan sürüm',x=>(OS[x>>8]||'sistem '+(x>>8))+' · '+zf.ver(x&255),'Üst byte işletim sistemi, alt byte ZIP spesifikasyon sürümü.'],
+      ['ver',2,'hdr','Gereken sürüm',zf.ver],...zcommon,
+      ['cl',2,'len','Yorum uzunluğu',by],['dk',2,'hdr','Başlangıç diski'],['ia',2,'hdr','İç öznitelikler',hx,'Bit 0: metin dosyası olabilir.'],
+      ['ea',4,'hdr','Dış öznitelikler',x=>hx(x)+((x>>>16)?' · Unix izinleri '+((x>>>16)&0o7777).toString(8):''),'Unix’te üst 16 bit dosya kipi (izinler) olur.'],
+      ['off',4,'len','Yerel başlık ofseti',hx,'Bu dosyanın yerel başlığının dosya başından uzaklığı.']]);
+    let q=B.add(v._end,nl,'str','Dosya adı',r.utf(v._end,nl));
+    if(xl)q=B.add(q,xl,'dat','Ek alan',by(xl));
+    if(cl)q=B.add(q,cl,'str','Dosya yorumu',r.utf(q,cl));
+    locals.push([v.off,v.cs]);p=q;
+  }
+  B.group('Merkezi dizin sonu (EOCD)');
+  const v=seq(r,B,e,[['sig',4,'sig','İmza',()=>'PK 05 06','Merkezi dizin sonu kaydı (0x06054B50). Okuyucular dosyanın sonundan geriye bu imzayı arar.'],
+    ['dn',2,'hdr','Disk numarası'],['cd',2,'hdr','Dizinin başladığı disk'],['n1',2,'hdr','Bu diskteki kayıt sayısı'],['n',2,'hdr','Toplam kayıt sayısı'],
+    ['cs',4,'len','Merkezi dizin boyutu',by],['co',4,'len','Merkezi dizin ofseti',hx,'0xFFFFFFFF ise gerçek değer ZIP64 kaydındadır.'],['cl',2,'len','Yorum uzunluğu',by]]);
+  if(v.cl)B.add(v._end,v.cl,'str','Arşiv yorumu',r.utf(v._end,v.cl));
+  for(const[o,cs]of locals)if(o+30<=b.length&&r.u32(o)===0x04034b50)local(o,cs);
+}
+
+/* ---------- ELF ---------- */
+const ET={0:'NONE',1:'REL · yeniden konumlanabilir nesne',2:'EXEC · çalıştırılabilir',3:'DYN · paylaşımlı nesne ya da PIE',4:'CORE · bellek dökümü'};
+const EM={3:'x86',8:'MIPS',20:'PowerPC',21:'PowerPC64',40:'ARM',62:'x86-64',183:'AArch64',243:'RISC-V',247:'BPF',258:'LoongArch'};
+const PT={0:'NULL',1:'LOAD',2:'DYNAMIC',3:'INTERP',4:'NOTE',6:'PHDR',7:'TLS',0x6474e550:'GNU_EH_FRAME',0x6474e551:'GNU_STACK',0x6474e552:'GNU_RELRO',0x6474e553:'GNU_PROPERTY'};
+const SHT={0:'NULL',1:'PROGBITS',2:'SYMTAB',3:'STRTAB',4:'RELA',5:'HASH',6:'DYNAMIC',7:'NOTE',8:'NOBITS',9:'REL',11:'DYNSYM',14:'INIT_ARRAY',15:'FINI_ARRAY',0x6ffffff6:'GNU_HASH',0x6ffffffe:'VERNEED',0x6fffffff:'VERSYM'};
+const OSABI={0:'System V',3:'Linux',6:'Solaris',9:'FreeBSD',12:'OpenBSD',255:'standalone'};
+const SEC={'.text':'Makine kodu.','.data':'İlk değeri olan global değişkenler.','.rodata':'Salt okunur sabitler ve string’ler.','.shstrtab':'Bölüm adlarının string tablosu.','.strtab':'Sembol adları.','.symtab':'Sembol tablosu.','.dynsym':'Dinamik semboller.','.dynstr':'Dinamik sembol adları.','.interp':'Dinamik bağlayıcının yolu, ör. /lib64/ld-linux-x86-64.so.2.','.eh_frame':'Yığın çözme (unwind) bilgisi.','.comment':'Derleyici sürüm notları.','.dynamic':'Dinamik bağlama tablosu.','.got':'Global ofset tablosu.','.plt':'Prosedür bağlama tablosu.'};
+const rwx=x=>(x&4?'R':'-')+(x&2?'W':'-')+(x&1?'X':'-');
+function elf(b,B){
+  const c64=b[4]===2,A=c64?8:4,r=reader(b,b[5]!==2),N=Number;
+  B.group('ELF kimliği (e_ident)');
+  B.add(0,4,'sig','Magic','7F 45 4C 46','0x7F ardından ASCII “ELF”. Her ELF dosyası böyle başlar.');
+  B.add(4,1,'hdr','EI_CLASS',c64?'2 · 64-bit':'1 · 32-bit','Adres ve ofset alanlarının genişliğini belirler (8 ya da 4 byte).');
+  B.add(5,1,'hdr','EI_DATA',b[5]===2?'2 · big-endian':'1 · little-endian','Bundan sonraki tüm çok byte’lı alanların byte sırası.');
+  B.add(6,1,'hdr','EI_VERSION',b[6]);
+  B.add(7,1,'hdr','EI_OSABI',b[7]+' · '+(OSABI[b[7]]||'?'));
+  B.add(8,1,'hdr','EI_ABIVERSION',b[8]);
+  B.add(9,7,'dat','Dolgu','7 byte','e_ident 16 byte’a tamamlanır; kullanılmaz.');
+  B.group('ELF başlığı');
+  const h=seq(r,B,16,[['type',2,'hdr','e_type',x=>x+' · '+(ET[x]||'?')],['mach',2,'hdr','e_machine',x=>x+' · '+(EM[x]||'?'),'Hedef işlemci mimarisi.'],['ver',4,'hdr','e_version'],
+    ['entry',A,'len','e_entry',hx,'Çalışmanın başladığı sanal adres.'],['phoff',A,'len','e_phoff',hx,'Program başlık tablosunun dosya ofseti.'],['shoff',A,'len','e_shoff',hx,'Bölüm başlık tablosunun dosya ofseti.'],
+    ['flags',4,'hdr','e_flags',hx,'Mimariye özgü bayraklar.'],['ehsize',2,'len','e_ehsize',by],['phentsize',2,'len','e_phentsize',by],['phnum',2,'len','e_phnum',x=>x+' kayıt'],
+    ['shentsize',2,'len','e_shentsize',by],['shnum',2,'len','e_shnum',x=>x+' kayıt'],['shstrndx',2,'hdr','e_shstrndx',null,'Bölüm adlarını tutan string tablosunun indeksi.']]);
+  const ph=N(h.phoff),pe=h.phentsize;
+  for(let i=0;i<Math.min(h.phnum,256)&&pe;i++){
+    const q=ph+i*pe;if(q+pe>b.length)break;
+    const t=r.u32(q);
+    B.group(`Program başlığı #${i} · ${PT[t]||hx(t)}`);
+    const T=['t',4,'hdr','p_type',x=>PT[x]||hx(x),'Segment türü. LOAD segmentleri belleğe eşlenir.'],F=['f',4,'hdr','p_flags',rwx,'Okuma, yazma, çalıştırma izinleri.'];
+    const rest=[['o',A,'len','p_offset',hx,'Segmentin dosyadaki başlangıcı.'],['va',A,'len','p_vaddr',hx,'Belleğe eşleneceği sanal adres.'],['pa',A,'len','p_paddr',hx],['fs',A,'len','p_filesz',by],['ms',A,'len','p_memsz',by,'filesz’den büyükse fark sıfırla doldurulur (.bss).']];
+    seq(r,B,q,c64?[T,F,...rest,['al',8,'len','p_align',hx]]:[T,...rest,F,['al',4,'len','p_align',hx]]);
+  }
+  const so=N(h.shoff),se=h.shentsize,secs=[];
+  if(so&&se){
+    const at=i=>so+i*se;
+    let str=0;
+    try{const q=at(h.shstrndx);str=N(c64?r.big(q+24):r.u32(q+16))}catch(_){}
+    const nm=o=>{if(!str)return'';let e=str+o,s='';while(e<b.length&&b[e]&&s.length<64)s+=String.fromCharCode(b[e++]);return s};
+    for(let i=0;i<Math.min(h.shnum,512);i++){
+      const q=at(i);if(q+se>b.length)break;
+      const n=nm(r.u32(q));
+      B.group(`Bölüm başlığı #${i}${n?' · '+n:''}`);
+      const v=seq(r,B,q,[['nm',4,'str','sh_name',x=>x+(n?' → '+n:''),'Bölüm adının .shstrtab içindeki ofseti.'],['t',4,'hdr','sh_type',x=>SHT[x]||hx(x)],
+        ['f',A,'hdr','sh_flags',x=>{x=N(x);return((x&1?'W':'')+(x&2?'A':'')+(x&4?'X':''))||'0'},'W yazılabilir, A bellekte yer kaplar, X çalıştırılabilir.'],
+        ['ad',A,'len','sh_addr',hx],['o',A,'len','sh_offset',hx],['sz',A,'len','sh_size',by],['lk',4,'hdr','sh_link'],['in',4,'hdr','sh_info'],['al',A,'len','sh_addralign',String],['es',A,'len','sh_entsize',by]]);
+      if(v.t!==8&&v.t!==0&&N(v.sz)>0)secs.push([N(v.o),N(v.sz),n||'#'+i,v.t]);
+    }
+  }
+  for(const[o,n,name,t]of secs){
+    B.group('Bölüm içeriği · '+name);
+    B.add(o,n,t===3?'str':'dat',name,t===3?r.str(o,n).split('\0').filter(Boolean).join(' · '):by(n),SEC[name]||(SHT[t]||'Bilinmeyen')+' türünde bölüm.');
+  }
+}
+
+/* ---------- detection ---------- */
+const GUESS=[['%PDF','PDF'],['GIF8','GIF'],['\xff\xd8\xff','JPEG'],['MZ','Windows PE/EXE'],['RIFF','RIFF (WAV, AVI, WebP)'],['\x1f\x8b','gzip'],['7z\xbc\xaf','7-Zip'],['ID3','MP3'],['\0asm','WebAssembly'],['\xca\xfe\xba\xbe','Java class / Mach-O fat'],['\xcf\xfa\xed\xfe','Mach-O 64-bit'],['SQLite format 3','SQLite']];
+function detect(b){
+  const s=String.fromCharCode(...b.subarray(0,16));
+  if(s.startsWith('\x89PNG'))return['PNG',png];
+  if(s.startsWith('PK\x03\x04')||s.startsWith('PK\x05\x06'))return['ZIP',zip];
+  if(s.startsWith('\x7fELF'))return['ELF',elf];
+  const g=GUESS.find(([m])=>s.startsWith(m));
+  return[g?g[1]:'Tanınmadı',null];
+}
+function parse(b){
+  const[fmt,fn]=detect(b),B=builder();let err='';
+  if(!fn)err='Bu format için henüz ayrıştırıcı yok; byte’lar ham gösteriliyor.';
+  else try{fn(b,B)}catch(e){err='Ayrıştırma yarıda kaldı: '+e.message}
+  return{fmt,err,...B.done(b)};
+}
+
+/* ---------- view ---------- */
+const $=id=>document.getElementById(id);
+const hexEl=$('hex'),det=$('det'),tb=$('tb'),lst=$('lst'),rib=$('rib');
+let M=null,COLS=16,HX=[],AS=[];
+const marks={sel:[],hov:[]};
+const WIN=()=>COLS*1024; // shortcut: hex DOM holds one 16 KB (or 8 KB) window, buttons page through larger files
+$('leg').innerHTML=Object.entries(KINDS).filter(([k])=>k!=='gap').map(([k,n])=>`<span><span class="dot k-${k}"></span>${n}</span>`).join('');
+
+function fieldAt(o){let a=0,z=M.fields.length-1;while(a<z){const m=(a+z+1)>>1;if(M.fields[m].o<=o)a=m;else z=m-1}return a}
+function renderHex(){
+  const n=M.b.length,end=Math.min(n,M.base+WIN());
+  let h=M.base>0?'<button class=nav type=button data-nav=-1>Önceki bölüm</button>':'';
+  let k=fieldAt(M.base);
+  for(let r=M.base;r<end;r+=COLS){
+    let a='',c='';
+    for(let i=r;i<r+COLS;i++){
+      if(i>=end){a+='<s></s>';c+='<s></s>';continue}
+      while(M.fields[k].o+M.fields[k].n<=i)k++;
+      const cl=`k-${M.fields[k].k}${k&1?' alt':''}`,v=M.b[i];
+      a+=`<i class="${cl}">${H2[v]}</i>`;
+      c+=`<b class="${cl}">${v>32&&v<127?esc(String.fromCharCode(v)):v===32?'&nbsp;':'·'}</b>`;
+    }
+    h+=`<div class=r><span class=o>${r.toString(16).padStart(8,'0')}</span><span class=h>${a}</span><span class=a>${c}</span></div>`;
+  }
+  if(end<n)h+='<button class=nav type=button data-nav=1>Sonraki bölüm</button>';
+  hexEl.innerHTML=h;HX=hexEl.querySelectorAll('.h i');AS=hexEl.querySelectorAll('.a b');
+  marks.sel=[];marks.hov=[];
+}
+function mark(cls,fi){
+  for(const e of marks[cls])e.classList.remove(cls);
+  marks[cls]=[];
+  if(fi<0)return;
+  const f=M.fields[fi],a=Math.max(f.o,M.base)-M.base,z=Math.min(f.o+f.n,M.base+HX.length)-M.base;
+  for(let i=a;i<z;i++){HX[i].classList.add(cls);AS[i].classList.add(cls);marks[cls].push(HX[i],AS[i])}
+}
+function renderDet(){
+  const f=M.fields[M.sel];
+  if(!f){det.innerHTML='<p class=note>Bir byte’a ya da alana tıklayın.</p>';return}
+  const bytes=[...M.b.subarray(f.o,f.o+Math.min(f.n,24))].map(v=>H2[v]).join(' ')+(f.n>24?' …':'');
+  det.innerHTML=`<div class=dh><span><span class="dot k-${f.k}"></span>${KINDS[f.k]}</span><button class=cp type=button id=cp>Hex’i kopyala</button></div>
+<h2>${esc(f.name)}</h2><p class=gn>${esc(f.g.name)}</p>
+<dl><dt>Ofset</dt><dd>${hx(f.o)} · ${f.o}</dd><dt>Boyut</dt><dd>${by(f.n)}</dd><dt>Değer</dt><dd>${esc(f.val)||'—'}</dd><dt>Byte’lar</dt><dd>${bytes}</dd></dl>${f.desc?`<p>${esc(f.desc)}</p>`:''}`;
+}
+function renderList(){
+  let h='',c=0;
+  for(const g of M.groups){
+    if(c>=3000){h+=`<tr><td colspan=4 class=note>İlk 3000 alan listelendi; kalanlara şerit ya da hex görünümünden ulaşın.</td></tr>`;break} // shortcut: list capped for huge archives
+    h+=`<tr class=gh><th colspan=4>${esc(g.name)} <span>${hx(g.o)} · ${by(g.n)}</span></th></tr>`;
+    for(const i of g.fs){const f=M.fields[i];c++;
+      h+=`<tr data-f=${i} tabindex=0><td class=n>${hx(f.o)}</td><td class=n>${f.n}</td><td><span class="dot k-${f.k}"></span>${esc(f.name)}</td><td class=v>${esc(f.val)}</td></tr>`}
+  }
+  tb.innerHTML=h;
+}
+function renderRib(){
+  rib.innerHTML=M.groups.map((g,gi)=>`<button class=seg type=button data-g=${gi} style="flex-grow:${g.n}" title="${esc(g.name)} · ${by(g.n)}"><span class=lb>${esc(g.name)}</span><span class=bar>${
+    g.fs.length>64?`<i class="k-${M.fields[g.fs[0]].k}"></i>`:g.fs.map(i=>`<i class="k-${M.fields[i].k}" style="flex-grow:${M.fields[i].n}"></i>`).join('')}</span></button>`).join('');
+  $('ruler').innerHTML=`<span>0x0</span><span>${hx(M.b.length)} · ${M.b.length.toLocaleString('tr')} byte</span>`;
+}
+function select(fi,from){
+  M.sel=fi;const f=M.fields[fi];
+  if(f.o<M.base||f.o>=M.base+WIN()){M.base=Math.max(0,Math.floor(f.o/COLS)*COLS-COLS*8);renderHex()}
+  mark('sel',fi);
+  if(from!=='hex'){const e=HX[f.o-M.base];if(e)hexEl.scrollTop=e.offsetTop-hexEl.clientHeight/3}
+  renderDet();
+  lst.querySelector('tr.on')?.classList.remove('on');
+  const row=lst.querySelector(`tr[data-f="${fi}"]`);
+  if(row){row.classList.add('on');if(from!=='list')lst.scrollTop=row.offsetTop-lst.clientHeight/3}
+  rib.querySelector('.seg.on')?.classList.remove('on');
+  rib.children[f.gi]?.classList.add('on');
+}
+function load(name,b,key){
+  M={name,b,...parse(b),sel:-1,base:0};
+  for(const e of document.querySelectorAll('#sw [data-s]'))e.setAttribute('aria-pressed',String(e.dataset.s===key));
+  $('read').innerHTML=`<b>${esc(name)}</b><span>${esc(M.fmt)}</span><span>${M.b.length.toLocaleString('tr')} byte</span><span>${M.fields.filter(f=>f.k!=='gap').length} alan · ${M.groups.length} bölge</span>${NOTES[key]?`<span class=warn style="color:var(--mu)">${NOTES[key]}</span>`:''}${M.err?`<span class=warn>${esc(M.err)}</span>`:''}`;
+  renderRib();renderHex();renderList();
+  select(Math.min(1,M.fields.length-1));
+}
+const sample=k=>load(k==='elf'?'exit42.elf':'ornek.'+k,b64(S[k]),k);
+async function openFile(file){
+  if(!file)return;
+  if(file.size>512*1024*1024){$('read').innerHTML='<span class=warn>Dosya 512 MB’tan büyük; tarayıcıda açılmadı.</span>';return}
+  load(file.name,new Uint8Array(await file.arrayBuffer()),'file');
+  if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+}
+
+/* ---------- events ---------- */
+const byteIndex=t=>{const row=t.parentNode.parentNode;return parseInt(row.firstChild.textContent,16)+[...t.parentNode.children].indexOf(t)};
+const isByte=t=>(t.tagName==='I'||t.tagName==='B')&&t.parentNode.parentNode.classList.contains('r');
+hexEl.addEventListener('mouseover',e=>{if(isByte(e.target))mark('hov',fieldAt(byteIndex(e.target)))});
+hexEl.addEventListener('mouseleave',()=>mark('hov',-1));
+hexEl.addEventListener('click',e=>{
+  const nav=e.target.closest('[data-nav]');
+  if(nav){M.base=Math.max(0,M.base+(+nav.dataset.nav)*(WIN()-COLS*16));renderHex();if(M.sel>=0)mark('sel',M.sel);hexEl.scrollTop=nav.dataset.nav>0?0:hexEl.scrollHeight;return}
+  if(isByte(e.target))select(fieldAt(byteIndex(e.target)),'hex');
+});
+hexEl.addEventListener('keydown',e=>{const d={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key];if(d){e.preventDefault();select(Math.max(0,Math.min(M.fields.length-1,M.sel+d)))}});
+tb.addEventListener('click',e=>{const r=e.target.closest('tr[data-f]');if(r)select(+r.dataset.f,'list')});
+tb.addEventListener('keydown',e=>{const r=e.target.closest('tr[data-f]');if(r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();select(+r.dataset.f,'list')}});
+rib.addEventListener('click',e=>{const s=e.target.closest('.seg');if(s)select(M.groups[+s.dataset.g].fs[0])});
+det.addEventListener('click',async e=>{
+  if(e.target.id!=='cp')return;
+  const f=M.fields[M.sel],n=Math.min(f.n,65536);
+  try{await navigator.clipboard.writeText([...M.b.subarray(f.o,f.o+n)].map(v=>H2[v]).join(' '));e.target.textContent=n<f.n?'İlk 64 KB kopyalandı':'Kopyalandı'}
+  catch(_){e.target.textContent='Kopyalanamadı'}
+});
+$('sw').addEventListener('click',e=>{const s=e.target.closest('button[data-s]');if(s)location.hash=s.dataset.s});
+$('fi').addEventListener('change',e=>openFile(e.target.files[0]));
+document.addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('drag')});
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('drag')});
+document.addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('drag');openFile(e.dataTransfer.files[0])});
+const route=()=>{const k=location.hash.slice(1);if(S[k])sample(k);else if(!M)sample('png')};
+window.addEventListener('hashchange',route);
+const hexRo=new ResizeObserver(()=>{
+  const want=hexEl.clientWidth>=600?16:8;
+  if(!M||want===COLS)return;
+  COLS=want;M.base=Math.floor(M.base/COLS)*COLS;renderHex();if(M.sel>=0)mark('sel',M.sel);
+});
+
+/* self-check: every sample parses to contiguous, non-overlapping fields covering the whole file */
+for(const k in S){const b=b64(S[k]),p=parse(b);let end=0;
+  for(const f of p.fields){console.assert(f.o===end&&f.n>0,k,'alan sırası bozuk',f);end=f.o+f.n}
+  console.assert(end===b.length&&!p.err&&!p.fields.some(f=>f.k==='gap'&&k!=='elf'),k,'kapsama eksik',p.err)}
+
+COLS=hexEl.clientWidth>=600?16:8;
+route();
+hexRo.observe(hexEl);
+}
+</script>
+</body>
+</html>
