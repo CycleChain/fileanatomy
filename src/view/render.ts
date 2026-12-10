@@ -272,7 +272,8 @@ export function archiveTree(entries: ArchiveEntry[], lang: Lang) {
   const KIND_NAME: Record<FileKind, string> = { doc: t('documents', 'belge'), img: t('images', 'görsel'), aud: t('audio', 'ses'), vid: t('video', 'video'), arc: t('archives', 'arşiv'), code: t('code', 'kod'), exe: t('executables', 'çalıştırılabilir'), model: t('3D models', '3B model'), file: t('other', 'diğer') };
   const summary = [[icon('dir'), dirs(root), t('folders', 'klasör')] as const, ...[...kinds].sort((a, b) => b[1] - a[1]).map(([k, n]) => [icon(k), n, KIND_NAME[k]] as const)]
     .filter(([, n]) => n > 0)
-    .map(([i, n, name]) => `<span>${i}${n.toLocaleString(locale(lang))} ${name}</span>`)
+    // English singular: drop the plural s (folders, documents, images...); Turkish counts take no plural
+    .map(([i, n, name]) => `<span>${i}${n.toLocaleString(locale(lang))} ${n === 1 && lang === 'en' ? name.replace(/s$/, '') : name}</span>`)
     .join('');
   const draw = (n: TreeNode, depth: number): string =>
     [...n.dirs]
