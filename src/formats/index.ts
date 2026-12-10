@@ -18,7 +18,7 @@ import { sqlite } from './sqlite';
 import { pdf } from './pdf';
 import { pe } from './pe';
 import { macho } from './macho';
-import { mp4 } from './mp4';
+import { avifMatch, movMatch, mp4 } from './mp4';
 import { tar } from './tar';
 import { ico } from './ico';
 import { mp3 } from './mp3';
@@ -157,7 +157,17 @@ export const FORMATS: Format[] = [
     sampleNote: (t) => t('A tiny arm64 macOS program compiled with clang for this site: it returns a byte of the string “Hello from File Anatomy”. It has __PAGEZERO, __TEXT with three sections, __LINKEDIT and an ad-hoc code signature; most of its 16 KB is page-alignment padding.', 'Bu site için clang ile derlenmiş küçük bir arm64 macOS programı: “Hello from File Anatomy” string’inden bir byte döndürür. __PAGEZERO, üç bölümlü __TEXT, __LINKEDIT ve ad-hoc kod imzası içerir; 16 KB’ının çoğu sayfa hizalama dolgusudur.'),
   },
   {
-    key: 'mp4', name: 'MP4', category: 'video', match: (b) => ['ftyp', 'styp', 'moov', 'mdat'].some((s) => at(b, 4, s)), parser: mp4, sample: 'mp4/sample.mp4', exts: ['mp4', 'm4a', 'm4v', 'mov', '3gp'], mime: 'video/mp4',
+    key: 'avif', name: 'AVIF', category: 'images', match: avifMatch, parser: mp4, sample: 'avif/sample.avif', exts: ['avif', 'avifs'], mime: 'image/avif',
+    summary: (t) => t('AV1 Image File Format: HEIF boxes around an AV1-coded image. ftyp carries the avif brand; meta holds the pict handler, the primary item, item locations (iloc), item info, and properties such as size (ispe), bit depth (pixi), AV1 config and colour; mdat holds the AV1 data.', 'AV1 Image File Format: AV1 ile kodlanmış bir görselin etrafındaki HEIF kutuları. ftyp avif markasını taşır; meta pict işleyicisini, birincil öğeyi, öğe konumlarını (iloc), öğe bilgisini ve boyut (ispe), bit derinliği (pixi), AV1 yapılandırması ve renk gibi özellikleri tutar; mdat AV1 verisini taşır.'),
+    sampleNote: (t) => t('Sample: an 8×8 gradient, 8-bit 4:2:0 (302 bytes), encoded with avifenc for this project.', 'Örnek: 8×8 gradyan, 8 bit 4:2:0 (302 byte); bu proje için avifenc ile kodlandı.'),
+  },
+  {
+    key: 'mov', name: 'QuickTime', category: 'video', match: movMatch, parser: mp4, sample: 'mov/sample.mov', exts: ['mov', 'qt'], mime: 'video/quicktime',
+    summary: (t) => t('QuickTime movie: a tree of atoms (size, type, body). ftyp with the qt brand, a wide placeholder, mdat with the media and moov with tracks, sample descriptions and sample tables.', 'QuickTime filmi: atomlardan (boyut, tür, gövde) oluşan bir ağaç. qt markalı ftyp, wide yer tutucusu, medyayı taşıyan mdat ve izleri, örnek tanımlarını ve örnek tablolarını taşıyan moov.'),
+    sampleNote: (t) => t('Sample: one second of a 16×16 MJPEG test pattern at 2 fps (1 414 bytes), written by FFmpeg for this project.', 'Örnek: 2 fps hızında 16×16 MJPEG test deseninin bir saniyesi (1 414 byte); bu proje için FFmpeg ile yazıldı.'),
+  },
+  {
+    key: 'mp4', name: 'MP4', category: 'video', match: (b) => ['ftyp', 'styp', 'moov', 'mdat'].some((s) => at(b, 4, s)), parser: mp4, sample: 'mp4/sample.mp4', exts: ['mp4', 'm4a', 'm4v', '3gp'], mime: 'video/mp4',
     summary: (t) => t('ISO base media file: nested boxes (ftyp, moov, mdat), each with a size and a four-character type.', 'ISO temel medya dosyası: her biri boyut ve dört karakterli tür taşıyan iç içe kutular (ftyp, moov, mdat).'),
     sampleNote: (t) => t('Sample: 1-second, 16×16 H.264 video with two frames, moov before mdat (made for this project).', 'Örnek: iki kareli, 1 saniyelik 16×16 H.264 video; moov, mdat’tan önce (bu proje için üretildi).'),
   },

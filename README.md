@@ -11,7 +11,7 @@ Built by [CycleChain](https://github.com/CycleChain). Site: [fileanatomy.com](ht
 Early preview, with hand-written parsers for 21 formats.
 
 <details>
-<summary><b>Supported formats (30)</b></summary>
+<summary><b>Supported formats (32)</b></summary>
 
 | Format | Category | What is mapped |
 |---|---|---|
@@ -24,6 +24,7 @@ Early preview, with hand-written parsers for 21 formats.
 | [SVG](SPEC.md#svg) | Images | XML prolog, root `<svg>` attributes (width, height, viewBox), every tag, text run and whitespace, one region per top-level element. |
 | [TGA](SPEC.md#tga) | Images | Header, image ID, colour map, raw pixels or RLE packets, TGA 2.0 extension area and footer. |
 | [DDS](SPEC.md#dds) | Images | Header, pixel format (FourCC, masks), caps, DX10 header with DXGI format, every mip level of every face and array slice. |
+| [AVIF](SPEC.md#avif) | Images | ftyp brands, meta (pitm, iloc extents, infe items, ispe, pixi, av1C, colr, ipma), mdat with the AV1 image. |
 | [WAV](SPEC.md#wav) | Audio | Uncompressed audio in a RIFF container: a fmt chunk describing the samples, then a data chunk, plus optional metadata chunks. |
 | [FLAC](SPEC.md#flac) | Audio | Lossless audio: metadata blocks (STREAMINFO, tags, seek table) followed by frames, each with a CRC-8 header and a CRC-16 trailer. |
 | [MP3](SPEC.md#mp3) | Audio | MPEG audio: an ID3v2 tag with text frames, then self-contained frames, each starting with a 4-byte sync header, and an optional ID3v1 tag at the end. |
@@ -33,6 +34,7 @@ Early preview, with hand-written parsers for 21 formats.
 | [AVI](SPEC.md#avi) | Video | RIFF/LIST chunks, main and stream headers, BITMAPINFOHEADER, WAVEFORMATEX, movi frames per stream, idx1 index. |
 | [Matroska](SPEC.md#matroska) | Video | EBML header, Segment, SeekHead, Info, Tracks, Clusters with SimpleBlock headers, Cues, Tags; unknown sizes. |
 | [WebM](SPEC.md#webm) | Video | The Matroska EBML tree with DocType webm: VP8/VP9/AV1 and Opus/Vorbis tracks, clusters, blocks, cues. |
+| [QuickTime](SPEC.md#quicktime) | Video | Atoms: ftyp qt, wide, mdat, moov with track headers, sample descriptions and sample tables. |
 | [ZIP](SPEC.md#zip) | Archives | Local headers, file data with CRC check, central directory, end record. |
 | [gzip](SPEC.md#gzip) | Archives | Single compressed file (RFC 1952): a small header with optional name, comment and extra field, a DEFLATE stream and a CRC-32/size trailer. |
 | [tar](SPEC.md#tar-posix-ustar--pax--gnu) | Archives | Uncompressed archive of 512-byte blocks: a header per entry with octal fields and a checksum, followed by the file data. |

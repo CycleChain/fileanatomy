@@ -153,6 +153,21 @@ Limits:
 - Formats whose size is unknown (planar video formats, rare D3D9 codes) leave the surface data as one field.
 - Block contents (endpoint colours and indices) are not decoded.
 
+### AVIF
+
+Specification: [AVIF](https://aomediacodec.github.io/av1-avif/), ISO/IEC 23008-12 (HEIF), ISO/IEC 14496-12 (ISO base media file format)
+
+Mapped structures:
+- Every box: size (32 or 64 bit), type, body, recursively for meta, iinf, iref, iprp and ipco
+- ftyp brands; hdlr with the pict handler
+- pitm primary item; iloc field sizes and each item's extents; infe item ID, type and name
+- ispe width and height, pixi bits per channel, av1C profile, level, bit depth and chroma subsampling, colr nclx primaries, transfer, matrix and range, irot
+- ipma property associations with essential flags; mdat as the coded image
+
+Limits:
+- At most 1 000 iloc and ipma entries are decoded.
+- The AV1 bitstream itself is not decoded.
+
 ## Audio
 
 ### WAV
@@ -307,6 +322,14 @@ Specification: [WebM container guidelines](https://www.webmproject.org/docs/cont
 Mapped structures: the same EBML element tree as Matroska; the matcher picks WebM when DocType is `webm`.
 
 Limits: as for Matroska.
+
+### QuickTime
+
+Specification: [QuickTime File Format](https://developer.apple.com/documentation/quicktime-file-format)
+
+Mapped structures: the same box (atom) walker as MP4, with QuickTime sound description versions 1 and 2, meta without version and flags, wide and pnot atoms, and files that start without ftyp.
+
+Limits: as for MP4.
 
 ## Archives
 

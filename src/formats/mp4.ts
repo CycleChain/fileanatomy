@@ -1,4 +1,4 @@
-import { by, hx, reader } from '../core/bytes';
+import { at, by, hx, reader } from '../core/bytes';
 import type { Int } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { seq } from '../core/model';
@@ -53,9 +53,39 @@ const boxDesc = (t: T): Record<string, string> => ({
   free: t('Free space: padding a writer can reuse; readers skip it.', 'Boş alan: yazıcının yeniden kullanabileceği dolgu; okuyucular atlar.'),
   skip: t('Free space: padding a writer can reuse; readers skip it.', 'Boş alan: yazıcının yeniden kullanabileceği dolgu; okuyucular atlar.'),
   uuid: t('Vendor box identified by a 16-byte UUID.', '16 byte’lık UUID ile tanımlanan üretici kutusu.'),
+  wide: t('QuickTime placeholder: 8 bytes kept so mdat can grow a 64-bit size in place.', 'QuickTime yer tutucusu: mdat’ın yerinde 64 bit boyuta büyüyebilmesi için ayrılan 8 byte.'),
+  pnot: t('QuickTime preview pointer.', 'QuickTime önizleme işaretçisi.'),
+  pitm: t('Primary item: the ID of the image a viewer shows.', 'Birincil öğe: görüntüleyicinin gösterdiği görselin kimliği.'),
+  iinf: t('Item information: one infe box per item (image, Exif, XMP...).', 'Öğe bilgisi: her öğe (görsel, Exif, XMP...) için bir infe kutusu.'),
+  infe: t('Item info entry: item ID, type (av01, grid, Exif, mime) and name.', 'Öğe bilgi kaydı: öğe kimliği, türü (av01, grid, Exif, mime) ve adı.'),
+  iloc: t('Item locations: where each item’s bytes are, as extents in the file or in idat.', 'Öğe konumları: her öğenin byte’larının dosyada ya da idat’ta nerede olduğu.'),
+  iref: t('Item references: thumbnails, alpha planes, grid tiles and metadata linked to images.', 'Öğe başvuruları: görsellere bağlı küçük resimler, alfa düzlemleri, grid parçaları ve meta veri.'),
+  iprp: t('Item properties: the property container and the item-to-property links.', 'Öğe özellikleri: özellik kapsayıcısı ve öğe-özellik bağlantıları.'),
+  ipco: t('Item property container: ispe, pixi, av1C, colr and other properties, referenced by index.', 'Öğe özellik kapsayıcısı: dizinle başvurulan ispe, pixi, av1C, colr ve diğer özellikler.'),
+  ipma: t('Item property associations: which properties (1-based indexes into ipco) apply to each item.', 'Öğe özellik ilişkileri: her öğeye hangi özelliklerin (ipco’ya 1’den başlayan dizinler) uygulandığı.'),
+  ispe: t('Image spatial extents: width and height of the image.', 'Görsel boyutları: görselin genişliği ve yüksekliği.'),
+  pixi: t('Pixel information: channel count and bits per channel.', 'Piksel bilgisi: kanal sayısı ve kanal başına bit.'),
+  av1C: t('AV1 codec configuration: profile, level, bit depth, chroma subsampling.', 'AV1 codec yapılandırması: profil, seviye, bit derinliği, renk alt örneklemesi.'),
+  idat: t('Item data stored inside the meta box, for small items.', 'Küçük öğeler için meta kutusunun içinde saklanan öğe verisi.'),
+  irot: t('Image rotation in steps of 90° anticlockwise.', 'Saat yönünün tersine 90° adımlarla görsel döndürme.'),
+  auxC: t('Auxiliary type, such as an alpha plane URN.', 'Yardımcı tür; örneğin bir alfa düzlemi URN’si.'),
 });
 
-const CONTAINERS = new Set(['moov', 'trak', 'edts', 'mdia', 'minf', 'dinf', 'stbl', 'udta', 'mvex', 'moof', 'traf', 'mfra', 'ilst', 'sinf', 'schi']);
+/** A box at 0 is ftyp: its major brand, then compatible brands up to the box end. */
+function brands(b: Uint8Array) {
+  if (b.length < 16 || !at(b, 4, 'ftyp')) return [];
+  const n = Math.min(((b[0]! << 24) | (b[1]! << 16) | (b[2]! << 8) | b[3]!) >>> 0, b.length, 8 + 4 + 4 + 4 * 64);
+  const out = [String.fromCharCode(...b.subarray(8, 12))];
+  for (let o = 16; o + 4 <= n; o += 4) out.push(String.fromCharCode(...b.subarray(o, o + 4)));
+  return out;
+}
+/** AVIF: ftyp with the avif (still) or avis (sequence) brand. */
+export const avifMatch = (b: Uint8Array) => brands(b).some((x) => x === 'avif' || x === 'avis');
+/** QuickTime: major brand "qt  ", or an old file with no ftyp that starts with a QuickTime atom. */
+export const movMatch = (b: Uint8Array) =>
+  at(b, 4, 'ftyp') ? at(b, 8, 'qt  ') : b.length >= 8 && ['moov', 'wide', 'free', 'skip', 'pnot', 'mdat'].some((s) => at(b, 4, s)) && ((b[0]! << 24) | (b[1]! << 16) | (b[2]! << 8) | b[3]!) >>> 0 >= 8;
+
+const CONTAINERS = new Set(['iprp', 'ipco', 'moov', 'trak', 'edts', 'mdia', 'minf', 'dinf', 'stbl', 'udta', 'mvex', 'moof', 'traf', 'mfra', 'ilst', 'sinf', 'schi']);
 const VISUAL = new Set(['avc1', 'avc3', 'hvc1', 'hev1', 'av01', 'vp09', 'mp4v', 'encv']);
 const AUDIO = new Set(['mp4a', 'Opus', 'fLaC', 'ac-3', 'ec-3', 'alac', 'enca']);
 // Full boxes whose body is an entry count and a table: [bytes per entry in version 0, in version 1].
@@ -251,6 +281,117 @@ export function mp4(b: Uint8Array, B: Builder) {
       s([['h', 4, 'hdr', t('Horizontal spacing', 'Yatay aralık')], ['v', 4, 'hdr', t('Vertical spacing', 'Dikey aralık')]]);
     } else if (type === 'btrt' && fits(12)) {
       s([['bs', 4, 'len', t('Buffer size', 'Tampon boyutu'), by], ['mx', 4, 'hdr', t('Maximum bit rate', 'En yüksek bit hızı'), (x) => x + ' bit/s'], ['av', 4, 'hdr', t('Average bit rate', 'Ortalama bit hızı'), (x) => x + ' bit/s']]);
+    } else if (type === 'pitm' && fits(4)) {
+      const v = full(q);
+      q += 4;
+      if (fits(v ? 4 : 2)) q = B.add(q, v ? 4 : 2, 'hdr', t('Item ID', 'Öğe kimliği'), v ? r.u32(q) : r.u16(q));
+    } else if (type === 'iinf' && fits(4)) {
+      const v = full(q);
+      q += 4;
+      if (fits(v ? 4 : 2)) q = B.add(q, v ? 4 : 2, 'len', t('Entry count', 'Kayıt sayısı'), v ? r.u32(q) : r.u16(q));
+      walk(q, z, depth + 1, path);
+      return;
+    } else if (type === 'iref' && fits(4)) {
+      full(q);
+      walk(q + 4, z, depth + 1, path);
+      return;
+    } else if (type === 'infe' && fits(4)) {
+      const v = full(q);
+      q += 4;
+      if (v >= 2 && fits(v === 3 ? 10 : 8)) {
+        q = B.add(q, v === 3 ? 4 : 2, 'hdr', t('Item ID', 'Öğe kimliği'), v === 3 ? r.u32(q) : r.u16(q));
+        q = B.add(q, 2, 'hdr', t('Protection index', 'Koruma indeksi'), r.u16(q), t('0 when the item is not encrypted.', 'Öğe şifreli değilse 0.'));
+        const it = r.str(q, 4);
+        q = B.add(q, 4, 'sig', t('Item type', 'Öğe türü'), it, t('av01 an AV1 image, grid a tiled image, Exif metadata, mime a typed blob such as XMP.', 'av01 AV1 görseli, grid parçalı görsel, Exif meta verisi, mime XMP gibi türü belli bir veri.'));
+        let e = q;
+        while (e < z && b[e]) e++;
+        if (e < z) q = B.add(q, e + 1 - q, 'str', t('Item name', 'Öğe adı'), r.utf(q, Math.min(e - q, MAX_NAME)));
+        if (it === 'mime' && q < z) {
+          e = q;
+          while (e < z && b[e]) e++;
+          q = B.add(q, Math.min(e + 1, z) - q, 'str', t('Content type', 'İçerik türü'), r.utf(q, Math.min(e - q, MAX_NAME)));
+        }
+      }
+    } else if (type === 'iloc' && fits(8)) {
+      const v = full(q);
+      q += 4;
+      const os = b[q]! >> 4, ls = b[q]! & 15, bs = b[q + 1]! >> 4, is = v ? b[q + 1]! & 15 : 0;
+      q = B.add(q, 2, 'hdr', t('Field sizes', 'Alan boyutları'), `offset ${os}, length ${ls}, base offset ${bs}${v ? `, index ${is}` : ''}`, t('Byte widths of the offset, length, base offset and extent index fields that follow (0, 4 or 8).', 'Ardından gelen offset, length, base offset ve extent index alanlarının byte genişlikleri (0, 4 ya da 8).'));
+      const iw = v === 2 ? 4 : 2;
+      if (!fits(iw)) return finish(q, z, type);
+      const n = iw === 4 ? r.u32(q) : r.u16(q);
+      q = B.add(q, iw, 'len', t('Item count', 'Öğe sayısı'), n);
+      const num = (o: number, w: number) => (w === 8 ? Number(r.big(o)) : w === 4 ? r.u32(o) : w === 2 ? r.u16(o) : 0);
+      for (let i = 0; i < Math.min(n, 1000); i++) {
+        const start = q;
+        const head = iw + (v ? 2 : 0) + 2 + bs + 2;
+        if (!fits(head)) break;
+        const id = num(q, iw);
+        const cm = v ? r.u16(q + iw) & 15 : 0;
+        let e = q + iw + (v ? 2 : 0) + 2;
+        const base = num(e, bs);
+        e += bs;
+        const ec = r.u16(e);
+        e += 2;
+        const ext: string[] = [];
+        for (let k = 0; k < ec && e + is + os + ls <= z; k++) {
+          e += is;
+          const off = num(e, os), len = num(e + os, ls);
+          e += os + ls;
+          if (k < 3) ext.push(`${hx(base + off)}+${len}`);
+        }
+        q = Math.min(e, z);
+        B.add(start, q - start, 'hdr', t('Item location', 'Öğe konumu'), t(`item ${id}${cm === 1 ? ' in idat' : ''}: ${ec} extent${ec === 1 ? '' : 's'} ${ext.join(', ')}`, `öğe ${id}${cm === 1 ? ' idat içinde' : ''}: ${ec} parça ${ext.join(', ')}`), i ? '' : t('Item ID, construction method (0 file offset, 1 idat), base offset, then offset and length of each extent.', 'Öğe kimliği, yapım yöntemi (0 dosya konumu, 1 idat), temel konum, ardından her parçanın konumu ve uzunluğu.'));
+      }
+    } else if (type === 'ispe' && fits(12)) {
+      full(q);
+      q += 4;
+      s([['w', 4, 'len', t('Width', 'Genişlik'), (x) => x + ' px'], ['h', 4, 'len', t('Height', 'Yükseklik'), (x) => x + ' px']]);
+    } else if (type === 'pixi' && fits(5)) {
+      full(q);
+      q += 4;
+      const n = b[q]!;
+      q = B.add(q, 1, 'hdr', t('Channels', 'Kanallar'), n);
+      if (fits(n)) q = B.add(q, n, 'hdr', t('Bits per channel', 'Kanal başına bit'), Array.from(b.subarray(q, q + n)).join(', '));
+    } else if (type === 'av1C' && fits(4)) {
+      const [b0, b1, b2] = [b[q]!, b[q + 1]!, b[q + 2]!];
+      q = B.add(q, 1, 'hdr', t('Marker and version', 'İşaret ve sürüm'), `${b0 >> 7}, ${b0 & 127}`);
+      q = B.add(q, 1, 'hdr', t('Profile and level', 'Profil ve seviye'), `profile ${b1 >> 5} (${['Main', 'High', 'Professional'][b1 >> 5] ?? '?'}), level ${b1 & 31}`);
+      q = B.add(q, 1, 'hdr', t('Tier, depth, chroma', 'Katman, derinlik, renk'), `tier ${b2 >> 7}, ${b2 & 0x40 ? (b2 & 0x20 ? 12 : 10) : 8} bit${b2 & 0x10 ? ', monochrome' : ''}, subsampling ${(b2 >> 3) & 1}${(b2 >> 2) & 1}`);
+      q = B.add(q, 1, 'hdr', t('Initial presentation delay', 'İlk sunum gecikmesi'), b[q]! & 0x10 ? (b[q]! & 15) + 1 : t('not present', 'yok'));
+      if (q < z) q = B.add(q, z - q, 'dat', t('Config OBUs', 'Yapılandırma OBU’ları'), by(z - q), t('The AV1 sequence header OBU.', 'AV1 dizi başlığı OBU’su.'));
+    } else if (type === 'ipma' && fits(8)) {
+      const v = full(q);
+      const fl = r.u32(q) & 1;
+      q += 4;
+      const n = r.u32(q);
+      q = B.add(q, 4, 'len', t('Entry count', 'Kayıt sayısı'), n);
+      for (let i = 0; i < Math.min(n, 1000) && fits(v ? 5 : 3); i++) {
+        const start = q;
+        const id = v ? r.u32(q) : r.u16(q);
+        q += v ? 4 : 2;
+        const c = b[q++]!;
+        const props: string[] = [];
+        for (let k = 0; k < c && fits(fl ? 2 : 1); k++) {
+          const x = fl ? r.u16(q) : b[q]!;
+          props.push(String(x & (fl ? 0x7fff : 0x7f)) + (x & (fl ? 0x8000 : 0x80) ? '!' : ''));
+          q += fl ? 2 : 1;
+        }
+        B.add(start, q - start, 'hdr', t('Association', 'İlişki'), t(`item ${id} → ${props.join(', ')}`, `öğe ${id} → ${props.join(', ')}`), i ? '' : t('Item ID and its property indexes; ! marks an essential property a reader must understand.', 'Öğe kimliği ve özellik dizinleri; ! okuyucunun anlaması gereken zorunlu özelliği işaretler.'));
+      }
+    } else if (type === 'colr' && fits(4)) {
+      const ct = r.str(q, 4);
+      q = B.add(q, 4, 'sig', t('Colour type', 'Renk türü'), ct, t('nclx: coded colour primaries, transfer and matrix (CICP); prof or rICC: an ICC profile follows.', 'nclx: kodlanmış renk birincilleri, aktarım ve matris (CICP); prof ya da rICC: ardından bir ICC profili gelir.'));
+      if (ct === 'nclx' && fits(7)) {
+        s([
+          ['cp', 2, 'hdr', t('Colour primaries', 'Renk birincilleri'), (x) => x + ({ 1: ' · BT.709/sRGB', 9: ' · BT.2020', 12: ' · Display P3' }[Number(x)] ?? '')],
+          ['tc', 2, 'hdr', t('Transfer characteristics', 'Aktarım özellikleri'), (x) => x + ({ 1: ' · BT.709', 13: ' · sRGB', 16: ' · PQ', 18: ' · HLG' }[Number(x)] ?? '')],
+          ['mc', 2, 'hdr', t('Matrix coefficients', 'Matris katsayıları'), (x) => x + ({ 0: ' · identity (RGB)', 1: ' · BT.709', 6: ' · BT.601', 9: ' · BT.2020' }[Number(x)] ?? '')],
+        ]);
+        q = B.add(q, 1, 'hdr', t('Full range', 'Tam aralık'), b[q]! >> 7 ? t('yes', 'evet') : t('no', 'hayır'));
+      }
+    } else if (type === 'irot' && fits(1)) {
+      q = B.add(q, 1, 'hdr', t('Angle', 'Açı'), ((b[q]! & 3) * 90) + '°');
     } else if (CONTAINERS.has(type)) {
       walk(q, z, depth + 1, path);
       return;
