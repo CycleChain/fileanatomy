@@ -33,6 +33,7 @@ import { aac, aacMatch } from './aac';
 import { avi, aviMatch } from './avi';
 import { mkv, mkvMatch, webmMatch } from './mkv';
 import { sevenZip, sevenZipMatch } from './sevenzip';
+import { rar, rarMatch } from './rar';
 
 export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security';
 
@@ -237,13 +238,17 @@ export const FORMATS: Format[] = [
     summary: (t) => t('7-Zip archive: a 32-byte signature header with the offset, size and CRC of the header at the end, the packed streams, then the header: pack info, folders with their coder chains (LZMA2, LZMA, BCJ, AES...), unpack sizes, substreams and the file list with names, times and attributes.', '7-Zip arşivi: sondaki başlığın konumunu, boyutunu ve CRC’sini taşıyan 32 byte’lık imza başlığı, paketli akışlar, ardından başlık: paket bilgisi, kodlayıcı zincirleriyle (LZMA2, LZMA, BCJ, AES...) klasörler, açılmış boyutlar, alt akışlar ve adlar, zamanlar ve özniteliklerle dosya listesi.'),
     sampleNote: (t) => t('Sample: a folder with notes.md and hello.txt, compressed with LZMA2 in one solid block and a plain header (236 bytes), made with 7-Zip -mhc=off for this project.', 'Örnek: notes.md içeren bir klasör ve hello.txt; tek bir katı blokta LZMA2 ile sıkıştırılmış, düz başlıklı (236 byte); bu proje için 7-Zip -mhc=off ile yapıldı.'),
   },
+  {
+    key: 'rar', name: 'RAR', category: 'archives', match: rarMatch, parser: rar, sample: 'rar/sample.rar', exts: ['rar'], mime: 'application/vnd.rar',
+    summary: (t) => t('RAR archive: the signature, then blocks, each with a header CRC, size, type and flags. RAR 5 uses variable-length integers: a main header, file headers (flags, sizes, attributes, time, data CRC, compression, host OS, name) followed by the packed data, service headers and an end block. RAR 4 block headers are mapped too.', 'RAR arşivi: imza, ardından her biri başlık CRC’si, boyut, tür ve bayraklar taşıyan bloklar. RAR 5 değişken uzunluklu tamsayılar kullanır: bir ana başlık, ardından paketli verinin geldiği dosya başlıkları (bayraklar, boyutlar, öznitelikler, zaman, veri CRC’si, sıkıştırma, ana işletim sistemi, ad), hizmet başlıkları ve bir son bloğu. RAR 4 blok başlıkları da eşlenir.'),
+    sampleNote: (t) => t('Sample: a folder with notes.md and hello.txt, stored uncompressed in RAR 5 (164 bytes), built byte by byte for this project and checked with 7-Zip.', 'Örnek: notes.md içeren bir klasör ve hello.txt; RAR 5 içinde sıkıştırılmadan saklandı (164 byte); bu proje için byte byte oluşturuldu ve 7-Zip ile denetlendi.'),
+  },
 ];
 
 /** Formats recognised by magic bytes but not parsed yet. */
 const GUESSES: [string, string][] = [
 
   ['\xca\xfe\xba\xbe', 'Mach-O fat binary'],
-  ['Rar!', 'RAR'],
   ['\x28\xb5\x2f\xfd', 'Zstandard'],
   ['\xfd7zXZ', 'xz'],
   ['BZh', 'bzip2'],

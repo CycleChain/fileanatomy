@@ -399,6 +399,22 @@ Limits:
 - An encoded (compressed) header is shown as its streams info; the file names inside it are not decompressed.
 - Packed data is not decompressed.
 
+### RAR
+
+Specification: [RAR 5.0 archive format](https://www.rarlab.com/technote.htm)
+
+Mapped structures:
+- Signature: RAR 5 (8 bytes) or RAR 1.5–4 (7 bytes)
+- RAR 5 blocks: header CRC (checked), header size, type, flags, extra area size, data size
+- Main archive header flags; file and service headers: file flags, unpacked size, attributes, modification time, data CRC, compression (version, solid, method, dictionary), host OS, name; extra area; data
+- End of archive block; an encryption header stops the walk, as the rest is encrypted
+- RAR 4 blocks: CRC, type, flags, size, added size; file headers with sizes, CRC, DOS time, method and name
+- Contents tab: the file tree with sizes
+
+Limits:
+- Extra area records and packed data are not decoded.
+- At most 20 000 blocks are mapped.
+
 ## Executables
 
 ### ELF

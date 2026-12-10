@@ -33,11 +33,12 @@ import { faq as webm } from './webm';
 import { faq as avif } from './avif';
 import { faq as mov } from './mov';
 import { faq as sevenzip } from './sevenzip';
+import { faq as rar } from './rar';
 
 export type { Faq };
 
 const ALL: Record<string, (t: T) => Faq[]> = {
-  bmp, class: cls, elf, flac, gif, gzip, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, webp, x509, zip, deb, svg, tga, dds, aac, avi, mkv, webm, avif, mov, sevenzip,
+  bmp, class: cls, elf, flac, gif, gzip, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, webp, x509, zip, deb, svg, tga, dds, aac, avi, mkv, webm, avif, mov, sevenzip, rar,
 };
 
 /** The FAQ of a format in the translator's language; empty when it has none. */

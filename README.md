@@ -11,7 +11,7 @@ Built by [CycleChain](https://github.com/CycleChain). Site: [fileanatomy.com](ht
 Early preview, with hand-written parsers for 21 formats.
 
 <details>
-<summary><b>Supported formats (33)</b></summary>
+<summary><b>Supported formats (34)</b></summary>
 
 | Format | Category | What is mapped |
 |---|---|---|
@@ -39,6 +39,7 @@ Early preview, with hand-written parsers for 21 formats.
 | [gzip](SPEC.md#gzip) | Archives | Single compressed file (RFC 1952): a small header with optional name, comment and extra field, a DEFLATE stream and a CRC-32/size trailer. |
 | [tar](SPEC.md#tar-posix-ustar--pax--gnu) | Archives | Uncompressed archive of 512-byte blocks: a header per entry with octal fields and a checksum, followed by the file data. |
 | [7-Zip](SPEC.md#7-zip) | Archives | Signature header with checked CRCs, packed streams, plain header (pack info, coder chains, substreams, names, times, attributes); contents tree. |
+| [RAR](SPEC.md#rar) | Archives | RAR 5 blocks with checked header CRCs, file headers (flags, sizes, times, compression, names), data, end block; RAR 4 blocks; contents tree. |
 | [ELF](SPEC.md#elf) | Executables | Identification, ELF header, program headers, section headers and contents. |
 | [PE / EXE](SPEC.md#pe--exe-windows) | Executables | Windows executables and DLLs: MS-DOS header and stub, Rich header, COFF and optional headers, data directories, section table, imports and the image checksum. |
 | [Mach-O](SPEC.md#mach-o) | Executables | macOS and iOS 64-bit binaries: mach_header_64, load commands, segments and sections, symbol and string tables, chained fixups and the embedded code signature. |
