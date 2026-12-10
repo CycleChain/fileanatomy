@@ -13,5 +13,5 @@ git push origin HEAD
 bun run build
 bun build src/server/main.ts --target=bun --outfile=.deploy/server.js
 rsync -az --delete -e "${SSH[*]}" dist/ "$DEPLOY_HOST:$DIR/dist/"
-rsync -az -e "${SSH[*]}" .deploy/server.js deploy/fileanatomy.service "$DEPLOY_HOST:$DIR/"
+rsync -az -e "${SSH[*]}" .deploy/server.js "$DEPLOY_HOST:$DIR/"
 "${SSH[@]}" "$DEPLOY_HOST" "chown -R www-data:www-data '$DIR/dist' '$DIR/server.js' && systemctl restart fileanatomy && sleep 1 && systemctl is-active fileanatomy"
