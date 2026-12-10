@@ -315,7 +315,18 @@ export async function pick({ event, target }: Context) {
   const entry = t.closest<HTMLElement>('#arc [data-o]');
   if (entry) return select(fieldAt(s.m, Number(entry.dataset.o)));
   const seg = t.closest<HTMLElement>('.seg');
-  if (seg) return select(s.m.groups[Number(seg.dataset.g)]!.fs[0]!);
+  if (seg) {
+    const g = s.m.groups[Number(seg.dataset.g)]!;
+    const bar = t.closest<HTMLElement>('.bar');
+    const x = (event as MouseEvent | null)?.clientX;
+    // on the bar: the field under the pointer (bytes are spread evenly across it); on the label: the region's first field
+    if (bar && x !== undefined) {
+      const r = bar.getBoundingClientRect();
+      const o = g.o + Math.min(g.n - 1, Math.max(0, Math.floor(((x - r.left) / r.width) * g.n)));
+      return select(fieldAt(s.m, o));
+    }
+    return select(g.fs[0]!);
+  }
   const row = t.closest<HTMLElement>('tr[data-f]');
   if (row) return select(Number(row.dataset.f), 'list');
   const i = byteIndex(t);

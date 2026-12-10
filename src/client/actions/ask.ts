@@ -262,13 +262,16 @@ async function answer() {
   const field = document.getElementById('ctx')?.textContent ?? '';
   bubble('q', typed || t('Explain this field', 'Bu alanı açıkla'), fresh || history.length === 0 ? field : '');
   const out = bubble('a', '');
-  out.scrollIntoView({ block: 'nearest' });
+  const pane = $('ans');
+  pane.scrollTop = pane.scrollHeight;
   try {
     const chunks = await e.chat.completions.create({ messages, stream: true, temperature: 0.3, max_tokens: LENGTHS[lengthNow()].tokens });
     for await (const c of chunks) {
       if (mine !== gen) return; // cleared or another page: clear() already interrupted the engine
+      // follow the answer unless the reader scrolled up to read something earlier
+      const atEnd = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 48;
       out.textContent += c.choices[0]?.delta.content ?? '';
-      $('ant').scrollTop = $('ant').scrollHeight;
+      if (atEnd) pane.scrollTop = pane.scrollHeight;
     }
     if (mine === gen) history.push(turn, { role: 'assistant', content: out.textContent ?? '' });
   } catch (err) {

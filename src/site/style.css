@@ -31,6 +31,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-se
 .lang,.theme{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;font:500 15px Geist,system-ui,sans-serif;color:var(--ink);background:var(--pn);border:1px solid var(--ln);border-radius:8px;text-decoration:none;cursor:pointer}
 .flag{width:22px;height:15px;border-radius:2px;box-shadow:0 0 0 1px rgb(0 0 0/.12)}
 .theme{width:44px;justify-content:center;padding:0}
+.theme.gh svg{fill:currentColor;stroke:none}
 .theme svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .cnav{display:flex;gap:4px 18px;flex-wrap:wrap;padding-block:0;border-bottom:1px solid var(--ln)}
 .cnav a{display:inline-flex;align-items:center;min-height:44px;color:var(--mu);text-decoration:none;font:500 15px Geist,system-ui,sans-serif;border-bottom:2px solid transparent;margin-bottom:-1px}
@@ -297,8 +298,8 @@ body:has(.ask){padding-bottom:132px}
 /* the model picker (Tom Select) and its fallback <select> before it loads */
 #amodel{width:100%;min-height:40px;padding:0 10px;font:13px Geist,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--ln);border-radius:10px}
 .aset .ts-wrapper{clear:both}
-.aset .ts-control{min-height:40px;padding:8px 32px 8px 10px;color:var(--ink);background:var(--bg);border:1px solid var(--ln);border-radius:10px;box-shadow:none;font:13px Geist,system-ui,sans-serif}
-.aset .ts-wrapper.focus .ts-control{border-color:var(--sel);box-shadow:0 0 0 3px color-mix(in srgb,var(--sel) 20%,transparent)}
+.aset .ts-control,.aset .ts-wrapper.single.input-active .ts-control{min-height:40px;padding:8px 32px 8px 10px;color:var(--ink);background:var(--bg);border:1px solid var(--ln);border-radius:10px;box-shadow:none;font:13px Geist,system-ui,sans-serif}
+.aset .ts-wrapper.focus .ts-control,.aset .plugin-dropdown_input.focus.dropdown-active .ts-control{border-color:var(--sel);box-shadow:0 0 0 3px color-mix(in srgb,var(--sel) 20%,transparent)}
 .aset .ts-control input{color:var(--ink);font:inherit}
 .aset .ts-control input::placeholder{color:var(--mu)}
 .aset .ts-wrapper.single .ts-control::after{border-color:var(--mu) transparent transparent;right:12px}
@@ -315,3 +316,11 @@ body:has(.ask){padding-bottom:132px}
 .mo .mg{margin-left:auto;font:12px 'Geist Mono',ui-monospace,monospace;color:var(--mu);white-space:nowrap}
 .mo .mr{padding:1px 6px;font-size:11px;font-weight:500;color:var(--sel);border:1px solid color-mix(in srgb,var(--sel) 50%,transparent);border-radius:99px;white-space:nowrap}
 .ts-control .mo{flex:1}
+/* model search: a clear field at the top of the open list */
+.aset .ts-dropdown,.aset .ts-control input{color:var(--ink)}
+.aset .items-placeholder{display:none}
+.aset .dropdown-input-wrap{position:relative;padding:8px;border-bottom:1px solid var(--ln);background:var(--pn)}
+.aset .dropdown-input-wrap::before{content:"";position:absolute;left:20px;top:50%;width:14px;height:14px;translate:0 -50%;background:var(--mu);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E") center/contain no-repeat;pointer-events:none}
+.aset .ts-dropdown .dropdown-input{display:block;width:100%;height:38px;padding:0 10px 0 34px;font:14px Geist,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--ln);border-radius:8px;outline:none;box-shadow:none}
+.aset .ts-dropdown .dropdown-input::placeholder{color:var(--mu)}
+.aset .ts-dropdown .dropdown-input:focus{border-color:var(--sel);box-shadow:0 0 0 3px color-mix(in srgb,var(--sel) 20%,transparent)}

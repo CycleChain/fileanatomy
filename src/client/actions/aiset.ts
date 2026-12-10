@@ -18,6 +18,7 @@ export function open(_: Context) {
     `<span class="mn">${esc(d.name)}</span><span class="mq">${esc(d.quant)}</span><span class="mg">${esc(d.gb)} GB</span>` +
     (d.rec ? `<span class="mr">${esc(d.rec)}</span>` : '');
   new TomSelect(sel, {
+    plugins: ['dropdown_input'], // the search box sits at the top of the list, the chosen model stays readable
     maxOptions: null,
     searchField: ['name', 'quant', 'text'],
     sortField: [{ field: '$score' }, { field: '$order' }],

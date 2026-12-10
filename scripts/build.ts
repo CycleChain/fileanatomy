@@ -90,9 +90,14 @@ for (const lang of LANGS) {
 
 // sitemap.xml with hreflang alternates, and robots.txt
 const slugs = ['', ...CATEGORIES.map((c) => c.key), ...FORMATS.map((f) => f.key)];
-const alt = (slug: string) => LANGS.map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${SITE}${pathOf(l, slug)}"/>`).join('');
+const alt = (slug: string) =>
+  LANGS.map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${SITE}${pathOf(l, slug)}"/>`).join('') +
+  `<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}${pathOf('en', slug)}"/>`;
+// the date of the commit being built: every page is rebuilt from it
+const day = Bun.spawnSync(['git', 'log', '-1', '--format=%cs']).stdout.toString().trim();
+const lastmod = /^\d{4}-\d\d-\d\d$/.test(day) ? `<lastmod>${day}</lastmod>` : '';
 await Bun.write(`${OUT}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n` +
-  slugs.flatMap((s) => LANGS.map((l) => `<url><loc>${SITE}${pathOf(l, s)}</loc>${alt(s)}</url>`)).join('\n') + '\n</urlset>\n');
+  slugs.flatMap((s) => LANGS.map((l) => `<url><loc>${SITE}${pathOf(l, s)}</loc>${lastmod}${alt(s)}</url>`)).join('\n') + '\n</urlset>\n');
 await Bun.write(`${OUT}/robots.txt`, `User-agent: *\nAllow: /\n\nSitemap: ${SITE}sitemap.xml\n`);
 
 // Search index for the header box, one per language
