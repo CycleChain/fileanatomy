@@ -14,6 +14,7 @@ start({
     report: () => import('./actions/report'),
     code: () => import('./actions/code'),
     aiset: () => import('./actions/aiset'),
+    magic: () => import('./actions/magic'),
   },
 });
 

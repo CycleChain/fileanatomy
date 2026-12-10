@@ -11,6 +11,7 @@ import { ogPath, pathOf, SITE } from './paths';
 import { definitions } from './defs';
 import { DEFAULT_MODEL, MODELS } from './models';
 import { archiveEntries } from '../core/archive';
+import type { Post } from './blog';
 import type { Model } from '../core/model';
 import { archiveTree, details, fieldList, hexView, legend, readout, ribbon, ruler, zoomControls } from '../view/render';
 
@@ -109,6 +110,7 @@ function base(lang: Lang, slug: string, title: string, description: string, ogTy
     otherPath: pathOf(other, slug),
     llms: here + 'llms.txt',
     nav: CATEGORIES.map((c) => ({ name: c.name(t), path: pathOf(lang, c.key), current: c.key === slug })),
+    blog: { path: pathOf(lang, 'blog'), current: slug === 'blog' || slug.startsWith('blog/') },
     seo: {
       title,
       description,
@@ -274,5 +276,61 @@ export async function formatPage(lang: Lang, f: Format, bytes: Uint8Array): Prom
     defs: (await definitions(f)).map((d) => ({ ...d, href: link('samples/' + d.file), name: d.file.split('/')[1] })),
     src: link('samples/' + f.sample),
     ...panels(lang, bytes, f.sample.split('/').pop(), f.sampleNote(t)),
+  });
+}
+
+const BLOG_NAME = (t: T) => t('File Anatomy blog', 'File Anatomy blogu');
+const dateText = (lang: Lang, d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString(locale(lang), { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+const postCard = (p: Post) => ({ title: p.title, description: p.description, path: pathOf(p.lang, 'blog/' + p.slug), date: p.date, dateText: dateText(p.lang, p.date), minutes: Math.max(1, Math.round(p.words / 220)) });
+
+export function blogPage(lang: Lang, posts: Post[]): Promise<string> {
+  const t = translator(lang);
+  const mine = posts.filter((p) => p.lang === lang);
+  const title = t('Blog · File Anatomy', 'Blog · File Anatomy');
+  const description = t('Notes on file formats: how files identify themselves, how containers are laid out, and what the bytes of real files say.', 'Dosya formatları üzerine yazılar: dosyalar kendini nasıl tanıtır, kapsayıcılar nasıl dizilir, gerçek dosyaların byte’ları ne söyler.');
+  const url = SITE + pathOf(lang, 'blog');
+  const page = base(lang, 'blog', title, description, 'website', [
+    ...common(lang, t),
+    {
+      '@type': 'Blog', '@id': url + '#blog', name: BLOG_NAME(t), url, description, inLanguage: locale(lang), publisher: ORG, isPartOf: { '@id': SITE + '#website' },
+      blogPost: mine.map((p) => ({ '@id': SITE + pathOf(lang, 'blog/' + p.slug) + '#post' })),
+    },
+    crumbs([['File Anatomy', SITE + pathOf(lang)], ['Blog', url]]),
+  ], BLOG_NAME(t));
+  return edge.render('blog', { page, ...page, posts: mine.map(postCard) });
+}
+
+export function postPage(lang: Lang, p: Post): Promise<string> {
+  const t = translator(lang);
+  const slug = 'blog/' + p.slug;
+  const url = SITE + pathOf(lang, slug);
+  const formats = p.formats.map((k) => FORMATS.find((f) => f.key === k)).filter((f): f is Format => !!f);
+  const page = base(lang, slug, `${p.title} · File Anatomy`, p.description, 'article', [
+    ...common(lang, t),
+    {
+      '@type': 'BlogPosting',
+      '@id': url + '#post',
+      headline: p.title,
+      description: p.description,
+      url,
+      mainEntityOfPage: url,
+      inLanguage: locale(lang),
+      datePublished: p.date,
+      dateModified: p.updated,
+      wordCount: p.words,
+      keywords: p.tags.join(', '),
+      about: formats.map((f) => ({ '@type': 'Thing', name: f.name, url: SITE + pathOf(lang, f.key) })),
+      image: SITE + ogPath(lang, slug),
+      author: ORG,
+      publisher: ORG,
+      isPartOf: { '@id': SITE + pathOf(lang, 'blog') + '#blog' },
+      isAccessibleForFree: true,
+    },
+    crumbs([['File Anatomy', SITE + pathOf(lang)], ['Blog', SITE + pathOf(lang, 'blog')], [p.title, url]]),
+  ], p.title);
+  return edge.render('post', {
+    page, ...page,
+    post: { ...postCard(p), html: p.html, toc: p.toc, updated: p.updated !== p.date ? dateText(lang, p.updated) : '', tags: p.tags, md: pathOf(lang, slug) + 'index.md' },
+    formats: formats.map((f) => card(f, lang, t)),
   });
 }

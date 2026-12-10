@@ -7,4 +7,4 @@ export const SITE = 'https://fileanatomy.com/';
 export const pathOf = (lang: Lang, slug = '') => (lang === 'en' ? '' : lang + '/') + (slug ? slug + '/' : '');
 
 /** Where a page's OG image is written, relative to dist/. */
-export const ogPath = (lang: Lang, slug = '') => `og/${lang}${slug ? '-' + slug : ''}.png`;
+export const ogPath = (lang: Lang, slug = '') => `og/${lang}${slug ? '-' + slug.replace(/\//g, '-') : ''}.png`;

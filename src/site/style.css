@@ -339,3 +339,40 @@ body:has(.ask){padding-bottom:132px}
 .mo .ml,.mo .md{padding:1px 6px;font-size:11px;font-weight:500;border-radius:99px;white-space:nowrap}
 .mo .ml{color:var(--chk);border:1px solid color-mix(in srgb,var(--chk) 50%,transparent)}
 .mo .md{color:var(--mu);border:1px solid var(--ln)}
+
+/* Blog */
+.cnav .nblog{margin-left:auto}
+.posts{display:grid;gap:14px;padding-bottom:56px;max-width:860px}
+.pcard{border:1px solid var(--ln);border-radius:12px;background:var(--pn);padding:18px 20px}
+.pcard h2{margin:4px 0 6px;font-size:21px;letter-spacing:-.01em}
+.pcard h2 a{color:var(--ink);text-decoration:none}
+.pcard h2 a:hover{text-decoration:underline}
+.pcard p{margin:0;color:var(--mu)}
+.pcard .pmeta,.post .pmeta{font:13px 'Geist Mono',ui-monospace,monospace;color:var(--mu)}
+.post{max-width:760px;padding-bottom:64px}
+.post h1{font-size:clamp(28px,4vw,40px);letter-spacing:-.02em;line-height:1.15;margin:0}
+.post .pmeta{margin:12px 0 0}
+.post .pmeta a{color:inherit}
+.toc{margin:24px 0 0;padding:14px 18px;border:1px solid var(--ln);border-radius:10px;font-size:15px}
+.toc ol{margin:6px 0 0;padding-left:20px}
+.toc a{color:var(--mu)}
+.prose{font-size:17px;line-height:1.7}
+.prose h2{font-size:24px;letter-spacing:-.01em;margin:40px 0 8px;scroll-margin-top:16px}
+.prose h2 a{color:inherit;text-decoration:none}
+.prose h3{font-size:19px;margin:28px 0 6px}
+.prose p,.prose ul,.prose ol{margin:12px 0}
+.prose :not(pre)>code{font:.88em 'Geist Mono',ui-monospace,monospace;background:var(--pn);border:1px solid var(--ln);border-radius:4px;padding:1px 5px}
+.prose table{border-collapse:collapse;width:100%;font-size:15px;margin:16px 0;display:block;overflow-x:auto}
+.prose th,.prose td{border:1px solid var(--ln);padding:6px 10px;text-align:left}
+.prose th{background:var(--pn)}
+.prose blockquote{margin:16px 0;padding:2px 16px;border-left:3px solid var(--sel);color:var(--mu)}
+.code.pc{border-top:1px solid var(--ln);border-radius:10px;margin:16px 0}
+.pformats{margin-top:48px}
+.pformats h2{font-size:20px}
+/* interactive pieces inside posts (CycleWire actions) */
+.demo{margin:20px 0;padding:16px;border:1px solid var(--ln);border-radius:12px;background:var(--pn);font-size:15px}
+.demo .dr{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.demo input[type=text]{flex:1;min-width:220px;font:14px 'Geist Mono',ui-monospace,monospace;padding:8px 10px;border:1px solid var(--ln);border-radius:8px;background:var(--bg);color:var(--ink)}
+.demo output{display:block;margin-top:12px;font:14px/1.6 'Geist Mono',ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.demo output b{color:var(--sel);font-weight:600}
+@media(max-width:760px){.cnav .nblog{margin-left:0}}

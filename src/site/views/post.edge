@@ -1,0 +1,31 @@
+@component('components/layout', page)
+<article class="band post">
+  <header>
+    <p class="crumbs"><a href="{{ link(home) }}">File Anatomy</a> / <a href="{{ link(blog.path) }}">Blog</a></p>
+    <h1>{{ post.title }}</h1>
+    <p class="lede">{{ post.description }}</p>
+    <p class="pmeta"><time datetime="{{ post.date }}">{{ post.dateText }}</time>{{ post.updated ? ' · ' + t('updated', 'güncellendi') + ' ' + post.updated : '' }} · {{ post.minutes }} {{ t('min read', 'dk okuma') }} · <a href="{{ link(post.md) }}">Markdown</a></p>
+  </header>
+  @if(post.toc.length > 1)
+  <nav class="toc" aria-label="{{ t('On this page', 'Bu sayfada') }}">
+    <b>{{ t('On this page', 'Bu sayfada') }}</b>
+    <ol>
+      @each(h in post.toc)
+      <li><a href="#{{ h.id }}">{{ h.text }}</a></li>
+      @end
+    </ol>
+  </nav>
+  @end
+  <div class="prose">{{{ post.html }}}</div>
+  @if(formats.length)
+  <section class="pformats">
+    <h2>{{ t('Formats in this post', 'Bu yazıdaki formatlar') }}</h2>
+    <div class="cards">
+      @each(f in formats)
+      @include('partials/card')
+      @end
+    </div>
+  </section>
+  @end
+</article>
+@end

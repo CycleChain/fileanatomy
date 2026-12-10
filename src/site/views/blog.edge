@@ -1,0 +1,18 @@
+@component('components/layout', page)
+<section class="band intro">
+  <div>
+    <p class="crumbs"><a href="{{ link(home) }}">File Anatomy</a> / Blog</p>
+    <h1>Blog</h1>
+    <p class="lede">{{ seo.description }}</p>
+  </div>
+</section>
+<div class="band posts">
+  @each(p in posts)
+  <article class="pcard">
+    <p class="pmeta"><time datetime="{{ p.date }}">{{ p.dateText }}</time> · {{ p.minutes }} {{ t('min read', 'dk okuma') }}</p>
+    <h2><a href="{{ link(p.path) }}">{{ p.title }}</a></h2>
+    <p>{{ p.description }}</p>
+  </article>
+  @end
+</div>
+@end

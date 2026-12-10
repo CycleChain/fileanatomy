@@ -6,7 +6,8 @@ import { CATEGORIES, FORMATS } from '../src/formats';
 import { formatLlms, searchIndex, siteLlms } from '../src/site/llms';
 import { parse } from '../src/formats';
 import { ogImage } from '../src/site/og';
-import { categoryPage, formatPage, homePage, ogPath, pathOf, setAssetVersion, SITE } from '../src/site/page';
+import { blogPage, categoryPage, formatPage, homePage, ogPath, pathOf, postPage, setAssetVersion, SITE } from '../src/site/page';
+import { loadPosts } from '../src/site/blog';
 
 const OUT = 'dist';
 const WASM = 'wasm/target/wasm32-unknown-unknown/release/fa_core.wasm';
@@ -38,9 +39,12 @@ await cp('samples', `${OUT}/samples`, { recursive: true });
   setAssetVersion(v.digest('hex').slice(0, 10));
 }
 
+const posts = await loadPosts();
 const pages: [string, Promise<string>][] = [];
 for (const lang of LANGS) {
   pages.push([pathOf(lang), homePage(lang)]);
+  pages.push([pathOf(lang, 'blog'), blogPage(lang, posts)]);
+  for (const p of posts.filter((x) => x.lang === lang)) pages.push([pathOf(lang, 'blog/' + p.slug), postPage(lang, p)]);
   for (const c of CATEGORIES) pages.push([pathOf(lang, c.key), categoryPage(lang, c)]);
   for (const f of FORMATS) {
     const bytes = new Uint8Array(await Bun.file(`samples/${f.sample}`).arrayBuffer());
@@ -73,6 +77,12 @@ for (const lang of LANGS) {
     })]);
   }
 }
+for (const lang of LANGS) {
+  const t = translator(lang);
+  ogs.push([ogPath(lang, 'blog'), ogImage({ title: 'Blog', text: t('Notes on file formats and the bytes inside them.', 'Dosya formatları ve içlerindeki byte’lar üzerine yazılar.'), kicker: 'File Anatomy', foot: posts.filter((p) => p.lang === lang).map((p) => p.title).slice(0, 3).join(' · ') })]);
+  for (const p of posts.filter((x) => x.lang === lang))
+    ogs.push([ogPath(lang, 'blog/' + p.slug), ogImage({ title: p.title, text: p.description, kicker: 'Blog · ' + p.date, foot: p.tags.join(' · ') })]);
+}
 await mkdir(`${OUT}/og`, { recursive: true });
 for (const [path, png] of ogs) await Bun.write(`${OUT}/${path}`, await png);
 
@@ -86,10 +96,15 @@ for (const lang of LANGS) {
       .map((f) => `- [${f.name}](${SITE}${pathOf(lang, f.key)}llms.txt): ${f.summary(t)}`).join('\n') + '\n');
   }
   for (const f of FORMATS) await Bun.write(`${OUT}/${pathOf(lang, f.key)}llms.txt`, formatLlms(lang, f));
+  // the blog: a list for language models, and each post's Markdown next to its page
+  const mine = posts.filter((p) => p.lang === lang);
+  const t = translator(lang);
+  await Bun.write(`${OUT}/${pathOf(lang, 'blog')}llms.txt`, `# ${t('File Anatomy blog', 'File Anatomy blogu')}\n\n` + mine.map((p) => `- [${p.title}](${SITE}${pathOf(lang, 'blog/' + p.slug)}index.md) (${p.date}): ${p.description}`).join('\n') + '\n');
+  for (const p of mine) await Bun.write(`${OUT}/${pathOf(lang, 'blog/' + p.slug)}index.md`, `# ${p.title}\n\n> ${p.description}\n\n${p.date} · ${SITE}${pathOf(lang, 'blog/' + p.slug)}\n\n${p.md.trim()}\n`);
 }
 
 // sitemap.xml with hreflang alternates, and robots.txt
-const slugs = ['', ...CATEGORIES.map((c) => c.key), ...FORMATS.map((f) => f.key)];
+const slugs = ['', ...CATEGORIES.map((c) => c.key), ...FORMATS.map((f) => f.key), 'blog', ...[...new Set(posts.map((p) => 'blog/' + p.slug))]];
 const alt = (slug: string) =>
   LANGS.map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${SITE}${pathOf(l, slug)}"/>`).join('') +
   `<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}${pathOf('en', slug)}"/>`;
@@ -97,7 +112,11 @@ const alt = (slug: string) =>
 const day = Bun.spawnSync(['git', 'log', '-1', '--format=%cs']).stdout.toString().trim();
 const lastmod = /^\d{4}-\d\d-\d\d$/.test(day) ? `<lastmod>${day}</lastmod>` : '';
 await Bun.write(`${OUT}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n` +
-  slugs.flatMap((s) => LANGS.map((l) => `<url><loc>${SITE}${pathOf(l, s)}</loc>${lastmod}${alt(s)}</url>`)).join('\n') + '\n</urlset>\n');
+  slugs.flatMap((s) => LANGS.map((l) => {
+    // a post's lastmod is its own date, not the build's
+    const p = posts.find((x) => x.lang === l && 'blog/' + x.slug === s);
+    return `<url><loc>${SITE}${pathOf(l, s)}</loc>${p ? `<lastmod>${p.updated}</lastmod>` : lastmod}${alt(s)}</url>`;
+  })).join('\n') + '\n</urlset>\n');
 await Bun.write(`${OUT}/robots.txt`, `User-agent: *\nAllow: /\n\nSitemap: ${SITE}sitemap.xml\n`);
 
 // Search index for the header box, one per language
