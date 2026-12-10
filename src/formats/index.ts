@@ -25,6 +25,7 @@ import { mp3 } from './mp3';
 import { png } from './png';
 import { zip } from './zip';
 import { x509, x509Match } from './x509';
+import { deb, debMatch } from './deb';
 
 export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security';
 
@@ -173,6 +174,11 @@ export const FORMATS: Format[] = [
     key: 'x509', name: 'X.509 / PEM', category: 'security', match: x509Match, parser: x509, sample: 'x509/sample.crt', exts: ['crt', 'cer', 'pem', 'der', 'key', 'csr', 'p8'], mime: 'application/x-x509-ca-cert',
     summary: (t) => t('X.509 certificates and PEM keys: the PEM armour, then every ASN.1 DER element mapped back to its base64 characters; version, serial, issuer, validity, subject, public key, extensions and signature, with the key type and size, the curve, the signature hash and the encryption of private keys (PBES2 or legacy DEK-Info) named.', 'X.509 sertifikaları ve PEM anahtarları: PEM zırhı, ardından base64 karakterlerine geri eşlenmiş her ASN.1 DER öğesi; sürüm, seri, düzenleyen, geçerlilik, konu, açık anahtar, uzantılar ve imza; anahtar türü ve boyutu, eğri, imza özeti ve özel anahtarların şifrelemesi (PBES2 ya da eski DEK-Info) adlandırılmış olarak.'),
     sampleNote: (t) => t('Sample: a self-signed certificate for fileanatomy.com with an EC P-256 key, signed with ECDSA SHA-256, with SAN, key usage, extended key usage and key identifiers (made for this project).', 'Örnek: fileanatomy.com için EC P-256 anahtarlı, ECDSA SHA-256 ile imzalanmış; SAN, anahtar kullanımı, genişletilmiş anahtar kullanımı ve anahtar kimlikleri içeren kendinden imzalı bir sertifika (bu proje için üretildi).'),
+  },
+  {
+    key: 'deb', name: 'Debian package', category: 'executables', match: debMatch, parser: deb, sample: 'deb/sample.deb', exts: ['deb', 'udeb'], mime: 'application/vnd.debian.binary-package',
+    summary: (t) => t('Debian package: a Unix ar archive with three members (debian-binary, control.tar, data.tar), each behind a 60-byte text header; the compression of each tar is named and gzip members are split into header, DEFLATE data and trailer. Static libraries (.a) use the same ar container.', 'Debian paketi: her biri 60 byte’lık metin başlığının ardında duran üç üyeli (debian-binary, control.tar, data.tar) bir Unix ar arşivi; her tar’ın sıkıştırması adlandırılır, gzip üyeleri başlık, DEFLATE verisi ve kapanış olarak ayrılır. Statik kütüphaneler (.a) da aynı ar kapsayıcısını kullanır.'),
+    sampleNote: (t) => t('Sample: a 766-byte package with a control file and one README, built with Python’s tarfile and gzip (made for this project).', 'Örnek: bir control dosyası ve tek bir README içeren 766 byte’lık paket; Python’un tarfile ve gzip modülleriyle üretildi (bu proje için).'),
   },
 ];
 

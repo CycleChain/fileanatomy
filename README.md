@@ -11,7 +11,7 @@ Built by [CycleChain](https://github.com/CycleChain). Site: [fileanatomy.com](ht
 Early preview, with hand-written parsers for 21 formats.
 
 <details>
-<summary><b>Supported formats (22)</b></summary>
+<summary><b>Supported formats (23)</b></summary>
 
 | Format | Category | What is mapped |
 |---|---|---|
@@ -34,6 +34,7 @@ Early preview, with hand-written parsers for 21 formats.
 | [Mach-O](SPEC.md#mach-o) | Executables | macOS and iOS 64-bit binaries: mach_header_64, load commands, segments and sections, symbol and string tables, chained fixups and the embedded code signature. |
 | [WebAssembly](SPEC.md#webassembly) | Executables | WebAssembly binary module: the \0asm header, then every section (type, import, function, table, memory, global, export, start, element, datacount, code, data, tag, custom) with its id and LEB128 size, decoded entries, function signatures, typed references, constant init expressions, function bodies and the debug name section. |
 | [Java class](SPEC.md#java-class) | Executables | Java class file: magic, version (mapped to the Java release), every constant pool entry with resolved references, class flags, this/super class and interfaces, each field and method with its access flags and descriptor, and attributes such as Code, ConstantValue, LineNumberTable and SourceFile. |
+| [Debian package](SPEC.md#debian-package-deb) | Executables | ar archive members with their 60-byte headers, debian-binary, control and data tars with their compression named. |
 | [PDF](SPEC.md#pdf) | Documents | PDF document: header and binary marker, indirect objects with dictionaries and streams, cross-reference table entries checked against object offsets, trailer, startxref and %%EOF. |
 | [SQLite](SPEC.md#sqlite-3) | Databases | SQLite 3 database: 100-byte header, b-tree pages with cell pointers, cells, records and column values, overflow chains, freelist trunk and leaf pages, pointer-map pages. |
 | [X.509 / PEM](SPEC.md#x509--pem) | Certificates & keys | X.509 certificates, CSRs and keys in PEM or DER: every ASN.1 element mapped back to its base64 characters, with the key type and size, curve, signature algorithm and private-key encryption (PBES2 or legacy DEK-Info) named. |

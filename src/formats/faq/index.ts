@@ -22,11 +22,12 @@ import { faq as wav } from './wav';
 import { faq as webp } from './webp';
 import { faq as x509 } from './x509';
 import { faq as zip } from './zip';
+import { faq as deb } from './deb';
 
 export type { Faq };
 
 const ALL: Record<string, (t: T) => Faq[]> = {
-  bmp, class: cls, elf, flac, gif, gzip, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, webp, x509, zip,
+  bmp, class: cls, elf, flac, gif, gzip, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, webp, x509, zip, deb,
 };
 
 /** The FAQ of a format in the translator's language; empty when it has none. */

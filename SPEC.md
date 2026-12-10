@@ -352,6 +352,23 @@ Limits:
 - After 50,000 listed attributes, each further attribute table is one field
 - Modified UTF-8 is decoded as UTF-8; values show at most 200 bytes
 
+### Debian package (.deb)
+
+Specification: [deb(5)](https://manpages.debian.org/deb.5), [ar(5) on FreeBSD](https://man.freebsd.org/cgi/man.cgi?query=ar&sektion=5)
+
+Mapped structures:
+- ar signature `!<arch>\n`
+- Every 60-byte member header: name (GNU trailing `/`, BSD `#1/<len>` long names), modification time, owner and group ids, octal mode, decimal size, the `` `\n `` end marker
+- `debian-binary`: the format version
+- `control.tar.*` and `data.tar.*`: compression named from the magic (gzip, xz, zstd, bzip2); gzip members split into signature, method, flags, time, extra flags/OS, DEFLATE data, CRC-32 and size; uncompressed tar members walked header by header
+- The pad byte after odd-sized members
+- Contents tree: the ar members
+
+Limits:
+- Compressed tars are not decompressed, so the files inside control.tar and data.tar are not listed.
+- Optional gzip header fields (name, comment) stay inside the compressed data field.
+- At most 10 000 members and 2 000 tar entries per uncompressed member are mapped.
+
 ## Documents
 
 ### PDF
