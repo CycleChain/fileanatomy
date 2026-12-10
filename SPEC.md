@@ -231,6 +231,20 @@ Limits:
 - Vorbis setup codebooks and FLAC/Theora/Speex headers are one data field; only the codec is named
 - Junk between pages stays an unmapped region
 
+### AAC
+
+Specification: ISO/IEC 13818-7 and 14496-3 (ADTS), [ADTS header layout](https://wiki.multimedia.cx/index.php/ADTS)
+
+Mapped structures:
+- Leading ID3v2 tag header and frames as one block
+- Per ADTS frame: sync word with MPEG version and protection flag, profile and sample rate byte, channel configuration with frame length, buffer fullness and block count, CRC when present, raw data block
+- Bytes that break the frame chain, up to the next valid frame
+
+Limits:
+- At most 5 000 frames are mapped one by one; the rest is one field.
+- Header bit fields are shown per byte group, not per bit.
+- The raw data blocks (spectral data, SBR, PS) are not decoded.
+
 ## Video
 
 ### MP4 / ISO base media

@@ -11,7 +11,7 @@ Built by [CycleChain](https://github.com/CycleChain). Site: [fileanatomy.com](ht
 Early preview, with hand-written parsers for 21 formats.
 
 <details>
-<summary><b>Supported formats (26)</b></summary>
+<summary><b>Supported formats (27)</b></summary>
 
 | Format | Category | What is mapped |
 |---|---|---|
@@ -28,6 +28,7 @@ Early preview, with hand-written parsers for 21 formats.
 | [FLAC](SPEC.md#flac) | Audio | Lossless audio: metadata blocks (STREAMINFO, tags, seek table) followed by frames, each with a CRC-8 header and a CRC-16 trailer. |
 | [MP3](SPEC.md#mp3) | Audio | MPEG audio: an ID3v2 tag with text frames, then self-contained frames, each starting with a 4-byte sync header, and an optional ID3v1 tag at the end. |
 | [Ogg](SPEC.md#ogg-opus-vorbis) | Audio | Stream of pages, each with a capture pattern, a granule position, a lacing table and a CRC; carries Opus, Vorbis, FLAC or Theora. |
+| [AAC](SPEC.md#aac) | Audio | ID3v2 tag, ADTS frame headers (profile, sample rate, channels, frame length), CRC, raw data blocks. |
 | [MP4](SPEC.md#mp4--iso-base-media) | Video | ISO base media file: nested boxes (ftyp, moov, mdat), each with a size and a four-character type. |
 | [ZIP](SPEC.md#zip) | Archives | Local headers, file data with CRC check, central directory, end record. |
 | [gzip](SPEC.md#gzip) | Archives | Single compressed file (RFC 1952): a small header with optional name, comment and extra field, a DEFLATE stream and a CRC-32/size trailer. |
