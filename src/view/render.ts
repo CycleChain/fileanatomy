@@ -220,6 +220,35 @@ interface TreeNode {
   self?: ArchiveEntry;
 }
 
+type FileKind = 'doc' | 'img' | 'aud' | 'vid' | 'arc' | 'code' | 'exe' | 'model' | 'file';
+const EXT_KIND: [FileKind, string][] = [
+  ['doc', 'txt md pdf doc docx odt rtf xls xlsx ods csv ppt pptx odp epub html htm xml json yaml yml toml ini log'],
+  ['img', 'png jpg jpeg gif webp bmp svg ico tga dds tif tiff avif heic psd'],
+  ['aud', 'mp3 wav flac ogg opus aac m4a wma'],
+  ['vid', 'mp4 mkv webm avi mov m4v wmv'],
+  ['arc', 'zip gz tgz tar xz bz2 zst 7z rar iso dmg deb rpm jar apk'],
+  ['code', 'js ts jsx tsx c h cpp hpp cs java kt py rb go rs php sh swift css scss sql dex class wasm'],
+  ['exe', 'exe dll so dylib msi bin elf o a sys'],
+  ['model', 'obj fbx gltf glb 3ds blend gr2 stl ply dae'],
+];
+const KIND_OF = new Map(EXT_KIND.flatMap(([k, exts]) => exts.split(' ').map((e) => [e, k] as const)));
+const kindOfFile = (name: string): FileKind => KIND_OF.get(name.toLowerCase().split('.').pop() ?? '') ?? 'file';
+/** 16px outline icons: a folder, and a page with a type mark. */
+const PAGE = 'M4 1.5h5l3 3v10H4z';
+const ICON: Record<FileKind | 'dir', string> = {
+  dir: 'M1.5 3.5h4.5l1.5 1.5h7v8.5h-13z',
+  doc: PAGE + 'M6 8h4M6 10.5h4',
+  img: PAGE + 'M5.5 12.5l2-3 1.5 2 1-1 1 2z',
+  aud: PAGE + 'M7 12V8l3-1v4M7 12a1 1 0 1 1-1-1M10 11a1 1 0 1 1-1-1',
+  vid: PAGE + 'M6.5 8v4l3.5-2z',
+  arc: PAGE + 'M8 4.5v1M8 6.5v1M8 8.5v1M7 10.5h2v2H7z',
+  code: PAGE + 'M7 8l-1.5 2L7 12M9 8l1.5 2L9 12',
+  exe: PAGE + 'M5.5 8.5h5v4h-5zM5.5 10h5',
+  model: PAGE + 'M8 7.5l2.5 1.3v2.9L8 13l-2.5-1.3V8.8zM8 10.2v2.8M5.5 8.8L8 10.2l2.5-1.4',
+  file: PAGE,
+};
+const icon = (k: FileKind | 'dir') => `<svg class="ti ti-${k}" viewBox="0 0 16 16" aria-hidden=true><path d="${ICON[k]}"/></svg>`;
+
 /** An archive's entries as a folder tree; a click on an entry selects its header bytes. */
 export function archiveTree(entries: ArchiveEntry[], lang: Lang) {
   const t = translator(lang);
@@ -236,19 +265,28 @@ export function archiveTree(entries: ArchiveEntry[], lang: Lang) {
     else node.files.push(e);
   }
   const size = (n: number) => (n < 0 ? '' : n.toLocaleString(locale(lang)) + ' byte');
+  const count = (n: TreeNode): number => n.files.length + [...n.dirs.values()].reduce((a, d) => a + count(d), 0);
+  const kinds = new Map<FileKind, number>();
+  for (const e of entries) if (!e.dir) kinds.set(kindOfFile(e.path), (kinds.get(kindOfFile(e.path)) ?? 0) + 1);
+  const dirs = (n: TreeNode): number => [...n.dirs.values()].reduce((a, d) => a + 1 + dirs(d), 0);
+  const KIND_NAME: Record<FileKind, string> = { doc: t('documents', 'belge'), img: t('images', 'görsel'), aud: t('audio', 'ses'), vid: t('video', 'video'), arc: t('archives', 'arşiv'), code: t('code', 'kod'), exe: t('executables', 'çalıştırılabilir'), model: t('3D models', '3B model'), file: t('other', 'diğer') };
+  const summary = [[icon('dir'), dirs(root), t('folders', 'klasör')] as const, ...[...kinds].sort((a, b) => b[1] - a[1]).map(([k, n]) => [icon(k), n, KIND_NAME[k]] as const)]
+    .filter(([, n]) => n > 0)
+    .map(([i, n, name]) => `<span>${i}${n.toLocaleString(locale(lang))} ${name}</span>`)
+    .join('');
   const draw = (n: TreeNode, depth: number): string =>
     [...n.dirs]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(
         ([name, d]) =>
-          `<li><details${depth < 2 ? ' open' : ''}><summary${d.self ? ` data-o=${d.self.o}` : ''}><span class=td>${esc(name)}/</span></summary><ul>${draw(d, depth + 1)}</ul></details></li>`,
+          `<li><details${depth < 2 ? ' open' : ''}><summary${d.self ? ` data-o=${d.self.o}` : ''}>${icon('dir')}<span class=td>${esc(name)}/</span><span class=mu>${count(d)}</span></summary><ul>${draw(d, depth + 1)}</ul></details></li>`,
       )
       .join('') +
     n.files
       .slice()
       .sort((a, b) => a.path.localeCompare(b.path))
-      .map((f) => `<li><button type=button class=tf data-o=${f.o}><span>${esc(f.path.split('/').pop() ?? f.path)}</span><span class=mu>${size(f.size)}</span></button></li>`)
+      .map((f) => `<li><button type=button class=tf data-o=${f.o}>${icon(kindOfFile(f.path))}<span>${esc(f.path.split('/').pop() ?? f.path)}</span><span class=mu>${size(f.size)}</span></button></li>`)
       .join('');
   const more = entries.length >= ENTRIES_MAX ? `<p class="mu tnote">${t(`First ${ENTRIES_MAX} entries shown.`, `İlk ${ENTRIES_MAX} kayıt gösteriliyor.`)}</p>` : '';
-  return `<ul class=tree>${draw(root, 0)}</ul>${more}`;
+  return `<p class=tsum>${summary}</p><ul class=tree>${draw(root, 0)}</ul>${more}`;
 }
