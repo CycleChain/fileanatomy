@@ -7,7 +7,7 @@ import { details, fieldAt, fieldList, hexView, readout, ribbon, ribbonStep, rule
 import type { ParseRequest } from '../parse-worker';
 import { reveal, sync as syncRibbon } from './ribbon';
 
-interface State {
+export interface State {
   m: Model;
   b: Uint8Array;
   sel: number;
@@ -64,7 +64,8 @@ function busy(text: string | null) {
 }
 
 /** The model behind the page: on a format page, the sample it was rendered from; null before a file is opened on the home page. */
-function state(): Promise<State | null> {
+/** The open file (or the page's sample) and its selected field; the AI dock reads it. */
+export function state(): Promise<State | null> {
   if (S) return Promise.resolve(S);
   const src = $('viewer').dataset.src;
   if (!src) return Promise.resolve(null);
@@ -139,6 +140,8 @@ function select(fi: number, from?: 'hex' | 'list') {
   const f = s.m.fields[fi];
   if (!f) return;
   s.sel = fi;
+  const ctx = document.getElementById('ctx'); // the AI dock names the field it will explain
+  if (ctx) ctx.textContent = f.name;
   const hex = $('hex');
   if (f.o < s.base || f.o >= s.base + windowSize(s.cols)) {
     s.base = Math.max(0, Math.floor(f.o / s.cols) * s.cols - s.cols * 8);

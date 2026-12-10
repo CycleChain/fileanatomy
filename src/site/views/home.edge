@@ -1,0 +1,24 @@
+@component('components/layout', page)
+<section class="band intro">
+  <div>
+    <h1>{{ t('Every byte of a file format, visualised and explained', 'Dosya formatlarının her byte’ı, görsel ve açıklamalı') }}</h1>
+    <p class="lede">{{ t('Open any file to see which field each byte belongs to, or browse the formats below.', 'Her byte’ın hangi alana ait olduğunu görmek için bir dosya açın ya da aşağıdaki formatlara göz atın.') }}</p>
+  </div>
+  @include('partials/open')
+</section>
+@include('partials/viewer')
+@include('partials/ask')
+<div class="band cats">
+  @each(c in categories)
+  <section class="cat">
+    <h2><a href="{{ link(c.path) }}">{{ c.name }}</a></h2>
+    <p>{{ c.summary }}</p>
+    <div class="cards">
+      @each(f in c.formats)
+      @include('partials/card')
+      @end
+    </div>
+  </section>
+  @end
+</div>
+@end

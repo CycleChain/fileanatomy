@@ -1,0 +1,9 @@
+<div class="search" role="search">
+  <label class="vh" for="q">{{ t('Search formats by name or extension', 'Formatları adına ya da uzantısına göre ara') }}</label>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+  <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="{{ t('Search formats or extensions, e.g. .png', 'Format ya da uzantı ara, ör. .png') }}"
+    role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="qr"
+    data-index="{{ link('assets/search-' + lang + '.json') }}"
+    cw-on-input="search#input" cw-on-keydown="search#keys" cw-on-focusin="search#input" cw-on-focusout="search#close">
+  <ul id="qr" role="listbox" hidden cw-on-pointerdown="search#choose"></ul>
+</div>

@@ -18,15 +18,18 @@ test('pages declare their language, link both languages and use relative asset p
   const png = FORMATS.find((f) => f.key === 'png')!;
   const bytes = new Uint8Array(await Bun.file(`samples/${png.sample}`).arrayBuffer());
   for (const lang of LANGS) {
-    for (const html of [homePage(lang), categoryPage(lang, CATEGORIES[0]!), formatPage(lang, png, bytes)]) {
+    for (const html of await Promise.all([homePage(lang), categoryPage(lang, CATEGORIES[0]!), formatPage(lang, png, bytes)])) {
       expect(html).toContain(`<html lang="${lang}">`);
       expect(html).toContain('hreflang="en"');
       expect(html).toContain('hreflang="tr"');
       expect(html).not.toContain('href="/');
     }
   }
-  expect(formatPage('tr', png, bytes)).toContain('IHDR bloğu');
-  expect(formatPage('en', png, bytes)).toContain('IHDR chunk');
+  const tr = await formatPage('tr', png, bytes);
+  expect(tr).toContain('IHDR bloğu');
+  expect(tr).toContain('"@type":"FAQPage"');
+  expect(tr).toContain('<summary>');
+  expect(await formatPage('en', png, bytes)).toContain('IHDR chunk');
 });
 
 test('README and SPEC.md list every format', async () => {

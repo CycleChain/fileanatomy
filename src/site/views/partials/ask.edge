@@ -1,0 +1,29 @@
+<form class="ask" id="ask" cw-on-submit="ask#send" cw-prevent="submit" aria-label="{{ t('Ask the on-device AI about the selected field', 'Seçili alanı cihazdaki yapay zekâya sorun') }}">
+  <div class="ans" id="ans" hidden aria-live="polite">
+    <button type="button" class="x" cw-action="ask#hide" aria-label="{{ t('Close the answer', 'Cevabı kapat') }}">×</button>
+    <div id="ant"></div>
+  </div>
+  <div class="bar2">
+    <span class="ctx" id="ctx" title="{{ t('The AI explains this field', 'Yapay zekâ bu alanı açıklar') }}">{{ field || t('Selected field', 'Seçili alan') }}</span>
+    <label class="vh" for="aq">{{ t('Question', 'Soru') }}</label>
+    <textarea id="aq" rows="1" cw-on-keydown="ask#keys" cw-on-focusin="ask#warm"
+      placeholder="{{ t('Ask about the selected field, or press Enter to explain it', 'Seçili alanı sorun ya da açıklaması için Enter’a basın') }}"></textarea>
+    <button type="button" class="mcpb" popovertarget="mcpp" title="{{ t('Use File Anatomy from your AI assistant (MCP)', 'File Anatomy’yi yapay zekâ asistanınızdan kullanın (MCP)') }}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5 11.8 3.2a3 3 0 0 1 4.2 4.2l-6.2 6.3M10 13.6l6.1-6.2a3 3 0 0 1 4.3 4.2l-7.6 7.6a.8.8 0 0 0 0 1.1l1.5 1.5"/><path d="M14.1 5.3 8 11.5a3 3 0 0 0 4.2 4.2l6.2-6.2"/></svg>
+      <span class="vh">MCP</span>
+    </button>
+    <button type="submit" class="go" id="ago">
+      <span class="off">{{ t('Enable AI', 'Yapay zekâyı aç') }}</span>
+      <svg class="on" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+      <span class="vh on">{{ t('Send', 'Gönder') }}</span>
+    </button>
+  </div>
+  <p class="note" id="anote">{{ t('Runs on your device with WebGPU. The first start downloads a ~1 GB model (Qwen2.5 1.5B) once; nothing you open is sent anywhere.', 'Cihazınızda WebGPU ile çalışır. İlk açılışta ~1 GB’lık model (Qwen2.5 1.5B) bir kez indirilir; açtığınız hiçbir şey bir yere gönderilmez.') }}</p>
+  <div class="mcpp" id="mcpp" popover>
+    <h2>{{ t('File Anatomy MCP server', 'File Anatomy MCP sunucusu') }}</h2>
+    <p>{{ t('Let Claude, Cursor or any MCP client look up formats, FAQs and byte maps. Add this server:', 'Claude, Cursor ya da herhangi bir MCP istemcisi formatlara, SSS’lere ve byte haritalarına baksın. Bu sunucuyu ekleyin:') }}</p>
+    <pre id="mcpc">{ "mcpServers": { "fileanatomy": { "type": "http", "url": "https://fileanatomy.com/mcp" } } }</pre>
+    <p class="mu">{{ t('Tools: search_formats, get_format, parse_bytes. Up to 30 requests a minute per address.', 'Araçlar: search_formats, get_format, parse_bytes. Adres başına dakikada en çok 30 istek.') }}</p>
+    <button type="button" class="cp" cw-action="ask#copyMcp">{{ t('Copy config', 'Ayarı kopyala') }}</button>
+  </div>
+</form>

@@ -1,16 +1,19 @@
 // Builds the static site into dist/: home, category and format pages in every language,
 // the client bundle and the Rust/WASM core (run `bun run build:wasm` first).
 import { cp, mkdir, rm } from 'node:fs/promises';
-import { LANGS } from '../src/core/i18n';
+import { LANGS, translator } from '../src/core/i18n';
 import { CATEGORIES, FORMATS } from '../src/formats';
-import { categoryPage, formatPage, homePage, pathOf } from '../src/site/page';
+import { formatLlms, searchIndex, siteLlms } from '../src/site/llms';
+import { parse } from '../src/formats';
+import { ogImage } from '../src/site/og';
+import { categoryPage, formatPage, homePage, ogPath, pathOf, SITE } from '../src/site/page';
 
 const OUT = 'dist';
 const WASM = 'wasm/target/wasm32-unknown-unknown/release/fa_core.wasm';
 
 await rm(OUT, { recursive: true, force: true });
 const result = await Bun.build({
-  entrypoints: ['src/client/main.ts', 'src/client/parse-worker.ts'],
+  entrypoints: ['src/client/main.ts', 'src/client/parse-worker.ts', 'src/client/llm-worker.ts'],
   outdir: `${OUT}/assets`,
   target: 'browser',
   splitting: true,
@@ -29,7 +32,7 @@ await cp(WASM, `${OUT}/assets/fa_core.wasm`);
 await cp('src/site/style.css', `${OUT}/assets/style.css`);
 await cp('samples', `${OUT}/samples`, { recursive: true });
 
-const pages: [string, string][] = [];
+const pages: [string, Promise<string>][] = [];
 for (const lang of LANGS) {
   pages.push([pathOf(lang), homePage(lang)]);
   for (const c of CATEGORIES) pages.push([pathOf(lang, c.key), categoryPage(lang, c)]);
@@ -40,8 +43,54 @@ for (const lang of LANGS) {
 }
 for (const [path, html] of pages) {
   await mkdir(`${OUT}/${path}`, { recursive: true });
-  await Bun.write(`${OUT}/${path}index.html`, html);
+  await Bun.write(`${OUT}/${path}index.html`, await html);
 }
+
+// Open Graph cards, one per page
+const ogs: [string, ReturnType<typeof ogImage>][] = [];
+for (const lang of LANGS) {
+  const t = translator(lang);
+  ogs.push([ogPath(lang), ogImage({
+    title: t('Every byte of a file format, explained', 'Dosya formatlarının her byte’ı, açıklamalı'),
+    text: t(`${FORMATS.length} formats mapped field by field, in your browser.`, `${FORMATS.length} format alan alan haritalandı, tarayıcınızda.`),
+    foot: FORMATS.slice(0, 9).map((f) => f.name).join(' · '),
+  })]);
+  for (const c of CATEGORIES) {
+    const fs = FORMATS.filter((f) => f.category === c.key);
+    ogs.push([ogPath(lang, c.key), ogImage({ title: c.name(t), text: c.summary(t), kicker: t('Category', 'Kategori'), foot: fs.map((f) => f.name).join(' · ') })]);
+  }
+  for (const f of FORMATS) {
+    const bytes = new Uint8Array(await Bun.file(`samples/${f.sample}`).arrayBuffer());
+    ogs.push([ogPath(lang, f.key), ogImage({
+      title: f.name, text: f.summary(t), kicker: CATEGORIES.find((c) => c.key === f.category)!.name(t),
+      foot: f.exts.map((e) => '.' + e).join(' ') + ' · ' + f.mime, model: parse(bytes, lang),
+    })]);
+  }
+}
+await mkdir(`${OUT}/og`, { recursive: true });
+for (const [path, png] of ogs) await Bun.write(`${OUT}/${path}`, await png);
+
+// llms.txt: the site, each category and each format in plain Markdown for language models
+for (const lang of LANGS) {
+  await Bun.write(`${OUT}/${pathOf(lang)}llms.txt`, siteLlms(lang));
+  await Bun.write(`${OUT}/${pathOf(lang)}llms-full.txt`, FORMATS.map((f) => formatLlms(lang, f)).join('\n---\n\n'));
+  for (const c of CATEGORIES) {
+    const t = translator(lang);
+    await Bun.write(`${OUT}/${pathOf(lang, c.key)}llms.txt`, `# ${c.name(t)}\n\n> ${c.summary(t)}\n\n` + FORMATS.filter((f) => f.category === c.key)
+      .map((f) => `- [${f.name}](${SITE}${pathOf(lang, f.key)}llms.txt): ${f.summary(t)}`).join('\n') + '\n');
+  }
+  for (const f of FORMATS) await Bun.write(`${OUT}/${pathOf(lang, f.key)}llms.txt`, formatLlms(lang, f));
+}
+
+// sitemap.xml with hreflang alternates, and robots.txt
+const slugs = ['', ...CATEGORIES.map((c) => c.key), ...FORMATS.map((f) => f.key)];
+const alt = (slug: string) => LANGS.map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${SITE}${pathOf(l, slug)}"/>`).join('');
+await Bun.write(`${OUT}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n` +
+  slugs.flatMap((s) => LANGS.map((l) => `<url><loc>${SITE}${pathOf(l, s)}</loc>${alt(s)}</url>`)).join('\n') + '\n</urlset>\n');
+await Bun.write(`${OUT}/robots.txt`, `User-agent: *\nAllow: /\n\nSitemap: ${SITE}sitemap.xml\n`);
+
+// Search index for the header box, one per language
+for (const lang of LANGS) await Bun.write(`${OUT}/assets/search-${lang}.json`, JSON.stringify(searchIndex(lang)));
 
 // PWA: manifest, icons and a service worker that precaches this exact build
 await cp('src/site/icons', `${OUT}/assets/icons`, { recursive: true });
@@ -67,7 +116,10 @@ await Bun.write(
 const files = (await Array.fromAsync(new Bun.Glob('**/*').scan({ cwd: OUT }))).sort();
 const hash = new Bun.CryptoHasher('sha256');
 for (const f of files) hash.update(f).update(await Bun.file(`${OUT}/${f}`).arrayBuffer());
-const precache = files.map((f) => (f.endsWith('index.html') ? f.slice(0, -'index.html'.length) || './' : f));
+// Offline needs the pages and the viewer; OG cards, text for crawlers and the ~6 MB WebLLM runtime are
+// fetched (and then cached) only when asked for.
+const offline = files.filter((f) => !f.startsWith('og/') && !/\.(txt|xml)$/.test(f) && Bun.file(`${OUT}/${f}`).size < 1024 * 1024);
+const precache = offline.map((f) => (f.endsWith('index.html') ? f.slice(0, -'index.html'.length) || './' : f));
 const sw = await Bun.build({
   entrypoints: ['src/client/sw.ts'],
   outdir: OUT,

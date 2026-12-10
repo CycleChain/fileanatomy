@@ -46,12 +46,23 @@ Details and limits per format: [SPEC.md](SPEC.md).
 - Click a byte, a field or a block in the structure ribbon to see its offset, size, value and description.
 - Unrecognised formats are shown as raw hex with a best-guess format name.
 - English by default (`/`), Turkish under `/tr/`. Light, dark or system theme.
+- Search formats by name or extension (`.dll`, `jar`, `image/webp`) from the header.
+- Every format page has an FAQ in both languages, also published as FAQPage structured data.
+- Optional on-device AI: the box at the bottom of a viewer page explains the selected field in the page's language. It runs [WebLLM](https://github.com/mlc-ai/web-llm) with Qwen2.5 1.5B on WebGPU; the model (~1 GB) is downloaded only after you press *Enable AI*, and nothing leaves the browser.
+- MCP server at `https://fileanatomy.com/mcp` (Streamable HTTP) with `search_formats`, `get_format` and `parse_bytes` (files up to 1 MB), limited to 30 requests a minute per address:
+
+  ```json
+  { "mcpServers": { "fileanatomy": { "type": "http", "url": "https://fileanatomy.com/mcp" } } }
+  ```
+- For search engines and language models: per-page Open Graph cards, JSON-LD, `sitemap.xml`, and `llms.txt` / `llms-full.txt` for the site, every category and every format.
 
 Known limits: the hex view pages through 16 KB windows, the field list stops at 3000 rows and a file shows at most 200,000 fields. Per-format limits are in [SPEC.md](SPEC.md).
 
 ## How it works
 
-The site is static. At build time [Bun](https://bun.sh) runs the same TypeScript parsers and renderer that the browser uses and writes complete HTML for the home page, each category and each format, in every language, so every page reads fine without JavaScript. [CycleWire](https://github.com/CycleChain/CycleWire) then activates it: the viewer code (`src/client/actions/viewer.ts`) is only downloaded when someone hovers, clicks or opens a file.
+The pages are static. At build time [Bun](https://bun.sh) runs the same TypeScript parsers and renderer that the browser uses and, through [Edge](https://edgejs.dev) templates, writes complete HTML for the home page, each category and each format, in every language, so every page reads fine without JavaScript. [CycleWire](https://github.com/CycleChain/CycleWire) then activates it: the viewer code (`src/client/actions/viewer.ts`) is only downloaded when someone hovers, clicks or opens a file.
+
+Open Graph cards are Edge templates too, laid out with [satori](https://github.com/vercel/satori) and rasterised with [resvg](https://github.com/thx/resvg-js); each format's card shows the first fields of its sample. In production `src/server/main.ts` serves `dist/` and answers MCP requests at `/mcp`; behind a reverse proxy set `TRUST_PROXY=1` so the rate limit sees client addresses.
 
 Whole-file loops run in Rust compiled to WebAssembly (`wasm/`, about 9 KB). Today that is CRC-32 (slice-by-8), used to verify PNG chunks and stored ZIP entries; if the module cannot load, the JavaScript version is used. Release and dev builds carry no debug info and strip symbols.
 
@@ -59,10 +70,11 @@ Whole-file loops run in Rust compiled to WebAssembly (`wasm/`, about 9 KB). Toda
 src/core/      byte reader, field model, translations (i18n), helpers
 src/formats/   one parser per format, categories, detection by magic bytes
 src/view/      HTML for each panel, shared by build and browser
-src/site/      page templates (home, category, format), stylesheet
-src/client/    CycleWire entry, actions (viewer, theme), WASM loader
+src/site/      Edge views (layout, pages, OG card), page data and SEO, llms.txt text, stylesheet
+src/client/    CycleWire entry, actions (viewer, ribbon, search, theme, ask), parse and LLM workers, service worker
+src/server/    Bun server: static files and the MCP endpoint
 wasm/          Rust crate compiled to WebAssembly
-scripts/       build and local preview
+scripts/       build
 samples/       small sample files made for this project
 test/          parser, page and WASM tests, including every truncation of every sample
 ```
@@ -80,7 +92,8 @@ bun install
 bun run test       # Rust tests, WASM build, then bun test
 bun run typecheck  # tsc --noEmit
 bun run build      # WASM core and static site in dist/
-bun run preview    # build, then serve dist/ on http://localhost:4173
+bun run preview    # build, then serve dist/ and /mcp on http://localhost:4173
+bun run start      # serve an existing dist/ (production)
 ```
 
 ## License

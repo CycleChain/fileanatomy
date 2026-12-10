@@ -7,6 +7,8 @@ start({
     viewer: () => import('./actions/viewer'),
     theme: () => import('./actions/theme'),
     ribbon: () => import('./actions/ribbon'),
+    search: () => import('./actions/search'),
+    ask: () => import('./actions/ask'),
   },
 });
 

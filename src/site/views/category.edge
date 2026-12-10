@@ -1,0 +1,14 @@
+@component('components/layout', page)
+<section class="band intro">
+  <div>
+    <p class="crumbs"><a href="{{ link(home) }}">File Anatomy</a> / {{ category.name }}</p>
+    <h1>{{ category.name }}</h1>
+    <p class="lede">{{ category.summary }}</p>
+  </div>
+</section>
+<div class="band cats"><div class="cards">
+  @each(f in category.formats)
+  @include('partials/card')
+  @end
+</div></div>
+@end

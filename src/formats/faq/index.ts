@@ -1,0 +1,32 @@
+import type { T } from '../../core/i18n';
+import type { Faq } from './types';
+import { faq as bmp } from './bmp';
+import { faq as cls } from './class';
+import { faq as elf } from './elf';
+import { faq as flac } from './flac';
+import { faq as gif } from './gif';
+import { faq as gzip } from './gzip';
+import { faq as ico } from './ico';
+import { faq as jpeg } from './jpeg';
+import { faq as macho } from './macho';
+import { faq as mp3 } from './mp3';
+import { faq as mp4 } from './mp4';
+import { faq as ogg } from './ogg';
+import { faq as pdf } from './pdf';
+import { faq as pe } from './pe';
+import { faq as png } from './png';
+import { faq as sqlite } from './sqlite';
+import { faq as tar } from './tar';
+import { faq as wasm } from './wasm';
+import { faq as wav } from './wav';
+import { faq as webp } from './webp';
+import { faq as zip } from './zip';
+
+export type { Faq };
+
+const ALL: Record<string, (t: T) => Faq[]> = {
+  bmp, class: cls, elf, flac, gif, gzip, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, webp, zip,
+};
+
+/** The FAQ of a format in the translator's language; empty when it has none. */
+export const faqFor = (key: string, t: T): Faq[] => ALL[key]?.(t) ?? [];

@@ -1,8 +1,11 @@
-import { esc } from '../core/bytes';
-import { LANGS, translator } from '../core/i18n';
+// Page data and rendering. Templates live in src/site/views (Edge); the viewer panels come from
+// src/view/render.ts because the browser renders the same markup after a file is opened.
+import { Edge } from 'edge.js';
+import { LANGS, locale, translator } from '../core/i18n';
 import type { Lang, T } from '../core/i18n';
 import { CATEGORIES, FORMATS, parse } from '../formats';
 import type { Category, Format } from '../formats';
+import { faqFor } from '../formats/faq';
 import { details, fieldList, hexView, legend, readout, ribbon, ruler, zoomControls } from '../view/render';
 
 export const SITE = 'https://fileanatomy.com/';
@@ -13,154 +16,140 @@ export const pathOf = (lang: Lang, slug = '') => (lang === 'en' ? '' : lang + '/
 /** Relative link between two page paths, so the site works under any base path. */
 const rel = (from: string, to: string) => ('../'.repeat(from.split('/').filter(Boolean).length) || './') + to;
 
-interface Layout {
-  lang: Lang;
-  slug: string;
-  title: string;
-  description: string;
-  body: string;
-}
+/** Where a page's OG image is written, relative to dist/. */
+export const ogPath = (lang: Lang, slug = '') => `og/${lang}${slug ? '-' + slug : ''}.png`;
 
-function layout({ lang, slug, title, description, body }: Layout): string {
+const edge = Edge.create();
+edge.mount(new URL('./views', import.meta.url));
+
+const ORG = { '@type': 'Organization', name: 'CycleChain', url: 'https://github.com/CycleChain' };
+/** JSON for a <script> block: no "</script>" can close it early. */
+const ld = (x: unknown) => JSON.stringify(x).replace(/</g, '\\u003c');
+
+const exts = (f: Format) => f.exts.map((e) => '.' + e).join(' ');
+const card = (f: Format, lang: Lang, t: T) => ({ name: f.name, path: pathOf(lang, f.key), exts: exts(f), summary: f.summary(t) });
+
+function base(lang: Lang, slug: string, title: string, description: string, ogType: string, jsonld: object[], imageAlt: string) {
   const t = translator(lang);
   const here = pathOf(lang, slug);
-  const link = (to: string) => rel(here, to);
   const other = LANGS.find((l) => l !== lang)!;
-  const alternates = LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${SITE}${pathOf(l, slug)}">`).join('\n');
-  const nav = CATEGORIES.map((c) => `<a href="${link(pathOf(lang, c.key))}"${slug === c.key ? ' aria-current=page' : ''}>${c.name(t)}</a>`).join('');
-  return `<!DOCTYPE html>
-<html lang="${lang}">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)}</title>
-<meta name="description" content="${esc(description)}">
-<link rel="canonical" href="${SITE}${here}">
-${alternates}
-<link rel="alternate" hreflang="x-default" href="${SITE}${pathOf('en', slug)}">
-<script>try{var m=localStorage.getItem('theme');if(m==='light'||m==='dark')document.documentElement.dataset.theme=m}catch(e){}</script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="manifest" href="${link('manifest.webmanifest')}">
-<link rel="icon" type="image/png" sizes="32x32" href="${link('assets/icons/icon-32.png')}">
-<link rel="apple-touch-icon" href="${link('assets/icons/icon-180.png')}">
-<meta name="theme-color" content="#e9eaec" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#141517" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="${link('assets/style.css')}">
-<script type="module" src="${link('assets/main.js')}"></script>
-</head>
-<body cw-on-dragover="viewer#drag" cw-on-dragleave="viewer#dragEnd" cw-on-drop="viewer#drop" cw-prevent="dragover drop">
-<header class="band topbar">
-  <a class="brand" href="${link(pathOf(lang))}">File Anatomy</a>
-  <nav class="sw" aria-label="${t('Categories', 'Kategoriler')}">
-    ${nav}
-    <a href="${link(pathOf(other, slug))}" hreflang="${other}" lang="${other}">${other === 'tr' ? 'Türkçe' : 'English'}</a>
-    <button type="button" class="theme" cw-action="theme#cycle" aria-label="${t('Colour theme', 'Renk teması')}"><span class=ts>${t('Theme: system', 'Tema: sistem')}</span><span class=tl>${t('Theme: light', 'Tema: açık')}</span><span class=td>${t('Theme: dark', 'Tema: koyu')}</span></button>
-  </nav>
-</header>
-${body}
-<footer class="band foot"><p>${t('Built by', 'Geliştiren:')} <a href="https://github.com/CycleChain">CycleChain</a> · <a href="https://github.com/CycleChain/fileanatomy">${t('Source on GitHub', 'Kaynak kodu GitHub’da')}</a> · Apache-2.0. ${t('Files you open never leave your browser.', 'Açtığınız dosyalar tarayıcınızdan çıkmaz.')}</p></footer>
-</body>
-</html>
-`;
+  return {
+    lang,
+    t,
+    link: (to: string) => rel(here, to),
+    home: pathOf(lang),
+    other,
+    otherPath: pathOf(other, slug),
+    llms: here + 'llms.txt',
+    nav: CATEGORIES.map((c) => ({ name: c.name(t), path: pathOf(lang, c.key), current: c.key === slug })),
+    seo: {
+      title,
+      description,
+      url: SITE + here,
+      ogType,
+      locale: locale(lang).replace('-', '_'),
+      localeAlt: locale(other).replace('-', '_'),
+      image: SITE + ogPath(lang, slug),
+      imageAlt,
+      alternates: [...LANGS.map((l) => ({ lang: l, url: SITE + pathOf(l, slug) })), { lang: 'x-default', url: SITE + pathOf('en', slug) }],
+      jsonld: ld({ '@context': 'https://schema.org', '@graph': jsonld }),
+    },
+  };
 }
 
-const openControl = (t: T) => `<label class="open">${t('Open a file', 'Dosya aç')}<input type="file" id="fi" cw-action="viewer#open"></label>`;
+const crumbs = (items: [string, string][]) => ({
+  '@type': 'BreadcrumbList',
+  itemListElement: items.map(([name, url], i) => ({ '@type': 'ListItem', position: i + 1, name, item: url })),
+});
 
-/** The viewer: ribbon, readout, hex grid, details and field list. Empty and hidden on the home page. */
-function viewer(lang: Lang, opts: { src?: string; name?: string; bytes?: Uint8Array; note?: string }) {
-  const t = translator(lang);
-  const { bytes } = opts;
+/** Panels for the viewer; empty on pages without a file. */
+function panels(lang: Lang, bytes?: Uint8Array, name = '', note = '') {
   const m = bytes ? parse(bytes, lang) : null;
   const sel = m ? Math.min(1, m.fields.length - 1) : -1;
-  return `<div id="viewer-wrap"${m ? '' : ' hidden'}>
-<section class="band" style="padding-top:4px">
-  <div class="rib" id="rib" aria-label="${t('File structure', 'Dosya yapısı')}" cw-action="viewer#pick">${m ? ribbon(m, sel) : ''}</div>
-  <div class="ruler" id="ruler">${bytes ? ruler(bytes.length, lang) : ''}</div>
-  <div class="legrow"><div class="leg">${legend(lang)}</div>${zoomControls(lang)}</div>
-  <p class="read" id="read">${m && bytes ? readout(m, opts.name!, bytes.length, lang, opts.note) : ''}</p>
-</section>
-<main class="band" style="padding-top:0" id="viewer"${opts.src ? ` data-src="${opts.src}"` : ''}>
-  <div class="pn hex" id="hex" tabindex="0" aria-label="${t('Hex view; arrow keys move between fields', 'Hex görünümü; ok tuşları alanlar arasında gezer')}"
-    cw-action="viewer#pick" cw-on-pointerover="viewer#hover" cw-on-pointerout="viewer#out" cw-on-keydown="viewer#keys">${m && bytes ? hexView(m, bytes, 0, 16, lang, sel) : ''}</div>
-  <div class="side">
-    <div class="pn det" id="det" aria-live="polite">${m && bytes ? details(m, bytes, sel, lang) : ''}</div>
-    <div class="pn lst" id="lst"><table><tbody id="tb" cw-action="viewer#pick" cw-on-keydown="viewer#keys">${m ? fieldList(m, lang, sel) : ''}</tbody></table></div>
-  </div>
-</main>
-</div>`;
+  return {
+    m,
+    field: m ? m.fields[sel]!.name : '',
+    panels: {
+      ribbon: m ? ribbon(m, sel) : '',
+      ruler: bytes ? ruler(bytes.length, lang) : '',
+      legend: legend(lang),
+      zoom: zoomControls(lang),
+      readout: m && bytes ? readout(m, name, bytes.length, lang, note) : '',
+      hex: m && bytes ? hexView(m, bytes, 0, 16, lang, sel) : '',
+      details: m && bytes ? details(m, bytes, sel, lang) : '',
+      list: m ? fieldList(m, lang, sel) : '',
+    },
+  };
 }
 
-const formatCard = (f: Format, t: T, link: (to: string) => string, lang: Lang) =>
-  `<a class="card" href="${link(pathOf(lang, f.key))}"><b>${f.name}</b><span>${f.summary(t)}</span></a>`;
-
-export function homePage(lang: Lang): string {
+export function homePage(lang: Lang): Promise<string> {
   const t = translator(lang);
-  const link = (to: string) => rel(pathOf(lang), to);
-  const sections = CATEGORIES.map(
-    (c) => `<section class="cat"><h2><a href="${link(pathOf(lang, c.key))}">${c.name(t)}</a></h2><p>${c.summary(t)}</p><div class="cards">${FORMATS.filter((f) => f.category === c.key)
-      .map((f) => formatCard(f, t, link, lang))
-      .join('')}</div></section>`,
-  ).join('');
-  return layout({
-    lang,
-    slug: '',
-    title: t('File Anatomy · every byte of a file format, explained', 'File Anatomy · dosya formatlarının her byte’ı, açıklamalı'),
-    description: t(
-      'See the binary structure of file formats byte by byte: offsets, sizes, decoded values and what each field means. Open your own file; it never leaves your browser.',
-      'Dosya formatlarının binary yapısını byte byte görün: ofsetler, boyutlar, çözülmüş değerler ve her alanın anlamı. Kendi dosyanızı açın; tarayıcınızdan çıkmaz.',
-    ),
-    body: `<section class="band intro">
-  <div>
-    <h1>${t('Every byte of a file format, visualised and explained', 'Dosya formatlarının her byte’ı, görsel ve açıklamalı')}</h1>
-    <p class="lede">${t('Open any file to see which field each byte belongs to, or browse the formats below.', 'Her byte’ın hangi alana ait olduğunu görmek için bir dosya açın ya da aşağıdaki formatlara göz atın.')}</p>
-  </div>
-  ${openControl(t)}
-</section>
-${viewer(lang, {})}
-<div class="band cats">${sections}</div>`,
-  });
+  const title = t('File Anatomy · every byte of a file format, explained', 'File Anatomy · dosya formatlarının her byte’ı, açıklamalı');
+  const description = t(
+    `See the binary structure of ${FORMATS.length} file formats byte by byte: offsets, sizes, decoded values and what each field means. Open your own file; it never leaves your browser.`,
+    `${FORMATS.length} dosya formatının binary yapısını byte byte görün: ofsetler, boyutlar, çözülmüş değerler ve her alanın anlamı. Kendi dosyanızı açın; tarayıcınızdan çıkmaz.`,
+  );
+  const page = base(lang, '', title, description, 'website', [
+    { '@type': 'WebSite', '@id': SITE + '#website', name: 'File Anatomy', url: SITE + pathOf(lang), inLanguage: locale(lang), description, publisher: ORG },
+    { '@type': 'WebApplication', name: 'File Anatomy', url: SITE + pathOf(lang), applicationCategory: 'DeveloperApplication', operatingSystem: 'Any (web browser)', offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, isAccessibleForFree: true, publisher: ORG },
+    ORG,
+  ], t('File Anatomy: the byte structure of file formats', 'File Anatomy: dosya formatlarının byte yapısı'));
+  const categories = CATEGORIES.map((c) => ({
+    name: c.name(t),
+    path: pathOf(lang, c.key),
+    summary: c.summary(t),
+    formats: FORMATS.filter((f) => f.category === c.key).map((f) => card(f, lang, t)),
+  }));
+  return edge.render('home', { page, ...page, categories, src: '', ...panels(lang) });
 }
 
-export function categoryPage(lang: Lang, c: Category): string {
+export function categoryPage(lang: Lang, c: Category): Promise<string> {
   const t = translator(lang);
-  const link = (to: string) => rel(pathOf(lang, c.key), to);
-  return layout({
-    lang,
-    slug: c.key,
-    title: `${c.name(t)} · File Anatomy`,
-    description: c.summary(t),
-    body: `<section class="band intro">
-  <div>
-    <p class="crumbs"><a href="${link(pathOf(lang))}">File Anatomy</a> / ${c.name(t)}</p>
-    <h1>${c.name(t)}</h1>
-    <p class="lede">${c.summary(t)}</p>
-  </div>
-</section>
-<div class="band cats"><div class="cards">${FORMATS.filter((f) => f.category === c.key)
-      .map((f) => formatCard(f, t, link, lang))
-      .join('')}</div></div>`,
-  });
+  const formats = FORMATS.filter((f) => f.category === c.key);
+  const title = t(`${c.name(t)} file formats, byte by byte · File Anatomy`, `${c.name(t)}: dosya formatları byte byte · File Anatomy`);
+  const description = `${c.summary(t)} ${formats.map((f) => f.name).join(', ')}.`;
+  const url = SITE + pathOf(lang, c.key);
+  const page = base(lang, c.key, title, description, 'website', [
+    { '@type': 'CollectionPage', name: c.name(t), url, inLanguage: locale(lang), description, isPartOf: { '@id': SITE + '#website' } },
+    { '@type': 'ItemList', itemListElement: formats.map((f, i) => ({ '@type': 'ListItem', position: i + 1, name: f.name, url: SITE + pathOf(lang, f.key) })) },
+    crumbs([['File Anatomy', SITE + pathOf(lang)], [c.name(t), url]]),
+  ], c.name(t));
+  return edge.render('category', { page, ...page, category: { name: c.name(t), summary: c.summary(t), formats: formats.map((f) => card(f, lang, t)) } });
 }
 
-export function formatPage(lang: Lang, f: Format, bytes: Uint8Array): string {
+export function formatPage(lang: Lang, f: Format, bytes: Uint8Array): Promise<string> {
   const t = translator(lang);
   const c = CATEGORIES.find((x) => x.key === f.category)!;
-  const link = (to: string) => rel(pathOf(lang, f.key), to);
-  return layout({
-    lang,
-    slug: f.key,
-    title: t(`${f.name} file format, byte by byte · File Anatomy`, `${f.name} dosya formatı, byte byte · File Anatomy`),
-    description: `${f.summary(t)} ${t('Every field with its offset, size, value and meaning.', 'Her alan ofseti, boyutu, değeri ve anlamıyla.')}`,
-    body: `<section class="band intro">
-  <div>
-    <p class="crumbs"><a href="${link(pathOf(lang))}">File Anatomy</a> / <a href="${link(pathOf(lang, c.key))}">${c.name(t)}</a> / ${f.name}</p>
-    <h1>${f.name}</h1>
-    <p class="lede">${f.summary(t)}</p>
-  </div>
-  ${openControl(t)}
-</section>
-${viewer(lang, { src: link('samples/' + f.sample), name: f.sample, bytes, note: f.sampleNote(t) })}`,
+  const faq = faqFor(f.key, t);
+  const title = t(`${f.name} file format, byte by byte · File Anatomy`, `${f.name} dosya formatı, byte byte · File Anatomy`);
+  const description = `${f.summary(t)} ${t('Every field with its offset, size, value and meaning.', 'Her alan ofseti, boyutu, değeri ve anlamıyla.')}`;
+  const url = SITE + pathOf(lang, f.key);
+  const graph: object[] = [
+    {
+      '@type': 'TechArticle',
+      headline: title,
+      description,
+      url,
+      inLanguage: locale(lang),
+      about: { '@type': 'Thing', name: `${f.name} (${f.mime})` },
+      keywords: [f.name, ...f.exts.map((e) => '.' + e), f.mime].join(', '),
+      image: SITE + ogPath(lang, f.key),
+      author: ORG,
+      publisher: ORG,
+      isAccessibleForFree: true,
+    },
+    crumbs([['File Anatomy', SITE + pathOf(lang)], [c.name(t), SITE + pathOf(lang, c.key)], [f.name, url]]),
+  ];
+  if (faq.length) graph.push({ '@type': 'FAQPage', mainEntity: faq.map((x) => ({ '@type': 'Question', name: x.q, acceptedAnswer: { '@type': 'Answer', text: x.a } })) });
+  const page = base(lang, f.key, title, description, 'article', graph, t(`Byte structure of a ${f.name} file`, `${f.name} dosyasının byte yapısı`));
+  const link = page.link;
+  return edge.render('format', {
+    page,
+    ...page,
+    category: { name: c.name(t), path: pathOf(lang, c.key) },
+    format: { name: f.name, summary: f.summary(t), exts: exts(f), mime: f.mime },
+    faq,
+    src: link('samples/' + f.sample),
+    ...panels(lang, bytes, f.sample, f.sampleNote(t)),
   });
 }

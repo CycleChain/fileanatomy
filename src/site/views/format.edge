@@ -1,0 +1,24 @@
+@component('components/layout', page)
+<section class="band intro">
+  <div>
+    <p class="crumbs"><a href="{{ link(home) }}">File Anatomy</a> / <a href="{{ link(category.path) }}">{{ category.name }}</a> / {{ format.name }}</p>
+    <h1>{{ format.name }}</h1>
+    <p class="lede">{{ format.summary }}</p>
+    <p class="meta">{{ format.exts }} · <code>{{ format.mime }}</code></p>
+  </div>
+  @include('partials/open')
+</section>
+@include('partials/viewer')
+@include('partials/ask')
+@if(faq.length)
+<section class="band faq" aria-labelledby="faq-h">
+  <h2 id="faq-h">{{ t('Frequently asked questions', 'Sık sorulan sorular') }}</h2>
+  @each(item in faq)
+  <details>
+    <summary>{{ item.q }}</summary>
+    <p>{{ item.a }}</p>
+  </details>
+  @end
+</section>
+@end
+@end

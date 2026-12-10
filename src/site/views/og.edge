@@ -1,0 +1,24 @@
+<div style="width:1200px;height:630px;box-sizing:border-box;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:64px 72px;background:#141517;color:#e8e8ea;font-family:Geist">
+  <div style="display:flex;align-items:center;justify-content:space-between">
+    <div style="display:flex;align-items:center;gap:18px">
+      <img src="{{ icon }}" width="52" height="52" style="border-radius:12px">
+      <div style="display:flex;font-size:30px;font-weight:700;letter-spacing:-0.5px">File Anatomy</div>
+    </div>
+    <div style="display:flex;font-size:24px;color:#a0a4ac">{{ kicker }}</div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:18px">
+    <div style="display:flex;font-size:{{ title.length > 22 ? 72 : 96 }}px;font-weight:700;letter-spacing:-3px;line-height:1">{{ title }}</div>
+    <div style="display:flex;font-size:30px;line-height:1.35;color:#a0a4ac;max-width:1000px">{{ text }}</div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:18px">
+    <div style="display:flex;width:100%;height:48px;gap:4px;overflow:hidden">
+      @each(b in blocks)
+      <div style="display:flex;flex-grow:{{ b.w }};flex-shrink:1;flex-basis:0;min-width:3px;height:48px;border-radius:4px;background:{{ b.c }};{{ b.on ? 'border:3px solid #ff4f00' : '' }}"></div>
+      @end
+    </div>
+    <div style="display:flex;justify-content:space-between;font-family:Geist Mono;font-size:24px;color:#a0a4ac">
+      <div style="display:flex">{{ foot }}</div>
+      <div style="display:flex;color:#ff4f00">fileanatomy.com</div>
+    </div>
+  </div>
+</div>
