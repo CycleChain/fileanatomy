@@ -63,7 +63,8 @@ h1{font-size:clamp(32px,4vw,46px);line-height:1.05;letter-spacing:-.02em;margin:
 .meta{margin:10px 0 0;font:14px 'Geist Mono',ui-monospace,monospace;color:var(--mu)}
 .meta code{font:inherit}
 .ext{font:13px 'Geist Mono',ui-monospace,monospace;color:var(--mu)}
-.faq{max-width:80ch;padding-bottom:48px}
+.faq{padding-bottom:120px}
+.faq p{max-width:90ch}
 .faq h2{font-size:24px;letter-spacing:-.01em;margin:8px 0 12px}
 .faq details{border-top:1px solid var(--ln)}
 .faq details:last-child{border-bottom:1px solid var(--ln)}
@@ -153,6 +154,11 @@ main{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;
 .dot.rg{background:var(--sel)}
 .nav{display:block;margin:6px 14px;min-height:40px;padding:0 14px;font:500 14px Geist,system-ui,sans-serif;border:1px solid var(--ln);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer}
 .side{display:grid;grid-template-rows:auto minmax(0,1fr);gap:16px;height:620px}
+.lstw{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0}
+.lstw>.lst{grid-row:2}
+.lstw>[hidden]{display:none}
+.vt{border-bottom:0;margin-bottom:-1px}
+.vt[hidden]{display:none}
 .det{padding:16px 18px}
 .dh{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;color:var(--mu)}
 .det h2{margin:6px 0 0;font-size:24px;line-height:1.15;letter-spacing:-.01em;overflow-wrap:anywhere}
@@ -241,3 +247,34 @@ body:has(.ask){padding-bottom:132px}
 :root[data-fold] .ask .unfold{display:grid;place-items:center;width:48px;height:48px;padding:0;border:1px solid var(--ln);border-radius:50%;background:var(--pn);color:var(--sel);box-shadow:0 10px 30px rgb(0 0 0/.25);cursor:pointer}
 :root[data-fold] .ask .unfold svg{width:22px;height:22px}
 #ant .q .ft{display:block;margin-bottom:2px;font:500 12px 'Geist Mono',ui-monospace,monospace;color:var(--sel)}
+
+.defs h2{font-size:24px;letter-spacing:-.01em;margin:8px 0 6px}
+.defs>p{margin:0 0 14px;max-width:90ch}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--ln)}
+.tabs button{padding:10px 14px;font:500 14px Geist,system-ui,sans-serif;color:var(--mu);background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--sel)}
+.code{border:1px solid var(--ln);border-top:0;border-radius:0 0 10px 10px;background:var(--pn);overflow:hidden}
+.code[hidden]{display:none}
+.ch{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--ln)}
+.ch code{margin-right:auto;font:13px 'Geist Mono',ui-monospace,monospace;color:var(--mu)}
+.ch .pb{display:inline-flex;align-items:center;text-decoration:none;min-height:32px}
+.code pre{margin:0;padding:14px 16px;max-height:480px;overflow:auto;font:13px/1.6 'Geist Mono',ui-monospace,monospace;background:none!important;tab-size:2}
+.code .shiki span{color:light-dark(var(--shiki-light),var(--shiki-dark))}
+
+.aiset fieldset{display:grid;gap:8px;margin:0;padding:0;border:0}
+.aiset label{display:grid;grid-template-columns:auto 1fr;column-gap:8px;align-items:baseline;cursor:pointer}
+.aiset label .mu{grid-column:2;font-size:13px}
+.aiset h3{margin:14px 0 6px;font-size:14px}
+.aiset select{width:100%;min-height:36px;padding:0 8px;font:13px 'Geist Mono',ui-monospace,monospace;color:var(--ink);background:var(--bg);border:1px solid var(--ln);border-radius:8px}
+.aiset .mw{margin:8px 0 0;font-size:13px;max-width:none}
+
+.tree,.tree ul{list-style:none;margin:0;padding:0}
+.tree{padding:8px 6px;font:13px/1.5 'Geist Mono',ui-monospace,monospace}
+.tree ul{padding-left:16px;border-left:1px solid var(--ln);margin-left:7px}
+.tree summary{cursor:pointer;padding:3px 6px;border-radius:6px}
+.tree summary:hover,.tf:hover{background:color-mix(in srgb,var(--sel) 12%,transparent)}
+.td{font-weight:500}
+.tf{display:flex;justify-content:space-between;gap:12px;width:100%;padding:3px 6px;font:inherit;color:var(--ink);text-align:left;background:none;border:0;border-radius:6px;cursor:pointer}
+.tf span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tf .mu{flex:none}
+.tnote{padding:8px 12px;margin:0}

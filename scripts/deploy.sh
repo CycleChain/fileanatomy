@@ -15,3 +15,13 @@ bun build src/server/main.ts --target=bun --outfile=.deploy/server.js
 rsync -az --delete -e "${SSH[*]}" dist/ "$DEPLOY_HOST:$DIR/dist/"
 rsync -az -e "${SSH[*]}" .deploy/server.js "$DEPLOY_HOST:$DIR/"
 "${SSH[@]}" "$DEPLOY_HOST" "chown -R www-data:www-data '$DIR/dist' '$DIR/server.js' && systemctl restart fileanatomy && sleep 1 && systemctl is-active fileanatomy"
+
+# Cloudflare keeps pages up to EDGE_TTL seconds; clear it so this deploy shows at once.
+# Needs CF_ZONE_ID and CF_API_TOKEN (a token with only Zone → Cache Purge) in .env.deploy.
+if [ -n "${CF_ZONE_ID:-}" ] && [ -n "${CF_API_TOKEN:-}" ]; then
+  curl -fsS -X POST "https://api.cloudflare.com/client/v4/zones/$CF_ZONE_ID/purge_cache" \
+    -H "Authorization: Bearer $CF_API_TOKEN" -H 'Content-Type: application/json' \
+    --data '{"purge_everything":true}' | grep -q '"success":true' && echo "Cloudflare cache purged"
+else
+  echo "Cloudflare cache not purged (set CF_ZONE_ID and CF_API_TOKEN in .env.deploy); pages refresh within EDGE_TTL"
+fi

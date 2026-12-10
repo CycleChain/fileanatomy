@@ -2,9 +2,15 @@ import { expect } from 'bun:test';
 import { translator } from '../src/core/i18n';
 import type { Lang } from '../src/core/i18n';
 import { builder } from '../src/core/model';
+import { FORMATS } from '../src/formats';
 import type { Builder, Model } from '../src/core/model';
 
-export const load = async (name: string) => new Uint8Array(await Bun.file(`samples/${name}`).arrayBuffer());
+/** A sample by its file name (samples/<format>/<name>) or its path under samples/. */
+export async function load(name: string) {
+  const path = name.includes('/') ? name : FORMATS.find((f) => f.sample.endsWith('/' + name))?.sample;
+  if (!path) throw new Error(`No sample named ${name}`);
+  return new Uint8Array(await Bun.file(`samples/${path}`).arrayBuffer());
+}
 export const field = (m: Model, name: string) => m.fields.find((f) => f.name === name);
 
 /** Runs one parser directly, without the registry; throws if the parser throws. */

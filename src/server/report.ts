@@ -19,6 +19,8 @@ export interface ReportInput {
   note: string;
   lang: string;
   file: File | null;
+  /** Byte ranges of the original the attached file holds, when it was trimmed: "0-7340031,…". */
+  cut: string;
 }
 
 /** Reads and checks the form a page sends; returns an error message for anything off. */
@@ -31,6 +33,8 @@ export function readReport(form: FormData): ReportInput | string {
   if (!/^[0-9a-f ]*$/i.test(head)) return 'Bad header bytes';
   if (file !== null && !(file instanceof File)) return 'Bad file';
   if (file && file.size > REPORT_MAX_FILE) return 'The file is larger than 10 MB';
+  const cut = str('cut', 80);
+  if (cut && !/^\d+-\d+(,\d+-\d+)*$/.test(cut)) return 'Bad ranges';
   return {
     ext: str('ext', 16).replace(/[^a-z0-9]/gi, '').toLowerCase(),
     guess: str('guess', 60).replace(/[^\w .+\-/()]/g, ' '),
@@ -39,6 +43,7 @@ export function readReport(form: FormData): ReportInput | string {
     note: str('note', NOTE_MAX),
     lang: str('lang', 5) === 'tr' ? 'tr' : 'en',
     file: file && file.size ? file : null,
+    cut,
   };
 }
 
@@ -59,6 +64,7 @@ export function issueBody(r: ReportInput, sample: string | null) {
     `| First bytes | \`${r.head || '—'}\` |`,
     `| Page language | ${r.lang} |`,
     `| Sample file | ${sample ?? 'not attached'} |`,
+    ...(sample && r.cut ? [`| Sample holds | bytes ${r.cut.replace(/,/g, ' and ')} of the original (trimmed) |`] : []),
     '',
     '**Note from the reporter**',
     '',

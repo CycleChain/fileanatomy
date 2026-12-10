@@ -10,7 +10,14 @@
     cw-action="viewer#pick" cw-on-pointerdown="viewer#press" cw-on-pointerover="viewer#hover" cw-on-pointerout="viewer#out" cw-on-keydown="viewer#keys">{{{ panels.hex }}}</div>
   <div class="side">
     <div class="pn det" id="det" aria-live="polite">{{{ panels.details }}}</div>
-    <div class="pn lst" id="lst"><table><tbody id="tb" cw-action="viewer#pick" cw-on-keydown="viewer#keys">{{{ panels.list }}}</tbody></table></div>
+    <div class="lstw">
+      <div class="tabs vt" role="tablist" id="vtabs" {{{ panels.tree ? '' : 'hidden' }}}>
+        <button type="button" role="tab" id="tab-lst" aria-controls="lst" aria-selected="true" cw-action="code#tab">{{ t('Fields', 'Alanlar') }}</button>
+        <button type="button" role="tab" id="tab-arc" aria-controls="arc" aria-selected="false" cw-action="code#tab">{{ t('Contents', 'İçerik') }}</button>
+      </div>
+      <div class="pn lst" id="lst" role="tabpanel"><table><tbody id="tb" cw-action="viewer#pick" cw-on-keydown="viewer#keys">{{{ panels.list }}}</tbody></table></div>
+      <div class="pn lst arc" id="arc" role="tabpanel" hidden cw-action="viewer#pick">{{{ panels.tree }}}</div>
+    </div>
   </div>
 </main>
 </div>

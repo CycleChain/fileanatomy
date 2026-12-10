@@ -1,0 +1,74 @@
+// The files inside an archive, read straight from its bytes for the Contents tree: ZIP from its
+// central directory, tar from its 512-byte headers (with GNU long names and pax paths).
+
+export interface ArchiveEntry {
+  path: string;
+  /** Uncompressed size; -1 when unknown. */
+  size: number;
+  /** Offset of the entry's header in the file, so the tree can select it. */
+  o: number;
+  dir: boolean;
+}
+
+/** At most this many entries are listed; a huge archive still opens quickly. */
+export const ENTRIES_MAX = 5000;
+
+const u16 = (b: Uint8Array, o: number) => b[o]! | (b[o + 1]! << 8);
+const u32 = (b: Uint8Array, o: number) => (b[o]! | (b[o + 1]! << 8) | (b[o + 2]! << 16) | (b[o + 3]! << 24)) >>> 0;
+const utf = new TextDecoder();
+const cstr = (b: Uint8Array, o: number, n: number) => {
+  const s = b.subarray(o, Math.min(b.length, o + n));
+  const z = s.indexOf(0);
+  return utf.decode(z < 0 ? s : s.subarray(0, z));
+};
+
+function zip(b: Uint8Array): ArchiveEntry[] {
+  // the end record sits in the last 22 + 65535 bytes (its comment is at most 64 KB)
+  let eocd = -1;
+  for (let i = b.length - 22; i >= Math.max(0, b.length - 22 - 0xffff); i--) {
+    if (b[i] === 0x50 && b[i + 1] === 0x4b && b[i + 2] === 5 && b[i + 3] === 6) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) return [];
+  const out: ArchiveEntry[] = [];
+  let p = u32(b, eocd + 16);
+  const count = u16(b, eocd + 10);
+  for (let i = 0; i < count && out.length < ENTRIES_MAX && p + 46 <= b.length && u32(b, p) === 0x02014b50; i++) {
+    const nl = u16(b, p + 28);
+    const path = utf.decode(b.subarray(p + 46, p + 46 + nl));
+    out.push({ path, size: u32(b, p + 24), o: u32(b, p + 42), dir: path.endsWith('/') });
+    p += 46 + nl + u16(b, p + 30) + u16(b, p + 32);
+  }
+  return out;
+}
+
+function tar(b: Uint8Array): ArchiveEntry[] {
+  const out: ArchiveEntry[] = [];
+  let long = ''; // a GNU 'L' or pax 'path' record names the next entry
+  for (let p = 0; p + 512 <= b.length && out.length < ENTRIES_MAX; ) {
+    if (b[p] === 0) break; // end-of-archive blocks
+    const n = parseInt(cstr(b, p + 124, 12).trim(), 8);
+    const size = n > 0 ? n : 0; // a negative or junk size must not move p backwards
+    const type = String.fromCharCode(b[p + 156] || 48);
+    const body = p + 512;
+    if (type === 'L') long = cstr(b, body, size);
+    else if (type === 'x') long = /(?:^|\n)\d+ path=([^\n]*)\n/.exec(cstr(b, body, size))?.[1] ?? '';
+    else if (type !== 'g') {
+      const prefix = cstr(b, p + 345, 155);
+      const name = long || (prefix ? prefix + '/' : '') + cstr(b, p, 100);
+      long = '';
+      out.push({ path: name, size: type === '5' ? -1 : size, o: p, dir: type === '5' || name.endsWith('/') });
+    }
+    p = body + Math.ceil(size / 512) * 512;
+  }
+  return out;
+}
+
+/** The archive's entries, or null for formats that are not archives. */
+export function archiveEntries(fmt: string, b: Uint8Array): ArchiveEntry[] | null {
+  if (fmt === 'ZIP') return zip(b);
+  if (fmt === 'tar') return tar(b);
+  return null;
+}

@@ -1,10 +1,16 @@
 // Production server: the static site from dist/ plus the MCP endpoint at /mcp.
-import { resolve, sep } from 'node:path';
+import { resolve } from 'node:path';
 import pkg from '../../package.json';
 import { handle, MAX_BYTES } from './mcp';
 import { fileReport, readReport, REPORT_MAX_FILE } from './report';
+import { loadSite, serve } from './static';
 
 const ROOT = resolve('dist');
+/** Seconds Cloudflare may keep pages and other unhashed files; deploys purge it. */
+const EDGE_TTL = Number(process.env.EDGE_TTL ?? 600);
+const SITE_FILES = await loadSite(ROOT, EDGE_TTL);
+/** Samples used to sit at samples/<file>; they moved to samples/<format>/<file>, so old links redirect. */
+const OLD_SAMPLES = new Map([...SITE_FILES.keys()].filter((k) => /^samples\/[^/]+\/[^/]+$/.test(k)).map((k) => ['samples/' + k.split('/')[2], k]));
 const port = Number(process.env.PORT ?? 4173);
 /** Behind a reverse proxy, trust its X-Forwarded-For for the client address. */
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
@@ -100,15 +106,19 @@ const server = Bun.serve({
     const ip = () => (TRUST_PROXY && req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()) || srv.requestIP(req)?.address || 'unknown';
     if (url.pathname === '/mcp') return mcp(req, ip());
     if (url.pathname === '/report') return report(req, ip());
-    let path = decodeURIComponent(url.pathname);
-    if (path.endsWith('/')) path += 'index.html';
-    const file = resolve(ROOT, '.' + path);
-    if (!file.startsWith(ROOT + sep)) return new Response('Forbidden', { status: 403 });
-    const f = Bun.file(file);
-    if (await f.exists()) return new Response(f);
-    const dir = Bun.file(file + '/index.html'); // /png → /png/
-    if (await dir.exists()) return Response.redirect(url.pathname + '/' + url.search, 301);
+    if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { allow: 'GET, HEAD' } });
+    let path: string;
+    try {
+      path = decodeURIComponent(url.pathname).slice(1);
+    } catch {
+      return new Response('Bad path', { status: 400 });
+    }
+    const hit = SITE_FILES.get(path.endsWith('/') || path === '' ? path + 'index.html' : path);
+    if (hit) return serve(hit, req);
+    const moved = OLD_SAMPLES.get(path);
+    if (moved && !moved.endsWith('.ksy') && !moved.endsWith('.hexpat')) return Response.redirect('/' + moved, 301);
+    if (SITE_FILES.has(path + '/index.html')) return Response.redirect(url.pathname + '/' + url.search, 301); // /png → /png/
     return new Response('Not found', { status: 404 });
   },
 });
-console.log(`http://localhost:${server.port}/ (MCP at /mcp)`);
+console.log(`http://localhost:${server.port}/ (MCP at /mcp) · ${SITE_FILES.size} files in memory`);

@@ -5,13 +5,13 @@ import { CATEGORIES, FORMATS } from '../formats';
 import type { Format } from '../formats';
 import { faqFor } from '../formats/faq';
 import type { Entry } from '../core/search';
-import { pathOf, SITE } from './page';
+import { pathOf, SITE } from './paths';
 import { specOf } from './spec';
 /** One format as Markdown: summary, extensions, what is mapped, FAQ. */
 export const formatLlms = (lang: Lang, f: Format) => {
   const t = translator(lang);
   const faq = faqFor(f.key, t).map((x) => `### ${x.q}\n\n${x.a}`).join('\n\n');
-  return `# ${f.name}\n\n> ${f.summary(t)}\n\n- ${t('Extensions', 'Uzantılar')}: ${f.exts.map((e) => '.' + e).join(', ')}\n- MIME: ${f.mime}\n- ${t('Interactive byte map', 'Etkileşimli byte haritası')}: ${SITE}${pathOf(lang, f.key)}\n- ${t('Sample file', 'Örnek dosya')}: ${SITE}samples/${f.sample}\n\n## ${t('What File Anatomy maps (English)', 'File Anatomy neleri haritalar (İngilizce)')}\n\n${specOf(f.name)}\n\n## ${t('Frequently asked questions', 'Sık sorulan sorular')}\n\n${faq}\n`;
+  return `# ${f.name}\n\n> ${f.summary(t)}\n\n- ${t('Extensions', 'Uzantılar')}: ${f.exts.map((e) => '.' + e).join(', ')}\n- MIME: ${f.mime}\n- ${t('Interactive byte map', 'Etkileşimli byte haritası')}: ${SITE}${pathOf(lang, f.key)}\n- ${t('Sample file', 'Örnek dosya')}: ${SITE}samples/${f.sample}\n- ${t('ImHex pattern', 'ImHex pattern')}: ${SITE}samples/${f.key}/${f.key}.hexpat\n- Kaitai Struct: ${SITE}samples/${f.key}/${f.key}.ksy\n\n## ${t('What File Anatomy maps (English)', 'File Anatomy neleri haritalar (İngilizce)')}\n\n${specOf(f.name)}\n\n## ${t('Frequently asked questions', 'Sık sorulan sorular')}\n\n${faq}\n`;
 };
 /** The whole site as an llms.txt index. */
 export const siteLlms = (lang: Lang) => {

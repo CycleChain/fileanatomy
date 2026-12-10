@@ -7,7 +7,29 @@ import { kindLabel } from '../../core/model';
 import { state } from './viewer';
 
 // Small multilingual instruct model: about 1 GB to download, good enough Turkish and English.
+// Experts may pick another in the settings; keep in step with src/site/models.ts.
 const MODEL = 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC';
+
+/** The stored choice, if the page still offers it; an id dropped from the list falls back to the default. */
+function modelNow() {
+  try {
+    const v = localStorage.getItem('model');
+    if (!v) return MODEL;
+    const sel = document.getElementById('amodel') as HTMLSelectElement | null;
+    if (!sel || [...sel.options].some((o) => o.value === v)) return v;
+    localStorage.removeItem('model');
+  } catch {
+    // storage blocked
+  }
+  return MODEL;
+}
+
+/** The worker running the loaded model, ended when another model is picked. */
+let llm: Worker | null = null;
+/** The model the current engine is for, set when its load starts. */
+let loadedModel = '';
+/** Bumped when a load is abandoned for another model: a stale load cleans up after itself. */
+let loads = 0;
 const KEY = 'ai';
 
 let engine: Promise<MLCEngineInterface> | null = null;
@@ -71,17 +93,25 @@ function reset() {
 }
 
 function load(): Promise<MLCEngineInterface> {
-  return (engine ??= (async () => {
+  if (engine) return engine;
+  const gen = ++loads;
+  const id = (loadedModel = modelNow());
+  let worker: Worker | null = null;
+  const abort = () => new DOMException('Cancelled', 'AbortError');
+  return (engine = (async () => {
     if (!('gpu' in navigator)) throw new Error(t('This browser has no WebGPU. Try a recent Chrome, Edge or Safari.', 'Bu tarayıcıda WebGPU yok. Güncel Chrome, Edge ya da Safari deneyin.'));
     const { CreateWebWorkerMLCEngine } = await import('@mlc-ai/web-llm');
+    if (gen !== loads) throw abort();
     $('ago').setAttribute('aria-busy', 'true');
     document.documentElement.dataset.ai = 'loading';
-    const worker = new Worker(new URL('llm-worker.js', import.meta.url), { type: 'module' });
+    const w = (worker = new Worker(new URL('llm-worker.js', import.meta.url), { type: 'module' }));
     const stopped = new Promise<never>((_, reject) => {
-      job = { worker, cancel: () => reject(new DOMException('Cancelled', 'AbortError')) };
+      job = { worker: w, cancel: () => reject(abort()) };
     });
     progress({ progress: 0, text: 'fetch' });
-    const e = await Promise.race([CreateWebWorkerMLCEngine(worker, MODEL, { initProgressCallback: progress }), stopped]);
+    const e = await Promise.race([CreateWebWorkerMLCEngine(w, id, { initProgressCallback: progress }), stopped]);
+    if (gen !== loads) throw abort();
+    llm = w;
     reset();
     document.documentElement.dataset.ai = 'on';
     try {
@@ -92,9 +122,10 @@ function load(): Promise<MLCEngineInterface> {
     say(`<p class="mu">${esc(t('Ready. Pick a field and press Enter.', 'Hazır. Bir alan seçip Enter’a basın.'))}</p>`);
     return e;
   })().catch((err: unknown) => {
+    worker?.terminate();
+    if (gen !== loads) throw err; // a newer load owns the page state now
     engine = null;
     delete document.documentElement.dataset.ai;
-    job?.worker.terminate();
     reset();
     if (!(err instanceof DOMException && err.name === 'AbortError')) say(`<p class="warn">${esc(err instanceof Error ? err.message : String(err))}</p>`);
     throw err;
@@ -149,6 +180,28 @@ let gen = 0;
 /** Past exchanges kept for follow-ups; the small model has a 4k-token context. */
 const KEEP = 3;
 
+/** Answer lengths the person can pick: the instruction to the model and its token budget. */
+export const LENGTHS = {
+  short: { tokens: 300, say: 'Be concise: at most 5 short sentences.' },
+  detailed: { tokens: 800, say: 'Answer in two or three short paragraphs: what the field is, how to read its value here, and what it affects.' },
+  deep: { tokens: 1500, say: 'Answer in depth with short headed sections: purpose, how the bytes encode the value here, valid values and edge cases, how it relates to neighbouring fields, and a short example.' },
+} as const;
+type Length = keyof typeof LENGTHS;
+
+/** Set when storage is blocked, so the choice still holds on this page. */
+let chosen: Length | null = null;
+
+function lengthNow(): Length {
+  if (chosen) return chosen;
+  try {
+    const v = localStorage.getItem('alen');
+    if (v && v in LENGTHS) return v as Length;
+  } catch {
+    // storage blocked
+  }
+  return 'detailed';
+}
+
 function bubble(cls: string, text: string, field = '') {
   const p = document.createElement('p');
   p.className = cls;
@@ -192,7 +245,9 @@ async function answer() {
       role: 'system',
       // the facts go with every request, so follow-ups never lose them as old turns drop out
       content:
-        'You explain binary file formats to developers. Use only the facts given about the selected field and what the format specification says; if unsure, say so. Answer follow-up questions in the context of the conversation. Be concise: at most 5 short sentences. ' +
+        'You explain binary file formats to developers. Use only the facts given about the selected field and what the format specification says; if unsure, say so. Answer follow-up questions in the context of the conversation. ' +
+        LENGTHS[lengthNow()].say +
+        ' ' +
         (lang() === 'tr' ? 'Always answer in Turkish.' : 'Always answer in English.') +
         `\n\nThe field selected now:\n${ctx}`,
     },
@@ -208,7 +263,7 @@ async function answer() {
   const out = bubble('a', '');
   out.scrollIntoView({ block: 'nearest' });
   try {
-    const chunks = await e.chat.completions.create({ messages, stream: true, temperature: 0.3, max_tokens: 400 });
+    const chunks = await e.chat.completions.create({ messages, stream: true, temperature: 0.3, max_tokens: LENGTHS[lengthNow()].tokens });
     for await (const c of chunks) {
       if (mine !== gen) return; // cleared or another page: clear() already interrupted the engine
       out.textContent += c.choices[0]?.delta.content ?? '';
@@ -219,6 +274,69 @@ async function answer() {
     out.textContent = err instanceof Error ? err.message : String(err);
     out.className = 'warn';
   }
+}
+
+/** The answer-length choice; the radios start from the stored one when the popover opens. */
+export function length({ event }: Context) {
+  const v = (event?.target as HTMLInputElement | null)?.value;
+  if (!v || !(v in LENGTHS)) return;
+  try {
+    localStorage.setItem('alen', v);
+  } catch {
+    // storage blocked: applies to this page only
+  }
+  chosen = v as Length;
+}
+
+/** The hardware note for a model choice. */
+export function modelNote(gb: number, recommended: boolean, l: Lang) {
+  const tr = translator(l);
+  const n = gb.toLocaleString(l, { maximumFractionDigits: 1 });
+  if (recommended) return tr(`The recommended model needs about ${n} GB of GPU memory and works on most laptops from the last few years.`, `Önerilen model yaklaşık ${n} GB GPU belleği ister ve son birkaç yılın çoğu dizüstünde çalışır.`);
+  const level =
+    gb <= 2
+      ? tr('Most recent laptops can run it.', 'Son yılların çoğu dizüstü bilgisayarı çalıştırabilir.')
+      : gb <= 4
+        ? tr('Needs a capable GPU: a recent dedicated card or Apple silicon with 16 GB of memory.', 'Güçlü bir GPU ister: yeni bir harici ekran kartı ya da 16 GB belleğe sahip Apple silicon.')
+        : tr('Needs a strong GPU: a dedicated card with this much video memory, or Apple silicon with 32 GB or more.', 'Güçlü bir GPU ister: bu kadar video belleğine sahip bir ekran kartı ya da 32 GB ve üzeri Apple silicon.');
+  return tr(
+    `Needs about ${n} GB of GPU memory (VRAM). ${level} With too little memory the tab can freeze or crash, and the download is of a similar size.`,
+    `Yaklaşık ${n} GB GPU belleği (VRAM) ister. ${level} Bellek yetmezse sekme donabilir ya da çökebilir; indirme boyutu da benzerdir.`,
+  );
+}
+
+/** Another model: stored, explained, and the loaded one let go so the next question loads it. */
+export function model({ element, event }: Context) {
+  const sel = element as HTMLSelectElement;
+  const opt = sel.selectedOptions[0];
+  if (!opt) return;
+  try {
+    if (sel.value === MODEL) localStorage.removeItem('model');
+    else localStorage.setItem('model', sel.value);
+  } catch {
+    // storage blocked
+  }
+  $('amodelw').textContent = modelNote(Number(opt.dataset.gb), sel.value === MODEL, lang());
+  // prefs.ts replays the stored choice after a page swap only to show its note: never drop a model for that
+  if (event?.isTrusted === false || !engine || loadedModel === sel.value) return;
+  loads++;
+  const old = engine;
+  const w = llm;
+  engine = null;
+  llm = null;
+  loadedModel = '';
+  delete document.documentElement.dataset.ai;
+  const go = document.getElementById('ago');
+  if (go) go.querySelector('.off')!.textContent = t('Enable AI', 'Yapay zekâyı aç');
+  if (job) {
+    job.worker.terminate();
+    job.cancel();
+  }
+  reset();
+  old
+    .then((e) => e.unload())
+    .catch(() => {})
+    .finally(() => w?.terminate());
 }
 
 /** Hides the dock to a round button, or brings it back; remembered for later visits. */

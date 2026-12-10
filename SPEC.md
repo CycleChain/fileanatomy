@@ -389,3 +389,25 @@ Limits:
 - Fragmented free bytes (1-3 byte holes) stay unmapped.
 - Column names are shown only for sqlite_schema rows; other tables show Column N. Schema pages numbered below their parent interior page get no names.
 - WAL and rollback journal files are not parsed; the lock-byte page at 1 GiB is not special-cased.
+
+## Certificates & keys
+
+### X.509 / PEM
+
+Specifications: [RFC 5280 – X.509 certificate profile](https://www.rfc-editor.org/rfc/rfc5280), [RFC 7468 – PEM textual encodings](https://www.rfc-editor.org/rfc/rfc7468), [ITU-T X.690 – DER](https://www.itu.int/rec/T-REC-X.690), [RFC 5958 – PKCS#8 private keys](https://www.rfc-editor.org/rfc/rfc5958), [RFC 8018 – PKCS#5 / PBES2](https://www.rfc-editor.org/rfc/rfc8018), [RFC 1421 – Proc-Type / DEK-Info headers](https://www.rfc-editor.org/rfc/rfc1421)
+
+Mapped structures:
+- PEM blocks (any label, up to 64 per file, so chains and key + certificate bundles): BEGIN and END lines, base64 body; each DER field is mapped back to the base64 characters that carry it
+- PEM summary per block: key type and size (RSA modulus bits, EC curve, Ed25519...), signature algorithm and hash, cipher and KDF of an encrypted key
+- Binary DER certificates, mapped byte for byte, with trailing data after the outer SEQUENCE
+- Certificate: version, serial number, signature algorithm (both copies), issuer and subject attributes, validity (UTCTime/GeneralizedTime decoded), SubjectPublicKeyInfo (RSA modulus and exponent opened), signature value
+- Extensions with decoded values: Subject/Issuer alternative name, Key usage bits, Basic constraints, Extended key usage, Subject and Authority key identifiers; others walked as generic DER; critical flag shown
+- Other PEM objects (private keys, PKCS#8, encrypted PKCS#8 with PBES2/PBKDF2/scrypt, CSRs) as a generic ASN.1 walk with OIDs named
+- Legacy OpenSSL encrypted keys: Proc-Type and DEK-Info headers
+
+Limits:
+- The signature is not verified and the validity dates are not compared with the current time.
+- Legacy (DEK-Info) encrypted keys are not decrypted; the base64 body is one field.
+- Binary DER is recognised only for certificates that start SEQUENCE, SEQUENCE, [0] version, so DER keys and v1 certificates (no version field) are not; a single DER element is read per file.
+- ASN.1 nesting deeper than 40 levels, length fields longer than 4 bytes and indefinite (BER) lengths are rejected.
+- Long strings are shown up to 200 characters (BMPString 100) and long byte values up to 32 bytes.

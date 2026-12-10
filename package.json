@@ -22,7 +22,10 @@
     "@types/bun": "^1.4.5",
     "edge.js": "^6.5.2",
     "geist": "^1.10.0",
+    "kaitai-struct": "0.11.0",
+    "kaitai-struct-compiler": "0.11.0",
     "satori": "^0.64.3",
+    "shiki": "4.6.1",
     "typescript": "^7.0.2"
   }
 }

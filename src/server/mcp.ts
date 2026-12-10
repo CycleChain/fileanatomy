@@ -4,7 +4,7 @@ import { LANGS } from '../core/i18n';
 import type { Lang } from '../core/i18n';
 import { FORMATS, parse } from '../formats';
 import { formatLlms, searchIndex } from '../site/llms';
-import { pathOf, SITE } from '../site/page';
+import { pathOf, SITE } from '../site/paths';
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 /** Largest file parse_bytes accepts, after base64 decoding. */

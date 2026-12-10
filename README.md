@@ -11,7 +11,7 @@ Built by [CycleChain](https://github.com/CycleChain). Site: [fileanatomy.com](ht
 Early preview, with hand-written parsers for 21 formats.
 
 <details>
-<summary><b>Supported formats (21)</b></summary>
+<summary><b>Supported formats (22)</b></summary>
 
 | Format | Category | What is mapped |
 |---|---|---|
@@ -36,6 +36,7 @@ Early preview, with hand-written parsers for 21 formats.
 | [Java class](SPEC.md#java-class) | Executables | Java class file: magic, version (mapped to the Java release), every constant pool entry with resolved references, class flags, this/super class and interfaces, each field and method with its access flags and descriptor, and attributes such as Code, ConstantValue, LineNumberTable and SourceFile. |
 | [PDF](SPEC.md#pdf) | Documents | PDF document: header and binary marker, indirect objects with dictionaries and streams, cross-reference table entries checked against object offsets, trailer, startxref and %%EOF. |
 | [SQLite](SPEC.md#sqlite-3) | Databases | SQLite 3 database: 100-byte header, b-tree pages with cell pointers, cells, records and column values, overflow chains, freelist trunk and leaf pages, pointer-map pages. |
+| [X.509 / PEM](SPEC.md#x509--pem) | Certificates & keys | X.509 certificates, CSRs and keys in PEM or DER: every ASN.1 element mapped back to its base64 characters, with the key type and size, curve, signature algorithm and private-key encryption (PBES2 or legacy DEK-Info) named. |
 
 Details and limits per format: [SPEC.md](SPEC.md).
 
@@ -75,7 +76,8 @@ src/client/    CycleWire entry, actions (viewer, ribbon, search, theme, ask), pa
 src/server/    Bun server: static files and the MCP endpoint
 wasm/          Rust crate compiled to WebAssembly
 scripts/       build
-samples/       small sample files made for this project
+samples/       one folder per format: the sample file made for this project,
+               its ImHex pattern (<key>.hexpat) and Kaitai Struct spec (<key>.ksy)
 test/          parser, page and WASM tests, including every truncation of every sample
 ```
 

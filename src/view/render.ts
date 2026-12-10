@@ -5,6 +5,8 @@ import { locale, translator } from '../core/i18n';
 import type { Lang } from '../core/i18n';
 import { KIND_ORDER, kindLabel } from '../core/model';
 import type { Kind, Model } from '../core/model';
+import { ENTRIES_MAX } from '../core/archive';
+import type { ArchiveEntry } from '../core/archive';
 
 /** Bytes in one hex window: 1024 rows. */
 export const windowSize = (cols: number) => cols * 1024;
@@ -209,4 +211,44 @@ export function fieldList(m: Model, lang: Lang, sel = -1) {
     }
   }
   return h;
+}
+
+interface TreeNode {
+  dirs: Map<string, TreeNode>;
+  files: ArchiveEntry[];
+  /** The directory's own header, when the archive has one. */
+  self?: ArchiveEntry;
+}
+
+/** An archive's entries as a folder tree; a click on an entry selects its header bytes. */
+export function archiveTree(entries: ArchiveEntry[], lang: Lang) {
+  const t = translator(lang);
+  if (!entries.length) return `<p class="mu tnote">${t('No entries found.', 'Kayıt bulunamadı.')}</p>`;
+  const root: TreeNode = { dirs: new Map(), files: [] };
+  for (const e of entries) {
+    const parts = e.path.split('/').filter(Boolean);
+    let node = root;
+    for (const part of e.dir ? parts : parts.slice(0, -1)) {
+      if (!node.dirs.has(part)) node.dirs.set(part, { dirs: new Map(), files: [] });
+      node = node.dirs.get(part)!;
+    }
+    if (e.dir) node.self ??= e;
+    else node.files.push(e);
+  }
+  const size = (n: number) => (n < 0 ? '' : n.toLocaleString(locale(lang)) + ' byte');
+  const draw = (n: TreeNode, depth: number): string =>
+    [...n.dirs]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(
+        ([name, d]) =>
+          `<li><details${depth < 2 ? ' open' : ''}><summary${d.self ? ` data-o=${d.self.o}` : ''}><span class=td>${esc(name)}/</span></summary><ul>${draw(d, depth + 1)}</ul></details></li>`,
+      )
+      .join('') +
+    n.files
+      .slice()
+      .sort((a, b) => a.path.localeCompare(b.path))
+      .map((f) => `<li><button type=button class=tf data-o=${f.o}><span>${esc(f.path.split('/').pop() ?? f.path)}</span><span class=mu>${size(f.size)}</span></button></li>`)
+      .join('');
+  const more = entries.length >= ENTRIES_MAX ? `<p class="mu tnote">${t(`First ${ENTRIES_MAX} entries shown.`, `İlk ${ENTRIES_MAX} kayıt gösteriliyor.`)}</p>` : '';
+  return `<ul class=tree>${draw(root, 0)}</ul>${more}`;
 }

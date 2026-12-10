@@ -1,5 +1,6 @@
 import { start } from 'cyclewire';
 import { fitHex, startNav } from './nav';
+import { applyPrefs } from './prefs';
 
 // Pages are complete static HTML; each action's code loads only when someone reaches for it.
 start({
@@ -11,6 +12,7 @@ start({
     search: () => import('./actions/search'),
     ask: () => import('./actions/ask'),
     report: () => import('./actions/report'),
+    code: () => import('./actions/code'),
   },
 });
 
@@ -20,11 +22,7 @@ fitHex();
 // Apple keyboards zoom with Cmd; the hint and the wheel handler follow the platform.
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 if (MAC) document.documentElement.classList.add('mac');
-try {
-  if (localStorage.getItem('fold')) document.documentElement.setAttribute('data-fold', '');
-} catch {
-  // storage blocked
-}
+applyPrefs();
 
 // Ctrl (Cmd on a Mac) + wheel (and trackpad pinch) over the ribbon zooms it instead of the page. The listener
 // must be non-passive to stop the browser zoom, so it lives here rather than in an action.

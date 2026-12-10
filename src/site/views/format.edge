@@ -12,6 +12,27 @@
 </section>
 @include('partials/viewer')
 @include('partials/ask')
+@if(defs.length)
+<section class="band defs" aria-labelledby="defs-h">
+  <h2 id="defs-h">{{ t(`${format.name} in ImHex and Kaitai Struct`, `ImHex ve Kaitai Struct için ${format.name}`) }}</h2>
+  <p class="mu">{{ t('The same structure as a pattern for the ImHex hex editor and as a Kaitai Struct spec, which compiles to a parser in many languages. Apache-2.0, like the rest of the site.', 'Aynı yapı, ImHex hex editörü için bir pattern ve birçok dile ayrıştırıcı olarak derlenen bir Kaitai Struct tanımı olarak. Sitenin geri kalanı gibi Apache-2.0.') }}</p>
+  <div class="tabs" role="tablist">
+    @each((d, i) in defs)
+    <button type="button" role="tab" id="tab-{{ d.id }}" aria-controls="def-{{ d.id }}" aria-selected="{{ i === 0 ? 'true' : 'false' }}" cw-action="code#tab">{{ d.title }}</button>
+    @end
+  </div>
+  @each((d, i) in defs)
+  <div class="code" id="def-{{ d.id }}" role="tabpanel" aria-labelledby="tab-{{ d.id }}" {{ i === 0 ? '' : 'hidden' }}>
+    <div class="ch">
+      <code>{{ d.name }}</code>
+      <a class="pb" href="{{ d.href }}" download>{{ t('Download', 'İndir') }}</a>
+      <button type="button" class="pb" cw-action="code#copy">{{ t('Copy', 'Kopyala') }}</button>
+    </div>
+    {{{ d.html }}}
+  </div>
+  @end
+</section>
+@end
 @if(faq.length)
 <section class="band faq" aria-labelledby="faq-h">
   <h2 id="faq-h">{{ t('Frequently asked questions', 'Sık sorulan sorular') }}</h2>

@@ -1,5 +1,6 @@
 // While the on-device model is loaded (or loading), links within the site swap the page in place
 // instead of reloading it: a reload would drop the model from GPU memory and start it again.
+import { applyPrefs } from './prefs';
 const PAGE = /\/$|\.html$/;
 /** The path whose page is on screen; hash-only history steps keep it. */
 let shown = location.pathname;
@@ -38,6 +39,7 @@ async function go(url: URL, push: boolean) {
   if (url.hash) document.getElementById(decodeURIComponent(url.hash.slice(1)))?.scrollIntoView();
   else scrollTo(0, 0);
   fitHex();
+  applyPrefs();
   (await import('./actions/ask')).swapped();
 }
 

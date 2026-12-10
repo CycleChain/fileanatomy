@@ -6,7 +6,19 @@ import { translator } from '../../core/i18n';
 import { openedFile, state } from './viewer';
 
 const REPO = 'https://github.com/CycleChain/fileanatomy';
-const MAX = 10 * 1024 * 1024;
+const MB = 1024 * 1024;
+const MAX = 10 * MB;
+/** Past 10 MB only the ends go: headers and trailers identify a format (ZIP's end record, a PDF
+ * trailer, an MP4 moov box, ID3v1), while the middle is mostly payload. */
+const HEAD = 7 * MB;
+const TAIL = 3 * MB;
+
+/** The bytes to attach: the whole file, or its first 7 MB and last 3 MB with the range kept. */
+export function trimmed(file: Blob): { blob: Blob; cut: string } {
+  if (file.size <= MAX) return { blob: file, cut: '' };
+  const tail = file.size - TAIL;
+  return { blob: new Blob([file.slice(0, HEAD), file.slice(tail)]), cut: `0-${HEAD - 1},${tail}-${file.size - 1}` };
+}
 
 const lang = () => (document.documentElement.lang === 'tr' ? 'tr' : 'en');
 const t = (en: string, tr: string) => translator(lang())(en, tr);
@@ -49,9 +61,9 @@ export async function open() {
 ${f.file ? '' : `<p class=mu>${esc(t('Tip: open a file of that format first, so its first bytes go with the request.', 'İpucu: önce o formatta bir dosya açın; ilk byte’ları istekle birlikte gider.'))}</p>`}<dl><dt>${esc(t('Extension', 'Uzantı'))}</dt><dd>${esc(f.ext ? '.' + f.ext : '—')}</dd><dt>${esc(t('Size', 'Boyut'))}</dt><dd>${f.size.toLocaleString(lang())} byte</dd><dt>${esc(t('First bytes', 'İlk byte’lar'))}</dt><dd><code>${esc(f.head)}</code></dd></dl>
 <label class=vh for=rqn>${esc(t('Note', 'Not'))}</label>
 <textarea id=rqn name=note rows=3 maxlength=2000 placeholder="${esc(t('What is this file, and which program made it? (optional)', 'Bu dosya nedir, hangi program üretti? (isteğe bağlı)'))}"></textarea>
-<label class=ck><input type=checkbox name=attach ${big || !f.file ? 'disabled' : ''}> ${esc(
+<label class=ck><input type=checkbox name=attach ${!f.file ? 'disabled' : ''}> ${esc(
     big
-      ? t('The file is larger than 10 MB, so it cannot be attached.', 'Dosya 10 MB’tan büyük; eklenemez.')
+      ? t('Also attach its first 7 MB and last 3 MB (the file is over 10 MB; headers and trailers are what identify a format, the middle is mostly data). They become public on GitHub: do not attach anything private.', 'İlk 7 MB’ını ve son 3 MB’ını da ekle (dosya 10 MB’tan büyük; formatı başlık ve son kısımlar tanıtır, ortası çoğunlukla veridir). GitHub’da herkese açık olur: özel bir şey eklemeyin.')
       : t('Also attach the file. It becomes public on GitHub: do not attach anything private.', 'Dosyayı da ekle. GitHub’da herkese açık olur: özel bir şey eklemeyin.'),
   )}</label>
 <p id=rqs class=mu role=status></p>
@@ -74,7 +86,11 @@ export async function send({ element }: Context) {
   const attach = (form.elements.namedItem('attach') as HTMLInputElement).checked;
   const body = new FormData();
   for (const [k, v] of Object.entries({ ext: f.ext, guess: f.guess, size: String(f.size), head: f.head, note, lang: lang() })) body.set(k, v);
-  if (attach && f.file && f.file.size <= MAX) body.set('file', f.file, 'sample');
+  if (attach && f.file) {
+    const { blob, cut } = trimmed(f.file);
+    body.set('file', blob, 'sample');
+    if (cut) body.set('cut', cut);
+  }
   button.disabled = true;
   status.textContent = t('Sending…', 'Gönderiliyor…');
   try {

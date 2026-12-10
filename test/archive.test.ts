@@ -1,0 +1,47 @@
+import { expect, test } from 'bun:test';
+import { archiveEntries } from '../src/core/archive';
+import { archiveTree } from '../src/view/render';
+import { load } from './helpers';
+
+test('ZIP entries come from the central directory', async () => {
+  const e = archiveEntries('ZIP', await load('sample.zip'))!;
+  expect(e.map((x) => x.path)).toEqual(['hello.txt', 'notes/readme.md']);
+  expect(e[0]!.o).toBe(0);
+  const html = archiveTree(e, 'en');
+  expect(html).toContain('notes/</span>');
+  expect(html).toContain('data-o=0');
+});
+
+test('tar entries walk the headers', async () => {
+  const e = archiveEntries('tar', await load('sample.tar'))!;
+  expect(e.length).toBeGreaterThan(0);
+  expect(e.every((x) => x.o % 512 === 0)).toBe(true);
+  expect(archiveEntries('PNG', new Uint8Array(8))).toBeNull();
+});
+
+test('a GNU long name and a pax path name the next tar entry', () => {
+  const block = (name: string, type: string, body = '') => {
+    const h = new Uint8Array(512);
+    h.set(new TextEncoder().encode(name), 0);
+    h.set(new TextEncoder().encode(body.length.toString(8).padStart(11, '0')), 124);
+    h[156] = type.charCodeAt(0);
+    const data = new Uint8Array(Math.ceil(body.length / 512) * 512);
+    data.set(new TextEncoder().encode(body));
+    return [h, data];
+  };
+  const long = 'a/'.repeat(80) + 'file.txt';
+  const pax = `${(' path=p/x.bin\n'.length + 3)} path=p/x.bin\n`;
+  const parts = [...block('././@LongLink', 'L', long), ...block('short', '0', 'hi'), ...block('PaxHeaders/x', 'x', pax), ...block('x', '0', ''), new Uint8Array(1024)];
+  const b = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let o = 0;
+  for (const p of parts) (b.set(p, o), (o += p.length));
+  expect(archiveEntries('tar', b)!.map((x) => x.path)).toEqual([long, 'p/x.bin']);
+});
+
+test('a negative tar size cannot loop forever', () => {
+  const h = new Uint8Array(1024);
+  h.set(new TextEncoder().encode('x'), 0);
+  h.set(new TextEncoder().encode('-1000000000'), 124);
+  h[156] = 'L'.charCodeAt(0);
+  expect(Array.isArray(archiveEntries('tar', h))).toBe(true);
+});

@@ -19,6 +19,10 @@ test('a report form is checked and cleaned', () => {
   expect(r).toMatchObject({ ext: 'xyz', size: 12, lang: 'tr', file: null });
   expect(readReport(form({ head: '<script>' }))).toBe('Bad header bytes');
   expect(readReport(form({ size: '-1' }))).toBe('Bad size');
+  expect(readReport(form({ cut: '0-5;rm' }))).toBe('Bad ranges');
+  const cut = readReport(form({ cut: '0-9,20-29' }));
+  if (typeof cut === 'string') throw new Error(cut);
+  expect(issueBody(cut, 'https://x/y')).toContain('bytes 0-9 and 20-29 of the original');
   expect(readReport(form({ file: new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'big') }))).toBe('The file is larger than 10 MB');
   expect(issueBody(r, null)).toContain('```text\nmade by\nTool 3\n```');
   const evil = readReport(form({ note: '@someone ```\n#12', guess: '@x #3 `y`' }));
@@ -60,4 +64,20 @@ test('every format has its SPEC.md section', async () => {
   const { FORMATS } = await import('../src/formats');
   const { specOf } = await import('../src/site/spec');
   for (const f of FORMATS) expect(specOf(f.name), f.name).not.toBe('');
+});
+
+test('a file over 10 MB is trimmed to its first 7 MB and last 3 MB', async () => {
+  const { trimmed } = await import('../src/client/actions/report');
+  const MB = 1024 * 1024;
+  const big = new Uint8Array(12 * MB);
+  big[0] = 1;
+  big[12 * MB - 1] = 2;
+  big[7 * MB] = 3; // in the dropped middle
+  const { blob, cut } = trimmed(new Blob([big]));
+  const out = new Uint8Array(await blob.arrayBuffer());
+  expect(out.length).toBe(10 * MB);
+  expect([out[0], out[7 * MB - 1 + 1 - 1], out[out.length - 1]]).toEqual([1, 0, 2]);
+  expect(out.includes(3)).toBe(false);
+  expect(cut).toBe(`0-${7 * MB - 1},${9 * MB}-${12 * MB - 1}`);
+  expect(trimmed(new Blob([new Uint8Array(5)])).cut).toBe('');
 });

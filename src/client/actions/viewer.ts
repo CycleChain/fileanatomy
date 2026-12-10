@@ -3,8 +3,9 @@ import { esc, H2 } from '../../core/bytes';
 import type { Lang } from '../../core/i18n';
 import { translator } from '../../core/i18n';
 import type { Model } from '../../core/model';
-import { details, fieldAt, fieldList, hexView, rangeDetails, readout, ribbon, ribbonStep, ruler, windowSize } from '../../view/render';
+import { archiveTree, details, fieldAt, fieldList, hexView, rangeDetails, readout, ribbon, ribbonStep, ruler, windowSize } from '../../view/render';
 import { swallowClick } from '../click';
+import { archiveEntries } from '../../core/archive';
 import type { ParseRequest } from '../parse-worker';
 import { reveal, sync as syncRibbon } from './ribbon';
 
@@ -44,6 +45,15 @@ export async function showSelected() {
     (hexCells[hi - s.base] as HTMLElement | undefined)?.scrollIntoView({ block: 'nearest' });
   } else select(s.sel);
   $('hex').focus({ preventScroll: true });
+}
+
+/** Shows one of the side tabs (Fields or Contents). */
+function showTab(id: 'lst' | 'arc') {
+  for (const b of $('vtabs').querySelectorAll('[role=tab]')) {
+    const on = b.getAttribute('aria-controls') === id;
+    b.setAttribute('aria-selected', String(on));
+    $(b.getAttribute('aria-controls')!).hidden = !on;
+  }
 }
 
 /** Forgets the file shown, for a page swapped in without a reload. */
@@ -139,6 +149,10 @@ function show(m: Model, b: Uint8Array, name: string | null) {
   $('ruler').innerHTML = ruler(b.length, l);
   syncRibbon();
   $('tb').innerHTML = fieldList(m, l);
+  const entries = archiveEntries(m.fmt, b);
+  $('arc').innerHTML = entries ? archiveTree(entries, l) : '';
+  $('vtabs').hidden = !entries;
+  if (!entries) showTab('lst');
   renderHex();
   select(Math.min(1, m.fields.length - 1));
   if (!observed.has(hex)) {
@@ -298,6 +312,8 @@ export async function pick({ event, target }: Context) {
     hex.scrollTop = step > 0 ? 0 : hex.scrollHeight;
     return;
   }
+  const entry = t.closest<HTMLElement>('#arc [data-o]');
+  if (entry) return select(fieldAt(s.m, Number(entry.dataset.o)));
   const seg = t.closest<HTMLElement>('.seg');
   if (seg) return select(s.m.groups[Number(seg.dataset.g)]!.fs[0]!);
   const row = t.closest<HTMLElement>('tr[data-f]');

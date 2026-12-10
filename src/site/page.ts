@@ -7,21 +7,23 @@ import { CATEGORIES, FORMATS, parse } from '../formats';
 import type { Category, Format } from '../formats';
 import { faqFor } from '../formats/faq';
 import { specLinks, specOf, specText } from './spec';
-import { details, fieldList, hexView, legend, readout, ribbon, ruler, zoomControls } from '../view/render';
+import { ogPath, pathOf, SITE } from './paths';
+import { definitions } from './defs';
+import { DEFAULT_MODEL, MODELS } from './models';
+import { archiveEntries } from '../core/archive';
+import type { Model } from '../core/model';
+import { archiveTree, details, fieldList, hexView, legend, readout, ribbon, ruler, zoomControls } from '../view/render';
 
-export const SITE = 'https://fileanatomy.com/';
-
-/** Output path of a page, relative to dist/: '' is the English home, 'tr/png/' the Turkish PNG page. */
-export const pathOf = (lang: Lang, slug = '') => (lang === 'en' ? '' : lang + '/') + (slug ? slug + '/' : '');
+export { ogPath, pathOf, SITE };
 
 /** Relative link between two page paths, so the site works under any base path. */
 const rel = (from: string, to: string) => ('../'.repeat(from.split('/').filter(Boolean).length) || './') + to;
 
-/** Where a page's OG image is written, relative to dist/. */
-export const ogPath = (lang: Lang, slug = '') => `og/${lang}${slug ? '-' + slug : ''}.png`;
 
 const edge = Edge.create();
 edge.mount(new URL('./views', import.meta.url));
+edge.global('models', MODELS);
+edge.global('defaultModel', DEFAULT_MODEL);
 
 /** The developer, described once per page and referenced by @id everywhere else. */
 export const CYCLECHAIN = 'https://cyclechain.io';
@@ -124,6 +126,12 @@ const crumbs = (items: [string, string][]) => ({
 });
 
 /** Panels for the viewer; empty on pages without a file. */
+/** The Contents tab for archives; '' for other formats. */
+const tree = (m: Model | null, b: Uint8Array | undefined, lang: Lang) => {
+  const entries = m && b ? archiveEntries(m.fmt, b) : null;
+  return entries ? archiveTree(entries, lang) : '';
+};
+
 function panels(lang: Lang, bytes?: Uint8Array, name = '', note = '') {
   const m = bytes ? parse(bytes, lang) : null;
   const sel = m ? Math.min(1, m.fields.length - 1) : -1;
@@ -139,6 +147,7 @@ function panels(lang: Lang, bytes?: Uint8Array, name = '', note = '') {
       hex: m && bytes ? hexView(m, bytes, 0, 16, lang, sel) : '',
       details: m && bytes ? details(m, bytes, sel, lang) : '',
       list: m ? fieldList(m, lang, sel) : '',
+      tree: tree(m, bytes, lang),
     },
   };
 }
@@ -194,7 +203,7 @@ export function categoryPage(lang: Lang, c: Category): Promise<string> {
   return edge.render('category', { page, ...page, category: { name: c.name(t), summary: c.summary(t), formats: formats.map((f) => card(f, lang, t)) } });
 }
 
-export function formatPage(lang: Lang, f: Format, bytes: Uint8Array): Promise<string> {
+export async function formatPage(lang: Lang, f: Format, bytes: Uint8Array): Promise<string> {
   const t = translator(lang);
   const c = CATEGORIES.find((x) => x.key === f.category)!;
   const faq = faqFor(f.key, t);
@@ -225,7 +234,7 @@ export function formatPage(lang: Lang, f: Format, bytes: Uint8Array): Promise<st
       isBasedOn: specLinks(section).map((l) => ({ '@type': 'CreativeWork', name: l.name, url: l.url })),
       associatedMedia: {
         '@type': 'MediaObject',
-        name: f.sample,
+        name: f.sample.split('/').pop(),
         contentUrl: SITE + 'samples/' + f.sample,
         encodingFormat: f.mime,
         contentSize: `${bytes.length} B`,
@@ -258,7 +267,8 @@ export function formatPage(lang: Lang, f: Format, bytes: Uint8Array): Promise<st
     category: { name: c.name(t), path: pathOf(lang, c.key) },
     format: { name: f.name, summary: f.summary(t), exts: exts(f), mime: f.mime },
     faq,
+    defs: (await definitions(f)).map((d) => ({ ...d, href: link('samples/' + d.file), name: d.file.split('/')[1] })),
     src: link('samples/' + f.sample),
-    ...panels(lang, bytes, f.sample, f.sampleNote(t)),
+    ...panels(lang, bytes, f.sample.split('/').pop(), f.sampleNote(t)),
   });
 }
