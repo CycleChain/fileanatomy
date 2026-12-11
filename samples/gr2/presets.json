@@ -1,0 +1,24 @@
+[
+  {
+    "id": "sample",
+    "file": "sample.gr2",
+    "en": "Little-endian, version 7",
+    "tr": "Little-endian, 7. sürüm"
+  },
+  {
+    "id": "v6",
+    "file": "presets/v6.gr2",
+    "en": "Version 6",
+    "tr": "6. sürüm",
+    "note_en": "The version 6 signature and a 56-byte file header with no string table CRC or reserved fields; two sections, one relocation.",
+    "note_tr": "6. sürüm imzası ve dize tablosu CRC’si ya da ayrılmış alanı olmayan 56 byte’lık dosya başlığı; iki bölüm, bir yer değiştirme."
+  },
+  {
+    "id": "big-endian",
+    "file": "presets/big-endian.gr2",
+    "en": "Big-endian with marshalling",
+    "tr": "Dönüştürmeli big-endian",
+    "note_en": "A big-endian signature flips every header field; section 0 adds a marshalling entry that says which object to byte-swap on load.",
+    "note_tr": "Big-endian imza tüm başlık alanlarını çevirir; bölüm 0, yüklemede hangi nesnenin bayt sırasının çevrileceğini söyleyen bir dönüştürme girdisi ekler."
+  }
+]

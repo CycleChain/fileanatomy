@@ -1,0 +1,32 @@
+[
+  {
+    "id": "sample",
+    "file": "sample.blend",
+    "en": "Blender 5.2 cube",
+    "tr": "Blender 5.2 küp"
+  },
+  {
+    "id": "header-v1",
+    "file": "presets/header-v1.blend",
+    "en": "17-byte header, minimal",
+    "tr": "17 byte başlık, en küçük",
+    "note_en": "The Blender 4.1+ layout cut to an object, a mesh, a 3-struct DNA1 and ENDB: 32-byte block headers with 64-bit length and count.",
+    "note_tr": "Blender 4.1+ düzeni bir nesne, bir ağ, 3 yapılık DNA1 ve ENDB’ye indirildi: 64 bit uzunluk ve sayılı 32 byte’lık blok başlıkları."
+  },
+  {
+    "id": "ptr64-le",
+    "file": "presets/ptr64-le.blend",
+    "en": "Old header, 64-bit pointers",
+    "tr": "Eski başlık, 64 bit işaretçiler",
+    "note_en": "The 12-byte header BLENDER-v279: “-” means 8-byte pointers, so each block header is 24 bytes with the old address after the length.",
+    "note_tr": "12 byte’lık BLENDER-v279 başlığı: “-” 8 byte’lık işaretçi demektir; her blok başlığı 24 byte’tır ve eski adres uzunluktan sonra gelir."
+  },
+  {
+    "id": "ptr32-be",
+    "file": "presets/ptr32-be.blend",
+    "en": "32-bit, big-endian",
+    "tr": "32 bit, big-endian",
+    "note_en": "BLENDER_V249: “_” means 4-byte pointers and “V” big-endian, as PowerPC Macs wrote; block headers shrink to 20 bytes.",
+    "note_tr": "BLENDER_V249: “_” 4 byte’lık işaretçi, “V” big-endian demektir, PowerPC Mac’lerin yazdığı gibi; blok başlıkları 20 byte’a iner."
+  }
+]

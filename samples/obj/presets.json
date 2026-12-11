@@ -1,0 +1,40 @@
+[
+  {
+    "id": "sample",
+    "file": "sample.obj",
+    "en": "Cube with UVs and normals",
+    "tr": "UV ve normalli küp"
+  },
+  {
+    "id": "triangles",
+    "file": "presets/triangles.obj",
+    "en": "Triangles only",
+    "tr": "Yalnızca üçgenler",
+    "note_en": "Only v and f statements: the cube is triangulated into 12 faces that list bare vertex indexes, with no vt or vn lines.",
+    "note_tr": "Yalnızca v ve f ifadeleri: küp 12 üçgen yüze bölünür ve yüzler yalın köşe dizinleri listeler; vt ya da vn satırı yok."
+  },
+  {
+    "id": "uv-normals",
+    "file": "presets/uv-normals.obj",
+    "en": "Quads with UVs and normals",
+    "tr": "UV ve normalli dörtgenler",
+    "note_en": "vt and vn lines follow the vertices, and every face corner becomes a v/vt/vn index triple.",
+    "note_tr": "Köşelerin ardından vt ve vn satırları gelir; her yüz köşesi bir v/vt/vn dizin üçlüsü olur."
+  },
+  {
+    "id": "objects-materials",
+    "file": "presets/objects-materials.obj",
+    "en": "Two objects with materials",
+    "tr": "Malzemeli iki nesne",
+    "note_en": "mtllib names the material library, o starts each object and usemtl switches the material before its faces.",
+    "note_tr": "mtllib malzeme kütüphanesini adlandırır, o her nesneyi başlatır ve usemtl yüzlerinden önce malzemeyi değiştirir."
+  },
+  {
+    "id": "smooth-groups",
+    "file": "presets/smooth-groups.obj",
+    "en": "Smoothing group",
+    "tr": "Yumuşatma grubu",
+    "note_en": "An icosphere shaded smooth: an s 1 statement puts all its faces in one smoothing group instead of storing normals.",
+    "note_tr": "Yumuşak gölgelenmiş bir ikosfer: normal saklamak yerine bir s 1 ifadesi tüm yüzleri tek bir yumuşatma grubuna koyar."
+  }
+]
