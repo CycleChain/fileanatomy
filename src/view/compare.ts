@@ -1,6 +1,6 @@
 // HTML for the compare page: per-file line, summary, the difference table and a side-by-side hex window.
 import { by, esc, H2, hx } from '../core/bytes';
-import type { Diff } from '../core/diff';
+import type { BlockChange, Diff } from '../core/diff';
 import { locale, translator } from '../core/i18n';
 import type { Lang } from '../core/i18n';
 import type { Field, Model } from '../core/model';
@@ -81,4 +81,51 @@ export function hexPair(a: Uint8Array, b: Uint8Array, oa: number, ob: number, n:
   const sa = startOf(oa);
   const sb = startOf(ob);
   return `<div class=chx><h3>${t('File A', 'Dosya A')} · ${hx(oa)}</h3>${side(a, b, sa, sb, oa, n)}</div><div class=chx><h3>${t('File B', 'Dosya B')} · ${hx(ob)}</h3>${side(b, a, sb, sa, ob, n)}</div>`;
+}
+
+const KIND = (t: ReturnType<typeof translator>): Record<BlockChange['kind'], string> => ({
+  same: t('same', 'aynı'),
+  changed: t('changed', 'değişti'),
+  resized: t('size changed', 'boyutu değişti'),
+  added: t('only in B', 'yalnızca B’de'),
+  removed: t('only in A', 'yalnızca A’da'),
+});
+
+/** File A's regions above file B's on one scale; blocks that differ are coloured by kind, so added and removed ones stand out. */
+export function blockStrips(blocks: BlockChange[], sizeA: number, sizeB: number, lang: Lang) {
+  const t = translator(lang);
+  const k = KIND(t);
+  const scale = Math.max(sizeA, sizeB, 1);
+  const pct = (x: number) => ((100 * x) / scale).toFixed(3) + '%';
+  const count = (kind: BlockChange['kind']) => blocks.filter((c) => c.kind === kind).length;
+  const strip = (side: 'a' | 'b', size: number) => {
+    let h = '';
+    for (const c of blocks.slice(0, ROWS_MAX)) {
+      const x = c[side];
+      if (x && c.kind !== 'same') h += `<i class="bk-${c.kind}" style="left:${pct(x.o)};width:${pct(x.n)}" title="${esc(c.name)} · ${k[c.kind]}"></i>`;
+    }
+    return `<div class=cst><span>${side.toUpperCase()}</span><div class=csw><div class=csb style="width:${pct(size)}">${h}</div></div></div>`;
+  };
+  const label = t(
+    `Blocks of file A above file B: ${count('removed')} only in A, ${count('added')} only in B, ${count('resized')} with a new size, ${count('changed')} changed, ${count('same')} the same`,
+    `A dosyasının blokları B’nin üstünde: ${count('removed')} yalnızca A’da, ${count('added')} yalnızca B’de, ${count('resized')} boyutu değişen, ${count('changed')} değişen, ${count('same')} aynı`,
+  );
+  const legend = (['removed', 'added', 'resized', 'changed', 'same'] as const).map((x) => `<span><i class="bk-${x}"></i>${k[x]}</span>`).join('');
+  return `<div class=cstrips role=img aria-label="${esc(label)}">${strip('a', sizeA)}${strip('b', sizeB)}</div><p class=cleg aria-hidden=true>${legend}</p>`;
+}
+
+/** The block list: name, kind and size on each side; a block's button opens both files at it. */
+export function blockRows(blocks: BlockChange[], lang: Lang) {
+  const t = translator(lang);
+  const k = KIND(t);
+  const size = (x: BlockChange['a']) => (x ? by(x.n) : '—');
+  let h = '';
+  for (const c of blocks.slice(0, ROWS_MAX)) {
+    const oa = c.a?.o ?? c.b!.o;
+    const ob = c.b?.o ?? c.a!.o;
+    const n = Math.max(c.a?.n ?? 0, c.b?.n ?? 0);
+    h += `<tr class="bk-${c.kind}"><td><button type=button class=lk data-a=${oa} data-b=${ob} data-n=${n}>${esc(c.name)}</button></td><td><i class="bk-${c.kind}"></i>${k[c.kind]}</td><td class=n>${size(c.a)}</td><td class=n>${size(c.b)}</td></tr>`;
+  }
+  if (blocks.length > ROWS_MAX) h += more(blocks.length - ROWS_MAX, lang);
+  return h;
 }

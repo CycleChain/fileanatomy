@@ -159,7 +159,7 @@ export function state(): Promise<State | null> {
 }
 
 /** Renders every panel for `b`; `name` null keeps the page's own readout. */
-function show(m: Model, b: Uint8Array, entries: ArchiveEntry[] | null, name: string | null) {
+function show(m: Model, b: Uint8Array, entries: ArchiveEntry[] | null, name: string | null, note?: string) {
   const l = lang();
   const hex = $('hex');
   $('viewer-wrap').hidden = false;
@@ -167,7 +167,7 @@ function show(m: Model, b: Uint8Array, entries: ArchiveEntry[] | null, name: str
   hovered = -1;
   listV = null;
   rowOf = new Int32Array(0);
-  if (name !== null) $('read').innerHTML = readout(m, name, b.length, l);
+  if (name !== null) $('read').innerHTML = readout(m, name, b.length, l, note);
   else if (m.hashes) $('read').insertAdjacentHTML('beforeend', hashList(m.hashes, l));
   $('diag').innerHTML = diagnosis(m, b, l);
   $('rib').innerHTML = ribbon(m);
@@ -389,17 +389,37 @@ export async function openFile(file: File | undefined) {
     $('read').innerHTML = `<span class=warn>${t('The file is larger than 512 MB and was not opened in the browser.', 'Dosya 512 MB’tan büyük; tarayıcıda açılmadı.')}</span>`;
     return;
   }
-  busy(t(`Reading ${file.name}…`, `${file.name} okunuyor…`));
-  try {
-    const { m, b, entries } = await parseOff(file);
-    busy(null);
+  if (await load(file.name, async () => file)) {
     opened = file;
-    show(m, b, entries, file.name);
     $('viewer-wrap').scrollIntoView({ block: 'start' });
+  }
+}
+
+/** Opens another sample of this site in place of the one shown (a preset tab), with its own note. */
+export async function openUrl(url: string, name: string, note: string) {
+  await state().catch(() => null); // let the page's sample finish first: a parse started later cancels an earlier one
+  const ok = await load(name, async () => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.arrayBuffer();
+  }, note);
+  if (ok) opened = null;
+}
+
+/** Parses what `get` returns and shows it; false when it failed or a newer file took over. */
+async function load(name: string, get: () => Promise<Blob | ArrayBuffer>, note?: string) {
+  const t = translator(lang());
+  busy(t(`Reading ${name}…`, `${name} okunuyor…`));
+  try {
+    const { m, b, entries } = await parseOff(await get());
+    busy(null);
+    show(m, b, entries, name, note);
+    return true;
   } catch (e) {
-    if (e instanceof DOMException && e.name === 'AbortError') return;
+    if (e instanceof DOMException && e.name === 'AbortError') return false;
     busy(null);
     $('read').innerHTML = `<span class=warn>${esc(t('Could not read the file: ', 'Dosya okunamadı: ') + (e instanceof Error ? e.message : String(e)))}</span>`;
+    return false;
   }
 }
 

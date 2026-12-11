@@ -18,11 +18,27 @@ export interface ByteDiff {
   bytes: number;
 }
 
+/** A top-level region (group) on one side; `i` is its index in Model.groups. */
+export interface Block {
+  i: number;
+  o: number;
+  n: number;
+}
+
+/** A region matched by name and occurrence: same bytes, changed bytes at the same size, resized, or on one side only. */
+export interface BlockChange {
+  name: string;
+  kind: 'same' | 'changed' | 'resized' | 'added' | 'removed';
+  a: Block | null;
+  b: Block | null;
+}
+
 export interface Diff extends ByteDiff {
   sameFormat: boolean;
   sizeA: number;
   sizeB: number;
   fields: FieldChange[];
+  blocks: BlockChange[];
 }
 
 export const RANGES_MAX = 10_000;
@@ -113,6 +129,47 @@ export function diffBytes(a: Uint8Array, b: Uint8Array, cap = RANGES_MAX): ByteD
   return { ranges: ranges.slice(0, 2 * k), more, bytes };
 }
 
+/** Groups keyed by name and occurrence, as fields are. */
+function groupKeys(m: Model) {
+  const seen = new Map<string, number>();
+  return m.groups.map((g) => {
+    const n = seen.get(g.name) ?? 0;
+    seen.set(g.name, n + 1);
+    return `${g.name}\0${n}`;
+  });
+}
+
+function equal(x: Uint8Array, y: Uint8Array) {
+  if (x.length !== y.length) return false;
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
+  return true;
+}
+
+/** Regions in B's order, each region only in A placed before the first match that follows it in A. */
+export function diffBlocks(ma: Model, a: Uint8Array, mb: Model, b: Uint8Array): BlockChange[] {
+  const ka = groupKeys(ma);
+  const inA = new Map(ka.map((k, i) => [k, i]));
+  const block = (m: Model, i: number): Block => ({ i, o: m.groups[i]!.o, n: m.groups[i]!.n });
+  const out: BlockChange[] = [];
+  const used = new Uint8Array(ka.length);
+  let next = 0;
+  const removedUpTo = (end: number) => {
+    for (; next < end; next++) if (!used[next]) out.push({ name: ma.groups[next]!.name, kind: 'removed', a: block(ma, next), b: null });
+  };
+  groupKeys(mb).forEach((k, j) => {
+    const i = inA.get(k);
+    const gb = mb.groups[j]!;
+    if (i === undefined) return out.push({ name: gb.name, kind: 'added', a: null, b: block(mb, j) });
+    used[i] = 1;
+    removedUpTo(i);
+    const ga = ma.groups[i]!;
+    const kind = ga.n !== gb.n ? 'resized' : equal(a.subarray(ga.o, ga.o + ga.n), b.subarray(gb.o, gb.o + gb.n)) ? 'same' : 'changed';
+    out.push({ name: gb.name, kind, a: block(ma, i), b: block(mb, j) });
+  });
+  removedUpTo(ka.length);
+  return out;
+}
+
 export function diff(ma: Model, a: Uint8Array, mb: Model, b: Uint8Array): Diff {
-  return { sameFormat: ma.fmt === mb.fmt, sizeA: a.length, sizeB: b.length, fields: diffFields(ma, a, mb, b), ...diffBytes(a, b) };
+  return { sameFormat: ma.fmt === mb.fmt, sizeA: a.length, sizeB: b.length, fields: diffFields(ma, a, mb, b), blocks: diffBlocks(ma, a, mb, b), ...diffBytes(a, b) };
 }

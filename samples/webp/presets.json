@@ -1,0 +1,18 @@
+[
+  { "id": "sample", "file": "sample.webp", "en": "Alpha + XMP", "tr": "Alfa + XMP" },
+  { "id": "lossy", "file": "presets/lossy.webp", "en": "Lossy (VP8)", "tr": "Kayıplı (VP8)",
+    "note_en": "Simple format: RIFF header and one VP8 chunk, no VP8X. 16×16 gradient, 74 bytes.",
+    "note_tr": "Basit format: RIFF başlığı ve tek bir VP8 bloğu, VP8X yok. 16×16 geçiş, 74 byte." },
+  { "id": "lossless", "file": "presets/lossless.webp", "en": "Lossless (VP8L)", "tr": "Kayıpsız (VP8L)",
+    "note_en": "The same image losslessly: a VP8L chunk replaces VP8, with its own 14-bit size header.",
+    "note_tr": "Aynı görüntü kayıpsız: VP8 yerine VP8L bloğu, kendi 14 bitlik boyut başlığıyla." },
+  { "id": "alpha", "file": "presets/alpha.webp", "en": "Transparent (ALPH)", "tr": "Şeffaf (ALPH)",
+    "note_en": "Extended format: VP8X sets the alpha flag and an ALPH chunk carries the alpha plane before VP8.",
+    "note_tr": "Genişletilmiş format: VP8X alfa bayrağını açar, VP8’den önce gelen ALPH bloğu alfa düzlemini taşır." },
+  { "id": "animated", "file": "presets/animated.webp", "en": "Animated (ANIM)", "tr": "Animasyonlu (ANIM)",
+    "note_en": "VP8X sets the animation flag, ANIM holds the loop count and three ANMF chunks each wrap one frame’s VP8.",
+    "note_tr": "VP8X animasyon bayrağını açar, ANIM döngü sayısını tutar ve üç ANMF bloğunun her biri bir karenin VP8’ini sarar." },
+  { "id": "metadata", "file": "presets/metadata.webp", "en": "With metadata (EXIF + XMP)", "tr": "Meta verili (EXIF + XMP)",
+    "note_en": "The lossy image plus VP8X with the Exif and XMP flags, then EXIF and XMP chunks after the image data.",
+    "note_tr": "Kayıplı görüntü ve ek olarak Exif ve XMP bayraklı VP8X, görüntü verisinden sonra EXIF ve XMP blokları." }
+]

@@ -18,6 +18,7 @@ start({
     map: () => import('./actions/map'),
     blog: () => import('./actions/blog'),
     compare: () => import('./actions/compare'),
+    preset: () => import('./actions/preset'),
   },
 });
 
@@ -37,6 +38,10 @@ if (location.hash === '#open' && document.getElementById('viewer') && 'caches' i
     await viewer.openFile(file);
   });
 }
+
+// links that name a preset or the two samples to compare
+if (document.getElementById('presets') && new URLSearchParams(location.search).has('preset')) void import('./actions/preset').then((p) => p.fromUrl());
+if (document.getElementById('compare') && location.search) void import('./actions/compare').then((c) => c.fromQuery());
 
 // a post summarises itself for someone who turned the on-device AI on before (the model comes from cache)
 try {
