@@ -29,6 +29,10 @@ start({
 startNav();
 fitHex();
 
+// the home hero's tesseract loads once the page is idle, so it never delays the content
+const tess = document.querySelector<HTMLCanvasElement>('canvas.tess');
+if (tess) (window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 200)))(() => void import('./hero/tesseract').then((h) => h.start(tess)));
+
 // a file picked in a blog demo opens here in place of the sample (see actions/magic.ts)
 if (location.hash === '#open' && document.getElementById('viewer') && 'caches' in window) {
   history.replaceState(null, '', location.pathname + location.search);

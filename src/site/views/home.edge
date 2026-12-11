@@ -8,6 +8,7 @@
     <h1>{{ t('Every byte of a file format, visualised and explained', 'Dosya formatlarının her byte’ı, görsel ve açıklamalı') }}</h1>
     <p class="lede">{{ t('Open any file to see which field each byte belongs to, or browse the formats below.', 'Her byte’ın hangi alana ait olduğunu görmek için bir dosya açın ya da aşağıdaki formatlara göz atın.') }}</p>
   </div>
+  <canvas class="tess" aria-hidden="true"></canvas>
 </section>
 @include('partials/viewer')
 @include('partials/ask')

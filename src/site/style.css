@@ -40,7 +40,10 @@ body{background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-se
 .cmpl{position:relative}
 .cnav [aria-current=page]{color:var(--ink);border-color:var(--sel)}
 @media(max-width:760px){.topbar{flex-wrap:wrap}.search{order:3;flex-basis:100%;max-width:none}.tools{margin-left:auto}.lang span{display:none}.cnav{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}.cnav a{white-space:nowrap}}
-.intro{padding-top:clamp(16px,2.4vw,32px)}
+.intro{padding-top:clamp(16px,2.4vw,32px);position:relative;isolation:isolate;min-height:clamp(200px,24vw,300px)}
+.tess{position:absolute;z-index:-1;right:max(4vw,16px);top:44px;bottom:0;width:min(44%,420px);height:calc(100% - 44px);pointer-events:none;color:var(--mu);border:0 solid var(--acc)}
+@media (min-width:701px){.intro h1,.intro .lede{max-width:calc(100% - min(44%,420px))}}
+@media (max-width:700px){.intro{min-height:0}.tess{position:static;display:block;width:100%;height:220px;margin-top:8px}}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px;margin-bottom:10px}
 .top .crumbs{margin:0;min-width:0}
 .acts{display:flex;align-items:center;gap:8px;margin-left:auto;flex:none}
