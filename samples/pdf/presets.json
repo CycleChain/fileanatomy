@@ -1,0 +1,15 @@
+[
+  { "id": "sample", "file": "sample.pdf", "en": "Classic xref table", "tr": "Klasik xref tablosu" },
+  { "id": "objstm", "file": "presets/objstm.pdf", "en": "Object and xref streams", "tr": "Nesne ve xref akışları",
+    "note_en": "PDF 1.5 compression: five small objects are packed into one compressed /ObjStm, and a /XRef stream object with binary entries replaces the xref table and trailer.",
+    "note_tr": "PDF 1.5 sıkıştırması: beş küçük nesne tek bir sıkıştırılmış /ObjStm içine konur; xref tablosu ve trailer yerine ikili kayıtlı bir /XRef akış nesnesi gelir." },
+  { "id": "linearized", "file": "presets/linearized.pdf", "en": "Linearized (fast web view)", "tr": "Doğrusallaştırılmış (hızlı web görünümü)",
+    "note_en": "The first object is a /Linearized dictionary with the file length and first-page offsets; a first-page xref section and a hint stream come before the rest, so the file has two xref sections and two %%EOF markers.",
+    "note_tr": "İlk nesne dosya uzunluğunu ve ilk sayfa ofsetlerini taşıyan bir /Linearized sözlüğüdür; ilk sayfa xref bölümü ve bir ipucu akışı geri kalanından önce gelir, bu yüzden dosyada iki xref bölümü ve iki %%EOF işareti vardır." },
+  { "id": "encrypted", "file": "presets/encrypted.pdf", "en": "AES-256 encrypted", "tr": "AES-256 şifreli",
+    "note_en": "Standard security handler V 5 R 6 with AESV3: the trailer points at an /Encrypt dictionary, and every string and stream is encrypted (empty user password, owner password anatomy).",
+    "note_tr": "AESV3 ile standart güvenlik işleyicisi V 5 R 6: trailer bir /Encrypt sözlüğünü gösterir; her dize ve akış şifrelidir (kullanıcı parolası boş, sahip parolası anatomy)." },
+  { "id": "update", "file": "presets/update.pdf", "en": "Incremental update", "tr": "Artımlı güncelleme",
+    "note_en": "The sample with a revision appended after its %%EOF: a new version of object 7, a one-entry xref section, a trailer whose /Prev points at the first xref, and a second %%EOF.",
+    "note_tr": "Örneğin %%EOF’undan sonra eklenmiş bir düzeltme: 7 numaralı nesnenin yeni sürümü, tek kayıtlı bir xref bölümü, /Prev değeri ilk xref’i gösteren bir trailer ve ikinci bir %%EOF." }
+]

@@ -97,6 +97,9 @@ export function pdf(b: Uint8Array, B: Builder) {
 
   let p = 0;
   let xrefBudget = MAX_XREF_SHOWN;
+  // end of the last object, xref, trailer or startxref, and of the last %%EOF: every revision ends with %%EOF
+  let body = 0;
+  let eof = -1;
   if (at(b, 0, '%PDF-')) {
     B.group(t('Header', 'Başlık'));
     B.add(0, 5, 'sig', t('Signature', 'İmza'), '%PDF-', t('Every PDF file starts with %PDF- followed by the version.', 'Her PDF dosyası %PDF- ve ardından sürümle başlar.'));
@@ -176,6 +179,7 @@ export function pdf(b: Uint8Array, B: Builder) {
         p = e;
       }
       if (p <= s) p = s + 1;
+      body = p;
       continue;
     }
     if (at(b, p, 'xref') && (p + 4 >= n || WS[b[p + 4]!])) {
@@ -214,6 +218,7 @@ export function pdf(b: Uint8Array, B: Builder) {
         if (m < cnt[0]) break;
       }
       if (p <= s) p = s + 1;
+      body = p;
       continue;
     }
     if (at(b, p, 'trailer')) {
@@ -227,6 +232,7 @@ export function pdf(b: Uint8Array, B: Builder) {
         p = ws(de);
         B.add(ds, p - ds, 'str', t('Trailer dictionary', 'Trailer sözlüğü'), snippet(ds, de), t('/Size is the object count, /Root the document catalog, /Info the metadata, /Prev the previous xref after an update.', '/Size nesne sayısı, /Root belge kataloğu, /Info meta veri, /Prev güncelleme sonrası önceki xref.'));
       }
+      body = p;
       continue;
     }
     if (at(b, p, 'startxref')) {
@@ -239,12 +245,14 @@ export function pdf(b: Uint8Array, B: Builder) {
         p = ws(v[1]);
         B.add(ns, p - ns, 'len', t('xref offset', 'xref ofseti'), v[0] + ok(pointsTo(v[0])), t('Byte offset of the last xref table or xref stream object.', 'Son xref tablosunun ya da xref akış nesnesinin byte ofseti.'));
       }
+      body = p;
       continue;
     }
     if (c === 37) {
       p = ws(lineEnd(p));
       if (at(b, s, '%%EOF')) {
         B.group(t('End of file', 'Dosya sonu'));
+        eof = p;
         B.add(s, p - s, 'sig', t('End-of-file marker', 'Dosya sonu işareti'), '%%EOF', t('Ends the file or one incremental update; later bytes belong to an appended update.', 'Dosyayı ya da bir artımlı güncellemeyi bitirir; sonraki byte’lar eklenmiş bir güncellemeye aittir.'));
       } else B.add(s, p - s, 'str', t('Comment', 'Yorum'), snippet(s, p), t('Everything from % to the end of the line is a comment.', '% işaretinden satır sonuna kadar her şey yorumdur.'));
       continue;
@@ -253,4 +261,6 @@ export function pdf(b: Uint8Array, B: Builder) {
     p = lineEnd(p);
     if (p <= s) p = s + 1;
   }
+  // a file cut short loses its last %%EOF first; structure after the last %%EOF is an update that never got one
+  if (p >= n && eof < body) B.short(n);
 }
