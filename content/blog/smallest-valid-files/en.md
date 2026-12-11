@@ -1,6 +1,6 @@
 ---
 title: The smallest valid files, measured for 25 formats
-description: We built minimal files for 25 formats by hand and ran this site's parsers on them. WebAssembly needs 8 bytes, ZIP 22, PNG 67, PDF 298, tar 1,536. Method, table and caveats.
+description: We built minimal files for 25 formats by hand and ran this site's parsers on them: WebAssembly needs 8 bytes, ZIP 22, PNG 67, PDF 298 and tar 1,536.
 date: 2026-12-11
 tags: original data, minimal files, file formats, parsers, measurement
 formats: wasm, gzip, tga, zip, rar, gif, obj, macho, sevenzip, svg, flac, wav, gltf, class, bmp, elf, png, ico, mp3, dds, mp4, pdf, pe, sqlite, tar

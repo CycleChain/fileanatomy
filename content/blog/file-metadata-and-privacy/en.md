@@ -1,6 +1,6 @@
 ---
 title: File metadata and privacy: what your files say about you
-description: Names, dates, software, devices and deleted data hide in fields next to a file's content. Where they sit in JPEG, PNG, PDF, DOCX, ZIP, tar, gzip and executables, with real bytes.
+description: Names, dates, software, devices and deleted data hide next to a file's content: where they sit in JPEG, PNG, PDF, DOCX, ZIP, tar and gzip, with real bytes.
 date: 2026-12-11
 tags: metadata, privacy, exif, xmp, document properties, forensics
 formats: jpeg, png, webp, wav, pdf, docx, zip, gzip, tar, sevenzip, iso, gltf, sqlite, pe, macho

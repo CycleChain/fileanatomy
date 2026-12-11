@@ -1,6 +1,6 @@
 ---
 title: Dosya imzaları: sihirli byte'lar için saha rehberi
-description: Programlar dosya türünü ilk byte'lardan nasıl ayırt eder: 0. ofsetteki ve daha derindeki imzalar, kapsayıcı markaları, çakışmalar, byte sırası ve metin dosyaları, gerçek hex ile.
+description: Programlar dosya türünü ilk byte'lardan nasıl ayırt eder: 0. ofsetteki ve daha derindeki imzalar, kapsayıcı markaları, çakışmalar ve metin dosyaları.
 date: 2026-12-11
 tags: dosya imzaları, sihirli byte'lar, dosya türü tespiti, hex
 formats: png, pdf, zip, elf, pe, macho, class, wasm, tar, iso

@@ -1,6 +1,6 @@
 ---
 title: Compression inside files: Deflate, zlib, gzip and more
-description: Where compressed bytes sit inside PNG, PDF, ZIP, DOCX, gzip and 7z files, how to recognise Deflate, zlib, gzip, LZMA2 and zstd from their headers, and what entropy tells you.
+description: Where compressed bytes sit in PNG, PDF, ZIP, DOCX, gzip and 7z files, how to spot Deflate, zlib, gzip, LZMA2 and zstd by header, and what entropy tells you.
 date: 2026-12-11
 tags: compression, deflate, zlib, gzip, lzma, zstd, entropy
 formats: zip, gzip, png, pdf, docx, sevenzip, blend

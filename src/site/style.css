@@ -463,7 +463,7 @@ body:has(.ask){padding-bottom:132px}
 .prose h2 a{color:inherit;text-decoration:none}
 .prose h3{font-size:19px;margin:28px 0 6px}
 .prose p,.prose ul,.prose ol{margin:12px 0}
-.prose :not(pre)>code{font:.88em 'Geist Mono',ui-monospace,monospace;background:var(--pn);border:1px solid var(--ln);border-radius:4px;padding:1px 5px}
+.prose :not(pre)>code{font:.88em 'Geist Mono',ui-monospace,monospace;background:var(--pn);border:1px solid var(--ln);border-radius:4px;padding:1px 5px;overflow-wrap:anywhere}
 .prose table{border-collapse:collapse;width:100%;font-size:15px;margin:16px 0;display:block;overflow-x:auto}
 .prose th,.prose td{border:1px solid var(--ln);padding:6px 10px;text-align:left}
 .prose th{background:var(--pn)}
@@ -669,6 +669,7 @@ body.drag .cslot{border-color:var(--sel)}
 .idt{padding-top:4px}
 .idt>p{margin:0 0 10px;max-width:80ch}
 .idt textarea{display:block;width:100%;box-sizing:border-box;font:14px/1.5 'Geist Mono',ui-monospace,monospace;padding:8px 10px;border:1px solid var(--ln);border-radius:8px;background:var(--bg);color:var(--ink);margin:0 0 10px;resize:vertical}
+#idt-out{white-space:normal}
 .idl{margin:0;padding-left:20px;font-family:inherit}
 .demo output p{margin:0 0 6px}
 @media(max-width:600px){.dhex{font-size:12px}.dtab{font-size:14px}.dtab th,.dtab td{padding:6px}.dlead{font-size:17px}}

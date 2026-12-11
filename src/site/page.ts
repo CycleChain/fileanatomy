@@ -13,6 +13,7 @@ import { DEFAULT_MODEL, MODELS } from './models';
 import { archiveEntries } from '../core/archive';
 import type { Preset } from '../core/presets';
 import { loadPresets } from './presets';
+import { postFaq } from './blog';
 import type { Post } from './blog';
 import { dictionary, entriesFor, entriesInPost, entryPath, entryTitle, firstSentence, hexBlock, hitPath, identifyData, sectionName, SECTIONS, usedNames } from './dict';
 import type { Entry, Section } from './dict';
@@ -136,6 +137,21 @@ function base(lang: Lang, slug: string, title: string, description: string, ogTy
     },
   };
 }
+
+/** FAQPage for a page's visible FAQ; nothing when it has none. */
+const faqNode = (faq: { q: string; a: string }[], url: string, name: string, lang: Lang, about: string) =>
+  faq.length
+    ? [{
+      '@type': 'FAQPage',
+      '@id': url + '#faq',
+      url,
+      name,
+      inLanguage: locale(lang),
+      isPartOf: { '@id': SITE + '#website' },
+      about: { '@id': about },
+      mainEntity: faq.map((x) => ({ '@type': 'Question', name: x.q, acceptedAnswer: { '@type': 'Answer', text: x.a, author: ORG } })),
+    }]
+    : [];
 
 const crumbs = (items: [string, string][]) => ({
   '@type': 'BreadcrumbList',
@@ -279,17 +295,7 @@ export async function formatPage(lang: Lang, f: Format, bytes: Uint8Array): Prom
     },
     crumbs([['File Anatomy', SITE + pathOf(lang)], [c.name(t), SITE + pathOf(lang, c.key)], [f.name, url]]),
   ];
-  if (faq.length)
-    graph.push({
-      '@type': 'FAQPage',
-      '@id': url + '#faq',
-      url,
-      name: t(`${f.name}: frequently asked questions`, `${f.name}: sık sorulan sorular`),
-      inLanguage: locale(lang),
-      isPartOf: { '@id': SITE + '#website' },
-      about: { '@id': url + '#article' },
-      mainEntity: faq.map((x) => ({ '@type': 'Question', name: x.q, acceptedAnswer: { '@type': 'Answer', text: x.a, author: ORG } })),
-    });
+  graph.push(...faqNode(faq, url, t(`${f.name}: frequently asked questions`, `${f.name}: sık sorulan sorular`), lang, url + '#article'));
   const page = base(lang, f.key, title, description, 'article', graph, t(`Byte structure of a ${f.name} file`, `${f.name} dosyasının byte yapısı`));
   const link = page.link;
   return edge.render('format', {
@@ -374,6 +380,7 @@ export async function postPage(lang: Lang, p: Post): Promise<string> {
       isAccessibleForFree: true,
     },
     crumbs([['File Anatomy', SITE + pathOf(lang)], ['Blog', SITE + pathOf(lang, 'blog')], [p.title, url]]),
+    ...faqNode(postFaq(p), url, t(`${p.title}: frequently asked questions`, `${p.title}: sık sorulan sorular`), lang, url + '#post'),
   ], p.title);
   return edge.render('post', {
     page, ...page,
@@ -405,8 +412,8 @@ const INDEX = {
     title: (t: T) => t('Known byte patterns and a hex identifier · File Anatomy', 'Bilinen byte desenleri ve hex tanıma aracı · File Anatomy'),
     h1: (t: T) => t('Known byte patterns', 'Bilinen byte desenleri'),
     description: (t: T, n: number) => t(
-      `${n} well-known byte values that are not file signatures: CAFEBABE, DEADBEEF, debug heap fills, byte order marks and padding. Paste hex or drop a file to identify it in your browser.`,
-      `Dosya imzası olmayan ${n} bilinen byte değeri: CAFEBABE, DEADBEEF, hata ayıklama heap dolguları, byte sırası işaretleri ve dolgu. Hex yapıştırın ya da bir dosya bırakın; tarayıcınızda tanınsın.`),
+      `${n} well-known byte values that are not file signatures, from CAFEBABE and DEADBEEF to heap fills and byte order marks, plus a hex identifier in your browser.`,
+      `Dosya imzası olmayan ${n} bilinen byte değeri: CAFEBABE, DEADBEEF, heap dolguları ve byte sırası işaretleri; tarayıcınızda çalışan bir hex tanıma aracıyla.`),
   },
   glossary: {
     title: (t: T) => t('Binary file format glossary · File Anatomy', 'İkili dosya formatı sözlüğü · File Anatomy'),

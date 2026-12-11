@@ -1,6 +1,6 @@
 ---
 title: ZIP dosyası neden sondan okunur
-description: ZIP arşivinin içindekiler tablosu dosyanın en sonunda durur. Bu tercih, kendini açan arşivleri, eklenmiş veriyi ve yarım inmiş bir ZIP'in neden çoğu zaman açılamadığını açıklar.
+description: ZIP arşivi içindekiler tablosunu dosyanın en sonunda tutar. Bu, kendini açan arşivleri, eklenmiş veriyi ve yarım bir ZIP'in neden açılamadığını açıklar.
 date: 2026-12-11
 tags: zip, arşivler, merkezi dizin, docx, apk
 formats: zip

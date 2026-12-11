@@ -1,6 +1,6 @@
 ---
 title: Why a ZIP file is read from the end
-description: The table of contents of a ZIP archive sits at the very end of the file. That choice explains self-extracting archives, appended data and why a truncated ZIP often cannot be opened.
+description: A ZIP archive keeps its table of contents at the very end. That explains self-extracting archives, appended data and why a truncated ZIP often cannot be opened.
 date: 2026-12-11
 tags: zip, archives, central directory, docx, apk
 formats: zip

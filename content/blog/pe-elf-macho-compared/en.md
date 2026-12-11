@@ -1,6 +1,6 @@
 ---
 title: PE, ELF and Mach-O compared, byte by byte
-description: Windows, Linux and macOS executables side by side: headers, sections, segments and load commands, entry points, imports, signatures and padding, read from three real samples.
+description: Windows, Linux and macOS executables side by side: headers, sections, segments, load commands, entry points, imports and signatures, from three real samples.
 date: 2026-12-11
 tags: pe, elf, mach-o, executables, loaders, reverse engineering
 formats: pe, elf, macho

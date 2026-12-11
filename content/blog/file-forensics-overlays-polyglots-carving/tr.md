@@ -1,6 +1,6 @@
 ---
 title: Dosya adli analizi: overlay, polyglot ve carving
-description: Bir formatın sonundan sonraki veri, aynı anda iki format olan dosyalar ve ham byte'lardan imzayla kurtarılan dosyalar. Her biri nasıl çalışır, nasıl tespit edilir; gerçek ofsetler ve 396 byte'lık bir PNG+ZIP ile.
+description: Formatın sonundan sonraki veri, aynı anda iki format olan dosyalar ve ham byte'lardan kurtarılan dosyalar: nasıl çalışır ve nasıl tespit edilir.
 date: 2026-12-11
 tags: adli analiz, overlay, polyglot, dosya oyma, sona eklenmiş veri, entropi
 formats: pe, png, zip, sqlite, jpeg, gif, pdf

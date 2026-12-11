@@ -1,6 +1,6 @@
 ---
 title: Chunk, kutu ve atom: kapsayıcı formatlar nasıl çalışır
-description: PNG blokları, RIFF blokları, MP4 kutuları, Matroska öğeleri, Ogg sayfaları, FLAC blokları ve GLB blokları: aynı tür-uzunluk-değer fikri, yedi byte düzeninde, gerçek hex ile.
+description: PNG ve RIFF blokları, MP4 kutuları, Matroska öğeleri, Ogg sayfaları, FLAC ve GLB blokları: tek bir tür-uzunluk-değer fikri, yedi byte düzeninde.
 date: 2026-12-11
 tags: kapsayıcı formatlar, chunk, kutu, atom, riff, ebml, mp4
 formats: png, wav, webp, avi, mp4, mov, avif, mkv, webm, ogg, flac, gltf

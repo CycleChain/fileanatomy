@@ -103,7 +103,11 @@ function signatures(): Omit<Entry, 'hits' | 'page'>[] {
       name: () => label,
       lead: LEAD[slug] ?? ((t: T) => {
         const w = where(off, t);
-        return t(`${w[0]!.toUpperCase() + w.slice(1)}, the bytes ${code} (“${ascii}”) identify ${label} files.`, `${w} ${code} (“${ascii}”) byte’ları ${label} dosyalarını tanımlar.`);
+        // an all-dots preview says nothing, so it is left out
+        const q = /[^.]/.test(ascii) ? ` (“${ascii}”)` : '';
+        const s = t(`${w[0]!.toUpperCase() + w.slice(1)}, the bytes ${code}${q} identify ${label} files`, `${w} ${code}${q} byte’ları ${label} dosyalarını tanımlar`);
+        // a short sentence is a thin meta description; a long one would be cut at 160 characters
+        return s.length < 100 ? s + t(': a reader checks them before anything else.', ': bir okuyucu her şeyden önce bunlara bakar.') : s + '.';
       }),
       more: APART[slug],
       terms: ['magic-number', ...(SIG_TERMS[slug] ?? [])],

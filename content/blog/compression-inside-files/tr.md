@@ -1,6 +1,6 @@
 ---
 title: Dosyaların içinde sıkıştırma: Deflate, zlib, gzip ve dahası
-description: Sıkıştırılmış byte'lar PNG, PDF, ZIP, DOCX, gzip ve 7z dosyalarında nerede durur; Deflate, zlib, gzip, LZMA2 ve zstd başlıklarından nasıl tanınır; entropi ne söyler.
+description: Sıkıştırılmış byte'lar PNG, PDF, ZIP, DOCX, gzip ve 7z dosyalarında nerede durur; Deflate, zlib, gzip, LZMA2 ve zstd başlıklarından nasıl tanınır.
 date: 2026-12-11
 tags: sıkıştırma, deflate, zlib, gzip, lzma, zstd, entropi
 formats: zip, gzip, png, pdf, docx, sevenzip, blend

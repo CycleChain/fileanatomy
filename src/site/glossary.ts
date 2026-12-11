@@ -245,8 +245,8 @@ export const TERMS: Term[] = [
   {
     slug: 'deflate', name: () => 'DEFLATE', also: ['inflate', 'RFC 1951'], see: ['zlib', 'huffman-coding', 'entropy'],
     def: (t) => t(
-      'DEFLATE is the compression method of ZIP, gzip and PNG: LZ77 back-references plus Huffman coding, in blocks whose first three bits say whether they are stored, fixed or dynamic. In a ZIP header it is compression method 08 00.',
-      'DEFLATE, ZIP, gzip ve PNG’nin sıkıştırma yöntemidir: LZ77 geri başvuruları artı Huffman kodlaması; ilk üç biti blokların saklanmış, sabit ya da dinamik olduğunu söyler. Bir ZIP başlığında sıkıştırma yöntemi 08 00’dır.'),
+      'DEFLATE is the compression method of ZIP, gzip and PNG: LZ77 back-references plus Huffman coding, in blocks whose 3-bit header holds a last-block flag and a 2-bit type: stored, fixed or dynamic Huffman. In a ZIP header it is compression method 08 00.',
+      'DEFLATE, ZIP, gzip ve PNG’nin sıkıştırma yöntemidir: LZ77 geri başvuruları artı Huffman kodlaması; 3 bitlik başlığı bir son-blok bayrağı ve 2 bitlik türü (saklanmış, sabit ya da dinamik Huffman) taşıyan bloklarla. Bir ZIP başlığında sıkıştırma yöntemi 08 00’dır.'),
     uses: [{ k: 'gzip', f: /^DEFLATE stream$/ }, ...zips({ f: /^Compression method$/ })],
   },
   {
@@ -287,8 +287,8 @@ export const TERMS: Term[] = [
   {
     slug: 'sync-word', name: (t) => t('Sync word', 'Eşzamanlama sözcüğü (sync word)'), also: ['frame sync', 'sync code'], see: ['magic-number'],
     def: (t) => t(
-      'A sync word is a bit pattern that marks the start of every frame in a stream, so a player can join mid-stream or skip damage: MP3 frames start with 11 set bits (FF Ex or FF Fx), ADTS AAC with FF F1 or FF F9, and FLAC frames with FF F8.',
-      'Eşzamanlama sözcüğü, bir akıştaki her çerçevenin başını işaretleyen bir bit desenidir; oynatıcı akışın ortasından katılabilir ya da hasarı atlayabilir: MP3 çerçeveleri 11 bit 1 ile (FF Ex ya da FF Fx), ADTS AAC FF F1 ya da FF F9 ile, FLAC çerçeveleri FF F8 ile başlar.'),
+      'A sync word is a bit pattern that marks the start of every frame in a stream, so a player can join mid-stream or skip damage: MP3 frames start with 11 set bits (FF Ex or FF Fx), ADTS AAC with FF F1 or FF F9, and FLAC frames with FF F8 (fixed block size) or FF F9 (variable block size).',
+      'Eşzamanlama sözcüğü, bir akıştaki her çerçevenin başını işaretleyen bir bit desenidir; oynatıcı akışın ortasından katılabilir ya da hasarı atlayabilir: MP3 çerçeveleri 11 bit 1 ile (FF Ex ya da FF Fx), ADTS AAC FF F1 ya da FF F9 ile, FLAC çerçeveleri FF F8 (sabit blok boyutu) ya da FF F9 (değişken blok boyutu) ile başlar.'),
     uses: [{ f: /^(Sync word|Sync \/ version \/ layer|Sync code|Capture pattern)$/ }],
   },
   {
@@ -301,8 +301,8 @@ export const TERMS: Term[] = [
   {
     slug: 'page', name: (t) => t('Page', 'Sayfa (page)'), also: ['database page', 'Ogg page'], see: ['b-tree', 'crc-32'],
     def: (t) => t(
-      'A page is a fixed-size or self-delimited unit a format is read and written in. An SQLite database is an array of pages of the size in its header (often 4096), and an Ogg stream is a sequence of pages that each start with 4F 67 67 53 (“OggS”) and carry a CRC-32.',
-      'Sayfa, bir formatın okunup yazıldığı sabit boyutlu ya da kendini sınırlayan birimdir. Bir SQLite veritabanı, başlığındaki boyutta (çoğu zaman 4096) sayfalardan oluşan bir dizidir; bir Ogg akışı ise her biri 4F 67 67 53 (“OggS”) ile başlayan ve bir CRC-32 taşıyan sayfaların dizisidir.'),
+      'A page is a fixed-size or self-delimited unit a format is read and written in, such as a 4096-byte SQLite page or an Ogg page. An SQLite database is an array of pages of the size in its header (often 4096), and an Ogg stream is a sequence of pages that each start with 4F 67 67 53 (“OggS”) and carry a CRC-32.',
+      'Sayfa, bir formatın okunup yazıldığı sabit boyutlu ya da kendini sınırlayan birimdir; 4096 byte’lık bir SQLite sayfası ya da bir Ogg sayfası gibi. Bir SQLite veritabanı, başlığındaki boyutta (çoğu zaman 4096) sayfalardan oluşan bir dizidir; bir Ogg akışı ise her biri 4F 67 67 53 (“OggS”) ile başlayan ve bir CRC-32 taşıyan sayfaların dizisidir.'),
     uses: [{ k: 'sqlite', g: /^Page / }, { k: 'ogg', g: /^Page / }],
   },
   {
@@ -392,8 +392,8 @@ export const TERMS: Term[] = [
   {
     slug: 'uuid', name: (t) => t('UUID / GUID', 'UUID / GUID'), also: ['GUID', 'CLSID'], see: ['endianness'],
     def: (t) => t(
-      'A UUID (GUID on Windows) is a 16-byte identifier. Mach-O stores the build’s UUID in LC_UUID byte for byte, while Windows structures such as MSI CLSIDs store the first three groups little-endian, so the same GUID reads differently in a hex dump.',
-      'UUID (Windows’ta GUID) 16 byte’lık bir kimliktir. Mach-O derlemenin UUID’sini LC_UUID’de byte byte saklar; MSI CLSID’leri gibi Windows yapıları ise ilk üç grubu little-endian saklar; aynı GUID hex dökümünde farklı okunur.'),
+      'A UUID (GUID on Windows) is a 16-byte identifier, written as 32 hex digits in five groups, that names a build, a class or a file system. Mach-O stores the build’s UUID in LC_UUID byte for byte, while Windows structures such as MSI CLSIDs store the first three groups little-endian, so the same GUID reads differently in a hex dump.',
+      'UUID (Windows’ta GUID), beş gruba ayrılmış 32 hex basamakla yazılan ve bir derlemeyi, bir sınıfı ya da bir dosya sistemini adlandıran 16 byte’lık bir kimliktir. Mach-O derlemenin UUID’sini LC_UUID’de byte byte saklar; MSI CLSID’leri gibi Windows yapıları ise ilk üç grubu little-endian saklar; aynı GUID hex dökümünde farklı okunur.'),
     uses: [{ k: 'macho', f: /^uuid$/ }, { k: 'msi', f: /^(Header CLSID|CLSID)$/ }],
   },
 ];

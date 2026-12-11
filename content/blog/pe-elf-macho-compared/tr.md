@@ -1,6 +1,6 @@
 ---
 title: PE, ELF ve Mach-O karşılaştırması, byte byte
-description: Windows, Linux ve macOS çalıştırılabilirleri yan yana: başlıklar, bölümler, segmentler ve yükleme komutları, giriş noktaları, içe aktarımlar, imzalar ve dolgu, üç gerçek örnekten okundu.
+description: Windows, Linux ve macOS çalıştırılabilirleri yan yana: başlıklar, bölümler, segmentler, yükleme komutları, giriş noktaları ve içe aktarımlar, üç örnekten.
 date: 2026-12-11
 tags: pe, elf, mach-o, çalıştırılabilir dosyalar, yükleyiciler, tersine mühendislik
 formats: pe, elf, macho

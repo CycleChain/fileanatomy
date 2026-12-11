@@ -10,7 +10,8 @@ test('every post exists in every language, with valid front matter and known for
   for (const s of slugs) expect(posts.filter((p) => p.slug === s).map((p) => p.lang).sort()).toEqual([...LANGS].sort());
   for (const p of posts) {
     expect(p.date).toMatch(/^\d{4}-\d\d-\d\d$/);
-    expect(p.description.length).toBeLessThan(220);
+    // search results show about 160 characters
+    expect([...p.description].length, `${p.slug}/${p.lang}`).toBeLessThanOrEqual(160);
     for (const k of p.formats) expect(FORMATS.some((f) => f.key === k)).toBe(true);
     for (const h of p.toc) expect(p.html).toContain(`id="${h.id}"`);
   }
@@ -124,4 +125,29 @@ test('the smallest files from the original-data post parse cleanly', async () =>
     expect(m.short, key).toBeUndefined();
     expect(m.fields.some((f) => f.bad || f.cut !== undefined), key).toBe(false);
   }
+});
+
+test('posts with a visible FAQ carry FAQPage JSON-LD with the same questions and answers', async () => {
+  const { postFaq } = await import('../src/site/blog');
+  const { postPage } = await import('../src/site/page');
+  const posts = await loadPosts();
+  for (const lang of LANGS) {
+    const p = posts.find((x) => x.slug === 'file-signatures-guide' && x.lang === lang)!;
+    const faq = postFaq(p);
+    expect(faq.map((x) => x.q)).toEqual((p.md.slice(p.md.lastIndexOf(`## ${FAQ_HEADING[lang]}`)).match(/^### .+\?$/gm) ?? []).map((q) => q.slice(4)));
+    for (const x of faq) expect(x.a.length, x.q).toBeGreaterThan(20);
+    const graph = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(await postPage(lang, p))![1]!)['@graph'] as Record<string, unknown>[];
+    const node = graph.find((x) => x['@type'] === 'FAQPage') as { mainEntity: { name: string; acceptedAnswer: { text: string } }[] };
+    expect(node.mainEntity.map((x) => [x.name, x.acceptedAnswer.text])).toEqual(faq.map((x) => [x.q, x.a]));
+  }
+  // a post without an FAQ gets none
+  const plain = posts.find((x) => x.slug === 'magic-numbers' && x.lang === 'en')!;
+  expect(postFaq(plain)).toEqual([]);
+  expect(await postPage('en', plain)).not.toContain('FAQPage');
+});
+
+test('inline code in posts wraps on narrow screens, and the identify result keeps no template whitespace', async () => {
+  const css = await Bun.file(new URL('../src/site/style.css', import.meta.url)).text();
+  expect(css).toMatch(/\.prose :not\(pre\)>code\{[^}]*overflow-wrap:anywhere/);
+  expect(css).toMatch(/#idt-out\{white-space:normal\}/);
 });

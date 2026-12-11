@@ -1,6 +1,6 @@
 ---
 title: En küçük geçerli dosyalar: 25 format için ölçüm
-description: 25 format için en küçük dosyaları elle yazdık ve bu sitenin ayrıştırıcılarından geçirdik. WebAssembly 8 byte, ZIP 22, PNG 67, PDF 298, tar 1.536 byte. Yöntem, tablo ve uyarılar.
+description: 25 format için en küçük dosyaları elle yazıp bu sitenin ayrıştırıcılarından geçirdik: WebAssembly 8 byte, ZIP 22, PNG 67, PDF 298, tar 1.536 byte.
 date: 2026-12-11
 tags: özgün veri, minimal dosyalar, dosya formatları, ayrıştırıcılar, ölçüm
 formats: wasm, gzip, tga, zip, rar, gif, obj, macho, sevenzip, svg, flac, wav, gltf, class, bmp, elf, png, ico, mp3, dds, mp4, pdf, pe, sqlite, tar

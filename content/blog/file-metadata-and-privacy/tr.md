@@ -1,6 +1,6 @@
 ---
 title: Dosya meta verisi ve gizlilik: dosyalar sizi nasıl anlatır
-description: Adlar, tarihler, yazılımlar, cihazlar ve silinmiş veri dosya içeriğinin yanındaki alanlarda saklanır. JPEG, PNG, PDF, DOCX, ZIP, tar, gzip ve programlarda nerede durdukları, gerçek byte'larla.
+description: Adlar, tarihler, yazılımlar, cihazlar ve silinmiş veri dosyanın içeriğinin yanında saklanır: JPEG, PNG, PDF, DOCX, ZIP, tar ve gzip'te nerede durdukları.
 date: 2026-12-11
 tags: meta veri, gizlilik, exif, xmp, belge özellikleri, adli analiz
 formats: jpeg, png, webp, wav, pdf, docx, zip, gzip, tar, sevenzip, iso, gltf, sqlite, pe, macho

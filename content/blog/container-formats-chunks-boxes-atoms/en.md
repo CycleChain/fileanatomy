@@ -1,6 +1,6 @@
 ---
 title: Chunks, boxes and atoms: how container formats work
-description: PNG chunks, RIFF chunks, MP4 boxes, Matroska elements, Ogg pages, FLAC blocks and GLB chunks: the same type-length-value idea in seven byte layouts, with real hex.
+description: PNG and RIFF chunks, MP4 boxes, Matroska elements, Ogg pages, FLAC blocks and GLB chunks: one type-length-value idea in seven byte layouts, with real hex.
 date: 2026-12-11
 tags: container formats, chunks, boxes, atoms, riff, ebml, mp4
 formats: png, wav, webp, avi, mp4, mov, avif, mkv, webm, ogg, flac, gltf

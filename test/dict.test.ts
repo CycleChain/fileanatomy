@@ -3,7 +3,7 @@ import { LANGS, translator } from '../src/core/i18n';
 import { FORMATS } from '../src/formats';
 import { MAGIC } from '../src/core/carve';
 import { adler32, decode, parseHex, varint } from '../src/site/decode';
-import { dictionary, entryPath, entryTitle, SECTIONS, sigSlug } from '../src/site/dict';
+import { dictionary, entryPath, entryTitle, firstSentence, SECTIONS, sigSlug } from '../src/site/dict';
 import type { Entry } from '../src/site/dict';
 import { identify } from '../src/site/identify';
 import { PATTERNS } from '../src/site/patterns';
@@ -189,4 +189,67 @@ test.skipIf(!(await Bun.file(SITEMAP).exists()))('the built sitemap lists every 
         expect(row).toContain('hreflang="x-default"');
         expect(row).toContain('hreflang="tr"');
       }
+});
+
+test('review fixes: identify tool, hex parser and decoders', async () => {
+  const d = await dictionary();
+  const data = identifyData(d, 'en');
+  const sigs = (b: Uint8Array, whole = true) => identify(b, data, whole).filter((h) => h.kind === 'sig');
+  // 00 00 01 00 is the integer 256 inside binaries, not an icon
+  const elf = d.sample('elf').bytes;
+  expect(sigs(elf).map((h) => h.name)).not.toContain('ICO');
+  expect(sigs(parseHex('00 00 01 00 01 00 10 10'))).toMatchObject([{ name: 'ICO', at: 0, home: true }]);
+  // the end-of-central-directory record of an ordinary ZIP is the pattern, not a second ZIP signature
+  const zip = identify(d.sample('zip').bytes, data, true);
+  expect(zip.filter((h) => h.kind === 'sig' && !h.home)).toEqual([]);
+  expect(zip.some((h) => h.p.includes('zip-end-of-central-directory'))).toBe(true);
+  // CA FE BA BE with a small count after it is a Mach-O universal binary, not a Java class
+  expect(identify(parseHex('CA FE BA BE 00 00 00 02'), data, false).map((h) => h.name)).toEqual(['CAFEBABE']);
+  expect(identify(parseHex('CA FE BA BE 00 00 00 34'), data, false).map((h) => h.name)).toContain('Java class');
+  // unpadded 0x literals and single digits are one byte each
+  expect([...parseHex('0x1,0x2,0x3')]).toEqual([1, 2, 3]);
+  expect([...parseHex('1 2 3 4')]).toEqual([1, 2, 3, 4]);
+  expect([...parseHex('\\x89\\x50')]).toEqual([0x89, 0x50]);
+  expect([...parseHex('89504e47 0d0a')]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]);
+  expect(identify(parseHex('0x89,0x50,0x4e,0x47,0xd,0xa,0x1a,0xa'), data, false).map((h) => h.name)).toContain('PNG');
+  // LEB128: past 10 bytes is too long, not unfinished; a 10-byte value above 64 bits is flagged
+  expect(decode('leb128', '80 80 80 80 80 80 80 80 80 80 01', false)).toEqual(['Longer than 10 bytes: more than 64 bits.']);
+  expect(decode('leb128', '80 80 80', true)).toEqual(['Bitmemiş: her byte’ın üst biti 1.']);
+  expect(decode('leb128', 'FF FF FF FF FF FF FF FF FF 7F', false)[0]).toContain('Over 64 bits');
+  expect(decode('leb128', 'FF FF FF FF FF FF FF FF FF 01', false)[0]).toBe('Unsigned LEB128: 18446744073709551615');
+  // DOS date/time: impossible fields are not shown as a timestamp
+  expect(decode('dosdate', 'FF FF FF FF', false)).toEqual(['Not a valid DOS date/time: a field is out of range.']);
+  expect(decode('dosdate', '00 00 00 00', true)[0]).toContain('Geçerli bir DOS tarihi/saati değil');
+});
+
+test('review fixes: dictionary text', async () => {
+  const d = await dictionary();
+  // signature and term leads are full meta descriptions, and an all-dots ASCII preview is left out
+  for (const lang of LANGS) {
+    const t = translator(lang);
+    for (const e of [...d.magic, ...d.glossary]) expect(firstSentence(e.lead(t)).length, `${lang} ${e.slug}`).toBeGreaterThanOrEqual(70);
+  }
+  expect(d.get('magic', '1f-8b')!.lead(en)).not.toContain('(“..”)');
+  // the Blender entry describes the 17-byte header its own sample has
+  const blend = d.get('magic', '42-4c-45-4e')!;
+  expect(new TextDecoder().decode(d.sample('blend').bytes.subarray(0, 13))).toBe('BLENDER17-01v');
+  expect(blend.more!(en)).toContain('BLENDER17-01v');
+  expect(blend.more!(tr)).toContain('BLENDER17-01v');
+  // DEFLATE: the first header bit is BFINAL; FLAC frames start FF F8 or FF F9
+  for (const t of [en, tr]) {
+    expect(d.get('glossary', 'deflate')!.lead(t)).toMatch(/last-block|son-blok/);
+    expect(d.get('glossary', 'sync-word')!.lead(t)).toContain('FF F8 (');
+    expect(d.get('glossary', 'sync-word')!.lead(t)).toMatch(/FF F9 \((variable|değişken)/);
+  }
+});
+
+test('review fixes: llms.txt lists the blog and dictionaries as H2 links', async () => {
+  const { siteLlms } = await import('../src/site/llms');
+  const d = await dictionary();
+  for (const lang of LANGS) {
+    const md = siteLlms(lang, d);
+    const ref = md.slice(md.indexOf('\n## '), md.indexOf('\n## ', md.indexOf('\n## ') + 1));
+    expect(ref).toMatch(lang === 'tr' ? /^\n## Başvuru/ : /^\n## Reference/);
+    for (const s of ['blog', ...SECTIONS]) expect(ref).toContain(`](https://fileanatomy.com/${lang === 'en' ? '' : lang + '/'}${s}/llms.txt)`);
+  }
 });

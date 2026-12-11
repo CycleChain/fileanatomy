@@ -1,6 +1,6 @@
 ---
 title: File signatures: a field guide to magic bytes
-description: How programs tell file types apart from their first bytes: signatures at offset 0 and deeper, container brands, collisions, byte order and text files, with real hex.
+description: How programs tell file types apart from their first bytes: signatures at offset 0 and deeper, container brands, collisions and text files, with real hex.
 date: 2026-12-11
 tags: file signatures, magic bytes, file type detection, hex
 formats: png, pdf, zip, elf, pe, macho, class, wasm, tar, iso

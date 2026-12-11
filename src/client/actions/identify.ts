@@ -3,7 +3,7 @@
 import type { Context } from 'cyclewire';
 import { esc } from '../../core/bytes';
 import { parseHex } from '../../site/decode';
-import { identify } from '../../site/identify';
+import { ID_COUNT, ID_MAX, identify } from '../../site/identify';
 import type { IdData, IdHit } from '../../site/identify';
 import { pathOf } from '../../site/paths';
 import type { Lang } from '../../core/i18n';
@@ -14,19 +14,21 @@ const root = () => document.body.dataset.root ?? './';
 let data: IdData | null = null;
 const load = () => (data ??= JSON.parse(document.getElementById('idata')!.textContent!) as IdData);
 
-function show(hits: IdHit[], size: number, format?: { name: string; key: string } | null) {
+/** `format` is set (null or a match) when the bytes came from a file. */
+export function show(hits: IdHit[], size: number, format?: { name: string; key: string } | null) {
   const out = document.getElementById('idt-out');
   if (!out) return;
   const li = (h: IdHit) =>
     `<li><a href="${esc(root() + h.p)}">${esc(h.name)}</a> · ${h.kind === 'sig' ? L('signature', 'imza') : L('pattern', 'desen')} · ${L('offset', 'ofset')} ${h.at}${
       h.kind === 'sig' && !h.home ? ' ' + L('(inside the bytes, not where the format puts it)', '(byte’ların içinde, formatın koyduğu yerde değil)') : ''
-    }${h.count > 1 ? ` · ${h.count.toLocaleString(lang() === 'tr' ? 'tr-TR' : 'en-US')} ${L('times', 'kez')}` : ''}</li>`;
+    }${h.count > 1 ? ` · ${h.count.toLocaleString(lang() === 'tr' ? 'tr-TR' : 'en-US')}${h.count >= ID_COUNT ? '+' : ''} ${L('times', 'kez')}` : ''}</li>`;
   const head = format
     ? `<p>${L('Parser match', 'Ayrıştırıcı eşleşmesi')}: <a href="${esc(root() + pathOf(lang(), format.key))}">${esc(format.name)}</a></p>`
     : '';
+  const cut = size > ID_MAX ? `<p class="mu">${L(`Only the first ${ID_MAX >> 20} MB was searched.`, `Yalnızca ilk ${ID_MAX >> 20} MB tarandı.`)}</p>` : '';
   out.innerHTML = !size
-    ? `<p>${L('Type some bytes in hex.', 'Hex olarak birkaç byte yazın.')}</p>`
-    : head + (hits.length ? `<ul class="idl">${hits.map(li).join('')}</ul>` : `<p>${L('No known signature or pattern in these bytes.', 'Bu byte’larda bilinen bir imza ya da desen yok.')}</p>`);
+    ? `<p>${format === undefined ? L('Type some bytes in hex.', 'Hex olarak birkaç byte yazın.') : L('This file is empty.', 'Bu dosya boş.')}</p>`
+    : head + cut + (hits.length ? `<ul class="idl">${hits.map(li).join('')}</ul>` : `<p>${L('No known signature or pattern in these bytes.', 'Bu byte’larda bilinen bir imza ya da desen yok.')}</p>`);
 }
 
 export function typed({ element }: Context) {

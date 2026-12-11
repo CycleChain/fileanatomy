@@ -61,6 +61,16 @@ async function render(md: string): Promise<[string, Post['toc']]> {
   return [html, toc];
 }
 
+/** The visible FAQ at the end of a post ("## Frequently asked questions" with "### question" headings),
+ * as plain-text question/answer pairs read from the rendered HTML; empty when the post has none. */
+export function postFaq(p: Post): { q: string; a: string }[] {
+  const h = p.toc.find((x) => /^(Frequently asked questions|Sık sorulan sorular)$/.test(x.text));
+  if (!h) return [];
+  const text = (s: string) => unescape(s.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
+  const faq = p.html.slice(p.html.indexOf(`<h2 id="${h.id}">`)).replace(/^<h2[\s\S]*?<\/h2>/, '').split(/<h2[\s>]/)[0]!;
+  return [...faq.matchAll(/<h3>([\s\S]*?)<\/h3>([\s\S]*?)(?=<h3>|$)/g)].map(([, q, a]) => ({ q: text(q!), a: text(a!) })).filter((x) => x.q && x.a);
+}
+
 /** Every post in every language, newest first. A post must exist in all languages so hreflang pairs resolve. */
 export async function loadPosts(): Promise<Post[]> {
   const out: Post[] = [];

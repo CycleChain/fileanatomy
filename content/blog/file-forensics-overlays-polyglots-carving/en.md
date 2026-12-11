@@ -1,6 +1,6 @@
 ---
 title: File forensics: overlays, polyglots and carving
-description: Data after a format's end, files that are two formats at once, and files recovered from raw bytes by signature. How each works, how to detect it, with real offsets and a 396-byte PNG+ZIP.
+description: Data after a format's end, files that are two formats at once, and files carved from raw bytes: how each works and how to detect it, with a 396-byte PNG+ZIP.
 date: 2026-12-11
 tags: forensics, overlay, polyglot, file carving, appended data, entropy
 formats: pe, png, zip, sqlite, jpeg, gif, pdf

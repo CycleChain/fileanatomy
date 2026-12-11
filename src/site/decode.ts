@@ -2,12 +2,18 @@
 import { crc32js } from '../core/bytes';
 import type { Demo } from './glossary';
 
-/** Hex typed by hand: "89 50 4E 47", "0x89,0x50", "89504e47". An odd last digit is dropped. */
+/** Hex typed by hand: "89 50 4E 47", "0x89,0xd,0xa", "\x89\x50", "89504e47". Separated tokens of one or two
+ * digits are one byte each; longer runs are read in pairs, and an odd last digit of a run is dropped. */
 export function parseHex(s: string): Uint8Array {
-  const d = s.replace(/0x/gi, '').replace(/[^0-9a-f]/gi, '');
-  const b = new Uint8Array(d.length >> 1);
-  for (let i = 0; i < b.length; i++) b[i] = parseInt(d.slice(i * 2, i * 2 + 2), 16);
-  return b;
+  const out: number[] = [];
+  for (const tok of s.split(/0x|[^0-9a-f]+/i)) {
+    if (tok.length <= 2) {
+      if (tok) out.push(parseInt(tok, 16));
+      continue;
+    }
+    for (let i = 0; i + 1 < tok.length; i += 2) out.push(parseInt(tok.slice(i, i + 2), 16));
+  }
+  return Uint8Array.from(out);
 }
 
 export const hexOf = (b: Uint8Array) => [...b].map((v) => v.toString(16).padStart(2, '0').toUpperCase()).join(' ');
@@ -74,8 +80,10 @@ export function decode(kind: Demo, input: string, tr: boolean): string[] {
     case 'leb128': {
       const r = varint(b);
       const v = varint(b, true);
+      if (!r.done && r.n < b.length) return [L('Longer than 10 bytes: more than 64 bits.', '10 byte’tan uzun: 64 bitten fazla.')];
       if (!r.done) return [L('Unfinished: every byte has its top bit set.', 'Bitmemiş: her byte’ın üst biti 1.')];
       return [
+        ...(r.u >> 64n ? [L('Over 64 bits: too large for a 64-bit LEB128.', '64 bitten büyük: 64 bitlik bir LEB128’e sığmaz.')] : []),
         `${L('Unsigned LEB128', 'İşaretsiz LEB128')}: ${r.u}`,
         `${L('Signed LEB128', 'İşaretli LEB128')}: ${sleb128(b)}`,
         `VLQ (${L('big end first', 'büyük uç önce')}): ${v.u}`,
@@ -111,7 +119,9 @@ export function decode(kind: Demo, input: string, tr: boolean): string[] {
       const tm = b[0]! | (b[1]! << 8);
       const dt = b[2]! | (b[3]! << 8);
       const p = (v: number) => String(v).padStart(2, '0');
-      return [`${L('Date', 'Tarih')}: ${1980 + (dt >> 9)}-${p((dt >> 5) & 15)}-${p(dt & 31)}`, `${L('Time', 'Saat')}: ${p(tm >> 11)}:${p((tm >> 5) & 63)}:${p((tm & 31) * 2)}`];
+      const [mo, d, h, mi, s2] = [(dt >> 5) & 15, dt & 31, tm >> 11, (tm >> 5) & 63, tm & 31];
+      if (mo < 1 || mo > 12 || d < 1 || h > 23 || mi > 59 || s2 > 29) return [L('Not a valid DOS date/time: a field is out of range.', 'Geçerli bir DOS tarihi/saati değil: bir alan aralık dışında.')];
+      return [`${L('Date', 'Tarih')}: ${1980 + (dt >> 9)}-${p(mo)}-${p(d)}`, `${L('Time', 'Saat')}: ${p(h)}:${p(mi)}:${p(s2 * 2)}`];
     }
   }
 }

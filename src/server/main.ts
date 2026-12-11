@@ -3,12 +3,14 @@ import { resolve } from 'node:path';
 import pkg from '../../package.json';
 import { handle, MAX_BYTES } from './mcp';
 import { fileReport, readReport, REPORT_MAX_FILE } from './report';
+import { rowIds, rowRedirect } from './rows';
 import { loadSite, serve } from './static';
 
 const ROOT = resolve('dist');
 /** Seconds Cloudflare may keep pages and other unhashed files; deploys purge it. */
 const EDGE_TTL = Number(process.env.EDGE_TTL ?? 600);
 const SITE_FILES = await loadSite(ROOT, EDGE_TTL);
+const ROWS = rowIds(SITE_FILES);
 /** Samples used to sit at samples/<file>; they moved to samples/<format>/<file>, so old links redirect. */
 const OLD_SAMPLES = new Map([...SITE_FILES.keys()].filter((k) => /^samples\/[^/]+\/[^/]+$/.test(k)).map((k) => ['samples/' + k.split('/')[2], k]));
 const port = Number(process.env.PORT ?? 4173);
@@ -119,8 +121,8 @@ const server = Bun.serve({
     if (moved && !moved.endsWith('.ksy') && !moved.endsWith('.hexpat')) return Response.redirect('/' + moved, 301);
     if (SITE_FILES.has(path + '/index.html')) return Response.redirect(url.pathname + '/' + url.search, 301); // /png → /png/
     // a dictionary entry without its own page (no sample shows it yet) is a row on its section's index
-    const row = /^((?:tr\/)?(?:magic|pattern|glossary)\/)([a-z0-9-]+)\/?$/.exec(path);
-    if (row && SITE_FILES.has(row[1] + 'index.html')) return Response.redirect(`/${row[1]}#${row[2]}`, 302);
+    const row = rowRedirect(path, ROWS);
+    if (row) return Response.redirect(row, 302);
     return new Response('Not found', { status: 404 });
   },
 });

@@ -22,6 +22,8 @@ export interface IdHit {
 
 /** Bytes searched for patterns and stray signatures; past this, only the first part is searched. */
 export const ID_MAX = 16 << 20;
+/** Pattern occurrences are counted up to this; a count that reaches it means "at least". */
+export const ID_COUNT = 10_000;
 const bytes = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (x) => parseInt(x, 16));
 
 function find(b: Uint8Array, n: Uint8Array, from: number, end: number) {
@@ -32,16 +34,23 @@ function find(b: Uint8Array, n: Uint8Array, from: number, end: number) {
   return -1;
 }
 
+/** CA FE BA BE is a Java class only with a major version of 45 or more (u16 BE at +6); a Mach-O universal
+ * binary has the same 4 bytes followed by a small architecture count. Too few bytes to tell: keep it. */
+const javaOk = (b: Uint8Array, h: string, o: number) => h !== 'cafebabe' || o + 8 > b.length || ((b[o + 6]! << 8) | b[o + 7]!) >= 45;
+
 /** `whole` says b is a whole file, so signatures counted from the end are checked too. */
 export function identify(b: Uint8Array, d: IdData, whole: boolean): IdHit[] {
   const end = Math.min(b.length, ID_MAX);
   const out: IdHit[] = [];
+  const patHex = new Set(d.pats.flatMap((p) => p.h));
   for (const s of d.sigs) {
     const n = bytes(s.h);
     const o = s.o < 0 ? (whole ? b.length + s.o : -1) : s.o;
-    if (o >= 0 && o + n.length <= b.length && find(b, n, o, o + n.length) === o) out.push({ kind: 'sig', name: s.n, at: o, count: 1, home: true, p: s.p });
-    // elsewhere only for signatures long enough not to turn up by chance
-    else if (n.length >= 4) {
+    if (o >= 0 && o + n.length <= b.length && find(b, n, o, o + n.length) === o && javaOk(b, s.h, o)) out.push({ kind: 'sig', name: s.n, at: o, count: 1, home: true, p: s.p });
+    // Elsewhere only for signatures that will not turn up by chance: 4+ bytes with 3+ of them non-zero
+    // (ICO's 00 00 01 00 is just the 32-bit integer 256), and not bytes a pattern already reports
+    // (PK 05 06 ends every ZIP; the pattern names it).
+    else if (n.length >= 4 && n.filter((v) => v).length >= 3 && !patHex.has(s.h)) {
       const i = find(b, n, 0, end);
       if (i >= 0) out.push({ kind: 'sig', name: s.n, at: i, count: 1, home: false, p: s.p });
     }
@@ -55,8 +64,8 @@ export function identify(b: Uint8Array, d: IdData, whole: boolean): IdHit[] {
         if (find(b, n, 0, n.length) === 0 && first < 0) (first = 0), (count = 1);
         continue;
       }
-      // shortcut: counting stops at 10,000, enough to say a run is common
-      for (let i = find(b, n, 0, end); i >= 0 && count < 10_000; i = find(b, n, i + n.length, end)) {
+      // shortcut: counting stops at ID_COUNT, enough to say a run is common; the page shows it as "10,000+"
+      for (let i = find(b, n, 0, end); i >= 0 && count < ID_COUNT; i = find(b, n, i + n.length, end)) {
         if (first < 0 || i < first) first = i;
         count++;
       }
