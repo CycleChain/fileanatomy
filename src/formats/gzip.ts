@@ -2,7 +2,7 @@ import { by, crc32, hx, inflate, INFLATE_MAX, reader } from '../core/bytes';
 import type { Int } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { seq } from '../core/model';
-import type { Builder } from '../core/model';
+import type { Bit, Builder } from '../core/model';
 
 const OS: Record<number, string> = { 0: 'FAT (MS-DOS)', 1: 'Amiga', 2: 'VMS', 3: 'Unix', 4: 'VM/CMS', 5: 'Atari TOS', 6: 'HPFS (OS/2)', 7: 'Macintosh', 8: 'Z-System', 9: 'CP/M', 10: 'TOPS-20', 11: 'NTFS', 12: 'QDOS', 13: 'Acorn RISC OS' };
 const btype = (t: T): Record<number, string> => ({ 0: t('stored', 'sıkıştırmasız'), 1: t('fixed Huffman', 'sabit Huffman'), 2: t('dynamic Huffman', 'dinamik Huffman'), 3: t('invalid', 'geçersiz') });
@@ -26,6 +26,22 @@ export function gzip(b: Uint8Array, B: Builder) {
   const mtime = (x: Int) => (Number(x) ? new Date(Number(x) * 1000).toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : t('0 · not set', '0 · belirtilmemiş'));
   const xfl = (x: Int) => x + ({ 2: t(' · maximum compression', ' · en yüksek sıkıştırma'), 4: t(' · fastest compression', ' · en hızlı sıkıştırma') }[Number(x)] ?? '');
 
+  // RFC 1952 section 2.3.1; bits 5 to 7 are reserved
+  const FL = t('Flags (FLG)', 'Bayraklar (FLG)');
+  const FLG: Bit[] = [
+    { at: 0, name: 'FTEXT', desc: t('The data is probably ASCII text; only a hint.', 'Veri büyük olasılıkla ASCII metin; yalnızca bir ipucu.') },
+    { at: 1, name: 'FHCRC', desc: t('A CRC-16 of the header comes before the compressed data.', 'Sıkıştırılmış veriden önce başlığın CRC-16’sı gelir.') },
+    { at: 2, name: 'FEXTRA', desc: t('An extra field with subfields follows the header.', 'Başlıktan sonra alt alanlı bir ek alan gelir.') },
+    { at: 3, name: 'FNAME', desc: t('A zero-terminated original file name follows.', 'Sıfırla biten özgün dosya adı gelir.') },
+    { at: 4, name: 'FCOMMENT', desc: t('A zero-terminated comment follows.', 'Sıfırla biten bir yorum gelir.') },
+  ];
+  // seq adds the flags byte, so its bits are attached as it is added
+  const S: Builder = { ...B, add: (o, n, k, name, val, desc) => {
+    const e = B.add(o, n, k, name, val, desc);
+    if (name === FL) B.bits(FLG);
+    return e;
+  } };
+
   // members follow each other (cat a.gz b.gz, BGZF); after the last one, zeros are padding and anything else appended data
   for (let q = 0, k = 1; q >= 0 && b[q] === 0x1f && b[q + 1] === 0x8b; k++) q = member(q, k);
 
@@ -33,10 +49,10 @@ export function gzip(b: Uint8Array, B: Builder) {
   function member(q: number, k: number) {
     const g = (s: string) => (k > 1 ? `${s} ${k}` : s);
     B.group(g(t('Member header', 'Üye başlığı')));
-    const v = seq(r, B, q, [
+    const v = seq(r, S, q, [
       ['id', 2, 'sig', t('Signature (ID1 ID2)', 'İmza (ID1 ID2)'), () => '1F 8B', t('Fixed bytes 0x1F 0x8B that mark a gzip member (RFC 1952).', 'Bir gzip üyesini işaretleyen sabit 0x1F 0x8B byte’ları (RFC 1952).')],
       ['cm', 1, 'hdr', t('Compression method (CM)', 'Sıkıştırma yöntemi (CM)'), (x) => x + (Number(x) === 8 ? ' · deflate' : t(' · reserved', ' · ayrılmış')), t('8 is DEFLATE; 0–7 are reserved.', '8 DEFLATE demektir; 0–7 ayrılmıştır.')],
-      ['fl', 1, 'hdr', t('Flags (FLG)', 'Bayraklar (FLG)'), flags, t('Bit 0 text hint, bit 1 header CRC, bit 2 extra field, bit 3 file name, bit 4 comment; bits 5–7 must be zero.', 'Bit 0 metin ipucu, bit 1 başlık CRC’si, bit 2 ek alan, bit 3 dosya adı, bit 4 yorum; bit 5–7 sıfır olmalı.')],
+      ['fl', 1, 'hdr', FL, flags, t('Bit 0 text hint, bit 1 header CRC, bit 2 extra field, bit 3 file name, bit 4 comment; bits 5–7 must be zero.', 'Bit 0 metin ipucu, bit 1 başlık CRC’si, bit 2 ek alan, bit 3 dosya adı, bit 4 yorum; bit 5–7 sıfır olmalı.')],
       ['mt', 4, 'hdr', t('Modification time (MTIME)', 'Değişiklik zamanı (MTIME)'), mtime, t('Unix time of the original file (little-endian); 0 means no time stamp.', 'Özgün dosyanın Unix zamanı (little-endian); 0 zaman damgası olmadığını gösterir.')],
       ['xf', 1, 'hdr', t('Extra flags (XFL)', 'Ek bayraklar (XFL)'), xfl, t('Hint from the compressor: 2 slowest/best, 4 fastest.', 'Sıkıştırıcının ipucu: 2 en yavaş/en iyi, 4 en hızlı.')],
       ['os', 1, 'hdr', t('Operating system (OS)', 'İşletim sistemi (OS)'), (x) => x + ' · ' + (OS[Number(x)] ?? t('unknown', 'bilinmiyor')), t('File system on which compression took place; 255 means unknown.', 'Sıkıştırmanın yapıldığı dosya sistemi; 255 bilinmiyor demektir.')],
