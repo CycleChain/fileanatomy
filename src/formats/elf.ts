@@ -2,7 +2,7 @@ import { by, hx, reader } from '../core/bytes';
 import type { Int } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { seq } from '../core/model';
-import type { Builder, Spec } from '../core/model';
+import type { Bit, Builder, Spec } from '../core/model';
 
 const et = (t: T): Record<number, string> => ({ 0: 'NONE', 1: t('REL · relocatable object', 'REL · yeniden konumlanabilir nesne'), 2: t('EXEC · executable', 'EXEC · çalıştırılabilir'), 3: t('DYN · shared object or PIE', 'DYN · paylaşımlı nesne ya da PIE'), 4: t('CORE · core dump', 'CORE · bellek dökümü') });
 const EM: Record<number, string> = { 3: 'x86', 8: 'MIPS', 20: 'PowerPC', 21: 'PowerPC64', 40: 'ARM', 62: 'x86-64', 183: 'AArch64', 243: 'RISC-V', 247: 'BPF', 258: 'LoongArch' };
@@ -35,6 +35,25 @@ const shFlags = (x: Int) => {
   const f = Number(x);
   return (f & 1 ? 'W' : '') + (f & 2 ? 'A' : '') + (f & 4 ? 'X' : '') || '0';
 };
+
+const segBits = (t: T): Bit[] => [
+  { at: 0, name: 'PF_X', desc: t('The segment is executable.', 'Segment çalıştırılabilir.') },
+  { at: 1, name: 'PF_W', desc: t('The segment is writable.', 'Segment yazılabilir.') },
+  { at: 2, name: 'PF_R', desc: t('The segment is readable.', 'Segment okunabilir.') },
+];
+const secBits = (t: T): Bit[] => [
+  { at: 0, name: 'SHF_WRITE', desc: t('Writable at run time.', 'Çalışma anında yazılabilir.') },
+  { at: 1, name: 'SHF_ALLOC', desc: t('Occupies memory while the program runs.', 'Program çalışırken bellekte yer kaplar.') },
+  { at: 2, name: 'SHF_EXECINSTR', desc: t('Holds executable machine instructions.', 'Çalıştırılabilir makine komutları taşır.') },
+  { at: 4, name: 'SHF_MERGE', desc: t('Equal entries may be merged to remove duplicates.', 'Eşit kayıtlar tekrarı gidermek için birleştirilebilir.') },
+  { at: 5, name: 'SHF_STRINGS', desc: t('Holds NUL-terminated strings.', 'NUL ile biten string’ler taşır.') },
+  { at: 6, name: 'SHF_INFO_LINK', desc: t('sh_info holds a section index.', 'sh_info bir bölüm indeksi tutar.') },
+  { at: 7, name: 'SHF_LINK_ORDER', desc: t('Keep the order of the section named in sh_link.', 'sh_link’teki bölümün sırası korunur.') },
+  { at: 8, name: 'SHF_OS_NONCONFORMING', desc: t('Needs OS-specific processing.', 'İşletim sistemine özgü işlem gerektirir.') },
+  { at: 9, name: 'SHF_GROUP', desc: t('Member of a section group.', 'Bir bölüm grubunun üyesi.') },
+  { at: 10, name: 'SHF_TLS', desc: t('Holds thread-local storage.', 'İş parçacığına özel depolama taşır.') },
+  { at: 11, name: 'SHF_COMPRESSED', desc: t('Data is compressed, starting with a compression header.', 'Veri sıkıştırılmış; bir sıkıştırma başlığıyla başlar.') },
+];
 
 const MAX_PROGRAM_HEADERS = 256;
 const MAX_SECTIONS = 512;
@@ -73,6 +92,8 @@ export function elf(b: Uint8Array, B: Builder) {
     ['shstrndx', 2, 'hdr', 'e_shstrndx', undefined, t('Index of the string table that holds section names.', 'Bölüm adlarını tutan string tablosunun indeksi.')],
   ]);
 
+  // the header, either table or a section's data running past the end of the file: it was cut
+  const tables = h._end - 16 < (c64 ? 48 : 36) ? [b.length + 1] : [Number(h.phoff) + Number(h.phnum) * Number(h.phentsize), Number(h.shoff) ? Number(h.shoff) + Number(h.shnum) * Number(h.shentsize) : 0];
   const phoff = Number(h.phoff);
   const pe = Number(h.phentsize);
   const phnum = Math.min(Number(h.phnum), MAX_PROGRAM_HEADERS);
@@ -92,7 +113,9 @@ export function elf(b: Uint8Array, B: Builder) {
     ];
     const align: Spec[number] = ['al', A, 'len', 'p_align', hx];
     // ELF64 moves p_flags right after p_type for alignment
-    seq(r, B, q, c64 ? [typeField, perms, ...rest, align] : [typeField, ...rest, perms, align]);
+    const head = seq(r, B, q, c64 ? [typeField, perms] : [typeField, ...rest, perms]);
+    if ('f' in head) B.bits(segBits(t), b[5] !== 2);
+    seq(r, B, head._end, c64 ? [...rest, align] : [align]);
   }
 
   const shoff = Number(h.shoff);
@@ -116,10 +139,13 @@ export function elf(b: Uint8Array, B: Builder) {
       if (q + se > b.length) break;
       const n = nameAt(r.u32(q));
       B.group(t(`Section header #${i}`, `Bölüm başlığı #${i}`) + (n ? ' · ' + n : ''));
-      const v = seq(r, B, q, [
+      const head = seq(r, B, q, [
         ['nm', 4, 'str', 'sh_name', (x) => x + (n ? ' → ' + n : ''), t('Offset of the section name inside .shstrtab.', 'Bölüm adının .shstrtab içindeki ofseti.')],
         ['t', 4, 'hdr', 'sh_type', (x) => SHT[Number(x)] ?? hx(x)],
         ['f', A, 'hdr', 'sh_flags', shFlags, t('W writable, A occupies memory, X executable.', 'W yazılabilir, A bellekte yer kaplar, X çalıştırılabilir.')],
+      ]);
+      if ('f' in head) B.bits(secBits(t), b[5] !== 2);
+      const v = { ...head, ...seq(r, B, head._end, [
         ['ad', A, 'len', 'sh_addr', hx],
         ['o', A, 'len', 'sh_offset', hx],
         ['sz', A, 'len', 'sh_size', by],
@@ -127,11 +153,12 @@ export function elf(b: Uint8Array, B: Builder) {
         ['in', 4, 'hdr', 'sh_info'],
         ['al', A, 'len', 'sh_addralign', String],
         ['es', A, 'len', 'sh_entsize', by],
-      ]);
+      ]) };
       const type = Number(v.t);
       if (type !== 8 && type !== 0 && Number(v.sz) > 0) sections.push([Number(v.o), Number(v.sz), n || '#' + i, type]);
     }
   }
+  if (Math.max(...tables, ...sections.map(([o, n]) => o + n)) > b.length) B.short(b.length);
   for (const [o, n, sec, type] of sections) {
     B.group(t('Section contents · ', 'Bölüm içeriği · ') + sec);
     const val = type === 3 ? r.str(o, n).split('\0').filter(Boolean).join(' · ') : by(n);

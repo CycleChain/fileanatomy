@@ -2,7 +2,7 @@ import { by, hx, reader } from '../core/bytes';
 import type { Int, Reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { seq } from '../core/model';
-import type { Builder, Spec } from '../core/model';
+import type { Bit, Builder, Spec } from '../core/model';
 
 const CPU: Record<number, string> = { 7: 'x86', 0x01000007: 'x86-64', 12: 'ARM', 0x0100000c: 'ARM64', 0x0200000c: 'ARM64_32', 18: 'PowerPC', 0x01000012: 'PowerPC64' };
 const FILETYPE: Record<number, string> = { 1: 'OBJECT', 2: 'EXECUTE', 3: 'FVMLIB', 4: 'CORE', 5: 'PRELOAD', 6: 'DYLIB', 7: 'DYLINKER', 8: 'BUNDLE', 9: 'DYLIB_STUB', 10: 'DSYM', 11: 'KEXT_BUNDLE', 12: 'FILESET' };
@@ -35,6 +35,94 @@ const sectionDesc = (t: T): Record<string, string> => ({
   __la_symbol_ptr: t('Lazily bound symbol pointers.', 'Tembel bağlanan sembol işaretçileri.'),
 });
 
+/** Named bits from [mask, name, English, Turkish] rows; the bit index is the mask's position. */
+const bitsOf = (t: T, rows: [number, string, string, string][]): Bit[] => rows.map(([m, name, en, tr]) => ({ at: 31 - Math.clz32(m), name, desc: t(en, tr) }));
+// <mach-o/loader.h>
+const mhBits = (t: T) =>
+  bitsOf(t, [
+    [1, 'MH_NOUNDEFS', 'No undefined references.', 'Tanımsız referans yok.'],
+    [2, 'MH_INCRLINK', 'Output of an incremental link.', 'Artımlı bağlamanın çıktısı.'],
+    [4, 'MH_DYLDLINK', 'Input for the dynamic linker; cannot be statically linked again.', 'Dinamik bağlayıcının girdisi; yeniden statik bağlanamaz.'],
+    [8, 'MH_BINDATLOAD', 'Bind undefined references at load time.', 'Tanımsız referanslar yükleme anında bağlanır.'],
+    [0x10, 'MH_PREBOUND', 'Undefined references are prebound.', 'Tanımsız referanslar önceden bağlanmış.'],
+    [0x20, 'MH_SPLIT_SEGS', 'Read-only and read-write segments are split.', 'Salt okunur ve okunur-yazılır segmentler ayrık.'],
+    [0x40, 'MH_LAZY_INIT', 'Obsolete lazy initialisation.', 'Eskimiş tembel ilklendirme.'],
+    [0x80, 'MH_TWOLEVEL', 'Two-level namespace: symbols are bound by library and name.', 'İki seviyeli ad alanı: semboller kütüphane ve adla bağlanır.'],
+    [0x100, 'MH_FORCE_FLAT', 'Force a flat namespace for all images.', 'Tüm görüntüler için düz ad alanı zorlanır.'],
+    [0x200, 'MH_NOMULTIDEFS', 'No symbol is defined more than once in sub-images.', 'Alt görüntülerde hiçbir sembol birden çok tanımlanmaz.'],
+    [0x400, 'MH_NOFIXPREBINDING', 'dyld will not notify the prebinding agent.', 'dyld önbağlama aracısına haber vermez.'],
+    [0x800, 'MH_PREBINDABLE', 'Not prebound but can be.', 'Önbağlı değil ama olabilir.'],
+    [0x1000, 'MH_ALLMODSBOUND', 'Every two-level module is bound.', 'İki seviyeli tüm modüller bağlı.'],
+    [0x2000, 'MH_SUBSECTIONS_VIA_SYMBOLS', 'Sections can be split at symbols for dead-code stripping.', 'Ölü kod ayıklama için bölümler sembollerden bölünebilir.'],
+    [0x4000, 'MH_CANONICAL', 'Unprebound by the canonicalisation tool.', 'Kanonikleştirme aracıyla önbağı kaldırılmış.'],
+    [0x8000, 'MH_WEAK_DEFINES', 'Exports weak symbols.', 'Zayıf semboller dışa aktarır.'],
+    [0x10000, 'MH_BINDS_TO_WEAK', 'Uses weak symbols.', 'Zayıf semboller kullanır.'],
+    [0x20000, 'MH_ALLOW_STACK_EXECUTION', 'The stack is executable.', 'Yığın çalıştırılabilir.'],
+    [0x40000, 'MH_ROOT_SAFE', 'Safe for root processes.', 'root süreçleri için güvenli.'],
+    [0x80000, 'MH_SETUID_SAFE', 'Safe for setuid processes.', 'setuid süreçleri için güvenli.'],
+    [0x100000, 'MH_NO_REEXPORTED_DYLIBS', 'Re-exports no libraries.', 'Hiçbir kütüphaneyi yeniden dışa aktarmaz.'],
+    [0x200000, 'MH_PIE', 'Position-independent executable: loaded at a random address (ASLR).', 'Konumdan bağımsız çalıştırılabilir: rastgele adrese yüklenir (ASLR).'],
+    [0x400000, 'MH_DEAD_STRIPPABLE_DYLIB', 'The library is dropped when nothing uses it.', 'Hiçbir şey kullanmazsa kütüphane bağlanmaz.'],
+    [0x800000, 'MH_HAS_TLV_DESCRIPTORS', 'Has thread-local variables.', 'İş parçacığına özel değişkenleri var.'],
+    [0x1000000, 'MH_NO_HEAP_EXECUTION', 'The heap is never executable.', 'Yığın belleği (heap) asla çalıştırılmaz.'],
+    [0x2000000, 'MH_APP_EXTENSION_SAFE', 'Safe for use in app extensions.', 'Uygulama uzantılarında güvenle kullanılabilir.'],
+    [0x4000000, 'MH_NLIST_OUTOFSYNC_WITH_DYLDINFO', 'The symbol table does not match the dyld info.', 'Sembol tablosu dyld bilgisiyle uyuşmuyor.'],
+    [0x8000000, 'MH_SIM_SUPPORT', 'Allowed in simulator processes.', 'Simülatör süreçlerinde kullanılabilir.'],
+    [0x80000000, 'MH_DYLIB_IN_CACHE', 'Part of the dyld shared cache.', 'dyld paylaşılan önbelleğinin parçası.'],
+  ]);
+const protBits = (t: T) =>
+  bitsOf(t, [
+    [1, 'VM_PROT_READ', 'Readable.', 'Okunabilir.'],
+    [2, 'VM_PROT_WRITE', 'Writable.', 'Yazılabilir.'],
+    [4, 'VM_PROT_EXECUTE', 'Executable.', 'Çalıştırılabilir.'],
+  ]);
+const segBits = (t: T) =>
+  bitsOf(t, [
+    [1, 'SG_HIGHVM', 'The file contents are for the high part of the VM space.', 'Dosya içeriği sanal belleğin yüksek kısmı içindir.'],
+    [2, 'SG_FVMLIB', 'Allocated by a fixed VM library.', 'Sabit sanal bellek kütüphanesince ayrılır.'],
+    [4, 'SG_NORELOC', 'Nothing relocates to or from this segment.', 'Bu segmente ya da segmentten yeniden konumlama yok.'],
+    [8, 'SG_PROTECTED_VERSION_1', 'The segment is encrypted (FairPlay).', 'Segment şifreli (FairPlay).'],
+    [0x10, 'SG_READ_ONLY', 'Made read-only by dyld after fixups.', 'Düzeltmelerden sonra dyld salt okunur yapar.'],
+  ]);
+const sectBits = (t: T): Bit[] => [
+  { at: 0, w: 8, name: t('Section type', 'Bölüm türü'), desc: t('SECTION_TYPE: how the linker treats the contents.', 'SECTION_TYPE: bağlayıcının içeriği nasıl ele aldığı.'), vals: Object.fromEntries(SECT_TYPE.map((n, i) => [i, n])) },
+  ...bitsOf(t, [
+    [0x100, 'S_ATTR_LOC_RELOC', 'Has local relocation entries.', 'Yerel yeniden konumlama kayıtları var.'],
+    [0x200, 'S_ATTR_EXT_RELOC', 'Has external relocation entries.', 'Dış yeniden konumlama kayıtları var.'],
+    [0x400, 'S_ATTR_SOME_INSTRUCTIONS', 'Contains some machine instructions.', 'Bazı makine komutları içerir.'],
+    [0x02000000, 'S_ATTR_DEBUG', 'Debug section.', 'Hata ayıklama bölümü.'],
+    [0x04000000, 'S_ATTR_SELF_MODIFYING_CODE', 'Self-modifying code (i386 stubs).', 'Kendini değiştiren kod (i386 stub’ları).'],
+    [0x08000000, 'S_ATTR_LIVE_SUPPORT', 'Kept if what it references is kept.', 'Başvurduğu şey tutulursa tutulur.'],
+    [0x10000000, 'S_ATTR_NO_DEAD_STRIP', 'Never removed by dead-code stripping.', 'Ölü kod ayıklamada asla silinmez.'],
+    [0x20000000, 'S_ATTR_STRIP_STATIC_SYMS', 'Static symbols may be stripped.', 'Statik semboller ayıklanabilir.'],
+    [0x40000000, 'S_ATTR_NO_TOC', 'Coalesced symbols left out of the table of contents.', 'Birleştirilmiş semboller içindekiler tablosuna alınmaz.'],
+    [0x80000000, 'S_ATTR_PURE_INSTRUCTIONS', 'Only machine instructions.', 'Yalnızca makine komutları.'],
+  ]),
+];
+// <kern/cs_blobs.h>, stored big-endian
+const csBits = (t: T) =>
+  bitsOf(t, [
+    [2, 'CS_ADHOC', 'Ad-hoc signature: no certificate.', 'Ad-hoc imza: sertifika yok.'],
+    [4, 'CS_GET_TASK_ALLOW', 'Debuggers may attach (get-task-allow).', 'Hata ayıklayıcılar bağlanabilir (get-task-allow).'],
+    [0x100, 'CS_HARD', 'Do not load invalid pages.', 'Geçersiz sayfalar yüklenmez.'],
+    [0x200, 'CS_KILL', 'Kill the process if it becomes invalid.', 'Geçersiz hale gelirse süreç sonlandırılır.'],
+    [0x400, 'CS_CHECK_EXPIRATION', 'Enforce certificate expiration.', 'Sertifika süresi denetlenir.'],
+    [0x800, 'CS_RESTRICT', 'Restrict dyld environment variables.', 'dyld ortam değişkenleri kısıtlanır.'],
+    [0x1000, 'CS_ENFORCEMENT', 'Enforce code signing.', 'Kod imzalama zorunlu tutulur.'],
+    [0x2000, 'CS_REQUIRE_LV', 'Require library validation.', 'Kütüphane doğrulaması zorunlu.'],
+    [0x10000, 'CS_RUNTIME', 'Hardened runtime.', 'Sıkılaştırılmış çalışma zamanı.'],
+    [0x20000, 'CS_LINKER_SIGNED', 'Signed automatically by the linker.', 'Bağlayıcı tarafından kendiliğinden imzalanmış.'],
+  ]);
+const execSegBits = (t: T) =>
+  bitsOf(t, [
+    [1, 'CS_EXECSEG_MAIN_BINARY', 'The main executable of the process.', 'Sürecin ana çalıştırılabiliri.'],
+    [0x10, 'CS_EXECSEG_ALLOW_UNSIGNED', 'Allow unsigned pages (for debugging).', 'İmzasız sayfalara izin verilir (hata ayıklama için).'],
+    [0x20, 'CS_EXECSEG_DEBUGGER', 'The main binary is a debugger.', 'Ana ikili bir hata ayıklayıcıdır.'],
+    [0x40, 'CS_EXECSEG_JIT', 'JIT is enabled.', 'JIT etkin.'],
+    [0x80, 'CS_EXECSEG_SKIP_LV', 'Skip library validation (obsolete).', 'Kütüphane doğrulaması atlanır (eskimiş).'],
+    [0x100, 'CS_EXECSEG_CAN_LOAD_CDHASH', 'Can bless a cdhash for execution.', 'Çalıştırma için bir cdhash onaylayabilir.'],
+    [0x200, 'CS_EXECSEG_CAN_EXEC_CDHASH', 'Can execute a blessed cdhash.', 'Onaylı bir cdhash’i çalıştırabilir.'],
+  ]);
 const named = (table: Record<number, string>) => (x: Int) => hx(x) + ' · ' + (table[Number(x)] ?? '?');
 const flags = (table: [number, string][]) => (x: Int) => {
   const f = Number(x);
@@ -96,8 +184,12 @@ export function macho(b: Uint8Array, B0: Builder) {
     ['ncmds', 4, 'len', 'ncmds', undefined, t('Number of load commands after the header.', 'Başlıktan sonraki yükleme komutu sayısı.')],
     ['size', 4, 'len', 'sizeofcmds', by, t('Total size of all load commands.', 'Tüm yükleme komutlarının toplam boyutu.')],
     ['flags', 4, 'hdr', 'flags', flags(MH_FLAGS), t('Linker and loader options such as PIE and two-level namespace.', 'PIE ve iki seviyeli ad alanı gibi bağlayıcı ve yükleyici seçenekleri.')],
-    ['res', 4, 'hdr', 'reserved', undefined, t('Padding to 8-byte alignment; 64-bit only.', '8 byte hizalama dolgusu; yalnızca 64-bit’te.')],
   ]);
+  const little = L >= 4 && b[0] === 0xcf;
+  if ('flags' in h) B.bits(mhBits(t), little);
+  const hr = seq(r, B, h._end, [['res', 4, 'hdr', 'reserved', undefined, t('Padding to 8-byte alignment; 64-bit only.', '8 byte hizalama dolgusu; yalnızca 64-bit’te.')]]);
+  // a cut header or load commands, or segment data running past the end of the file: it was cut
+  let need = 'res' in hr ? 32 + Number(h.size) : L + 1;
   // shortcut: 32-bit (0xFEEDFACE) and fat/universal files are not parsed, upgrade when they get their own registry entry
 
   const sections: { seg: string; name: string; o: number; n: number; type: number }[] = [];
@@ -129,20 +221,26 @@ export function macho(b: Uint8Array, B0: Builder) {
     };
     if (cmd === 0x19 && fits(64)) {
       B.add(q, 16, 'str', 'segname', cstr(q, 16), t('Segment name, NUL-padded to 16 bytes.', 'Segment adı; 16 byte’a NUL ile tamamlanır.'));
-      const s = seq(r, B, q + 16, [
+      const s0 = seq(r, B, q + 16, [
         ['va', 8, 'len', 'vmaddr', hx, t('Virtual address the segment is mapped at.', 'Segmentin eşlendiği sanal adres.')],
         ['vs', 8, 'len', 'vmsize', hx],
         ['fo', 8, 'len', 'fileoff', hx, t('File offset of the segment data.', 'Segment verisinin dosya ofseti.')],
         ['fs', 8, 'len', 'filesize', by],
         ['max', 4, 'hdr', 'maxprot', prot, t('Most permissive protection allowed.', 'İzin verilen en geniş koruma.')],
-        ['init', 4, 'hdr', 'initprot', prot, t('Protection when first mapped.', 'İlk eşlemedeki koruma.')],
+      ]);
+      B.bits(protBits(t), little);
+      seq(r, B, s0._end, [['init', 4, 'hdr', 'initprot', prot, t('Protection when first mapped.', 'İlk eşlemedeki koruma.')]]);
+      B.bits(protBits(t), little);
+      const s = { ...s0, ...seq(r, B, s0._end + 4, [
         ['ns', 4, 'len', 'nsects', undefined, t('Section headers that follow.', 'Ardından gelen bölüm başlıkları.')],
         ['f', 4, 'hdr', 'flags', hx],
-      ]);
+      ]) };
+      B.bits(segBits(t), little);
       const seg = cstr(q, 16);
       const fo = Number(s.fo);
       const fs = Number(s.fs);
       if (fs && fo < L) segments.push([fo, Math.min(L, fo + fs), seg]);
+      if (fs) need = Math.max(need, fo + fs);
       const ns = Number(s.ns);
       for (let k = 0; k < ns && sections.length < MAX_SECTIONS; k++) {
         const x = s._end + k * 80;
@@ -151,7 +249,7 @@ export function macho(b: Uint8Array, B0: Builder) {
         B.group(t('Section header · ', 'Bölüm başlığı · ') + cstr(x + 16, 16) + ',' + sect);
         B.add(x, 16, 'str', 'sectname', sect);
         B.add(x + 16, 16, 'str', 'segname', cstr(x + 16, 16));
-        const v = seq(r, B, x + 32, [
+        const v0 = seq(r, B, x + 32, [
           ['addr', 8, 'len', 'addr', hx, t('Virtual address of the section.', 'Bölümün sanal adresi.')],
           ['size', 8, 'len', 'size', by],
           ['off', 4, 'len', 'offset', hx, t('File offset of the section data; 0 for zero-fill sections.', 'Bölüm verisinin dosya ofseti; sıfır dolgulu bölümlerde 0.')],
@@ -159,10 +257,13 @@ export function macho(b: Uint8Array, B0: Builder) {
           ['rel', 4, 'len', 'reloff', hx],
           ['nrel', 4, 'len', 'nreloc'],
           ['f', 4, 'hdr', 'flags', (y) => (SECT_TYPE[Number(y) & 255] ?? hx(Number(y) & 255)) + ' · ' + flags(SECT_ATTR)((Number(y) & 0xffffff00) >>> 0), t('Low byte is the section type, the rest are attributes.', 'Düşük byte bölüm türü, geri kalanı özniteliklerdir.')],
+        ]);
+        B.bits(sectBits(t), little);
+        const v = { ...v0, ...seq(r, B, v0._end, [
           ['r1', 4, 'hdr', 'reserved1', undefined, t('Index into the indirect symbol table for stub and pointer sections.', 'Stub ve işaretçi bölümleri için dolaylı sembol tablosundaki indeks.')],
           ['r2', 4, 'hdr', 'reserved2', undefined, t('Stub size for __stubs.', '__stubs için stub boyutu.')],
           ['r3', 4, 'hdr', 'reserved3'],
-        ]);
+        ]) };
         const type = Number(v.f) & 255;
         const off = Number(v.off);
         if (!ZEROFILL.has(type) && off && off < L && Number(v.size)) sections.push({ seg: cstr(x + 16, 16), name: sect, o: off, n: Math.min(Number(v.size), L - off), type });
@@ -301,6 +402,7 @@ export function macho(b: Uint8Array, B0: Builder) {
     B.add(indirect[0], indirect[1] * 4, 'dat', t('Indirect symbols', 'Dolaylı semboller'), indirect[1] + ' × 4 byte', t('Symbol indexes for each stub and lazy or non-lazy pointer.', 'Her stub ve tembel ya da tembel olmayan işaretçi için sembol indeksleri.'));
   }
 
+  if (need > L) B.short(L);
   fill(b, B, spans, segments);
 }
 
@@ -343,9 +445,12 @@ function codeSignature(b: Uint8Array, r: Reader, B: Builder, o: number, end: num
     B.add(q, 4, 'sig', t('Blob magic', 'Blob imzası (magic)'), hx(magic) + ' · ' + bname);
     B.add(q + 4, 4, 'len', 'length', by(len));
     if (magic === 0xfade0c02 && q + 44 <= end) {
-      const v = seq(r, B, q + 8, [
+      const v0 = seq(r, B, q + 8, [
         ['ver', 4, 'hdr', 'version', hx],
         ['fl', 4, 'hdr', 'flags', hx, t('0x2 = ad-hoc signature (no certificate), 0x10000 = hardened runtime, 0x20000 = signed by the linker.', '0x2 = ad-hoc imza (sertifikasız), 0x10000 = sıkılaştırılmış çalışma zamanı, 0x20000 = bağlayıcı tarafından imzalanmış.')],
+      ]);
+      B.bits(csBits(t), false);
+      const v = { ...v0, ...seq(r, B, v0._end, [
         ['ho', 4, 'len', 'hashOffset', hx, t('Offset of code slot 0 within the blob.', 'Kod yuvası 0’ın blob içindeki ofseti.')],
         ['io', 4, 'len', 'identOffset', hx],
         ['ns', 4, 'len', 'nSpecialSlots', undefined, t('Hashes of Info.plist, requirements, entitlements… stored before slot 0.', 'Info.plist, gereksinimler, yetkiler… özetleri; yuva 0’dan önce saklanır.')],
@@ -355,7 +460,7 @@ function codeSignature(b: Uint8Array, r: Reader, B: Builder, o: number, end: num
         ['ht', 1, 'hdr', 'hashType', (x) => x + ' · ' + (['?', 'SHA-1', 'SHA-256', 'SHA-256 (truncated)', 'SHA-384'][Number(x)] ?? '?')],
         ['pl', 1, 'hdr', 'platform'],
         ['ps', 1, 'hdr', 'pageSize', (x) => '2^' + x + ' = ' + 2 ** Number(x)],
-      ]);
+      ]) };
       // later CodeDirectory versions append fields; each version keeps the earlier layout
       const cdv = Number(v.ver);
       const tail: Spec = [['sp2', 4, 'hdr', 'spare2']];
@@ -372,7 +477,13 @@ function codeSignature(b: Uint8Array, r: Reader, B: Builder, o: number, end: num
       if (cdv >= 0x20600) tail.push(['lht', 1, 'hdr', 'linkageHashType'], ['lat', 1, 'hdr', 'linkageApplicationType'], ['las', 2, 'hdr', 'linkageApplicationSubType'], ['lo', 4, 'len', 'linkageOffset', hx], ['ls', 4, 'len', 'linkageSize', by]);
       const hdrEnd = Math.min(end, q + len, q + Number(v.ho), q + Number(v.io));
       // fields that would run into the identifier or the hashes are left out, so a short header keeps what fits
-      if (hdrEnd > v._end) seq(reader(b.subarray(0, hdrEnd), false), B, v._end, tail);
+      if (hdrEnd > v._end) {
+        const R = reader(b.subarray(0, hdrEnd), false);
+        const k = tail.findIndex((f) => f[0] === 'esf') + 1;
+        const a = seq(R, B, v._end, k ? tail.slice(0, k) : tail);
+        if ('esf' in a) B.bits(execSegBits(t), false);
+        if (k) seq(R, B, a._end, tail.slice(k));
+      }
       const id = q + Number(v.io);
       const ho = q + Number(v.ho);
       const hs = Number(v.hs);

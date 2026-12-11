@@ -2,7 +2,7 @@ import { by, hx, reader } from '../core/bytes';
 import type { Int } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { seq } from '../core/model';
-import type { Builder } from '../core/model';
+import type { Bit, Builder } from '../core/model';
 
 const MACHINE: Record<number, string> = { 0: 'unknown', 0x14c: 'i386', 0x1c0: 'ARM', 0x1c4: 'ARMv7 Thumb-2', 0x200: 'IA-64', 0x5064: 'RISC-V 64', 0x6264: 'LoongArch64', 0x8664: 'x64 (AMD64)', 0xaa64: 'ARM64', 0xa641: 'ARM64EC', 0xebc: 'EFI byte code' };
 const SUBSYSTEM: Record<number, string> = { 0: 'UNKNOWN', 1: 'NATIVE', 2: 'WINDOWS_GUI', 3: 'WINDOWS_CUI', 5: 'OS2_CUI', 7: 'POSIX_CUI', 8: 'NATIVE_WINDOWS', 9: 'WINDOWS_CE_GUI', 10: 'EFI_APPLICATION', 11: 'EFI_BOOT_SERVICE_DRIVER', 12: 'EFI_RUNTIME_DRIVER', 13: 'EFI_ROM', 14: 'XBOX', 16: 'WINDOWS_BOOT_APPLICATION' };
@@ -44,6 +44,63 @@ const flags = (table: [number, string][]) => (x: Int) => {
   const on = table.filter(([m]) => f & m).map(([, n]) => n);
   return hx(f) + (on.length ? ' · ' + on.join(' | ') : '');
 };
+/** Named bits from [mask, name, English, Turkish] rows; the bit index is the mask's position. */
+const bitsOf = (t: T, rows: [number, string, string, string][]): Bit[] => rows.map(([m, name, en, tr]) => ({ at: 31 - Math.clz32(m), name, desc: t(en, tr) }));
+const fileBits = (t: T) =>
+  bitsOf(t, [
+    [1, 'RELOCS_STRIPPED', 'No base relocations: the image must load at its preferred address.', 'Taban yeniden konumlama yok: görüntü tercih ettiği adrese yüklenmeli.'],
+    [2, 'EXECUTABLE_IMAGE', 'The image is valid and can be run.', 'Görüntü geçerli ve çalıştırılabilir.'],
+    [4, 'LINE_NUMS_STRIPPED', 'COFF line numbers removed (deprecated).', 'COFF satır numaraları çıkarılmış (kullanımdan kalktı).'],
+    [8, 'LOCAL_SYMS_STRIPPED', 'COFF local symbols removed (deprecated).', 'COFF yerel sembolleri çıkarılmış (kullanımdan kalktı).'],
+    [0x10, 'AGGRESSIVE_WS_TRIM', 'Obsolete working-set trimming hint.', 'Eskimiş çalışma kümesi kırpma ipucu.'],
+    [0x20, 'LARGE_ADDRESS_AWARE', 'Can handle addresses above 2 GB.', '2 GB üstündeki adresleri kullanabilir.'],
+    [0x80, 'BYTES_REVERSED_LO', 'Little-endian byte order reversed (deprecated).', 'Little-endian byte sırası ters (kullanımdan kalktı).'],
+    [0x100, '32BIT_MACHINE', 'Machine based on a 32-bit word architecture.', '32 bitlik kelime mimarisine dayalı makine.'],
+    [0x200, 'DEBUG_STRIPPED', 'Debug information removed from the image.', 'Hata ayıklama bilgisi görüntüden çıkarılmış.'],
+    [0x400, 'REMOVABLE_RUN_FROM_SWAP', 'On removable media, copy to swap and run from there.', 'Çıkarılabilir ortamdaysa takas alanına kopyalanıp oradan çalıştırılır.'],
+    [0x800, 'NET_RUN_FROM_SWAP', 'On network media, copy to swap and run from there.', 'Ağ ortamındaysa takas alanına kopyalanıp oradan çalıştırılır.'],
+    [0x1000, 'SYSTEM', 'A system file, not a user program.', 'Kullanıcı programı değil, sistem dosyası.'],
+    [0x2000, 'DLL', 'A dynamic-link library, not a program.', 'Program değil, dinamik bağlantı kitaplığı.'],
+    [0x4000, 'UP_SYSTEM_ONLY', 'Run only on a uniprocessor machine.', 'Yalnızca tek işlemcili makinede çalıştırılır.'],
+    [0x8000, 'BYTES_REVERSED_HI', 'Big-endian byte order reversed (deprecated).', 'Big-endian byte sırası ters (kullanımdan kalktı).'],
+  ]);
+const dllBits = (t: T) =>
+  bitsOf(t, [
+    [0x20, 'HIGH_ENTROPY_VA', '64-bit ASLR with a high-entropy address space.', 'Yüksek entropili adres alanıyla 64 bit ASLR.'],
+    [0x40, 'DYNAMIC_BASE', 'Can be relocated at load time (ASLR).', 'Yükleme anında yeniden konumlanabilir (ASLR).'],
+    [0x80, 'FORCE_INTEGRITY', 'Code integrity checks are enforced.', 'Kod bütünlüğü denetimleri zorunlu.'],
+    [0x100, 'NX_COMPAT', 'Compatible with DEP (no-execute data pages).', 'DEP ile uyumlu (çalıştırılamaz veri sayfaları).'],
+    [0x200, 'NO_ISOLATION', 'Isolation aware, but do not isolate the image.', 'Yalıtım farkında, ama görüntü yalıtılmaz.'],
+    [0x400, 'NO_SEH', 'Uses no structured exception handling.', 'Yapılandırılmış istisna işleme kullanmaz.'],
+    [0x800, 'NO_BIND', 'Do not bind the image.', 'Görüntü önceden bağlanmaz.'],
+    [0x1000, 'APPCONTAINER', 'Must run inside an AppContainer.', 'Bir AppContainer içinde çalışmalı.'],
+    [0x2000, 'WDM_DRIVER', 'A WDM driver.', 'Bir WDM sürücüsü.'],
+    [0x4000, 'GUARD_CF', 'Supports Control Flow Guard.', 'Control Flow Guard destekler.'],
+    [0x8000, 'TERMINAL_SERVER_AWARE', 'Terminal Server aware.', 'Terminal Server farkında.'],
+  ]);
+const secBits = (t: T): Bit[] => [
+  ...bitsOf(t, [
+    [8, 'TYPE_NO_PAD', 'Do not pad the section to the next boundary (objects only, obsolete).', 'Bölüm sonraki sınıra doldurulmaz (yalnızca nesneler, eskimiş).'],
+    [0x20, 'CNT_CODE', 'Contains executable code.', 'Çalıştırılabilir kod içerir.'],
+    [0x40, 'CNT_INITIALIZED_DATA', 'Contains initialised data.', 'İlk değeri olan veri içerir.'],
+    [0x80, 'CNT_UNINITIALIZED_DATA', 'Contains uninitialised data (.bss).', 'İlk değeri olmayan veri içerir (.bss).'],
+    [0x200, 'LNK_INFO', 'Comments or other linker information (objects only).', 'Yorum ya da başka bağlayıcı bilgisi (yalnızca nesneler).'],
+    [0x800, 'LNK_REMOVE', 'Left out of the image (objects only).', 'Görüntüye alınmaz (yalnızca nesneler).'],
+    [0x1000, 'LNK_COMDAT', 'COMDAT data (objects only).', 'COMDAT verisi (yalnızca nesneler).'],
+    [0x8000, 'GPREL', 'Data referenced through the global pointer.', 'Global işaretçi üzerinden erişilen veri.'],
+  ]),
+  { at: 20, w: 4, name: 'ALIGN', desc: t('Alignment of the section data in object files: 2^(n−1) bytes; 0 in images.', 'Nesne dosyalarında bölüm verisinin hizalaması: 2^(n−1) byte; görüntülerde 0.'), vals: { 0: '—', 1: '1', 2: '2', 3: '4', 4: '8', 5: '16', 6: '32', 7: '64', 8: '128', 9: '256', 10: '512', 11: '1024', 12: '2048', 13: '4096', 14: '8192' } },
+  ...bitsOf(t, [
+    [0x1000000, 'LNK_NRELOC_OVFL', 'More relocations than fit in NumberOfRelocations.', 'NumberOfRelocations alanına sığmayandan fazla yeniden konumlama.'],
+    [0x2000000, 'MEM_DISCARDABLE', 'Can be discarded once loaded.', 'Yüklendikten sonra atılabilir.'],
+    [0x4000000, 'MEM_NOT_CACHED', 'Cannot be cached.', 'Önbelleğe alınamaz.'],
+    [0x8000000, 'MEM_NOT_PAGED', 'Cannot be paged out.', 'Sayfa dışına alınamaz.'],
+    [0x10000000, 'MEM_SHARED', 'Shared between processes in memory.', 'Bellekte süreçler arasında paylaşılır.'],
+    [0x20000000, 'MEM_EXECUTE', 'Can be executed.', 'Çalıştırılabilir.'],
+    [0x40000000, 'MEM_READ', 'Can be read.', 'Okunabilir.'],
+    [0x80000000, 'MEM_WRITE', 'Can be written.', 'Yazılabilir.'],
+  ]),
+];
 const named = (table: Record<number, string>) => (x: Int) => hx(x) + ' · ' + (table[Number(x)] ?? '?');
 const ver = (x: Int) => String(x);
 
@@ -209,6 +266,7 @@ export function pe(b: Uint8Array, B0: Builder) {
     ['optsz', 2, 'len', 'SizeOfOptionalHeader', by, t('Size of the optional header that follows.', 'Ardından gelen isteğe bağlı başlığın boyutu.')],
     ['chars', 2, 'hdr', 'Characteristics', flags(FILE_FLAGS), t('Image attributes such as executable, DLL, large address aware.', 'Çalıştırılabilir, DLL, büyük adres farkında gibi görüntü özellikleri.')],
   ]);
+  if ('chars' in c) B.bits(fileBits(t));
   const optStart = lfanew + 24;
   const optSize = Number(c.optsz ?? 0);
   const optEnd = Math.min(L, optStart + optSize);
@@ -257,9 +315,12 @@ export function pe(b: Uint8Array, B0: Builder) {
       B.add(ckAt, 4, 'chk', 'CheckSum', hx(stored) + state, t('Image checksum; required only for drivers and boot-time DLLs, so often 0.', 'Görüntü sağlaması; yalnızca sürücüler ve önyüklemede yüklenen DLL’ler için zorunludur, bu yüzden çoğu zaman 0’dır.'));
       if (!good) B.bad();
     }
-    const o = seq(ro, B, ckAt + 4, [
+    const sd = seq(ro, B, ckAt + 4, [
       ['sub', 2, 'hdr', 'Subsystem', named(SUBSYSTEM), t('Environment the image runs in, e.g. console (CUI) or GUI.', 'Görüntünün çalıştığı ortam, ör. konsol (CUI) ya da GUI.')],
       ['dll', 2, 'hdr', 'DllCharacteristics', flags(DLL_FLAGS), t('Security and loader flags such as ASLR (DYNAMIC_BASE) and DEP (NX_COMPAT).', 'ASLR (DYNAMIC_BASE) ve DEP (NX_COMPAT) gibi güvenlik ve yükleyici bayrakları.')],
+    ]);
+    if ('dll' in sd) B.bits(dllBits(t));
+    const o = seq(ro, B, sd._end, [
       ['sres', A, 'len', 'SizeOfStackReserve', hx],
       ['scom', A, 'len', 'SizeOfStackCommit', hx],
       ['hres', A, 'len', 'SizeOfHeapReserve', hx],
@@ -305,6 +366,7 @@ export function pe(b: Uint8Array, B0: Builder) {
       ['nln', 2, 'len', 'NumberOfLinenumbers'],
       ['ch', 4, 'hdr', 'Characteristics', (x) => flags(SEC_FLAGS)(x) + ((Number(x) >>> 20) & 15 ? t(' · align ', ' · hizalama ') + (1 << (((Number(x) >>> 20) & 15) - 1)) : ''), t('Content type and memory permissions.', 'İçerik türü ve bellek izinleri.')],
     ]);
+    if ('ch' in v) B.bits(secBits(t));
     const rp = Number(v.rp);
     const rs = Number(v.rs);
     // shortcut: long names (“/123” into the COFF string table) are shown as-is, upgrade when object files are supported

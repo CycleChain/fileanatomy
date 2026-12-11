@@ -234,6 +234,8 @@ export function msi(b: Uint8Array, B: Builder) {
   B.add(76, 436, 'hdr', t('DIFAT', 'DIFAT'), F.fatSectors.slice(0, 109).join(', ') || t('empty', 'boş'), t('The first 109 FAT sector numbers; FFFFFFFF marks unused slots.', 'İlk 109 FAT sektör numarası; FFFFFFFF kullanılmayan yerleri işaretler.'));
   if (ss > 512 && b.length >= ss) B.add(512, ss - 512, 'hdr', t('Header padding', 'Başlık dolgusu'), by(ss - 512));
 
+  // FAT sectors the header counts but the file does not hold: it was cut
+  if (F.fatSectors.length < r.u32(44)) B.short(b.length);
   const used = new Set<number>();
   const sectors = (list: number[], group: string, name: string, val: (s: number) => string, desc = '') => {
     list.forEach((s, i) => {
@@ -312,6 +314,8 @@ export function msi(b: Uint8Array, B: Builder) {
     if (d.type !== 2 || !d.size) continue;
     const n = named(d);
     const rs = F.runs(d);
+    // a stream whose sector chain ends before its size: its sectors are past the end of the file
+    if (rs.reduce((a, [, n]) => a + n, 0) < d.size) B.short(b.length);
     if (d.size >= F.cutoff) for (const s of F.chain(d.start)) used.add(s);
     B.group(t(`Stream ${n}`, `Akış ${n}`));
     rs.forEach(([o, len], i) => B.add(o, len, 'dat', i ? t('Stream data (continued)', 'Akış verisi (devam)') : n, i ? by(len) : value(d), i ? '' : DESC[n] ?? (n.startsWith('!') ? t('An MSI table, stored column by column; string columns hold string pool indexes.', 'Sütun sütun saklanan bir MSI tablosu; dize sütunları dize havuzu dizinlerini tutar.') : '')));
