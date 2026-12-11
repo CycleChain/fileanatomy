@@ -150,6 +150,8 @@ function tarMember(b: Uint8Array, B: Builder, m: Member, role: string) {
     p += 512;
     const n = Math.min(size, end - p);
     if (n > 0) B.add(p, n, 'dat', name, by(size));
+    const pad = Math.min(Math.ceil(size / 512) * 512, end - p) - n;
+    if (n === size && pad > 0) B.add(p + n, pad, 'dat', t('Block padding', 'Blok dolgusu'), by(pad), t('Zeros that fill the file data up to a 512-byte block.', 'Dosya verisini 512 byte’lık bloğa tamamlayan sıfırlar.'));
     p += Math.ceil(size / 512) * 512;
   }
   if (p < end) B.add(p, end - p, 'dat', t('tar end blocks', 'tar bitiş blokları'), by(end - p), t('Zero blocks that end a tar archive.', 'tar arşivini bitiren sıfır blokları.'));

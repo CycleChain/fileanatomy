@@ -277,6 +277,7 @@ export function macho(b: Uint8Array, B0: Builder) {
         ['ss', 4, 'len', 'strsize', by],
       ]);
       symtab = [Number(v.so), Number(v.ns), Number(v.st), Number(v.ss)];
+      need = Math.max(need, Number(v.so) + Number(v.ns) * 16, Number(v.st) + Number(v.ss));
     } else if (cmd === 0xb && fits(72)) {
       const names = ['ilocalsym', 'nlocalsym', 'iextdefsym', 'nextdefsym', 'iundefsym', 'nundefsym', 'tocoff', 'ntoc', 'modtaboff', 'nmodtab', 'extrefsymoff', 'nextrefsyms', 'indirectsymoff', 'nindirectsyms', 'extreloff', 'nextrel', 'locreloff', 'nlocrel'];
       const v = seq(r, B, q, names.map((n): Spec[number] => [n, 4, 'len', n, n.includes('off') ? hx : undefined, n === 'indirectsymoff' ? t('File offset of the indirect symbol table used by stubs and GOT entries.', 'Stub’ların ve GOT kayıtlarının kullandığı dolaylı sembol tablosunun dosya ofseti.') : undefined]));
@@ -328,6 +329,7 @@ export function macho(b: Uint8Array, B0: Builder) {
         ['n', 4, 'len', 'datasize', by],
       ]);
       blobs.push([name, Number(v.o), Number(v.n)]);
+      if (Number(v.n)) need = Math.max(need, Number(v.o) + Number(v.n));
     } else if ((cmd === 0x22 || cmd === 0x80000022) && fits(40)) {
       const parts = ['rebase', 'bind', 'weak_bind', 'lazy_bind', 'export'];
       const v = seq(r, B, q, parts.flatMap((n): Spec => [

@@ -319,6 +319,11 @@ export function msi(b: Uint8Array, B: Builder) {
     if (d.size >= F.cutoff) for (const s of F.chain(d.start)) used.add(s);
     B.group(t(`Stream ${n}`, `Akış ${n}`));
     rs.forEach(([o, len], i) => B.add(o, len, 'dat', i ? t('Stream data (continued)', 'Akış verisi (devam)') : n, i ? by(len) : value(d), i ? '' : DESC[n] ?? (n.startsWith('!') ? t('An MSI table, stored column by column; string columns hold string pool indexes.', 'Sütun sütun saklanan bir MSI tablosu; dize sütunları dize havuzu dizinlerini tutar.') : '')));
+    const tail = rs[rs.length - 1];
+    if (d.size >= F.cutoff && tail) {
+      const end = Math.min(Math.ceil((tail[0] + tail[1]) / ss) * ss, b.length);
+      if (end > tail[0] + tail[1]) B.add(tail[0] + tail[1], end - tail[0] - tail[1], 'dat', t('Sector padding', 'Sektör dolgusu'), by(end - tail[0] - tail[1]), t('The rest of the stream’s last sector.', 'Akışın son sektörünün kalanı.'));
+    }
     if (d.size < F.cutoff) for (const [o, len] of rs) {
       const end = Math.ceil((o + len) / F.mss) * F.mss;
       if (end > o + len) B.add(o + len, end - o - len, 'hdr', t('Mini sector padding', 'Mini sektör dolgusu'), by(end - o - len));

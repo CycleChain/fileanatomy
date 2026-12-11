@@ -1,0 +1,15 @@
+[
+  { "id": "sample", "file": "anatomy.wasm", "en": "Module with names", "tr": "Adları olan modül" },
+  { "id": "object", "file": "presets/object.wasm", "en": "Relocatable object (.o)", "tr": "Yeniden konumlanabilir nesne (.o)",
+    "note_en": "clang -c output for wasm-ld: the linear memory and the indirect function table are imported from env, and custom sections linking, reloc.CODE, producers and target_features carry what the linker needs.",
+    "note_tr": "wasm-ld için clang -c çıktısı: doğrusal bellek ve dolaylı fonksiyon tablosu env’den içe aktarılır; linking, reloc.CODE, producers ve target_features özel bölümleri bağlayıcının ihtiyaç duyduğunu taşır." },
+  { "id": "import-memory", "file": "presets/import-memory.wasm", "en": "Imported memory", "tr": "İçe aktarılan bellek",
+    "note_en": "Linked with --import-memory: there is no memory section; the import section asks the host for env.memory, with its limits flags and minimum page count.",
+    "note_tr": "--import-memory ile bağlanmış: memory bölümü yok; import bölümü env.memory’yi sınır bayrakları ve asgari sayfa sayısıyla ortamdan ister." },
+  { "id": "shared-memory", "file": "presets/shared-memory.wasm", "en": "Shared memory (threads)", "tr": "Paylaşımlı bellek (threads)",
+    "note_en": "Built with atomics: the imported memory sets limit flags bits 0 and 1 (a maximum follows, shared), and a start function plus a datacount section initialise it once.",
+    "note_tr": "atomics ile derlenmiş: içe aktarılan belleğin sınır bayraklarında bit 0 ve 1 açık (üst sınır gelir, paylaşımlı); bir başlangıç fonksiyonu ve datacount bölümü onu bir kez ilklendirir." },
+  { "id": "memory64", "file": "presets/memory64.wasm", "en": "64-bit memory (memory64)", "tr": "64 bit bellek (memory64)",
+    "note_en": "wasm64 target: the memory and table limit flags set bit 2, so their minimum and maximum are read as 64-bit LEB128 values.",
+    "note_tr": "wasm64 hedefi: bellek ve tablo sınır bayraklarında bit 2 açık; bu yüzden alt ve üst sınırlar 64 bitlik LEB128 olarak okunur." }
+]

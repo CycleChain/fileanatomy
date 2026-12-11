@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "hello.macho", "en": "Signed arm64 executable", "tr": "İmzalı arm64 çalıştırılabilir" },
+  { "id": "object", "file": "presets/object.o", "en": "Object file (.o)", "tr": "Nesne dosyası (.o)",
+    "note_en": "filetype OBJECT: one unnamed segment holds every section, flags is SUBSECTIONS_VIA_SYMBOLS, and relocation entries, symbols and strings follow; there is no __LINKEDIT and no signature.",
+    "note_tr": "filetype OBJECT: adsız tek bir segment tüm bölümleri tutar, flags SUBSECTIONS_VIA_SYMBOLS; ardından yeniden konumlama kayıtları, semboller ve string’ler gelir; __LINKEDIT ve imza yok." },
+  { "id": "dylib", "file": "presets/libadd.dylib", "en": "x86-64 dynamic library", "tr": "x86-64 dinamik kütüphane",
+    "note_en": "filetype DYLIB with LC_ID_DYLIB naming the library, LC_LOAD_DYLIB for libSystem, chained fixups and an exports trie in __LINKEDIT, and no __PAGEZERO. Pages are 4 KiB on x86-64.",
+    "note_tr": "filetype DYLIB: kütüphaneyi adlandıran LC_ID_DYLIB, libSystem için LC_LOAD_DYLIB, __LINKEDIT içinde zincirli düzeltmeler ve dışa aktarım ağacı; __PAGEZERO yok. x86-64’te sayfalar 4 KiB." },
+  { "id": "static", "file": "presets/static-x86_64.macho", "en": "Static x86-64 executable", "tr": "Statik x86-64 çalıştırılabilir",
+    "note_en": "Linked with -static: no dyld and no libraries. LC_UNIXTHREAD sets the start registers instead of LC_MAIN, and flags is NOUNDEFS only.",
+    "note_tr": "-static ile bağlanmış: dyld ve kütüphane yok. Başlangıç yazmaçlarını LC_MAIN yerine LC_UNIXTHREAD belirler; flags yalnızca NOUNDEFS." }
+]

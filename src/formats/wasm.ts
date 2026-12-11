@@ -192,6 +192,8 @@ export function wasm(b: Uint8Array, B: Builder) {
   }
 
   let imported = 0;
+  // a function section promises a code section with the bodies; without one the module was cut
+  let bodies = false;
   let p = 8;
   let n = 0;
   for (; p < b.length && n < MAX_SECTIONS; n++) {
@@ -217,6 +219,8 @@ export function wasm(b: Uint8Array, B: Builder) {
       } catch {}
       q = s;
     }
+    if (id === 3 && size > 1) bodies = true;
+    if (id === 10) bodies = false;
     const [sn, sd] = SN[id] ?? [hx(id), t('Unknown section id.', 'Bilinmeyen bölüm kimliği.')];
     B.group(id === 0 ? t(`Custom section · ${custom}`, `Özel bölüm · ${custom}`) : t(`${sn} section`, `${sn} bölümü`));
     B.add(p, 1, 'hdr', t('Section id', 'Bölüm kimliği'), `${id} · ${sn}`, sd);
@@ -340,6 +344,7 @@ export function wasm(b: Uint8Array, B: Builder) {
     }
     p = s + size;
   }
+  if (bodies && n < MAX_SECTIONS) B.short(b.length);
   if (p < b.length && n >= MAX_SECTIONS) {
     B.group(t('More sections (not listed)', 'Diğer bölümler (listelenmedi)'));
     B.add(p, b.length - p, 'dat', t('Sections', 'Bölümler'), by(b.length - p));

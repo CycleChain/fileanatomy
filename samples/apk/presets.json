@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "sample.apk", "en": "v1 + v2 signed", "tr": "v1 + v2 imzalı" },
+  { "id": "unsigned", "file": "presets/unsigned.apk", "en": "Unsigned", "tr": "İmzasız",
+    "note_en": "Only AndroidManifest.xml, resources.arsc and classes.dex: no META-INF signature files and no APK Signing Block, so the central directory follows the last entry directly.",
+    "note_tr": "Yalnızca AndroidManifest.xml, resources.arsc ve classes.dex: META-INF imza dosyaları ve APK İmza Bloğu yok; merkezi dizin doğrudan son kaydın ardından gelir." },
+  { "id": "v1-only", "file": "presets/v1-only.apk", "en": "v1 (JAR) signature only", "tr": "Yalnızca v1 (JAR) imzası",
+    "note_en": "The META-INF files of JAR signing (MANIFEST.MF, S.SF, S.EC) stay, but the APK Signing Block between the entries and the central directory is gone.",
+    "note_tr": "JAR imzalamanın META-INF dosyaları (MANIFEST.MF, S.SF, S.EC) durur, ama kayıtlarla merkezi dizin arasındaki APK İmza Bloğu yoktur." },
+  { "id": "stored", "file": "presets/stored.apk", "en": "Stored, not compressed", "tr": "Sıkıştırmasız (stored)",
+    "note_en": "Every entry uses method 0 (stored): the local file data is the file itself, and compressed and uncompressed sizes are equal.",
+    "note_tr": "Her kayıt 0 yöntemini (stored) kullanır: yerel dosya verisi dosyanın kendisidir; sıkıştırılmış ve sıkıştırılmamış boyutlar eşittir." }
+]
