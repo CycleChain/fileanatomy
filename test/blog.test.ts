@@ -151,3 +151,18 @@ test('inline code in posts wraps on narrow screens, and the identify result keep
   expect(css).toMatch(/\.prose :not\(pre\)>code\{[^}]*overflow-wrap:anywhere/);
   expect(css).toMatch(/#idt-out\{white-space:normal\}/);
 });
+
+test('Blog sits in the header; the dictionary and compare links are named icons with a tooltip', async () => {
+  for (const f of ['dist/index.html', 'dist/tr/index.html']) {
+    const file = Bun.file(new URL(`../${f}`, import.meta.url));
+    if (!(await file.exists())) continue;
+    const html = await file.text();
+    const header = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+    expect(header).toContain('class="lang hblog"');
+    const nav = html.slice(html.indexOf('class="band cnav"'), html.indexOf('</nav>'));
+    expect(nav).not.toContain('>Blog<');
+    const icons = [...nav.matchAll(/<a class="ni"[^>]*aria-label="([^"]+)" data-tip="([^"]+)"[^>]*><svg[^>]*>(.*?)<\/svg><\/a>/g)];
+    expect(icons.length).toBe(4);
+    for (const [, label, tip, svg] of icons) { expect(tip).toBe(label); expect(svg).toMatch(/^<(path|rect)/); }
+  }
+});

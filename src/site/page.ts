@@ -39,6 +39,12 @@ edge.global('assetv', '');
 export const setAssetVersion = (v: string) => edge.global('assetv', v);
 
 /** The developer, described once per page and referenced by @id everywhere else. */
+// Icon-only links in the category bar; the name is the aria-label and the hover tooltip.
+const NAV_ICON: Record<string, string> = {
+  magic: '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
+  pattern: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  glossary: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>',
+};
 export const CYCLECHAIN = 'https://cyclechain.io';
 const ORG_ID = CYCLECHAIN + '/#organization';
 const ORG = { '@id': ORG_ID };
@@ -122,7 +128,7 @@ function base(lang: Lang, slug: string, title: string, description: string, ogTy
     nav: CATEGORIES.map((c) => ({ name: c.name(t), path: pathOf(lang, c.key), current: c.key === slug })),
     blog: { path: pathOf(lang, 'blog'), current: slug === 'blog' || slug.startsWith('blog/') },
     compare: { path: pathOf(lang, 'compare'), current: slug === 'compare' },
-    dicts: SECTIONS.map((s) => ({ name: sectionName(s, t), path: pathOf(lang, s), current: slug === s || slug.startsWith(s + '/') })),
+    dicts: SECTIONS.map((s) => ({ icon: NAV_ICON[s], name: sectionName(s, t), path: pathOf(lang, s), current: slug === s || slug.startsWith(s + '/') })),
     seo: {
       title,
       description,

@@ -420,7 +420,12 @@ body:has(.ask){padding-bottom:132px}
 .mo .md{color:var(--mu);border:1px solid var(--ln)}
 
 /* Blog */
-.cnav .nblog{margin-left:auto}
+.nicons{display:flex;gap:4px;margin-left:auto}
+.cnav .ni{position:relative;justify-content:center;min-width:40px}
+.cnav .ni .ci{width:18px;height:18px;margin:0}
+.cnav .ni[data-tip]:hover::after,.cnav .ni[data-tip]:focus-visible::after{content:attr(data-tip);position:absolute;top:calc(100% + 4px);right:0;z-index:40;padding:5px 9px;white-space:nowrap;font:500 13px Geist,system-ui,sans-serif;color:var(--bg);background:var(--ink);border-radius:6px;pointer-events:none}
+.hblog svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.hblog[aria-current=page]{border-color:var(--acc)}
 .posts{padding-bottom:56px}
 .pview{display:flex;gap:6px}
 .pview .pb{width:36px;padding:0;display:grid;place-items:center}
@@ -477,7 +482,7 @@ body:has(.ask){padding-bottom:132px}
 .demo input[type=text]{flex:1;min-width:220px;font:14px 'Geist Mono',ui-monospace,monospace;padding:8px 10px;border:1px solid var(--ln);border-radius:8px;background:var(--bg);color:var(--ink)}
 .demo output{display:block;margin-top:12px;font:14px/1.6 'Geist Mono',ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 .demo output b{color:var(--acc);font-weight:600}
-@media(max-width:760px){.cnav .nblog{margin-left:0}}
+@media(max-width:760px){.nicons{margin-left:0}}
 
 /* Structure map */
 .mapb{padding-top:0;padding-bottom:24px}
