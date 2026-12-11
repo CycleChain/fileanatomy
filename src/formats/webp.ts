@@ -115,5 +115,6 @@ export function webp(b: Uint8Array, B: Builder) {
   if (end < b.length) {
     B.group(t('Trailing data', 'Artık veri'));
     B.add(end, b.length - end, 'dat', t('After RIFF', 'RIFF sonrası'), by(b.length - end), t('Bytes past the size the RIFF header declares; ignored by readers.', 'RIFF başlığının bildirdiği boyutun ötesindeki byte’lar; okuyucular yok sayar.'));
+    B.trailing?.();
   }
 }

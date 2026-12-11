@@ -4,8 +4,8 @@ import { archiveEntries } from '../core/archive';
 import type { ArchiveEntry } from '../core/archive';
 import { useCrc32, useInflate } from '../core/bytes';
 import type { Lang } from '../core/i18n';
-import type { Model } from '../core/model';
-import { parseFile } from '../formats';
+import type { Model, Trait } from '../core/model';
+import { parse, parseFile } from '../formats';
 import { byteMap, entropySeries, graphWindow } from '../core/viz';
 import type { ByteMap } from '../core/viz';
 import { loadCore } from './wasm';
@@ -15,6 +15,19 @@ import type { Strings } from '../core/strings';
 export interface ParseRequest {
   src: Blob | ArrayBuffer;
   lang: Lang;
+  /** `src` are the bytes a model was shown for: parse them again and search all of them for embedded files, without the time cap. */
+  scan?: true;
+}
+
+/** How far a full scan got; sent about every tenth of a second. */
+export interface ScanProgress {
+  done: number;
+  total: number;
+}
+
+/** The findings of a full scan, in place of the model's. */
+export interface ScanResult {
+  traits: Trait[];
 }
 
 export interface ParseResult {
@@ -46,10 +59,21 @@ const core = loadCore(new URL('fa_core.wasm', import.meta.url)).then((c) => {
 
 const scope = self as unknown as { onmessage: (e: MessageEvent<ParseRequest>) => void; postMessage(m: unknown, transfer?: Transferable[]): void };
 
-scope.onmessage = async ({ data: { src, lang } }) => {
+scope.onmessage = async ({ data: { src, lang, scan } }) => {
   try {
     const [buf, c] = await Promise.all([src instanceof ArrayBuffer ? src : src.arrayBuffer(), core]);
     const file = new Uint8Array(buf);
+    if (scan) {
+      let next = 0;
+      const tick = (done: number, total: number) => {
+        if (performance.now() < next) return;
+        next = performance.now() + 100;
+        scope.postMessage({ done, total } satisfies ScanProgress);
+      };
+      const m = parse(file, lang, { full: true, tick });
+      const res: ScanResult = { traits: m.traits ?? [] };
+      return scope.postMessage(res);
+    }
     const { m, b } = parseFile(file, lang);
     if (c) m.hashes = c.hashes(file);
     // archive listings inflate here too, with the WASM core and off the main thread

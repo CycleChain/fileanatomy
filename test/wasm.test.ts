@@ -80,6 +80,37 @@ test('with the WASM inflater, gzip members, padding and damage are told apart', 
   expect(inflateJs(tail, 0, tail.length, 'deflate')).toMatchObject({ end: true, used: d.length });
 });
 
+test('the JS and WASM inflaters agree on every cut and every damaged byte', () => {
+  const text = new TextEncoder().encode('anatomy of a file, '.repeat(40));
+  const strip = (r: ReturnType<typeof inflateJs>) => r && { end: r.end, err: r.err, used: r.end ? r.used : -1, out: [...r.out] };
+  for (const level of [0, 1, 9] as const) {
+    const d = new Uint8Array([...deflateSync(text, { level }), 7, 7]);
+    for (let n = 0; n <= d.length; n++) expect({ n, ...strip(inflateJs(d, 0, n, 'deflate')) }).toEqual({ n, ...strip(core.inflate(d, 0, n, 'deflate')) });
+    for (let i = 0; i < d.length - 2; i++) {
+      const bad = d.slice();
+      bad[i] ^= 0x5a;
+      const [j, w] = [inflateJs(bad, 0, bad.length, 'deflate')!, core.inflate(bad, 0, bad.length, 'deflate')!];
+      // a damaged stream may still decode to something; then both must agree on it
+      expect({ i, end: j.end, used: j.end && j.used }).toEqual({ i, end: w.end, used: w.end && w.used });
+      if (j.end) expect(j.out).toEqual(w.out);
+    }
+  }
+});
+
+test('with the WASM inflater, a .tar.gz of several members lists every member', () => {
+  useInflate(core.inflate);
+  const entry = (name: string) => {
+    const h = new Uint8Array(1024);
+    h.set(new TextEncoder().encode(name));
+    h.set(new TextEncoder().encode('00000000000'), 124);
+    h[156] = 48;
+    h.set(new TextEncoder().encode('ustar'), 257);
+    return h;
+  };
+  const one = gzipSync(entry('a.txt'));
+  expect(archiveEntries('gzip', new Uint8Array([...one, ...gzipSync(entry('b.txt'))]))!.map((e) => [e.path, e.o])).toEqual([['a.txt', 10], ['b.txt', one.length + 10]]);
+});
+
 test('a zstd-compressed .blend is decompressed and its inner file parsed', async () => {
   useInflate(core.inflate);
   const z = new Uint8Array(await Bun.file('test/fixtures/sample.blend.zst').arrayBuffer());

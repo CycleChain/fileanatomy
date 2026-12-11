@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { deflateSync, gzipSync } from 'fflate';
+import { archiveEntries } from '../../src/core/archive';
+import { inflateJs } from '../../src/core/bytes';
 import { gzip } from '../../src/formats/gzip';
 import { expectCoverage, expectGzipMembers, field, load, mutations, run } from '../helpers';
 
@@ -54,8 +57,40 @@ describe('gzip', () => {
     expect(field(tr, 'Başlık CRC-16 (FHCRC)')?.val).toEndWith('doğru');
   });
 
-  test('members, zero padding and damage are told apart with the fflate inflater', async () => {
+  test('members, zero padding and damage are told apart with the JS inflater', async () => {
     await expectGzipMembers(await load('sample.txt.gz'));
+  });
+
+  test('the JS inflater decodes stored, fixed and dynamic blocks and knows where the stream ends', () => {
+    const text = new TextEncoder().encode('anatomy of a file, '.repeat(300));
+    const noise = Uint8Array.from({ length: 70000 }, (_, i) => (i * 2654435761) >>> 24);
+    for (const [data, level] of [[text, 0], [text, 6], [noise, 0], [noise, 9], [new Uint8Array(0), 6], [new TextEncoder().encode('ab'), 9]] as const) {
+      const d = deflateSync(data, { level });
+      const tail = new Uint8Array([...d, 0x1f, 0x8b, 9, 9]);
+      const r = inflateJs(tail, 0, tail.length, 'deflate')!;
+      expect({ end: r.end, err: r.err, used: r.used, same: r.out.length === data.length && r.out.every((x, i) => x === data[i]) }).toEqual({ end: true, err: false, used: d.length, same: true });
+      // cut short is not damage; the cap stops it without an end
+      expect(inflateJs(d, 0, d.length - 1, 'deflate')).toMatchObject({ end: false, err: false });
+      if (data.length > 10) expect(inflateJs(d, 0, d.length, 'deflate', 10)).toMatchObject({ end: false, out: data.subarray(0, 10) });
+    }
+    expect(inflateJs(new Uint8Array([0xff, 0xff, 0xff]), 0, 3, 'deflate')).toMatchObject({ end: false, err: true });
+    // a stored block whose NLEN is not the complement of LEN
+    expect(inflateJs(new Uint8Array([1, 5, 0, 0, 0, 1, 2, 3, 4, 5]), 0, 10, 'deflate')).toMatchObject({ end: false, err: true });
+  });
+
+  test('a .tar.gz of several members lists the entries of every member', () => {
+    const entry = (name: string) => {
+      const h = new Uint8Array(1024);
+      h.set(new TextEncoder().encode(name));
+      h.set(new TextEncoder().encode('00000000000'), 124);
+      h[156] = 48;
+      h.set(new TextEncoder().encode('ustar'), 257);
+      return h;
+    };
+    const one = gzipSync(entry('a.txt'));
+    const two = gzipSync(entry('b.txt'));
+    const e = archiveEntries('gzip', new Uint8Array([...one, ...two]))!;
+    expect(e.map((x) => [x.path, x.o])).toEqual([['a.txt', 10], ['b.txt', one.length + 10]]);
   });
 
   test('every truncation stays covered', async () => {

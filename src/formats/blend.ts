@@ -177,5 +177,6 @@ export function blend(b: Uint8Array, B: Builder) {
   if (p < b.length) {
     B.group(t('Rest of the file', 'Dosyanın geri kalanı'));
     B.add(p, b.length - p, 'dat', heads.length >= MAX_BLOCKS ? t('More blocks', 'Diğer bloklar') : t('Trailing data', 'Sondaki veri'), by(b.length - p));
+    if (heads.length < MAX_BLOCKS) B.trailing?.();
   }
 }

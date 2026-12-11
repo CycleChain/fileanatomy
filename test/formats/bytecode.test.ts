@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { javaClass } from '../../src/formats/javaClass';
 import { JVM } from '../../src/formats/jvm-ops';
 import { wasm } from '../../src/formats/wasm';
-import { FC, FD, FE, ONE } from '../../src/formats/wasm-ops';
+import { FB, FC, FD, FE, ONE } from '../../src/formats/wasm-ops';
 import type { Model } from '../../src/core/model';
 import { diagnose } from '../../src/core/diagnose';
 import { translator } from '../../src/core/i18n';
@@ -92,7 +92,7 @@ describe('wasm disassembly', () => {
     const names = m.fields.map((f) => f.name);
     expect(names).toContain('br_table 4 0 1 2 3 → 0xE0, 0xC9, 0xCD, 0xD1, 0xDB');
     expect(names).toContain('call 0 ($env.ext)');
-    expect(names).toContain('call_indirect (type 0)');
+    expect(names).toContain('call_indirect (type 0) <__indirect_function_table>');
     expect(names).toContain('i64.const 1234567890123');
     expect(names).toContain('f64.const 0.75');
     expect(names).toContain('i64.trunc_sat_f64_s');
@@ -123,6 +123,8 @@ describe('wasm disassembly', () => {
     const simd: Record<string, number[]> = { m: [0, 0], ml: [0, 0, 0], v: Array(16).fill(0), s: Array(16).fill(0), n: [0] };
     FD.forEach((e, op) => e && !skip(0xfd, op) && body.push(0xfd, ...leb(op), ...(simd[e[1]] ?? [])));
     FE.forEach((e, op) => e && body.push(0xfe, ...leb(op), ...(e === 'atomic.fence' ? [0] : [0, 0])));
+    const gc: Record<string, number[]> = { ht: [0x6e], htn: [0x6e], bc: [0, 0, 0x6e, 0x6e] };
+    FB.forEach(([, k], op) => !skip(0xfb, op) && body.push(0xfb, ...leb(op), ...(gc[k] ?? Array(k).fill(0))));
     return body;
   };
 
@@ -132,14 +134,14 @@ describe('wasm disassembly', () => {
     const m = run(wasm, b);
     expectCoverage(m, b.length);
     expect(m.fields.some((f) => f.bad)).toBe(false);
-    const count = ONE.filter(Boolean).length + FC.length + FD.filter(Boolean).length + FE.filter(Boolean).length;
+    const count = ONE.filter(Boolean).length + FC.length + FD.filter(Boolean).length + FE.filter(Boolean).length + FB.length;
     expect(wasmInsns(m)).toHaveLength(count);
     expect(count).toBeGreaterThan(500);
   });
 
   test.if(!!objdump)('every opcode name matches llvm-objdump', () => {
-    // llvm-objdump 19 does not decode typed select, ref.func, typed function references, throw_ref, try_table, table.init, elem.drop or relaxed SIMD
-    const b = module([allOps((p, op) => (p === 0 && [0x0a, 0x14, 0x15, 0x1c, 0x1f, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6].includes(op)) || (p === 0xfc && (op === 12 || op === 13)) || (p === 0xfd && op >= 0x100))]);
+    // llvm-objdump 19 does not decode typed select, ref.func, typed function references, throw_ref, try_table, table.init, elem.drop, relaxed SIMD or GC
+    const b = module([allOps((p, op) => (p === 0 && [0x0a, 0x14, 0x15, 0x1c, 0x1f, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6].includes(op)) || (p === 0xfc && (op === 12 || op === 13)) || (p === 0xfd && op >= 0x100) || p === 0xfb)]);
     sameAsLlvm(run(wasm, b), tmp('all.wasm', b));
   });
 
@@ -178,15 +180,15 @@ describe('wasm disassembly', () => {
 });
 
 describe('wasm regressions', () => {
-  test('exception handling decodes and GC is one neutral field: no bad field, no checksum error, later bodies decode', () => {
+  test('exception handling and GC decode, an unknown 0xFB opcode is one neutral field: no bad field, no checksum error, later bodies decode', () => {
     const b = module([
       // try; throw 0; catch 0; catch_all; rethrow 0; end; try; delegate 0; end
       [0, 0x06, 0x40, 0x08, 0x00, 0x07, 0x00, 0x19, 0x09, 0x00, 0x0b, 0x06, 0x40, 0x18, 0x00, 0x0b],
       // block; try_table (catch 0 0) (catch_all 1); end; end; end
       [0, 0x02, 0x40, 0x1f, 0x40, 2, 0x00, 0x00, 0x00, 0x02, 0x01, 0x0b, 0x0b, 0x0b],
       [0, 0x0a, 0x0b],
-      // nop; GC struct.new 0 (0xFB prefix); drop; end
-      [0, 0x01, 0xfb, 0x00, 0x00, 0x1a, 0x0b],
+      // nop; struct.new 0; an 0xFB opcode no finished proposal defines; drop; end
+      [0, 0x01, 0xfb, 0x00, 0x00, 0xfb, 0x7f, 0x1a, 0x0b],
       [0, 0x01, 0x0b],
     ]);
     const m = run(wasm, b);
@@ -202,8 +204,8 @@ describe('wasm regressions', () => {
     expect(tt[1]!.name).toEndWith(`→ 0x${tt[3]!.o.toString(16).toUpperCase()}, 0x${tt[4]!.o.toString(16).toUpperCase()}`);
     expect(fnFields(m, 2).filter((f) => f.k === 'dat').map((f) => f.name)).toEqual(['throw_ref', 'end']);
     const gc = fnFields(m, 3).filter((f) => f.k === 'dat');
-    expect(gc.map((f) => [f.name, f.n])).toEqual([['nop', 1], ['Not decoded from 0xFB', 5]]);
-    expect(gc[1]!.desc).toContain('does not know');
+    expect(gc.map((f) => [f.name, f.n])).toEqual([['nop', 1], ['struct.new 0', 3], ['Not decoded from 0xFB', 4]]);
+    expect(gc[2]!.desc).toContain('does not know');
     expect(fnFields(m, 4).filter((f) => f.k === 'dat').map((f) => f.name)).toEqual(['nop', 'end']);
     const tr = run(wasm, b, 'tr');
     expect(tr.fields.map((f) => [f.o, f.n, f.k])).toEqual(m.fields.map((f) => [f.o, f.n, f.k]));
@@ -239,6 +241,140 @@ describe('wasm regressions', () => {
     // depth 1 inside one block is the function itself: its final end
     expect(ok[1]!.name).toBe(`br 1 → 0x${ok[3]!.o.toString(16).toUpperCase()}`);
     expect(run(wasm, module([[0, 0x0c, 0x05, 0x0b]]), 'tr').fields.map((f) => f.name)).toContain('br 5 → ? (geçersiz derinlik)');
+  });
+});
+
+describe('wasm proposals and relocatable objects', () => {
+  const sec = (id: number, payload: number[]) => [id, ...vec(payload)];
+  /** 2^60 as a 9-byte LEB128: past 2^53, so only a bigint keeps it exact. */
+  const big = [0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x10];
+
+  test('GC opcode table follows the spec binary encoding', () => {
+    expect(FB).toHaveLength(31);
+    expect([0, 8, 15, 20, 21, 22, 23, 24, 25, 28, 30].map((i) => FB[i]![0])).toEqual(['struct.new', 'array.new_fixed', 'array.len', 'ref.test', 'ref.test', 'ref.cast', 'ref.cast', 'br_on_cast', 'br_on_cast_fail', 'ref.i31', 'i31.get_u']);
+  });
+
+  test('hand-built GC module: rec groups, subtypes, struct/array types, GC instructions, GC constants, table initializer', () => {
+    const b = new Uint8Array([
+      0, 0x61, 0x73, 0x6d, 1, 0, 0, 0,
+      // rec { #0 sub struct (var i32, const i8); #1 sub final of 0 struct (var i32, const i8, const ref null 0) }; #2 array var i16; #3 func () → ()
+      ...sec(1, [3, 0x4e, 2, 0x50, 0, 0x5f, 2, 0x7f, 1, 0x78, 0, 0x4f, 1, 0, 0x5f, 3, 0x7f, 1, 0x78, 0, 0x63, 0, 0, 0x5e, 0x77, 1, 0x60, 0, 0]),
+      ...sec(3, [1, 3]),
+      // table with initializer: 0x40 0x00, funcref, min 1, ref.func 0
+      ...sec(4, [1, 0x40, 0, 0x70, 0, 1, 0xd2, 0, 0x0b]),
+      // memory64 with max, then memory 1
+      ...sec(5, [2, 0x05, 1, 2, 0, 1]),
+      // global (ref 0) const = struct.new 0 (i32.const 1, i32.const 2)
+      ...sec(6, [1, 0x64, 0, 0, 0x41, 1, 0x41, 2, 0xfb, 0, 0, 0x0b]),
+      ...sec(10, [1, ...vec([
+        0,
+        0xfb, 0, 0, // struct.new 0
+        0xfb, 2, 1, 2, // struct.get 1 2
+        0xfb, 8, 2, 3, // array.new_fixed 2 3
+        0xfb, 22, 0x6e, // ref.cast (ref any)
+        0xfb, 21, 1, // ref.test (ref null 1)
+        0x02, 0x40, 0xfb, 24, 3, 0, 0x6e, 1, 0x0b, // block; br_on_cast 0 (ref null any) (ref null 1); end
+        0xfb, 28, 0xfb, 30, // ref.i31; i31.get_u
+        0xd4, 0xd6, 0, // ref.as_non_null; br_on_non_null 0
+        0x28, 0x42, 1, 8, // i32.load from memory 1, offset 8, natural alignment
+        0x29, 3, ...big, // i64.load offset=2^60
+        0x14, 3, 0x12, 0, 0x15, 3, 0x13, 3, 0, // call_ref, return_call, return_call_ref, return_call_indirect
+        0x0b,
+      ])]),
+    ]);
+    const m = run(wasm, b);
+    expectCoverage(m, b.length);
+    expect(m.fields.some((f) => f.bad)).toBe(false);
+    const types = m.fields.filter((f) => m.groups[f.gi]!.name === 'type section').map((f) => `${f.name}: ${f.val}`);
+    expect(types.slice(3)).toEqual([
+      'Recursion group: 2 types · #0–#1',
+      '#0 Subtype: sub',
+      'Type form: 0x5F · struct',
+      'Fields: 2',
+      'Field 0: var i32',
+      'Field 1: const i8',
+      '#1 Subtype: sub final of 0',
+      'Type form: 0x5F · struct',
+      'Fields: 3',
+      'Field 0: var i32',
+      'Field 1: const i8',
+      'Field 2: const ref null type 0',
+      '#2 Type form: 0x5E · array',
+      'Element: var i16',
+      '#3 Type form: 0x60 · func',
+      'Parameters: ()',
+      'Results: ()',
+    ]);
+    const vals = m.fields.map((f) => `${f.name}: ${f.val}`);
+    expect(vals).toContain('Table form: 0x40 0x00 · with initializer');
+    expect(vals).toContain('Initial value: ref.func 0');
+    expect(vals).toContain('Initial value: i32.const 1 ; i32.const 2 ; struct.new 0');
+    const fs = fnFields(m, 0).filter((f) => f.k === 'dat');
+    const hex = (i: number) => '0x' + fs[i]!.o.toString(16).toUpperCase();
+    expect(fs.map((f) => f.name)).toEqual([
+      'struct.new 0',
+      'struct.get 1 2',
+      'array.new_fixed 2 3',
+      'ref.cast (ref any)',
+      'ref.test (ref null 1)',
+      'block',
+      // br_on_cast jumps to the end of its block, br_on_non_null 0 to the end of the function
+      `br_on_cast 0 (ref null any) (ref null 1) → ${hex(7)}`,
+      'end',
+      'ref.i31',
+      'i31.get_u',
+      'ref.as_non_null',
+      `br_on_non_null 0 → ${hex(18)}`,
+      'i32.load 1 offset=8',
+      'i64.load offset=1152921504606846976',
+      'call_ref (type 3)',
+      'return_call 0',
+      'return_call_ref (type 3)',
+      'return_call_indirect (type 3)',
+      'end',
+    ]);
+    expect(fnFields(m, 0).find((f) => f.name === 'ref.i31')!.desc).toContain('31 bits');
+    const tr = run(wasm, b, 'tr');
+    expect(tr.fields.map((f) => [f.o, f.n, f.k])).toEqual(m.fields.map((f) => [f.o, f.n, f.k]));
+    for (let n = 0; n <= b.length; n++) expectCoverage(run(wasm, b.subarray(0, n)), n);
+    for (const c of mutations(b, 300)) expectCoverage(run(wasm, c), c.length);
+  });
+
+  test('clang wasm32 object: relocated immediates show the symbols of the linking section', async () => {
+    const b = new Uint8Array(await Bun.file('test/fixtures/wasm-reloc.o').arrayBuffer());
+    const m = run(wasm, b);
+    expectCoverage(m, b.length);
+    expect(m.fields.some((f) => f.bad)).toBe(false);
+    const names = m.fields.map((f) => f.name);
+    // function names come from the symbol table: the object has no name section
+    expect(m.groups.map((g) => g.name)).toContain('Function #3 · entry');
+    expect(names).toContain('call 2 ($helper)');
+    expect(names).toContain('call 0 ($env.fill)');
+    expect(names).toContain('global.get 0 <__stack_pointer>');
+    expect(names).toContain('i32.load offset=4 <counter>');
+    expect(names).toContain('i32.const 8 <msg>');
+    expect(names).toContain('i32.load <table>');
+    expect(names).toContain('call_indirect (type 0) <__indirect_function_table>');
+    expect(m.fields.map((f) => `${f.name}: ${f.val}`)).toContain('#5 Type: 0 · R_WASM_FUNCTION_INDEX_LEB');
+    expect(m.fields.map((f) => `${f.name}: ${f.val}`)).toContain('Symbol: 0 · helper');
+    for (let n = 0; n <= b.length; n++) expectCoverage(run(wasm, b.subarray(0, n)), n);
+    for (const c of mutations(b, 300)) expectCoverage(run(wasm, c), c.length);
+  });
+
+  test.if(!!objdump)('clang wasm32 object: listing and every relocation match llvm-objdump -dr', () => {
+    const path = 'test/fixtures/wasm-reloc.o';
+    const m = run(wasm, new Uint8Array(readFileSync(path)));
+    sameAsLlvm(m, path);
+    const size = m.fields.find((f) => f.name === 'Section size' && m.groups[f.gi]!.name === 'code section')!;
+    const base = size.o + size.n;
+    const relocs = [...sh([objdump!, '-dr', path]).matchAll(/^\s+([0-9a-f]+):\s+R_WASM_(\w+)\t(\S+)\+0$/gm)];
+    expect(relocs.length).toBeGreaterThan(10);
+    for (const [, off, ty, sym] of relocs) {
+      if (ty === 'TYPE_INDEX_LEB') continue;
+      const at = base + parseInt(off!, 16);
+      const ins = m.fields.find((f) => f.k === 'dat' && f.o < at && at < f.o + f.n)!;
+      expect(ins.name).toMatch(new RegExp(`<${sym}>|\\(\\$(env\\.)?${sym}\\)`));
+    }
   });
 });
 

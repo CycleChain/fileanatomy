@@ -68,6 +68,7 @@ export function gif(b: Uint8Array, B: Builder) {
       if (p < len) {
         B.group(t('Trailing data', 'Sondaki veri'));
         B.add(p, len - p, 'dat', t('Data after trailer', 'Sonlandırıcı sonrası veri'), by(len - p), t('Bytes after the trailer are ignored by decoders.', 'Sonlandırıcıdan sonraki byte’lar çözücüler tarafından yok sayılır.'));
+        B.trailing?.();
       }
       return;
     }

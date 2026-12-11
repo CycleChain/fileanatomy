@@ -306,6 +306,7 @@ export function sevenZip(b: Uint8Array, B: Builder) {
   if (he < b.length) {
     B.group(t('Trailing data', 'Sondaki veri'));
     B.add(he, b.length - he, 'dat', t('Trailing data', 'Sondaki veri'), by(b.length - he));
+    B.trailing?.();
   }
 }
 

@@ -122,6 +122,11 @@ h1{font-size:clamp(32px,4vw,46px);line-height:1.05;letter-spacing:-.02em;margin:
 .trt .trb{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .trb .pb{min-height:32px;font-size:13px}
 .trb .pb:hover{background:var(--pn)}
+.trs{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:8px 0 0;padding:6px 8px;border-left:2px solid var(--sel)}
+.trs p{margin:0;max-width:80ch}
+.trs progress{width:min(240px,100%);accent-color:var(--sel)}
+.trs .pb{min-height:32px;font-size:13px}
+.trs .pb:hover{background:var(--pn)}
 .rib{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;padding:4px 0}
 .rib::-webkit-scrollbar{display:none}
 .rib.zoomed,.rib.zoomed .seg{cursor:grab}

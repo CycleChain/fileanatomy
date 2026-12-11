@@ -53,6 +53,8 @@ export interface Field {
   bits?: Bit[];
   /** Byte order of a multi-byte flags integer: true for little-endian. */
   le?: boolean;
+  /** Bytes past the end of the format (appended data): mapped so they show, but no part of the format points to them. */
+  tail?: true;
 }
 
 export interface Hashes {
@@ -91,6 +93,8 @@ export interface Model {
   full?: boolean;
   /** Toolchain, packer, signature and embedded-file findings, each pointing at its evidence. */
   traits?: Trait[];
+  /** The search for embedded files stopped at its work cap: `done` of the `total` bytes it would search were searched. */
+  scan?: { done: number; total: number };
   fields: Field[];
   groups: Group[];
 }
@@ -107,6 +111,7 @@ interface Draft {
   bad?: 'eof' | 'value';
   bits?: Bit[];
   le?: boolean;
+  tail?: true;
 }
 
 /** Fields kept per file. Past this, the rest of the file shows as unmapped, so huge files stay responsive. */
@@ -121,6 +126,8 @@ export interface Builder {
   bad(eof?: boolean): void;
   /** Names the bits of the field added last, a flags integer stored little-endian (`le`) or big-endian. */
   bits(spec: Bit[], le?: boolean): void;
+  /** Marks the field added last as bytes past the end of the format (appended data); findings read it as the overlay. */
+  trailing?(): void;
   /** The file ends at `o` but the format needs more there, e.g. its end record is missing. */
   short(o: number): void;
   /** Records a finding about how the file was made; the evidence range must hold the proof. */
@@ -157,6 +164,10 @@ export function builder(t: T) {
       if (!d || full) return;
       d.bits = spec;
       if (d.n > 1) d.le = le;
+    },
+    trailing() {
+      const d = drafts[drafts.length - 1];
+      if (d && !full) d.tail = true;
     },
     short(o) {
       short ??= o;
@@ -202,6 +213,7 @@ export function builder(t: T) {
       if (x.bad) f.bad = x.bad;
       if (x.bits) f.bits = x.bits;
       if (x.le !== undefined) f.le = x.le;
+      if (x.tail) f.tail = true;
       return f;
     });
     return { fields, groups, full, short, ...(traits.length ? { traits: traits.filter((x) => x.o >= 0 && x.o < b.length) } : {}) };

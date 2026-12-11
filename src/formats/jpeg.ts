@@ -311,5 +311,6 @@ export function jpeg(b: Uint8Array, B: Builder) {
   if (eoi && p < len) {
     B.group(t('Trailing data', 'Sondaki veri'));
     B.add(p, len - p, 'dat', t('Data after EOI', 'EOI sonrası veri'), by(len - p), t('Bytes after the end-of-image marker: often an appended preview (MPF) or a video (motion photo).', 'Görüntü sonu işaretçisinden sonraki byte’lar: çoğu zaman eklenmiş önizleme (MPF) ya da video (hareketli fotoğraf).'));
+    B.trailing?.();
   }
 }

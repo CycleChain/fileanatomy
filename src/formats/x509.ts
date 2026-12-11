@@ -540,6 +540,7 @@ export function x509(b: Uint8Array, B: Builder) {
     if (root.ve < b.length) {
       B.group(t('Trailing data', 'Artık veri'));
       B.add(root.ve, b.length - root.ve, 'dat', t('Trailing data', 'Artık veri'), b.length - root.ve + ' byte');
+      B.trailing?.();
     }
     return;
   }

@@ -3,6 +3,9 @@ import { Glob } from 'bun';
 import { carve, entropy } from '../src/core/carve';
 import { translator } from '../src/core/i18n';
 import { FORMATS, parse } from '../src/formats';
+import { builder } from '../src/core/model';
+import type { Builder } from '../src/core/model';
+import { traitsPanel } from '../src/view/render';
 import { load } from './helpers';
 
 const t = translator('en');
@@ -155,14 +158,89 @@ describe('carve', () => {
     expect(kinds(b).filter((k) => k.startsWith('overlay'))).toEqual([]);
   });
 
-  test('a ZIP after a DDS or a Blender file is an overlay and embedded', async () => {
+  test('a ZIP after a file whose parser flags its trailing data is an overlay and embedded', async () => {
     const zip = await load('sample.zip');
-    for (const host of ['sample.dds', 'sample.blend']) {
+    // each of these parsers maps the appended bytes itself and marks them with B.trailing()
+    for (const host of ['sample.dds', 'sample.blend', 'sample.jpg', 'sample.gif', 'sample.bmp', 'sample.webp', 'sample.avi', 'sample.7z', 'sample.glb', 'sample.tar', 'sample.crt']) {
       const h = await load(host);
       const ks = kinds(cat(h, zip));
       expect([host, ks.some((k) => k.startsWith('overlay:') && k.endsWith(`+${zip.length}`))]).toEqual([host, true]);
       expect(ks).toContain(`embedded:ZIP@${h.length}+${zip.length}`);
     }
+  });
+
+  test('trailing data is found by the field flag, not by its name', () => {
+    const fmt = (name: string) => ({ key: 'x', name: 'X', category: 'x', match: () => true, parser: (b: Uint8Array, B: Builder) => {
+      B.add(0, 64, 'hdr', 'Header');
+      B.group('Whatever');
+      B.add(64, b.length - 64, 'dat', name);
+      if (name === 'flagged') B.trailing?.();
+    } });
+    const b = cat(new Uint8Array(64), noise(100));
+    for (const [name, overlay] of [['flagged', true], ['Trailing data', false]] as const) {
+      const B = builder(t);
+      fmt(name).parser(b, B);
+      const m = { fmt: 'X', err: '', ...B.done(b) };
+      expect([name, carve(m, b, [], 'en', t).some((x) => x.kind === 'overlay' && x.o === 64 && x.n === 100)]).toEqual([name, overlay]);
+    }
+  });
+
+  test('a PNG appended to a PDF is found although the PDF reader maps its first bytes as whitespace', async () => {
+    const pdf = await load('sample.pdf');
+    const png = await load('sample.png');
+    const m = parse(cat(pdf, png));
+    // the PDF reader takes the PNG's 0x0D/0x00 bytes for whitespace after %%EOF
+    expect(m.fields.some((f) => f.o > pdf.length && f.k === 'dat')).toBe(true);
+    expect(m.traits!.find((x) => x.kind === 'embedded')).toMatchObject({ name: 'PNG', o: pdf.length, n: png.length });
+  });
+
+  test('a file hidden inside a data field is found; one at the field start is the host format\'s own content', async () => {
+    const png = await load('sample.png');
+    // a host whose one data field holds a PNG at offset `at` of the field
+    const host = (at: number) => {
+      const b = cat(new Uint8Array(64), noise(at), png, noise(50, 3));
+      const B = builder(t);
+      B.add(0, 64, 'hdr', 'Header');
+      B.add(64, b.length - 64, 'dat', 'Payload');
+      return { b, m: { fmt: 'Host', err: '', ...B.done(b) } };
+    };
+    // at the field start: what the format stores there (a ZIP entry, an ICO image), not a hidden file
+    const own = host(0);
+    expect(carve(own.m, own.b, FORMATS, 'en', t)).toEqual([]);
+    const hid = host(40);
+    const found = carve(hid.m, hid.b, FORMATS, 'en', t);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ kind: 'embedded', name: 'PNG', o: 104, n: png.length });
+    expect(found[0]!.why).toContain('inside the Host field "Payload"');
+  });
+
+  test('a scan stopped by its work cap says how far it got; a full scan goes on', () => {
+    // every 'RIFF' is a candidate WebP, WAV and AVI turn down, so the cap on rejections is reached
+    const b = new Uint8Array(1 << 20);
+    for (let i = 1; i + 5 <= b.length; i += 5) b.set([0x78, 0x52, 0x49, 0x46, 0x46], i);
+    const m = parse(b);
+    expect(m.raw).toBe(true);
+    expect(m.scan).toBeDefined();
+    expect(m.scan!.done).toBeLessThan(m.scan!.total);
+    expect(m.scan!.total).toBe(b.length);
+    const ticks: number[] = [];
+    carve(m, b, FORMATS, 'en', t, { full: true, tick: (d) => ticks.push(d) });
+    expect(m.scan).toBeUndefined();
+    expect(ticks[ticks.length - 1]).toBe(b.length);
+  }, 60_000);
+
+  test('the Findings panel says where a stopped scan got to, offers the full scan and shows its progress', () => {
+    const m = { fmt: 'X', err: '', fields: [], groups: [], scan: { done: 1234567, total: 9876543 } };
+    const en = traitsPanel(m, 'en');
+    expect(en).toContain('after 1,234,567 of 9,876,543 bytes (12%)');
+    expect(en).toContain('<button type=button class=pb data-scan>Scan the whole file</button>');
+    expect(traitsPanel(m, 'tr')).toContain('9.876.543 byte’ın 1.234.567 byte’ı tarandı (%12)');
+    const run = traitsPanel(m, 'en', { done: 50, total: 200 });
+    expect(run).toContain('<progress max=200 value=50');
+    expect(run).toContain('data-scan-stop>Cancel</button>');
+    expect(run).not.toContain('data-scan>');
+    expect(traitsPanel({ ...m, scan: undefined }, 'en')).toBe('');
+    expect(traitsPanel({ ...m, scan: undefined }, 'en', { done: 200, total: 200 })).toContain('Every byte was searched for embedded files (200 bytes).');
   });
 
   test('entropy', () => {

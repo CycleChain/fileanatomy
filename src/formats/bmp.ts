@@ -176,6 +176,7 @@ export function bmp(b: Uint8Array, B: Builder) {
     if (off + size < b.length) {
       B.group(t('Trailing data', 'Artık veri'));
       B.add(off + size, b.length - off - size, 'dat', t('After pixel data', 'Piksel verisinden sonra'), by(b.length - off - size), t('Bytes past the pixel array; ignored by readers.', 'Piksel dizisinden sonraki byte’lar; okuyucular yok sayar.'));
+      B.trailing?.();
     }
   }
 }

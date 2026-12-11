@@ -3,6 +3,7 @@ import { locale, translator } from '../core/i18n';
 import type { Lang, T } from '../core/i18n';
 import { builder, MAX_FIELDS } from '../core/model';
 import { carve } from '../core/carve';
+import type { CarveOptions } from '../core/carve';
 import type { Builder, Model } from '../core/model';
 import { elf } from './elf';
 import { jpeg } from './jpeg';
@@ -340,8 +341,8 @@ export function detect(b: Uint8Array): { name: string; format: Format | null } {
   return { name: GUESSES.find(([m]) => at(b, 0, m))?.[1] ?? '?', format: null };
 }
 
-/** Never throws: a parser that fails midway keeps the fields it found and reports why. */
-export function parse(b: Uint8Array, lang: Lang = 'en'): Model {
+/** Never throws: a parser that fails midway keeps the fields it found and reports why. `scan` sets how embedded files are searched. */
+export function parse(b: Uint8Array, lang: Lang = 'en', scan: CarveOptions = {}): Model {
   const t = translator(lang);
   const { name, format } = detect(b);
   const B = builder(t);
@@ -358,7 +359,7 @@ export function parse(b: Uint8Array, lang: Lang = 'en'): Model {
   if (full && !err) err = t(`Only the first ${MAX_FIELDS.toLocaleString('en-US')} fields are shown; the rest is marked unmapped.`, `Yalnızca ilk ${MAX_FIELDS.toLocaleString('tr-TR')} alan gösteriliyor; kalanı tanımsız işaretlendi.`);
   const m: Model = { fmt: name === '?' ? t('Unknown', 'Tanınmadı') : name, err, fields, groups, ...(format ? {} : { raw: true as const }), full, ...(short === undefined ? {} : { short }), ...(traits ? { traits } : {}) };
   // overlay, embedded files and installer markers: found in what the parser left unmapped, for every format
-  const found = carve(m, b, FORMATS, lang, t);
+  const found = carve(m, b, FORMATS, lang, t, scan);
   if (found.length) m.traits = [...(m.traits ?? []), ...found].slice(0, 96);
   return m;
 }

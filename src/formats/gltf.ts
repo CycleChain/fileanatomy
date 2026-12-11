@@ -115,10 +115,12 @@ export function gltf(b: Uint8Array, B: Builder) {
   B.add(4, 4, 'hdr', t('Version', 'Sürüm'), r.u32(4));
   const len = r.u32(8);
   B.add(8, 4, 'len', t('Length', 'Uzunluk'), by(len) + (len !== b.length ? t(' · file is ' + b.length, ' · dosya ' + b.length) : ''), t('Total length of the file, header and chunks included.', 'Başlık ve bloklar dahil dosyanın toplam uzunluğu.'));
-  if (len !== b.length) B.bad(len > b.length);
+  // shorter than the file: the rest is appended data; longer: the file was cut
+  if (len > b.length) B.bad(true);
+  const stop = len >= 12 && len < b.length ? len : b.length;
   let doc: Record<string, unknown> | null = null;
   let p = 12;
-  for (let n = 0; p + 8 <= b.length && n < 64; n++) {
+  for (let n = 0; p + 8 <= stop && n < 64; n++) {
     const cl = r.u32(p);
     const ty = r.u32(p + 4);
     const name = ty === 0x4e4f534a ? 'JSON' : ty === 0x004e4942 ? 'BIN' : hx(ty);
@@ -126,7 +128,7 @@ export function gltf(b: Uint8Array, B: Builder) {
     B.add(p, 4, 'len', t('Chunk length', 'Blok uzunluğu'), by(cl));
     B.add(p + 4, 4, 'sig', t('Chunk type', 'Blok türü'), name, t('JSON (0x4E4F534A) holds the scene description; BIN (0x004E4942) the binary buffer.', 'JSON (0x4E4F534A) sahne tanımını, BIN (0x004E4942) ikili arabelleği taşır.'));
     const d = p + 8;
-    const e = Math.min(d + cl, b.length);
+    const e = Math.min(d + cl, stop);
     if (name === 'JSON') doc = json(b, d, e, B);
     else if (name === 'BIN') bin(b, d, e, doc, B);
     else if (e > d) B.add(d, e - d, 'dat', t('Chunk data', 'Blok verisi'), by(cl));
@@ -135,6 +137,7 @@ export function gltf(b: Uint8Array, B: Builder) {
   if (p < b.length) {
     B.group(t('Trailing data', 'Sondaki veri'));
     B.add(p, b.length - p, 'dat', t('Trailing data', 'Sondaki veri'), by(b.length - p));
+    B.trailing?.();
   }
 }
 

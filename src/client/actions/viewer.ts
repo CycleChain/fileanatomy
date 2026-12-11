@@ -4,13 +4,13 @@ import { esc, H2, hx } from '../../core/bytes';
 import type { Lang } from '../../core/i18n';
 import { translator } from '../../core/i18n';
 import type { Model } from '../../core/model';
-import { archiveTree, details, diagnosis, fieldAt, findFields, hashList, hexNav, hexRowCount, hexRows, listItems, listRows, rangeDetails, readout, ribbon, ribbonStep, ruler, stringRows, traitsPanel, windowSize } from '../../view/render';
+import { archiveTree, details, diagnosis, fieldAt, findFields, hashList, hexNav, hexRowCount, hexRows, listItems, listRows, rangeDetails, readout, ribbon, ribbonStep, ruler, scanProgress, stringRows, traitsPanel, windowSize } from '../../view/render';
 import type { Strings } from '../../core/strings';
 import { virtual } from '../virtual';
 import type { Virtual } from '../virtual';
 import { swallowClick } from '../click';
 import type { ArchiveEntry } from '../../core/archive';
-import type { ParseRequest, ParseResult, StringsResult, Viz } from '../parse-worker';
+import type { ParseRequest, ParseResult, ScanProgress, ScanResult, StringsResult, Viz } from '../parse-worker';
 import { reveal, sync as syncRibbon } from './ribbon';
 import { mapSvg } from '../../view/map';
 import { bitfield, flip, intHex } from '../../view/bits';
@@ -36,6 +36,8 @@ let opened: File | null = null;
 export const openedFile = () => opened;
 let loading: Promise<State | null> | null = null;
 let job: { worker: Worker; reject: (e: Error) => void } | null = null;
+/** The worker searching the whole file shown for embedded files, while it runs. */
+let scanner: Worker | null = null;
 let hexCells: HTMLCollectionOf<Element> | Element[] = [];
 let asciiCells: HTMLCollectionOf<Element> | Element[] = [];
 const marks: Record<'sel' | 'hov' | 'rng', Element[]> = { sel: [], hov: [], rng: [] };
@@ -107,6 +109,7 @@ function showTab(id: 'lst' | 'arc' | 'str') {
 export function reset() {
   job?.worker.terminate();
   job = null;
+  stopScan();
   S = null;
   loading = null;
   hexCells = asciiCells = [];
@@ -201,9 +204,8 @@ function show(m: Model, b: Uint8Array, entries: ArchiveEntry[] | null, name: str
   const parent = parents[parents.length - 1];
   if (parent) $('read').insertAdjacentHTML('afterbegin', `<button type=button class=pb cw-action="viewer#back">${esc(translator(l)(`← Back to ${parent.name}`, `← ${parent.name} dosyasına dön`))}</button>`);
   $('diag').innerHTML = diagnosis(m, b, l);
-  const traits = $('traits');
-  traits.innerHTML = traitsPanel(m, l);
-  traits.hidden = !traits.innerHTML;
+  stopScan();
+  drawTraits(m);
   $('rib').innerHTML = ribbon(m);
   $('ruler').innerHTML = ruler(b.length, l);
   syncRibbon();
@@ -583,6 +585,62 @@ function evidence(o: number, n: number, show = true) {
   $('hex').focus({ preventScroll: true });
 }
 
+/** Draws the Findings panel; `run` is the progress of a full scan under way. */
+function drawTraits(m: Model, run?: ScanProgress) {
+  const el = $('traits');
+  el.innerHTML = traitsPanel(m, lang(), run);
+  el.hidden = !el.innerHTML;
+}
+
+function stopScan() {
+  scanner?.terminate();
+  scanner = null;
+}
+
+/** Searches every byte of the file shown for embedded files, without the time cap, in a worker of its own; Cancel ends it. */
+function scanAll(s: State) {
+  stopScan();
+  const w = (scanner = new Worker(new URL('parse-worker.js', import.meta.url), { type: 'module' }));
+  drawTraits(s.m, { done: 0, total: s.m.scan?.total ?? s.b.length });
+  $('traits').querySelector<HTMLElement>('[data-scan-stop]')?.focus();
+  const finish = (run?: ScanProgress) => {
+    stopScan();
+    drawTraits(s.m, run);
+    // keyboard focus was on the Cancel button, which is gone: move it to the panel
+    const h = $('traits').querySelector<HTMLElement>('#traits-h');
+    if (h) {
+      h.tabIndex = -1;
+      h.focus();
+    }
+  };
+  w.onmessage = ({ data }: MessageEvent<ScanProgress | ScanResult | { error: string }>) => {
+    if (scanner !== w || S !== s) return;
+    if ('done' in data) {
+      const el = $('traits');
+      const bar = el.querySelector('progress');
+      if (bar) {
+        bar.max = data.total;
+        bar.value = data.done;
+      }
+      const p = el.querySelector('.trp');
+      if (p) p.textContent = scanProgress(data.done, data.total, lang());
+      return;
+    }
+    if (!('traits' in data)) return finish();
+    const total = s.m.scan?.total ?? s.b.length;
+    if (data.traits.length) s.m.traits = data.traits;
+    else delete s.m.traits;
+    delete s.m.scan;
+    finish({ done: total, total });
+  };
+  w.onerror = () => {
+    if (scanner === w) finish();
+  };
+  const src = s.b.slice().buffer;
+  const req: ParseRequest = { src, lang: lang(), scan: true };
+  w.postMessage(req, [src]);
+}
+
 /** Opens the embedded file of finding `i` in place of the file shown; its back button returns here. */
 async function openEmbedded(s: State, i: number) {
   const x = s.m.traits?.[i];
@@ -753,6 +811,12 @@ export async function pick({ event, target }: Context) {
   if (ev) return evidence(Number(ev.dataset.to), Number(ev.dataset.tn));
   const emb = t.closest<HTMLElement>('#traits [data-emb]');
   if (emb) return openEmbedded(s, Number(emb.dataset.emb));
+  if (t.closest('#traits [data-scan]')) return scanAll(s);
+  if (t.closest('#traits [data-scan-stop]')) {
+    stopScan();
+    drawTraits(s.m);
+    return $('traits').querySelector<HTMLElement>('[data-scan]')?.focus();
+  }
   const str = t.closest<HTMLElement>('#str tr[data-so]');
   if (str) return evidence(Number(str.dataset.so), Number(str.dataset.sn), false);
   const mn = t.closest<SVGElement>('#map [data-f]');

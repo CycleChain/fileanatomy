@@ -1,7 +1,8 @@
 // WebAssembly instruction decoder, written from the WebAssembly core specification (binary format, §5.4):
 // MVP, sign extension, saturating truncation and bulk memory (0xFC), reference types, typed references,
-// tail calls, SIMD and relaxed SIMD (0xFD), threads atomics (0xFE), multi-value block types and exception handling
-// (legacy try/catch/delegate and try_table/throw_ref). GC (0xFB) and other proposals are not decoded.
+// tail calls, GC (0xFB), SIMD and relaxed SIMD (0xFD), threads atomics (0xFE), multi-value block types, exception handling
+// (legacy try/catch/delegate and try_table/throw_ref), memory64 and multi-memory memargs. Relocatable objects get the
+// symbol names of their relocations (tool-conventions Linking.md). Proposals not yet at phase 4 are not decoded.
 import { by, hx } from '../core/bytes';
 import type { T } from '../core/i18n';
 import type { Builder } from '../core/model';
@@ -157,6 +158,28 @@ simd(
    i16x8.relaxed_q15mulr_s .relaxed_dot_i8x16_i7x16_s i32x4.relaxed_dot_i8x16_i7x16_add_s`,
 );
 
+/** 0xFB prefix (GC): a number is how many u32 indexes follow; ht / htn a heap type for (ref ht) / (ref null ht);
+ *  bc the cast flags, a label and two heap types of br_on_cast. */
+type Gc = 0 | 1 | 2 | 'ht' | 'htn' | 'bc';
+const gc = (names: string, k: Gc) => expand(names).map((n): [string, Gc] => [n, k]);
+export const FB: [string, Gc][] = [
+  ...gc('struct.new .new_default', 1),
+  ...gc('struct.get .get_s .get_u .set', 2),
+  ...gc('array.new .new_default', 1),
+  ...gc('array.new_fixed .new_data .new_elem', 2),
+  ...gc('array.get .get_s .get_u .set', 1),
+  ['array.len', 0],
+  ['array.fill', 1],
+  ...gc('array.copy .init_data .init_elem', 2),
+  ['ref.test', 'ht'],
+  ['ref.test', 'htn'],
+  ['ref.cast', 'ht'],
+  ['ref.cast', 'htn'],
+  ['br_on_cast', 'bc'],
+  ['br_on_cast_fail', 'bc'],
+  ...gc('any.convert_extern extern.convert_any ref.i31 i31.get_s .get_u', 0),
+];
+
 /** 0xFE prefix (threads): every operation takes a memarg except atomic.fence, which takes one zero byte. */
 export const FE: string[] = [];
 expand('memory.atomic.notify .atomic.wait32 .atomic.wait64').forEach((n, i) => (FE[i] = n));
@@ -235,6 +258,35 @@ const exact = (t: T): Record<string, string> => ({
   'i8x16.shuffle': t('Builds a vector from lanes of two vectors, chosen by 16 lane indexes.', '16 şerit indeksine göre iki vektörün şeritlerinden yeni bir vektör kurar.'),
   'atomic.fence': t('Orders memory accesses across threads.', 'İş parçacıkları arasında bellek erişimlerini sıraya koyar.'),
   'memory.atomic.notify': t('Wakes threads waiting on an address; pushes how many woke.', 'Bir adreste bekleyen iş parçacıklarını uyandırır; kaçının uyandığını koyar.'),
+  'struct.new': t('Pops one value per field and pushes a new struct of the given type.', 'Her alan için bir değer alır ve verilen türde yeni bir struct koyar.'),
+  'struct.new_default': t('Pushes a new struct of the given type with every field zero or null.', 'Verilen türde, bütün alanları sıfır ya da null olan yeni bir struct koyar.'),
+  'struct.get': t('Pops a struct reference and pushes the given field.', 'Bir struct referansı alır ve verilen alanı koyar.'),
+  'struct.get_s': t('Reads a packed i8/i16 field of a struct, sign-extended to i32.', 'Bir struct’ın paketli i8/i16 alanını işaretli genişleterek i32 olarak okur.'),
+  'struct.get_u': t('Reads a packed i8/i16 field of a struct, zero-extended to i32.', 'Bir struct’ın paketli i8/i16 alanını sıfırla genişleterek i32 olarak okur.'),
+  'struct.set': t('Pops a value and a struct reference and writes the given field.', 'Bir değer ve bir struct referansı alır, verilen alana yazar.'),
+  'array.new': t('Pops an initial value and a length; pushes a new array.', 'Bir ilk değer ve uzunluk alır; yeni bir dizi koyar.'),
+  'array.new_default': t('Pops a length; pushes a new array of zeros or nulls.', 'Bir uzunluk alır; sıfır ya da null dolu yeni bir dizi koyar.'),
+  'array.new_fixed': t('Pops the given number of values into a new array.', 'Verilen sayıda değeri alıp yeni bir diziye koyar.'),
+  'array.new_data': t('Builds a new array from the bytes of a data segment.', 'Bir veri segmentinin byte’larından yeni bir dizi kurar.'),
+  'array.new_elem': t('Builds a new array from the references of an element segment.', 'Bir öğe segmentinin referanslarından yeni bir dizi kurar.'),
+  'array.get': t('Pops an index and an array reference; pushes the element.', 'Bir indeks ve dizi referansı alır; öğeyi koyar.'),
+  'array.get_s': t('Reads a packed i8/i16 array element, sign-extended to i32.', 'Paketli i8/i16 dizi öğesini işaretli genişleterek i32 olarak okur.'),
+  'array.get_u': t('Reads a packed i8/i16 array element, zero-extended to i32.', 'Paketli i8/i16 dizi öğesini sıfırla genişleterek i32 olarak okur.'),
+  'array.set': t('Pops a value, an index and an array reference and writes the element.', 'Bir değer, indeks ve dizi referansı alır, öğeye yazar.'),
+  'array.len': t('Pops an array reference and pushes its length.', 'Bir dizi referansı alır ve uzunluğunu koyar.'),
+  'array.fill': t('Fills a range of an array with one value.', 'Bir dizinin bir aralığını tek bir değerle doldurur.'),
+  'array.copy': t('Copies a range of elements from one array to another.', 'Bir diziden diğerine bir öğe aralığı kopyalar.'),
+  'array.init_data': t('Copies bytes of a data segment into an array.', 'Bir veri segmentinin byte’larını bir diziye kopyalar.'),
+  'array.init_elem': t('Copies references of an element segment into an array.', 'Bir öğe segmentinin referanslarını bir diziye kopyalar.'),
+  'ref.test': t('Pushes 1 if the reference has the given type, else 0.', 'Referans verilen türdeyse 1, değilse 0 koyar.'),
+  'ref.cast': t('Traps unless the reference has the given type; keeps it with that type.', 'Referans verilen türde değilse tuzağa düşer; o türle bırakır.'),
+  br_on_cast: t('Jumps to the label when the reference casts to the second type.', 'Referans ikinci türe dönüşebiliyorsa etikete atlar.'),
+  br_on_cast_fail: t('Jumps to the label when the reference does not cast to the second type.', 'Referans ikinci türe dönüşemiyorsa etikete atlar.'),
+  'any.convert_extern': t('Turns an external reference into an internal (any) one.', 'Dış bir referansı iç (any) referansa çevirir.'),
+  'extern.convert_any': t('Turns an internal reference into an external one.', 'İç bir referansı dış referansa çevirir.'),
+  'ref.i31': t('Packs the low 31 bits of an i32 into an unboxed i31 reference.', 'Bir i32’nin alt 31 bitini kutusuz bir i31 referansına paketler.'),
+  'i31.get_s': t('Unpacks an i31 reference into an i32, sign-extended.', 'Bir i31 referansını işaretli genişleterek i32’ye açar.'),
+  'i31.get_u': t('Unpacks an i31 reference into an i32, zero-extended.', 'Bir i31 referansını sıfırla genişleterek i32’ye açar.'),
 });
 /** [operation prefix, English, Turkish]; the first matching prefix wins. */
 const OPS: [string, string, string][] = [
@@ -309,8 +361,9 @@ const OPS: [string, string, string][] = [
 // a prefix matches only up to a non-letter, so "ne" does not catch "neg" or "nearest"
 const OPS_RE = OPS.map(([p, en, tr]) => [new RegExp('^' + p.replace('.', '\\.') + '(?![a-z])'), en, tr] as const);
 
-/** Decodes the instructions of one function body in [o, z) into one field each, at most z − o + 1 fields. */
-export function wasmCode(b: Uint8Array, o: number, z: number, B: Builder, fname: (i: number) => string | undefined): void {
+/** Decodes the instructions of one function body in [o, z) into one field each, at most z − o + 1 fields.
+ *  `rel` maps file offsets of relocated immediates to their symbol (see wasmRelocs). */
+export function wasmCode(b: Uint8Array, o: number, z: number, B: Builder, fname: (i: number) => string | undefined, rel: Map<number, string> = new Map()): void {
   const { t } = B;
   const EX = exact(t);
   const cache = new Map<string, string>();
@@ -357,6 +410,18 @@ export function wasmCode(b: Uint8Array, o: number, z: number, B: Builder, fname:
       if (!(c & 0x80)) return c & 0x40 ? x - (1n << sh) : x;
     }
   };
+  /** Unsigned LEB128 as a bigint: memory64 offsets can pass 2^53. */
+  const uleb64 = () => {
+    let x = 0n;
+    let sh = 0n;
+    for (let i = 0; ; i++) {
+      if (q >= z || i >= 10) throw STOP;
+      const c = b[q++]!;
+      x |= BigInt(c & 0x7f) << sh;
+      sh += 7n;
+      if (!(c & 0x80)) return x;
+    }
+  };
   const take = (n: number) => {
     if (q + n > z) throw STOP;
     q += n;
@@ -378,7 +443,7 @@ export function wasmCode(b: Uint8Array, o: number, z: number, B: Builder, fname:
     let mem = '';
     // bit 6 of the alignment field announces an explicit memory index (multi-memory)
     if (a & 0x40) (mem = leb() + ' '), (a &= ~0x40);
-    const off = leb(10);
+    const off = uleb64();
     const parts = off ? ['offset=' + off] : [];
     if (2 ** a !== natural(mn)) parts.push('align=' + 2 ** a);
     return mem + parts.join(' ');
@@ -448,6 +513,25 @@ export function wasmCode(b: Uint8Array, o: number, z: number, B: Builder, fname:
         } else if (k === 's') {
           take(16);
           txt = Array.from(b.subarray(q - 16, q)).join(' ');
+        }
+      } else if (op === 0xfb) {
+        const e = FB[leb()];
+        if (!e) throw UNKNOWN;
+        mn = e[0];
+        const k = e[1];
+        const ref = (nul: boolean) => `(ref ${nul ? 'null ' : ''}${heaptype()})`;
+        if (k === 'ht' || k === 'htn') txt = ref(k === 'htn');
+        else if (k === 'bc') {
+          // bit 0: the source type is nullable, bit 1: the target type is
+          const fl = u8();
+          if (fl > 3) throw STOP;
+          const { l, blk } = label();
+          txt = `${l} ${ref(!!(fl & 1))} ${ref(!!(fl & 2))}`;
+          lab = [blk];
+        } else {
+          const xs: number[] = [];
+          for (let i = 0; i < k; i++) xs.push(leb());
+          txt = xs.join(' ');
         }
       } else if (op === 0xfe) {
         const e = FE[leb()];
@@ -563,6 +647,15 @@ export function wasmCode(b: Uint8Array, o: number, z: number, B: Builder, fname:
           blk.end = s;
         }
       }
+      if (rel.size) {
+        const r: string[] = [];
+        for (let k = s + 1; k < q; k++) {
+          const x = rel.get(k);
+          // a call already names its function when the symbol or the import gave the same name
+          if (x !== undefined && !txt.includes(`($${x})`) && !txt.includes(`.${x})`)) r.push(`<${x}>`);
+        }
+        if (r.length) txt = (txt ? txt + ' ' : '') + r.join(' ');
+      }
       out.push({ o: s, n: q - s, s: txt ? mn + ' ' + txt : mn, mn, lab });
     } catch (e) {
       if (e === UNKNOWN) {
@@ -596,8 +689,8 @@ export function wasmCode(b: Uint8Array, o: number, z: number, B: Builder, fname:
       t('Not decoded from ', 'Çözülmedi, başlangıç ') + hx(b[unknown]!),
       by(z - unknown),
       t(
-        'Uses an instruction this decoder does not know (GC proposal or another newer extension), so the rest of the body is one field. This is not a fault in the file.',
-        'Bu çözücünün bilmediği bir komut kullanıyor (GC önerisi ya da başka yeni bir uzantı); bu yüzden gövdenin geri kalanı tek alan. Bu, dosyada bir hata değildir.',
+        'Uses an instruction this decoder does not know (a proposal not yet finished, such as stack switching), so the rest of the body is one field. This is not a fault in the file.',
+        'Bu çözücünün bilmediği bir komut kullanıyor (stack switching gibi henüz bitmemiş bir öneri); bu yüzden gövdenin geri kalanı tek alan. Bu, dosyada bir hata değildir.',
       ),
     );
 }
@@ -695,4 +788,169 @@ export function wasmNames(b: Uint8Array): (i: number) => string | undefined {
     p = s + size;
   }
   return (i) => named.get(i) ?? imports.get(i) ?? exports.get(i);
+}
+
+/** Relocation types of tool-conventions Linking.md, by number, without the R_WASM_ prefix. */
+export const RELOC = (
+  'FUNCTION_INDEX_LEB TABLE_INDEX_SLEB TABLE_INDEX_I32 MEMORY_ADDR_LEB MEMORY_ADDR_SLEB MEMORY_ADDR_I32 TYPE_INDEX_LEB GLOBAL_INDEX_LEB ' +
+  'FUNCTION_OFFSET_I32 SECTION_OFFSET_I32 TAG_INDEX_LEB MEMORY_ADDR_REL_SLEB TABLE_INDEX_REL_SLEB GLOBAL_INDEX_I32 MEMORY_ADDR_LEB64 ' +
+  'MEMORY_ADDR_SLEB64 MEMORY_ADDR_I64 MEMORY_ADDR_REL_SLEB64 TABLE_INDEX_SLEB64 TABLE_INDEX_I64 TABLE_NUMBER_LEB MEMORY_ADDR_TLS_SLEB ' +
+  'FUNCTION_OFFSET_I64 MEMORY_ADDR_LOCREL_I32 TABLE_INDEX_REL_SLEB64 MEMORY_ADDR_TLS_SLEB64 FUNCTION_INDEX_I32'
+).split(' ');
+/** Relocation types followed by a signed addend. */
+export const RELOC_ADDEND = new Set([3, 4, 5, 8, 9, 11, 14, 15, 16, 17, 21, 22, 23, 25]);
+const SECTION = ['', 'type', 'import', 'function', 'table', 'memory', 'global', 'export', 'start', 'element', 'code', 'data', 'datacount', 'tag'];
+const SYM_UNDEFINED = 0x10;
+const SYM_EXPLICIT_NAME = 0x40;
+
+export interface WasmRelocs {
+  /** File offset of each relocated value → symbol name (with +addend); type index relocations are left out. */
+  at: Map<number, string>;
+  /** Names of the symbol table, by symbol index. */
+  syms: string[];
+  /** Function index → name, from the function symbols of the linking section. */
+  funcs: Map<number, string>;
+}
+
+/** Symbols and relocations of a relocatable object ("linking" and "reloc.*" custom sections). Never throws. */
+export function wasmRelocs(b: Uint8Array): WasmRelocs {
+  const out: WasmRelocs = { at: new Map(), syms: [], funcs: new Map() };
+  const UTF8 = new TextDecoder();
+  const STOP = {};
+  let q = 8;
+  let end = b.length;
+  const leb = (max = 5) => {
+    let x = 0;
+    let mul = 1;
+    for (let i = 0; ; i++) {
+      if (q >= end || i >= max) throw STOP;
+      const c = b[q++]!;
+      x += (c & 0x7f) * mul;
+      mul *= 128;
+      if (!(c & 0x80)) return x;
+    }
+  };
+  const sleb = () => {
+    let x = 0;
+    let mul = 1;
+    for (let i = 0; ; i++) {
+      if (q >= end || i >= 5) throw STOP;
+      const c = b[q++]!;
+      x += (c & 0x7f) * mul;
+      mul *= 128;
+      if (!(c & 0x80)) return c & 0x40 ? x - mul : x;
+    }
+  };
+  const u8 = () => {
+    if (q >= end) throw STOP;
+    return b[q++]!;
+  };
+  const str = () => {
+    const n = leb();
+    if (q + n > end) throw STOP;
+    q += n;
+    return UTF8.decode(b.subarray(q - Math.min(n, 200), q));
+  };
+  const limits = () => {
+    const f = u8();
+    const w = f & 4 ? 10 : 5;
+    leb(w);
+    if (f & 1) leb(w);
+  };
+  const vt = () => {
+    const c = u8();
+    if (c === 0x63 || c === 0x64) leb();
+  };
+  /** Payload start of each section, by section index; custom section names by index. */
+  const starts: number[] = [];
+  const names: string[] = [];
+  /** Import field names per import kind (0 func, 1 table, 2 memory, 3 global, 4 tag). */
+  const imports: string[][] = [[], [], [], [], []];
+  /** [target section, offset, type, symbol or type index, addend] */
+  const relocs: [number, number, number, number, number][] = [];
+  let p = 8;
+  for (let n = 0; p < b.length && n < 10_000; n++) {
+    const id = b[p]!;
+    q = p + 1;
+    end = b.length;
+    let size: number;
+    try {
+      size = leb();
+    } catch {
+      break;
+    }
+    const s = q;
+    end = Math.min(s + size, b.length);
+    starts.push(s);
+    names[n] = SECTION[id] ?? '';
+    try {
+      if (id === 2) {
+        for (let i = 0, c = leb(); i < c && q < end; i++) {
+          str();
+          const f = str();
+          const k = u8();
+          if (k > 4) break;
+          imports[k]!.push(f);
+          if (k === 0) leb();
+          else if (k === 1) (vt(), limits());
+          else if (k === 2) limits();
+          else if (k === 3) (vt(), u8());
+          else (u8(), leb());
+        }
+      } else if (id === 0) {
+        const nm = str();
+        names[n] = nm;
+        if (nm === 'linking' && leb() === 2) {
+          while (q < end) {
+            const sub = u8();
+            const len = leb();
+            const z = Math.min(q + len, end);
+            if (sub === 8) {
+              const outer = end;
+              end = z;
+              for (let i = 0, c = leb(); i < c && q < end; i++) {
+                const kind = u8();
+                const flags = leb();
+                let name = '';
+                if (kind === 1) {
+                  name = str();
+                  if (!(flags & SYM_UNDEFINED)) (leb(10), leb(10), leb(10));
+                } else if (kind === 3) name = names[leb()] ?? 'section';
+                else if (kind <= 5) {
+                  const idx = leb();
+                  const imp = imports[[0, 0, 3, 0, 4, 1][kind]!]!;
+                  name = !(flags & SYM_UNDEFINED) || flags & SYM_EXPLICIT_NAME ? str() : (imp[idx] ?? '');
+                  if (kind === 0 && name) out.funcs.set(idx, name);
+                } else break;
+                out.syms.push(name);
+              }
+              end = outer;
+            }
+            q = z;
+          }
+        } else if (nm.startsWith('reloc.')) {
+          const target = leb();
+          for (let i = 0, c = leb(); i < c && q < end; i++) {
+            const ty = u8();
+            const off = leb();
+            const idx = leb();
+            const add = RELOC_ADDEND.has(ty) ? sleb() : 0;
+            relocs.push([target, off, ty, idx, add]);
+          }
+        }
+      }
+    } catch (e) {
+      if (e !== STOP) throw e;
+    }
+    p = s + size;
+  }
+  // reloc sections come after the linking section, but resolve them only once every symbol is known
+  for (const [target, off, ty, idx, add] of relocs) {
+    const base = starts[target];
+    if (base === undefined) continue;
+    // a type index relocation names no symbol; the instruction already shows the type index
+    const name = ty === 6 ? '' : out.syms[idx];
+    if (name) out.at.set(base + off, name + (add > 0 ? '+' + add : add < 0 ? String(add) : ''));
+  }
+  return out;
 }

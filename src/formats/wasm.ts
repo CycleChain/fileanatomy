@@ -1,7 +1,7 @@
 import { by, hx } from '../core/bytes';
 import type { T } from '../core/i18n';
 import type { Builder, Kind } from '../core/model';
-import { HEAP, SHORT, VAL, wasmCode, wasmNames } from './wasm-ops';
+import { FB, HEAP, RELOC, RELOC_ADDEND, SHORT, VAL, wasmCode, wasmNames, wasmRelocs } from './wasm-ops';
 
 const sectionNames = (t: T): Record<number, [string, string]> => ({
   0: ['custom', t('Named extra data; engines ignore it (debug names, producers, source maps).', 'Adı olan ek veri; çalışma ortamları yok sayar (hata ayıklama adları, üretici bilgisi, kaynak haritaları).')],
@@ -152,7 +152,15 @@ export function wasm(b: Uint8Array, B: Builder) {
         else if (op === 0xd0) ops.push('ref.null ' + heaptype());
         else if (op >= 0x6a && op <= 0x6c) ops.push(['i32.add', 'i32.sub', 'i32.mul'][op - 0x6a]!);
         else if (op >= 0x7c && op <= 0x7e) ops.push(['i64.add', 'i64.sub', 'i64.mul'][op - 0x7c]!);
-        else throw STOP; // shortcut: only constant-expression opcodes are decoded, upgrade if GC struct.new etc. appear in init exprs
+        else if (op === 0xfb) {
+          // GC constant instructions: struct.new(_default), array.new(_default/_fixed), any/extern conversions, ref.i31
+          const k = leb();
+          const e = FB[k];
+          if (!e || ![0, 1, 6, 7, 8, 26, 27, 28].includes(k)) throw STOP;
+          const xs: number[] = [];
+          for (let j = 0; j < (e[1] as number); j++) xs.push(leb());
+          ops.push([e[0], ...xs].join(' '));
+        } else throw STOP;
       }
       throw STOP;
     }, t('Constant expression evaluated at instantiation, ended by 0x0B.', 'Örnekleme anında hesaplanan sabit ifade; 0x0B ile biter.'));
@@ -193,7 +201,9 @@ export function wasm(b: Uint8Array, B: Builder) {
   }
 
   let imported = 0;
-  const fname = wasmNames(b);
+  const names = wasmNames(b);
+  const rel = wasmRelocs(b);
+  const fname = (i: number) => names(i) ?? rel.funcs.get(i);
   let insns = MAX_INSNS;
   // a function section promises a code section with the bodies; without one the module was cut
   let bodies = false;
@@ -231,28 +241,66 @@ export function wasm(b: Uint8Array, B: Builder) {
     B.add(p + 1, s - p - 1, 'len', t('Section size', 'Bölüm boyutu'), by(size), t('Size of the section contents in bytes (LEB128).', 'Bölüm içeriğinin byte cinsinden boyutu (LEB128).'));
     if (s + size > b.length) B.bad(true);
     try {
-      if (id === 1)
-        entries(t('types', 'tür'), (i) => {
-          const form = b[q];
-          field('hdr', `#${i} ` + t('Type form', 'Tür biçimi'), () => hx(u8()) + (form === 0x60 ? ' · func' : ''), t('0x60 introduces a function type.', '0x60 bir fonksiyon türünü başlatır.'));
-          if (form !== 0x60) {
-            // shortcut: GC proposal rec/sub/struct/array types are not decoded, upgrade when GC modules are common
-            rest(t('GC type definitions', 'GC tür tanımları'));
-            return;
+      if (id === 1) {
+        // type indexes count the types inside recursion groups one by one, not the entries of the section
+        let ti = 0;
+        // every value type is read so the next field lines up; only the first few are shown
+        const sig = () => {
+          const n = leb();
+          const v: string[] = [];
+          for (let k = 0; k < n; k++) {
+            const x = valtype();
+            if (k < MAX_LISTED_TYPES) v.push(x);
           }
-          // every value type is read so the next field lines up; only the first few are shown
-          const sig = () => {
-            const n = leb();
-            const v: string[] = [];
-            for (let k = 0; k < n; k++) {
-              const x = valtype();
-              if (k < MAX_LISTED_TYPES) v.push(x);
-            }
-            return '(' + v.join(', ') + (n > MAX_LISTED_TYPES ? ', … ' + n : '') + ')';
-          };
-          field('hdr', t('Parameters', 'Parametreler'), sig, t('Count, then one value type per parameter.', 'Sayı, ardından her parametre için bir değer türü.'));
-          field('hdr', t('Results', 'Sonuçlar'), sig, t('Count, then one value type per result.', 'Sayı, ardından her sonuç için bir değer türü.'));
+          return '(' + v.join(', ') + (n > MAX_LISTED_TYPES ? ', … ' + n : '') + ')';
+        };
+        /** GC field type: a value type or a packed i8/i16, then 0 const / 1 var. */
+        const fieldtype = () => {
+          const c = b[q];
+          const st = c === 0x78 || c === 0x77 ? (u8(), c === 0x78 ? 'i8' : 'i16') : valtype();
+          const m = u8();
+          if (m > 1) throw STOP;
+          return (m ? 'var ' : 'const ') + st;
+        };
+        const COMP: Record<number, string> = { 0x60: 'func', 0x5f: 'struct', 0x5e: 'array' };
+        const comp = (label: string) => {
+          const form = b[q]!;
+          field('hdr', label + t('Type form', 'Tür biçimi'), () => hx(u8()) + (COMP[form] ? ' · ' + COMP[form] : ''), t('0x60 a function type, 0x5F a struct, 0x5E an array (GC).', '0x60 fonksiyon türü, 0x5F struct, 0x5E dizi (GC).'));
+          if (form === 0x60) {
+            field('hdr', t('Parameters', 'Parametreler'), sig, t('Count, then one value type per parameter.', 'Sayı, ardından her parametre için bir değer türü.'));
+            field('hdr', t('Results', 'Sonuçlar'), sig, t('Count, then one value type per result.', 'Sayı, ardından her sonuç için bir değer türü.'));
+          } else if (form === 0x5f) {
+            const n = num('len', t('Fields', 'Alanlar'));
+            for (let k = 0; k < n; k++) field('hdr', t(`Field ${k}`, `Alan ${k}`), fieldtype, t('Storage type (i8 and i16 are packed), then mutability.', 'Saklama türü (i8 ve i16 paketlidir), ardından değiştirilebilirlik.'));
+          } else if (form === 0x5e) field('hdr', t('Element', 'Öğe'), fieldtype, t('Storage type of every element, then mutability.', 'Her öğenin saklama türü, ardından değiştirilebilirlik.'));
+          else throw STOP;
+        };
+        const sub = () => {
+          const c = b[q];
+          const label = `#${ti} `;
+          if (c === 0x50 || c === 0x4f)
+            field('hdr', label + t('Subtype', 'Alt tür'), () => {
+              u8();
+              const n = leb();
+              const xs: number[] = [];
+              for (let k = 0; k < n; k++) {
+                const x = leb();
+                if (k < MAX_LISTED_TYPES) xs.push(x);
+              }
+              return (c === 0x4f ? 'sub final' : 'sub') + (n ? t(' of ', ' üst türü ') + xs.join(', ') + (n > MAX_LISTED_TYPES ? ' …' : '') : '');
+            }, t('0x50 a subtype that may be extended, 0x4F a final one; then the indexes of its supertypes.', '0x50 genişletilebilir alt tür, 0x4F son (final) alt tür; ardından üst türlerinin indeksleri.'));
+          comp(c === 0x50 || c === 0x4f ? '' : label);
+          ti++;
+        };
+        entries(t('type entries', 'tür kaydı'), () => {
+          if (b[q] !== 0x4e) return sub();
+          const o = q;
+          u8();
+          const n = leb();
+          B.add(o, q - o, 'hdr', t('Recursion group', 'Özyineleme grubu'), n ? t(`${n} types · #${ti}–#${ti + n - 1}`, `${n} tür · #${ti}–#${ti + n - 1}`) : t('empty', 'boş'), t('0x4E, then the types that may refer to each other; each takes its own type index.', '0x4E, ardından birbirine başvurabilen türler; her biri kendi tür indeksini alır.'));
+          for (let k = 0; k < n && listed < MAX_LISTED; k++, listed++) sub();
         });
+      }
       else if (id === 2)
         entries(t('imports', 'içe aktarım'), (i) => {
           const mod = name(`#${i} ` + t('Module name', 'Modül adı'));
@@ -273,9 +321,16 @@ export function wasm(b: Uint8Array, B: Builder) {
       else if (id === 3) entries(t('functions', 'fonksiyon'), (i) => num('hdr', t(`Function #${imported + i} type`, `Fonksiyon #${imported + i} türü`)));
       else if (id === 4)
         entries(t('tables', 'tablo'), () => {
-          if (b[q] === 0x40) throw STOP; // shortcut: tables with an init expression are not decoded, upgrade with GC support
+          const init = b[q] === 0x40;
+          if (init)
+            field('hdr', t('Table form', 'Tablo biçimi'), () => {
+              u8();
+              if (u8() !== 0) throw STOP;
+              return '0x40 0x00 · ' + t('with initializer', 'ilk değerli');
+            }, t('Typed function references: an initial value expression follows the limits.', 'Tipli fonksiyon referansları: sınırlardan sonra bir ilk değer ifadesi gelir.'));
           reftype();
           limits();
+          if (init) expr(t('Initial value', 'İlk değer'));
         });
       else if (id === 5) entries(t('memories', 'bellek'), limits);
       else if (id === 6)
@@ -311,7 +366,7 @@ export function wasm(b: Uint8Array, B: Builder) {
           for (let k = 0; k < decls && k < MAX_LOCAL_DECLS && q < end; k++) field('hdr', t('Locals', 'Yerel değişkenler'), () => leb() + ' × ' + valtype(), t('Run-length encoded: count and value type.', 'Tekrar sayısıyla kodlanır: adet ve değer türü.'));
           // shortcut: past MAX_LOCAL_DECLS the rest of the locals and the code stay one field, upgrade if such bodies appear in practice
           if (decls > MAX_LOCAL_DECLS) rest(t('More locals and instructions', 'Diğer yerel değişkenler ve komutlar'));
-          if (q < end && end - q <= insns) (wasmCode(b, q, end, B, fname), (insns -= end - q));
+          if (q < end && end - q <= insns) (wasmCode(b, q, end, B, fname, rel.at),(insns -= end - q));
           else
             rest(
               t('Instructions', 'Komutlar'),
@@ -346,6 +401,31 @@ export function wasm(b: Uint8Array, B: Builder) {
             const n = num('len', t('Subsection size', 'Alt bölüm boyutu'), by);
             if (q + n > end) throw STOP;
             B.add(q, n, 'dat', t('Subsection · ', 'Alt bölüm · ') + (NAME_SUB[x] ?? '?'), preview(n), x === 0 ? t('Debug name of the module itself.', 'Modülün kendi hata ayıklama adı.') : t('Debug names: a vector of index and name pairs.', 'Hata ayıklama adları: indeks ve ad çiftlerinden oluşan vektör.'));
+            q += n;
+          }
+          rest(t('More subsections (not listed)', 'Diğer alt bölümler (listelenmedi)'));
+        } else if (custom.startsWith('reloc.')) {
+          num('hdr', t('Target section', 'Hedef bölüm'), (x) => t(`section #${x}`, `bölüm #${x}`), t('Index of the section whose values these entries patch, counting every section from 0.', 'Bu kayıtların değerlerini düzelttiği bölümün indeksi; bütün bölümler 0’dan sayılır.'));
+          entries(t('relocations', 'yer değiştirme'), (i) => {
+            const ty = field('hdr', `#${i} ` + t('Type', 'Tür'), () => {
+              const k = u8();
+              return k + ' · ' + (RELOC[k] ? 'R_WASM_' + RELOC[k] : '?');
+            }) as string;
+            const k = parseInt(ty);
+            if (!RELOC[k]) throw STOP;
+            num('hdr', t('Offset', 'Ofset'), hx, t('Where the value sits, from the start of the target section contents.', 'Değerin yeri; hedef bölüm içeriğinin başından.'));
+            num('hdr', k === 6 ? t('Type index', 'Tür indeksi') : t('Symbol', 'Sembol'), (x) => (k === 6 ? String(x) : `${x}${rel.syms[x] ? ' · ' + rel.syms[x] : ''}`));
+            if (RELOC_ADDEND.has(k)) field('hdr', t('Addend', 'Ek değer'), () => sleb(5));
+          });
+        } else if (custom === 'linking') {
+          num('hdr', t('Linking version', 'Bağlama sürümü'));
+          const SUB: Record<number, string> = { 5: 'segment info', 6: 'init functions', 7: 'comdat info', 8: 'symbol table' };
+          for (let k = 0; k < MAX_ENTRIES && listed < MAX_LISTED && q < end; k++, listed++) {
+            const x = b[q]!;
+            field('hdr', t('Subsection id', 'Alt bölüm kimliği'), () => u8() + ' · ' + (SUB[x] ?? '?'));
+            const n = num('len', t('Subsection size', 'Alt bölüm boyutu'), by);
+            if (q + n > end) throw STOP;
+            B.add(q, n, 'dat', t('Subsection · ', 'Alt bölüm · ') + (SUB[x] ?? '?'), x === 8 ? t(`${rel.syms.length} symbols`, `${rel.syms.length} sembol`) : preview(n), t('Linker metadata of a relocatable object (not loaded by engines).', 'Yer değiştirilebilir bir nesnenin bağlayıcı bilgisi (çalışma ortamları yüklemez).'));
             q += n;
           }
           rest(t('More subsections (not listed)', 'Diğer alt bölümler (listelenmedi)'));

@@ -170,5 +170,8 @@ export function dds(b: Uint8Array, B: Builder) {
     }
   }
   if (rest >= 0) B.add(rest, p - rest, 'dat', t('More surfaces', 'Diğer yüzeyler'), by(p - rest), t(`Only the first ${MAX_SURFACES} surfaces are mapped one by one.`, `Yalnızca ilk ${MAX_SURFACES} yüzey tek tek gösterilir.`));
-  if (p < b.length) B.add(p, b.length - p, 'dat', t('Trailing data', 'Sondaki veri'), by(b.length - p), t('Bytes after the last surface the header describes.', 'Başlığın tanımladığı son yüzeyden sonraki byte’lar.'));
+  if (p < b.length) {
+    B.add(p, b.length - p, 'dat', t('Trailing data', 'Sondaki veri'), by(b.length - p), t('Bytes after the last surface the header describes.', 'Başlığın tanımladığı son yüzeyden sonraki byte’lar.'));
+    B.trailing?.();
+  }
 }

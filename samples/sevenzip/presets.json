@@ -7,8 +7,8 @@
     "note_en": "7-Zip’s default: the header itself is LZMA-compressed into a second packed stream, and the next header is only an Encoded header (0x17) with the streams info to unpack it.",
     "note_tr": "7-Zip’in varsayılanı: başlığın kendisi LZMA ile ikinci bir paketli akışa sıkıştırılır; sonraki başlık yalnızca onu açmak için akış bilgisini taşıyan bir Kodlanmış başlıktır (0x17)." },
   { "id": "encrypted", "file": "presets/encrypted.7z", "en": "AES-256, encrypted header", "tr": "AES-256, şifreli başlık",
-    "note_en": "With -mhe=on the encoded header’s folder is AES-256 encrypted (coder 06F10701), so even the file names need the password (anatomy).",
-    "note_tr": "-mhe=on ile kodlanmış başlığın klasörü AES-256 ile şifrelenir (kodlayıcı 06F10701); dosya adları için bile parola (anatomy) gerekir." },
+    "note_en": "With -mhe=on the encoded header’s folder is AES-256 encrypted (coder 06F10701), so even the file names need the password (anatomy). The salt and IV are random, so building it again gives different bytes.",
+    "note_tr": "-mhe=on ile kodlanmış başlığın klasörü AES-256 ile şifrelenir (kodlayıcı 06F10701); dosya adları için bile parola (anatomy) gerekir. Tuz ve IV rastgeledir; yeniden üretildiğinde byte’lar farklı olur." },
   { "id": "empty", "file": "presets/empty.7z", "en": "Folders and an empty file", "tr": "Klasörler ve boş dosya",
     "note_en": "Directories and a zero-byte file have no stream: the Empty streams bit vector marks them and Empty files tells the empty file from the folders.",
     "note_tr": "Dizinlerin ve sıfır byte’lık dosyanın akışı yoktur: Boş akışlar bit vektörü onları işaretler, Boş dosyalar boş dosyayı klasörlerden ayırır." }

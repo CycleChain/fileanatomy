@@ -10,19 +10,19 @@ describe('dmg', () => {
     const m = run(dmg, b);
     expectCoverage(m, b.length);
     expect(m.fields.some((f) => f.k === 'gap')).toBe(false);
-    expect(m.fields.filter((f) => f.name === 'Chunk · zlib').map((f) => f.n)).toEqual([29, 759]);
+    expect(m.fields.filter((f) => f.name === 'Chunk · zlib').map((f) => f.n)).toEqual([28, 303]);
     expect(m.groups.map((g) => g.name)).toEqual(['Partition Master Boot Record (MBR : 0)', 'Partition  (DOS_FAT_12 : 1)', 'Property list', 'koly trailer']);
-    expect(field(m, 'XML property list')?.val).toBe('6 chunks in 2 partitions');
+    expect(field(m, 'XML property list')?.val).toBe('5 chunks in 2 partitions');
     expect(field(m, 'Master checksum type')?.val).toBe('2 · CRC-32, 32 bit');
     expect(field(m, 'Image variant')?.val).toBe('1 · device image');
   });
 
   test('a broken property list falls back to one data fork field', async () => {
     const b = (await load('dmg/sample.dmg')).slice();
-    b.fill(0x20, 800, 4000);
+    b.fill(0x20, 400, 3500);
     const m = run(dmg, b);
     expectCoverage(m, b.length);
-    expect(field(m, 'Data fork')?.n).toBe(788);
+    expect(field(m, 'Data fork')?.n).toBe(331);
   });
 
   test('matcher: koly trailer only', async () => {

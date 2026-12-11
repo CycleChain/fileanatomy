@@ -5,7 +5,7 @@
 import { at, hx } from './bytes';
 import type { Lang, T } from './i18n';
 import { builder } from './model';
-import type { Builder, Model, Trait } from './model';
+import type { Builder, Field, Group, Model, Trait } from './model';
 
 /** The registry entries carving needs (a Format from src/formats satisfies it). */
 export interface Carvable {
@@ -74,7 +74,7 @@ function plausible(key: string, b: Uint8Array, o: number) {
   return true;
 }
 
-/** Most unmapped bytes searched for signatures; a bigger file is searched in its first and last halves of this. */
+/** Most bytes searched for signatures; past this, the scan stops and says how far it got. */
 export const SCAN_MAX = 32 << 20;
 /** Embedded files reported per file. */
 const FOUND_MAX = 24;
@@ -130,7 +130,7 @@ function mappedEnd(f: Carvable, b: Uint8Array, o: number, z: number, t: T) {
   let end = 0;
   for (const x of fields) {
     if (x.bad) return -1;
-    if (x.k !== 'gap' && !TRAILING.has(x.name) && !TRAILING.has(groups[x.gi]!.name)) end = x.o + x.n;
+    if (x.k !== 'gap' && !trailing(x, groups)) end = x.o + x.n;
   }
   // a signature followed by nothing the parser understands is a chance match
   return end >= 32 ? o + end : -1;
@@ -143,24 +143,42 @@ const BY: (typeof SIGS)[] = Array.from({ length: 256 }, () => []);
 for (const s of SIGS) BY[s.magic.charCodeAt(0)]!.push(s);
 const WANT = new Uint8Array(256).map((_, i) => (BY[i]!.length ? 1 : 0));
 
-/** What one file's scan may still spend: rejected candidates left and the time it must stop by. */
+/** What one file's scan may still spend: rejected candidates left and the time it must stop by; `full` has no cap. */
 interface Work {
   left: number;
   until: number;
+  full: boolean;
+  /** Bytes searched in the regions finished so far, of `total`. */
+  done: number;
+  total: number;
+  tick?: (done: number, total: number) => void;
 }
-const spent = (w: Work) => w.left <= 0 || performance.now() > w.until;
+const spent = (w: Work) => !w.full && (w.left <= 0 || performance.now() > w.until);
 
 /** Per registry, the entries that own each signature, in registry order; built once, carve runs on every parse. */
 const OWNERS = new WeakMap<Carvable[], Map<string, Carvable[]>>();
 
-/** Files of known formats inside b[a, z), found by signature and confirmed by match() and the parser. */
-function scan(b: Uint8Array, a: number, z: number, owners: Map<string, Carvable[]>, t: T, out: Hit[], w: Work) {
-  for (let i = a; i < z && out.length < FOUND_MAX; i++) {
-    if (!(i & 0xffff) && spent(w)) return;
+/**
+ * Files of known formats inside b[a, z), found by signature and confirmed by match() and the parser; where the
+ * search stopped (z when it got through). A signature at the start of a data field (`own`: start to end) is the
+ * payload the host format documents there (a ZIP entry, a PDF image stream), so the whole field is passed over.
+ */
+function scan(b: Uint8Array, a: number, z: number, owners: Map<string, Carvable[]>, t: T, out: Hit[], w: Work, own: Map<number, number>) {
+  let i = a;
+  for (; i < z && out.length < FOUND_MAX; i++) {
+    if (!(i & 0xffff)) {
+      if (spent(w)) return i;
+      if (!(i & 0xfffff)) w.tick?.(w.done + i - a, w.total);
+    }
     if (!WANT[b[i]!]) continue;
     for (const s of BY[b[i]!]!) {
       const o = i - s.off;
       if (o < a || !at(b, i, s.magic) || !plausible(s.key, b, o)) continue;
+      const e = own.get(o);
+      if (e !== undefined) {
+        i = e - 1;
+        break;
+      }
       const slice = b.subarray(o, z);
       // only the formats that own this signature are asked, in registry order (a ZIP may be a DOCX or an APK)
       const f = owners.get(s.magic)!.find((x) => x.match(slice));
@@ -168,7 +186,7 @@ function scan(b: Uint8Array, a: number, z: number, owners: Map<string, Carvable[
       const end = !f ? -1 : small ? mappedEnd(f, b, o, z, t) : z;
       if (end < 0) {
         w.left--;
-        if (spent(w)) return;
+        if (spent(w)) return i;
         continue;
       }
       out.push({ f: f!, o, z: end, exact: small });
@@ -176,35 +194,54 @@ function scan(b: Uint8Array, a: number, z: number, owners: Map<string, Carvable[
       break;
     }
   }
+  return Math.min(i, z);
 }
 
 /**
- * Groups in which parsers map bytes past the end of their format, in both languages.
- * shortcut: matched by name; move to a Builder flag if a parser names its trailing group differently.
+ * The PE parser's names for its overlay group, from before parsers flagged appended data with B.trailing().
+ * shortcut: matched by name until pe.ts calls B.trailing(); then delete this set.
  */
-const TRAILING = new Set(['Trailing data', 'Sondaki veri', 'Artık veri', 'Overlay', 'Ek veri (overlay)']);
+const LEGACY = new Set(['Overlay', 'Ek veri (overlay)']);
+/** The field holds bytes past the end of its format. */
+const trailing = (x: Field, groups: Group[]) => !!x.tail || LEGACY.has(x.name) || LEGACY.has(groups[x.gi]!.name);
 
-/** Findings about the unmapped parts of a parsed file; `formats` is the registry, in detection order. */
-export function carve(m: Model, b: Uint8Array, formats: Carvable[], lang: Lang, t: T): Trait[] {
+/** The field the byte at `o` belongs to (fields are sorted and contiguous). */
+function fieldOf(m: Model, o: number) {
+  let lo = 0;
+  let hi = m.fields.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (m.fields[mid]!.o <= o) lo = mid;
+    else hi = mid - 1;
+  }
+  return m.fields[lo];
+}
+
+/** How a scan runs: `full` drops the time, size and rejection caps (an explicit request); `tick` hears its progress. */
+export interface CarveOptions {
+  full?: boolean;
+  tick?: (done: number, total: number) => void;
+}
+
+/**
+ * Findings about the unmapped and data parts of a parsed file; `formats` is the registry, in detection order.
+ * When the search for embedded files stops at its cap, it sets `m.scan` to how far it got.
+ */
+export function carve(m: Model, b: Uint8Array, formats: Carvable[], lang: Lang, t: T, opt: CarveOptions = {}): Trait[] {
   const out: Trait[] = [];
+  delete m.scan;
   if (m.full || !b.length) return out;
   // digit grouping by hand: toLocaleString is slow, and this runs on every parse
   const n = (x: number) => String(x).replace(/\B(?=(\d{3})+$)/g, lang === 'tr' ? '.' : ',');
   const host = formats.find((f) => f.name === m.fmt);
   const exe = !!host && ['pe', 'elf', 'macho'].includes(host.key);
   const last = m.fields[m.fields.length - 1];
-  const tail = m.groups[m.groups.length - 1];
+  // the trailing fields that run to the end of the file, as one region
+  let first = m.fields.length;
+  while (first > 0 && trailing(m.fields[first - 1]!, m.groups)) first--;
   // a parse that stopped on an error leaves its unread rest unmapped: that is not data past the structure's end
   const overlay: { o: number; n: number } | null =
-    m.raw || m.err
-      ? null
-      : last?.k === 'gap'
-        ? last
-        : tail && TRAILING.has(tail.name) && tail.o + tail.n === b.length
-          ? tail
-          : last && TRAILING.has(last.name)
-            ? last
-            : null;
+    m.raw || m.err ? null : last?.k === 'gap' ? last : first < m.fields.length ? { o: m.fields[first]!.o, n: b.length - m.fields[first]!.o } : null;
   if (overlay) {
     const e = entropy(b, overlay.o, overlay.o + overlay.n);
     const zero = e === 0 && b[overlay.o] === 0;
@@ -222,32 +259,63 @@ export function carve(m: Model, b: Uint8Array, formats: Carvable[], lang: Lang, 
       n: overlay.n,
     });
   }
-  // unmapped regions, the overlay first; past SCAN_MAX in all, the rest is not searched
-  const gaps: { o: number; n: number }[] = m.fields.filter((f) => f.k === 'gap' && f.n >= 8 && (!overlay || f.o < overlay.o));
-  if (overlay) gaps.unshift(overlay);
+  // Regions searched: runs of unmapped, data, text and trailing fields, since a file appended or hidden there may
+  // start inside a field the host parser mapped (a PDF reads the whitespace at a PNG's start as its own). Runs
+  // with unmapped or trailing bytes go first, the overlay before all; past SCAN_MAX in all, the scan stops.
+  const loose = (f: Field) => f.k === 'gap' || f.k === 'dat' || f.k === 'str' || trailing(f, m.groups);
+  const runs: { o: number; n: number; odd: boolean }[] = [];
+  const own = new Map<number, number>();
+  for (const f of m.fields) {
+    if (!loose(f)) continue;
+    const odd = f.k === 'gap' || trailing(f, m.groups);
+    if (!odd) own.set(f.o, f.o + f.n);
+    const r = runs[runs.length - 1];
+    if (r && r.o + r.n === f.o) {
+      r.n += f.n;
+      r.odd ||= odd;
+    } else runs.push({ o: f.o, n: f.n, odd });
+  }
+  const rank = (r: (typeof runs)[number]) => (overlay && r.o <= overlay.o && overlay.o < r.o + r.n ? 0 : r.odd ? 1 : 2);
+  const regions = runs.filter((r) => r.n >= 8).sort((x, y) => rank(x) - rank(y) || x.o - y.o);
   const hits: Hit[] = [];
-  let budget = SCAN_MAX;
   let owners = OWNERS.get(formats);
   if (!owners) OWNERS.set(formats, (owners = new Map(SIGS.map((s) => [s.magic, formats.filter((f) => s.keys.includes(f.key))]))));
-  const w: Work = { left: REJECT_MAX, until: performance.now() + TIME_MAX };
-  for (const g of gaps) {
-    if (budget <= 0 || hits.length >= FOUND_MAX || spent(w)) break;
-    const len = Math.min(g.n, budget);
-    budget -= len;
-    scan(b, g.o, g.o + len, owners, t, hits, w);
+  const total = regions.reduce((a, r) => a + r.n, 0);
+  const w: Work = { left: opt.full ? Infinity : REJECT_MAX, until: performance.now() + TIME_MAX, full: !!opt.full, done: 0, total, tick: opt.tick };
+  let stopped = false;
+  for (const g of regions) {
+    if (hits.length >= FOUND_MAX) break;
+    const len = opt.full ? g.n : Math.min(g.n, SCAN_MAX - w.done);
+    const stop = len > 0 && !spent(w) ? scan(b, g.o, g.o + len, owners, t, hits, w, own) : g.o;
+    w.done += stop - g.o;
+    if (stop < g.o + g.n && hits.length < FOUND_MAX) {
+      stopped = true;
+      break;
+    }
   }
+  if (stopped) m.scan = { done: w.done, total };
+  opt.tick?.(w.done, total);
   const ARCHIVE = new Set(['zip', 'sevenzip', 'rar']);
   for (const h of hits) {
     const inOverlay = overlay && h.o >= overlay.o;
+    const host = fieldOf(m, h.o)!;
+    // a start inside a data or text field: the host's parser reads those bytes as its own content
+    const inField = host.k !== 'gap' && !trailing(host, m.groups);
     out.push({
       kind: 'embedded',
       name: h.f.name,
       detail: `${n(h.z - h.o)} byte @ ${hx(h.o)}`,
       why: t(
-        `The bytes at ${hx(h.o)} carry the ${h.f.name} signature and the ${h.f.name} reader accepts them, inside a region the ${m.fmt} structure does not use. ` +
-          (h.exact ? 'The range is what that reader maps.' : 'The range runs to the end of the unmapped region; the embedded file may be shorter.'),
-        `${hx(h.o)} konumundaki byte’lar ${h.f.name} imzasını taşıyor ve ${h.f.name} okuyucusu onları kabul ediyor; bu bölgeyi ${m.fmt} yapısı kullanmıyor. ` +
-          (h.exact ? 'Aralık, o okuyucunun eşlediği kısım.' : 'Aralık, tanımsız bölgenin sonuna kadar uzanıyor; gömülü dosya daha kısa olabilir.'),
+        `The bytes at ${hx(h.o)} carry the ${h.f.name} signature and the ${h.f.name} reader accepts them, ` +
+          (inField
+            ? `inside the ${m.fmt} field "${host.name}", which holds ${host.k === 'str' ? 'text' : 'data'} the ${m.fmt} structure does not describe further; the file does not start where that field starts, so it is not the content the format puts there. `
+            : `inside a region the ${m.fmt} structure does not use. `) +
+          (h.exact ? 'The range is what that reader maps.' : 'The range runs to the end of the region searched; the embedded file may be shorter.'),
+        `${hx(h.o)} konumundaki byte’lar ${h.f.name} imzasını taşıyor ve ${h.f.name} okuyucusu onları kabul ediyor; ` +
+          (inField
+            ? `bu byte’lar ${m.fmt} yapısının daha fazla tanımlamadığı ${host.k === 'str' ? 'metni' : 'veriyi'} tutan "${host.name}" alanının içinde. Dosya o alanın başında başlamıyor; yani formatın oraya koyduğu içerik değil. `
+            : `bu bölgeyi ${m.fmt} yapısı kullanmıyor. `) +
+          (h.exact ? 'Aralık, o okuyucunun eşlediği kısım.' : 'Aralık, taranan bölgenin sonuna kadar uzanıyor; gömülü dosya daha kısa olabilir.'),
       ),
       o: h.o,
       n: h.z - h.o,

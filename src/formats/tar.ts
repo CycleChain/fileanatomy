@@ -164,6 +164,7 @@ export function tar(b: Uint8Array, B: Builder) {
   if (p < b.length) {
     B.group(t('Trailing data', 'Artık veri'));
     B.add(p, b.length - p, 'dat', t('Trailing data', 'Artık veri'), by(b.length - p), t('Bytes after the last entry that are not tar blocks.', 'Son kayıttan sonra gelen, tar bloğu olmayan byte’lar.'));
+    B.trailing?.();
   }
 
   /** Maps "LEN key=value\n" records; returns the path and size overrides (-1: none). */

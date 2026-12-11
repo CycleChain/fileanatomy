@@ -95,11 +95,39 @@ const traitLabel = (k: TraitKind, t: (en: string, tr: string) => string) =>
     overlay: t('Appended data', 'Eklenmiş veri'),
   })[k];
 
-/** The findings about how the file was made, grouped by kind; each button selects the bytes that prove it. '' when there are none. */
-export function traitsPanel(m: Model, lang: Lang) {
+/** The text of a running full scan for embedded files. */
+export function scanProgress(done: number, total: number, lang: Lang) {
+  const t = translator(lang);
+  const n = (x: number) => x.toLocaleString(locale(lang));
+  const p = Math.floor((done / Math.max(1, total)) * 100);
+  return t(`Searching the whole file for embedded files: ${n(done)} of ${n(total)} bytes (${p}%).`, `Tüm dosyada gömülü dosya aranıyor: ${n(total)} byte’ın ${n(done)} byte’ı (%${p}).`);
+}
+
+/** The note on a search for embedded files that stopped at its cap, with a button for the full scan; with `run`, that scan's progress and a Cancel button, or that it is done. */
+function scanNote(m: Model, t: (en: string, tr: string) => string, lang: Lang, run?: { done: number; total: number }) {
+  if (run && run.done >= run.total)
+    return `<div class=trs role=status><p>${t(`Every byte was searched for embedded files (${run.total.toLocaleString(locale(lang))} bytes).`, `Tüm byte’larda gömülü dosya arandı (${run.total.toLocaleString(locale(lang))} byte).`)}</p></div>`;
+  if (run)
+    return `<div class=trs><p class=trp>${esc(scanProgress(run.done, run.total, lang))}</p><progress max=${run.total} value=${run.done} aria-label="${t('Scan progress', 'Tarama ilerlemesi')}"></progress><button type=button class=pb data-scan-stop>${t('Cancel', 'İptal')}</button></div>`;
+  if (!m.scan) return '';
+  const n = (x: number) => x.toLocaleString(locale(lang));
+  const { done, total } = m.scan;
+  const p = Math.floor((done / Math.max(1, total)) * 100);
+  return `<div class=trs><p>${t(
+    `The search for embedded files stopped at its work limit after ${n(done)} of ${n(total)} bytes (${p}%), so the page stays responsive. Files that start past that point are not listed.`,
+    `Gömülü dosya araması, sayfa yanıt vermeye devam etsin diye iş sınırında durdu: ${n(total)} byte’ın ${n(done)} byte’ı tarandı (%${p}). Bu noktadan sonra başlayan dosyalar listelenmedi.`,
+  )}</p><button type=button class=pb data-scan>${t('Scan the whole file', 'Tüm dosyayı tara')}</button></div>`;
+}
+
+/**
+ * The findings about how the file was made, grouped by kind; each button selects the bytes that prove it. '' when
+ * there are none and the search for embedded files went through; `run` is the progress of a full scan (done when done = total).
+ */
+export function traitsPanel(m: Model, lang: Lang, run?: { done: number; total: number }) {
   const t = translator(lang);
   const all = m.traits ?? [];
-  if (!all.length) return '';
+  const note = scanNote(m, t, lang, run);
+  if (!all.length && !note) return '';
   const groups = TRAIT_ORDER.map((k) => [k, all.flatMap((x, i) => (x.kind === k ? [[x, i] as const] : []))] as const).filter(([, xs]) => xs.length);
   const body = groups
     .map(
@@ -117,7 +145,7 @@ export function traitsPanel(m: Model, lang: Lang) {
   return `<h2 class=dgt id=traits-h>${t('Findings', 'Bulgular')} <span class=dgn>${all.length}</span></h2><p class=trh>${t(
     'What the bytes show about how this file was made. Each finding names the bytes that prove it.',
     'Byte’ların bu dosyanın nasıl üretildiği hakkında gösterdikleri. Her bulgu, onu kanıtlayan byte’ları gösterir.',
-  )}</p>${body}`;
+  )}</p>${note}${body}`;
 }
 
 /** Rows [a, z) of the Strings tab; `idx` are the strings shown (all, or those matching the filter). */
