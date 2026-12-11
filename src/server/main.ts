@@ -115,6 +115,8 @@ const server = Bun.serve({
     } catch {
       return new Response('Bad path', { status: 400 });
     }
+    // /png/index.html and /png/ are one page: keep only the clean URL
+    if (path === 'index.html' || path.endsWith('/index.html')) return Response.redirect('/' + path.slice(0, -10) + url.search, 301);
     const hit = SITE_FILES.get(path.endsWith('/') || path === '' ? path + 'index.html' : path);
     if (hit) return serve(hit, req);
     const moved = OLD_SAMPLES.get(path);

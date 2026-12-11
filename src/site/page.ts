@@ -353,7 +353,8 @@ export function blogPage(lang: Lang, posts: Post[], n = 1): Promise<string> {
   const last = blogPages(lang, posts);
   const mine = all.slice((n - 1) * BLOG_PER_PAGE, n * BLOG_PER_PAGE);
   const of = n > 1 ? t(` · Page ${n}`, ` · Sayfa ${n}`) : '';
-  const title = `Blog${of} · File Anatomy`;
+  // the two languages get their own titles: identical ones across hreflang pairs read as duplicates
+  const title = `${t('File format blog', 'Dosya formatı blogu')}${of} · File Anatomy`;
   const description = t('Notes on file formats: how files identify themselves, how containers are laid out, and what the bytes of real files say.', 'Dosya formatları üzerine yazılar: dosyalar kendini nasıl tanıtır, kapsayıcılar nasıl dizilir, gerçek dosyaların byte’ları ne söyler.')
     + (n > 1 ? t(` Page ${n} of ${last}.`, ` Sayfa ${n}/${last}.`) : '');
   const slug = blogSlug(n);

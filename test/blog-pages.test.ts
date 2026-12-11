@@ -20,7 +20,7 @@ test('the blog index is split into pages of BLOG_PER_PAGE posts, page 1 at /blog
       expect(html).toContain(`hreflang="${lang === 'en' ? 'tr' : 'en'}" href="${SITE + pathOf(lang === 'en' ? 'tr' : 'en', slug)}"`);
       // titles and descriptions differ per page
       const title = head(html, /<title>([^<]+)<\/title>/)!;
-      expect(i === 1 ? title : title).toMatch(i === 1 ? /^Blog/ : new RegExp(`${i}`));
+      expect(title).toMatch(i === 1 ? (lang === 'en' ? /^File format blog ·/ : /^Dosya formatı blogu ·/) : new RegExp(`${i}`));
       expect(title.length).toBeLessThanOrEqual(60);
       const desc = head(html, /<meta name="description" content="([^"]+)"/)!;
       expect(desc.length).toBeGreaterThanOrEqual(100);
