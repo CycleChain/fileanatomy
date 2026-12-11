@@ -10,6 +10,9 @@
     <p class="meta">{{ format.exts }} · <code>{{ format.mime }}</code></p>
   </div>
 </section>
+@if(presets.length)
+@include('partials/presets')
+@end
 @include('partials/viewer')
 @include('partials/ask')
 @if(defs.length)

@@ -17,6 +17,18 @@
   </div>
   <div id="cres" hidden>
     <div id="csum" aria-live="polite"></div>
+    <section class="cblk" aria-labelledby="cblk-h">
+      <h2 id="cblk-h">{{ t('Blocks', 'Bloklar') }}</h2>
+      <div id="cstr"></div>
+      <div class="pn lst ctab cbl">
+        <table>
+          <caption class="vh">{{ t('Regions of both files matched by name: added, removed, resized, changed or the same', 'İki dosyanın adla eşleşen bölgeleri: eklenen, çıkarılan, boyutu değişen, değişen ya da aynı') }}</caption>
+          <thead><tr><th scope="col">{{ t('Block', 'Blok') }}</th><th scope="col">{{ t('Status', 'Durum') }}</th><th scope="col">{{ t('Size in A', 'A’daki boyut') }}</th><th scope="col">{{ t('Size in B', 'B’deki boyut') }}</th></tr></thead>
+          <tbody id="cbl" cw-action="compare#block"></tbody>
+        </table>
+      </div>
+    </section>
+    <h2 class="cfh">{{ t('Fields and bytes', 'Alanlar ve byte’lar') }}</h2>
     <div class="cbar">
       <button type="button" class="cp" cw-action="compare#prev" aria-keyshortcuts="p">{{ t('Previous difference', 'Önceki fark') }} <kbd>p</kbd></button>
       <button type="button" class="cp" cw-action="compare#next" aria-keyshortcuts="n">{{ t('Next difference', 'Sonraki fark') }} <kbd>n</kbd></button>

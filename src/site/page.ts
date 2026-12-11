@@ -11,6 +11,8 @@ import { ogPath, pathOf, SITE } from './paths';
 import { definitions } from './defs';
 import { DEFAULT_MODEL, MODELS } from './models';
 import { archiveEntries } from '../core/archive';
+import type { Preset } from '../core/presets';
+import { loadPresets } from './presets';
 import type { Post } from './blog';
 import { mapSvg } from '../view/map';
 import type { Model } from '../core/model';
@@ -215,6 +217,17 @@ export function categoryPage(lang: Lang, c: Category): Promise<string> {
   return edge.render('category', { page, ...page, category: { name: c.name(t), summary: c.summary(t), formats: formats.map((f) => card(f, lang, t)) } });
 }
 
+/** Preset tabs, the page's own sample first (labelled by the manifest when it lists it); `src` is the path under the site root. */
+function presetTabs(f: Format, t: T, list: Preset[]) {
+  if (!list.length) return [];
+  const own = list.find((p) => `${f.key}/${p.file}` === f.sample);
+  const tab = (id: string, path: string, label: string, note: string) => ({ id, src: 'samples/' + path, name: path.split('/').pop(), label, note });
+  return [
+    tab(own?.id ?? 'sample', f.sample, own ? t(own.en, own.tr) : t('Default', 'Varsayılan'), f.sampleNote(t)),
+    ...list.filter((p) => p !== own).map((p) => tab(p.id, `${f.key}/${p.file}`, t(p.en, p.tr), t(p.note_en ?? '', p.note_tr ?? ''))),
+  ];
+}
+
 export async function formatPage(lang: Lang, f: Format, bytes: Uint8Array): Promise<string> {
   const t = translator(lang);
   const c = CATEGORIES.find((x) => x.key === f.category)!;
@@ -281,6 +294,7 @@ export async function formatPage(lang: Lang, f: Format, bytes: Uint8Array): Prom
     faq,
     defs: (await definitions(f)).map((d) => ({ ...d, href: link('samples/' + d.file), name: d.file.split('/')[1] })),
     src: link('samples/' + f.sample),
+    presets: presetTabs(f, t, await loadPresets(f.key)),
     ...panels(lang, bytes, f.sample.split('/').pop(), f.sampleNote(t)),
   });
 }

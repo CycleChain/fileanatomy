@@ -563,4 +563,26 @@ body.drag .cslot{border-color:var(--sel)}
 .ctab tr[data-a]{cursor:pointer}
 .ctab tr[data-a]:hover td{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 .ctab em{color:var(--mu)}
-@media(max-width:900px){.cslots,.cgrid{grid-template-columns:minmax(0,1fr)}.ctab{max-height:520px}}
+.bk-removed{--k:var(--sig)}.bk-added{--k:var(--chk)}.bk-resized{--k:var(--len)}.bk-changed{--k:var(--hdr)}.bk-same{--k:var(--dat)}
+.cblk h2,.cfh{font-size:18px;letter-spacing:-.01em;margin:18px 0 8px}
+.cstrips{display:grid;gap:6px;margin-bottom:8px}
+.cst{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:center;gap:8px;font:500 13px 'Geist Mono',ui-monospace,monospace;color:var(--mu)}
+.csw{height:22px}
+.csb{position:relative;height:100%;min-width:4px;background:color-mix(in srgb,var(--dat) 30%,transparent);border-radius:4px;overflow:hidden}
+.csb i{position:absolute;top:0;bottom:0;min-width:3px;background:var(--k)}
+.cleg{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 10px;font-size:13px;color:var(--mu)}
+.cleg i,.cbl td i{display:inline-block;width:10px;height:10px;margin-right:6px;border-radius:2px;background:var(--k);vertical-align:-1px}
+.cbl{max-height:360px}
+.cbl .lk{font:inherit;color:var(--ink);background:none;border:0;padding:0;cursor:pointer;text-align:left;text-decoration:underline;text-decoration-color:var(--ln);text-underline-offset:3px}
+.cbl .lk:hover{text-decoration-color:currentColor}
+.cbl tr.bk-same td{color:var(--mu)}
+/* Preset tabs on a format page: other samples of the format, and a form that opens two of them on the compare page */
+.pres{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding-block:0 6px}
+.plab{font-size:14px;color:var(--mu)}
+.ptabs{flex-wrap:wrap;border-bottom:0}
+.ptabs button{padding:8px 10px}
+.pcmp{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-left:auto;font-size:14px;color:var(--mu)}
+.pcmp label{display:inline-flex;align-items:center;gap:6px}
+.pcmp select{min-height:36px;max-width:16em;padding:0 8px;font:500 14px Geist,system-ui,sans-serif;color:var(--ink);background:var(--pn);border:1px solid var(--ln);border-radius:8px}
+.pcmp .pb{display:inline-flex;align-items:center}
+@media(max-width:900px){.cslots,.cgrid{grid-template-columns:minmax(0,1fr)}.ctab{max-height:520px}.pcmp{margin-left:0}}

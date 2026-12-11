@@ -152,9 +152,9 @@ await Bun.write(
 const files = (await Array.fromAsync(new Bun.Glob('**/*').scan({ cwd: OUT }))).sort();
 const hash = new Bun.CryptoHasher('sha256');
 for (const f of files) hash.update(f).update(await Bun.file(`${OUT}/${f}`).arrayBuffer());
-// Offline needs the pages and the viewer; OG cards, text for crawlers and the ~6 MB WebLLM runtime are
-// fetched (and then cached) only when asked for.
-const offline = files.filter((f) => !f.startsWith('og/') && !/\.(txt|xml)$/.test(f) && Bun.file(`${OUT}/${f}`).size < 1024 * 1024);
+// Offline needs the pages and the viewer; OG cards, text for crawlers, preset samples and the ~6 MB WebLLM
+// runtime are fetched (and then cached) only when asked for.
+const offline = files.filter((f) => !f.startsWith('og/') && !/\.(txt|xml)$/.test(f) && !/^samples\/[^/]+\/presets[/.]/.test(f) && Bun.file(`${OUT}/${f}`).size < 1024 * 1024);
 const precache = offline.map((f) => (f.endsWith('index.html') ? f.slice(0, -'index.html'.length) || './' : f));
 const sw = await Bun.build({
   entrypoints: ['src/client/sw.ts'],

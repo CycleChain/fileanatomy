@@ -5,7 +5,8 @@ import { diff } from '../../core/diff';
 import { translator } from '../../core/i18n';
 import type { Lang } from '../../core/i18n';
 import type { Model } from '../../core/model';
-import { fileLine, hexPair, rows, summary } from '../../view/compare';
+import { sampleUrl } from '../../core/presets';
+import { blockRows, blockStrips, fileLine, hexPair, rows, summary } from '../../view/compare';
 import type { ParseRequest } from '../parse-worker';
 
 type Slot = 'a' | 'b';
@@ -79,6 +80,8 @@ function render() {
   const l = lang();
   const d = diff(a.m, a.b, b.m, b.b);
   $('csum').innerHTML = summary(d, l);
+  $('cstr').innerHTML = blockStrips(d.blocks, d.sizeA, d.sizeB, l);
+  $('cbl').innerHTML = blockRows(d.blocks, l);
   $('ctb').innerHTML = rows(d, l);
   $('cres').hidden = false;
   cur = -1;
@@ -126,6 +129,33 @@ export const prev = () => go(cur - 1);
 export function pick({ target }: Context) {
   const row = (target as Element).closest<HTMLElement>('tr[data-a]');
   if (row) go(items().indexOf(row));
+}
+
+/** A block's button: both files at that block in the hex window. */
+export function block({ target }: Context) {
+  const btn = (target as Element).closest<HTMLElement>('button[data-a]');
+  if (!btn || !files.a || !files.b) return;
+  const n = (k: string) => Number(btn.dataset[k]);
+  $('chex').innerHTML = hexPair(files.a.b, files.b.b, n('a'), n('b'), n('n'), lang());
+  $('chex').scrollIntoView({ block: 'nearest' });
+}
+
+/** Preloads ?a= and ?b=: only sample paths of this site (a format page's presets link here), never other URLs. */
+export async function fromQuery() {
+  const q = new URLSearchParams(location.search);
+  const root = new URL(document.body.dataset.root ?? '/', location.href);
+  const t = translator(lang());
+  await Promise.all(
+    (['a', 'b'] as const).map(async (slot) => {
+      if (!q.has(slot)) return;
+      const url = sampleUrl(q.get(slot), root);
+      const out = $('cr-' + slot);
+      if (!url) return void (out.innerHTML = `<span class=warn>${t('Only samples from this site can be opened from a link.', 'Bağlantıdan yalnızca bu sitenin örnekleri açılabilir.')}</span>`);
+      const res = await fetch(url).catch(() => null);
+      if (!res?.ok) return void (out.innerHTML = `<span class=warn>${esc(t('Could not load ', 'Yüklenemedi: ') + url.pathname)}</span>`);
+      await load(slot, new File([await res.blob()], url.pathname.split('/').pop()!));
+    }),
+  );
 }
 
 export async function open({ element }: Context) {
