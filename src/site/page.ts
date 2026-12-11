@@ -15,7 +15,7 @@ import type { Preset } from '../core/presets';
 import { loadPresets } from './presets';
 import { postFaq } from './blog';
 import type { Post } from './blog';
-import { dictionary, entriesFor, entriesInPost, entryPath, entryTitle, firstSentence, hexBlock, hitPath, identifyData, sectionName, SECTIONS, usedNames } from './dict';
+import { clip, dictionary, entriesFor, entriesInPost, entryPath, entryTitle, firstSentence, hexBlock, hitPath, identifyData, sectionName, SECTIONS, usedNames } from './dict';
 import type { Entry, Section } from './dict';
 import { decode, DEMO_INPUT, parseHex } from './decode';
 import { identify } from './identify';
@@ -114,6 +114,7 @@ const card = (f: Format, lang: Lang, t: T) => ({ name: f.name, path: pathOf(lang
 function base(lang: Lang, slug: string, title: string, description: string, ogType: string, jsonld: object[], imageAlt: string) {
   // search results show about 60 characters of a title: drop the site suffix when it would pass that
   if (title.length > 60) title = title.replace(/ · File Anatomy$/, '');
+  description = clip(description);
   const t = translator(lang);
   const here = pathOf(lang, slug);
   const other = LANGS.find((l) => l !== lang)!;

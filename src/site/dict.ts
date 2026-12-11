@@ -247,6 +247,13 @@ export function firstSentence(s: string) {
   return one.length <= 160 ? one : one.slice(0, 157).replace(/\s+\S*$/, '') + '…';
 }
 
+/** A meta description: search results show about 160 characters, so whole sentences when they fill 100 or more, else a cut at a word. */
+export function clip(s: string) {
+  if (s.length <= 160) return s;
+  const whole = /^[^]{0,159}[.!?](?=\s)/.exec(s)?.[0];
+  return whole && whole.length >= 100 ? whole : s.slice(0, 159).replace(/\s+\S*$/, '').replace(/[\s,;:·]+$/, '') + '…';
+}
+
 /** A few rows of a sample in hex, the entry's bytes highlighted, coloured by the kind of field they belong to. */
 export function hexBlock(d: Dict, h: Hit, lang: Lang) {
   const m = d.model(h.s, lang);
