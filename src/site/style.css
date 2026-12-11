@@ -445,3 +445,29 @@ body:has(.ask){padding-bottom:132px}
 #ant .a.md code{font:.9em 'Geist Mono',ui-monospace,monospace;background:var(--bg);border:1px solid var(--ln);border-radius:4px;padding:0 4px}
 #ant .a.md pre{margin:0 0 8px;padding:8px 10px;background:var(--bg);border:1px solid var(--ln);border-radius:8px;overflow-x:auto}
 #ant .a.md pre code{border:0;padding:0;background:none}
+/* Compare page: two file slots, summary, difference table beside a two-sided hex window */
+.top .cmpl{margin-left:auto;font-size:14px;color:var(--mu)}
+.top .cmpl+.acts{margin-left:0}
+.cmp{display:block}
+.cslots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.cslot{padding:16px 18px}
+.cslot .read{margin-top:10px}
+body.drag .cslot{border-color:var(--sel)}
+.csum{display:flex;flex-wrap:wrap;gap:2px 18px;margin:20px 0 10px;font-size:15px;color:var(--mu)}
+.csum b{color:var(--ink);font-weight:500}
+.cbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.cbar kbd{font:12px 'Geist Mono',ui-monospace,monospace;padding:1px 5px;border:1px solid var(--ln);border-radius:4px;color:var(--mu)}
+.cgrid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start}
+.chex{display:grid;gap:12px;padding:10px 0;font:14px/1.8 'Geist Mono',ui-monospace,monospace;overflow-x:auto}
+.chex:empty{display:none}
+.chx h3{margin:0 14px 4px;font:500 13px Geist,system-ui,sans-serif;color:var(--mu)}
+.chex i{background:none}
+.chex i.cd{background:color-mix(in srgb,var(--sel) 30%,transparent)}
+.chex i.cs{box-shadow:inset 0 -2px var(--sel)}
+.chex i.cd.cs{background:var(--sel);color:#fff}
+.ctab{max-height:620px}
+.ctab thead th{position:sticky;top:0;background:var(--pn);font-weight:500;font-size:13px;color:var(--mu);border-bottom:1px solid var(--ln)}
+.ctab tr[data-a]{cursor:pointer}
+.ctab tr[data-a]:hover td{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.ctab em{color:var(--mu)}
+@media(max-width:900px){.cslots,.cgrid{grid-template-columns:minmax(0,1fr)}.ctab{max-height:520px}}

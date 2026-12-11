@@ -41,7 +41,7 @@
 <link rel="stylesheet" href="{{ link('assets/style.css') }}?v={{ assetv }}">
 <script type="module" src="{{ link('assets/main.js') }}?v={{ assetv }}"></script>
 </head>
-<body cw-on-dragover="viewer#drag" cw-on-dragleave="viewer#dragEnd" cw-on-drop="viewer#drop" cw-prevent="dragover drop" data-root="{{ link('') }}">
+<body cw-on-dragover="viewer#drag" cw-on-dragleave="viewer#dragEnd" cw-on-drop="{{ drop || 'viewer#drop' }}" cw-prevent="dragover drop" data-root="{{ link('') }}">
 <header class="band topbar">
   <a class="brand" href="{{ link(home) }}"><img src="{{ link('assets/icons/icon-32.png') }}" width="24" height="24" alt="">File Anatomy</a>
   @include('partials/search')
@@ -67,6 +67,7 @@
   <a href="{{ link(c.path) }}" {{{ c.current ? 'aria-current="page"' : '' }}}>{{ c.name }}</a>
   @end
   <a class="nblog" href="{{ link(blog.path) }}" {{{ blog.current ? 'aria-current="page"' : '' }}}>Blog</a>
+  <a href="{{ link(compare.path) }}" {{{ compare.current ? 'aria-current="page"' : '' }}}>{{ t('Compare', 'Karşılaştır') }}</a>
 </nav>
 {{{ await $slots.main() }}}
 <footer class="band foot"><p>{{ t('Built by', 'Geliştiren:') }} <a href="https://cyclechain.io" target="_blank" rel="noopener">CycleChain</a> · <a href="https://github.com/CycleChain/fileanatomy">{{ t('Source on GitHub', 'Kaynak kodu GitHub’da') }}</a> · <a href="{{ link(llms) }}">llms.txt</a> · Apache-2.0. {{ t('Files you open never leave your browser.', 'Açtığınız dosyalar tarayıcınızdan çıkmaz.') }}</p></footer>

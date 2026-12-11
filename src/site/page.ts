@@ -114,6 +114,7 @@ function base(lang: Lang, slug: string, title: string, description: string, ogTy
     llms: here + 'llms.txt',
     nav: CATEGORIES.map((c) => ({ name: c.name(t), path: pathOf(lang, c.key), current: c.key === slug })),
     blog: { path: pathOf(lang, 'blog'), current: slug === 'blog' || slug.startsWith('blog/') },
+    compare: { path: pathOf(lang, 'compare'), current: slug === 'compare' },
     seo: {
       title,
       description,
@@ -281,6 +282,25 @@ export async function formatPage(lang: Lang, f: Format, bytes: Uint8Array): Prom
     src: link('samples/' + f.sample),
     ...panels(lang, bytes, f.sample.split('/').pop(), f.sampleNote(t)),
   });
+}
+
+export function comparePage(lang: Lang): Promise<string> {
+  const t = translator(lang);
+  const title = t('Compare two files byte by byte · File Anatomy', 'İki dosyayı byte byte karşılaştırın · File Anatomy');
+  const description = t(
+    'Open two files to see which fields changed, which exist in only one of them and every byte range that differs, side by side in hex. Files never leave your browser.',
+    'İki dosya açın; hangi alanların değiştiğini, hangilerinin yalnızca birinde olduğunu ve farklı olan her byte aralığını yan yana hex olarak görün. Dosyalar tarayıcınızdan çıkmaz.',
+  );
+  const url = SITE + pathOf(lang, 'compare');
+  const name = t('Compare two files', 'İki dosyayı karşılaştır');
+  const page = base(lang, 'compare', title, description, 'website', [
+    ...common(lang, t),
+    { '@type': 'WebPage', '@id': url + '#page', url, name, description, inLanguage: locale(lang), isPartOf: { '@id': SITE + '#website' }, about: { '@id': SITE + '#app' }, publisher: ORG },
+    crumbs([['File Anatomy', SITE + pathOf(lang)], [name, url]]),
+  ], name);
+  // the layout's body takes dropped files; here they go to the two compare slots
+  Object.assign(page, { drop: 'compare#drop' });
+  return edge.render('compare', { page, ...page });
 }
 
 const BLOG_NAME = (t: T) => t('File Anatomy blog', 'File Anatomy blogu');

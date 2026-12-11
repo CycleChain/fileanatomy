@@ -1,0 +1,37 @@
+@component('components/layout', page)
+<section class="band intro">
+  <div>
+    <p class="crumbs"><a href="{{ link(home) }}">File Anatomy</a> / {{ t('Compare', 'Karşılaştır') }}</p>
+    <h1>{{ t('Compare two files', 'İki dosyayı karşılaştır') }}</h1>
+    <p class="lede">{{ t('Pick or drop two files to see the fields that changed, the fields only one of them has and every byte that differs. Both files are read in your browser and never uploaded.', 'Değişen alanları, yalnızca birinde olan alanları ve farklı olan her byte’ı görmek için iki dosya seçin ya da sürükleyin. İki dosya da tarayıcınızda okunur, hiçbir yere yüklenmez.') }}</p>
+  </div>
+</section>
+<main class="band cmp" id="compare">
+  <div class="cslots">
+    @each(s in ['a', 'b'])
+    <div class="pn cslot" data-slot="{{ s }}">
+      <label class="open">{{ s === 'a' ? t('Choose file A', 'A dosyasını seçin') : t('Choose file B', 'B dosyasını seçin') }}<input type="file" id="cf-{{ s }}" data-slot="{{ s }}" cw-action="compare#open"></label>
+      <p class="read" id="cr-{{ s }}" aria-live="polite"><span class="note">{{ t('or drop a file here', 'ya da buraya bir dosya bırakın') }}</span></p>
+    </div>
+    @end
+  </div>
+  <div id="cres" hidden>
+    <div id="csum" aria-live="polite"></div>
+    <div class="cbar">
+      <button type="button" class="cp" cw-action="compare#prev" aria-keyshortcuts="p">{{ t('Previous difference', 'Önceki fark') }} <kbd>p</kbd></button>
+      <button type="button" class="cp" cw-action="compare#next" aria-keyshortcuts="n">{{ t('Next difference', 'Sonraki fark') }} <kbd>n</kbd></button>
+      <span class="mu" id="cpos" aria-live="polite"></span>
+    </div>
+    <div class="cgrid">
+      <div class="pn chex" id="chex" aria-label="{{ t('Selected difference in hex, file A and file B side by side', 'Seçili fark hex olarak, A ve B dosyası yan yana') }}" role="region"></div>
+      <div class="pn lst ctab">
+        <table>
+          <caption class="vh">{{ t('Differences between the two files', 'İki dosya arasındaki farklar') }}</caption>
+          <thead><tr><th scope="col">{{ t('Group', 'Grup') }}</th><th scope="col">{{ t('Field', 'Alan') }}</th><th scope="col">{{ t('Value in A', 'A’daki değer') }}</th><th scope="col">{{ t('Value in B', 'B’deki değer') }}</th><th scope="col">{{ t('Offset A', 'A ofseti') }}</th><th scope="col">{{ t('Offset B', 'B ofseti') }}</th></tr></thead>
+          <tbody id="ctb" cw-action="compare#pick"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</main>
+@end

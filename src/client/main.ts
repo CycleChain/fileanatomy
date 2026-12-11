@@ -17,6 +17,7 @@ start({
     magic: () => import('./actions/magic'),
     map: () => import('./actions/map'),
     blog: () => import('./actions/blog'),
+    compare: () => import('./actions/compare'),
   },
 });
 
