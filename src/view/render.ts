@@ -4,7 +4,8 @@ import { by, esc, H2, hx } from '../core/bytes';
 import { locale, translator } from '../core/i18n';
 import type { Lang } from '../core/i18n';
 import { KIND_ORDER, kindLabel } from '../core/model';
-import type { Hashes, Kind, Model } from '../core/model';
+import type { Hashes, Kind, Model, Trait } from '../core/model';
+import type { Strings } from '../core/strings';
 import { ENTRIES_MAX } from '../core/archive';
 import { diagnose } from '../core/diagnose';
 import { bitfield, hasBits } from './bits';
@@ -65,6 +66,69 @@ export function diagnosis(m: Model, b: Uint8Array, lang: Lang) {
     .join('');
   const more = d.status === 'healthy' ? `<span class=dgn>${d.findings.length} ${t('notes', 'not')}</span>` : '';
   return `<details${d.status === 'healthy' ? '' : ' open'}><summary class=dgs>${head}${more}</summary><ul>${items}</ul></details>`;
+}
+
+type TraitKind = Trait['kind'];
+const TRAIT_ORDER: TraitKind[] = ['compiler', 'linker', 'language', 'packer', 'installer', 'signature', 'debug', 'embedded', 'overlay'];
+/** 16px outline icons, one per kind of finding. */
+const TRAIT_ICON: Record<TraitKind, string> = {
+  compiler: 'M5 4.5L1.5 8 5 11.5M11 4.5L14.5 8 11 11.5M9.5 3l-3 10',
+  linker: 'M6.5 9.5l3-3M7 5l1.5-1.5a2.5 2.5 0 0 1 3.5 3.5L10.5 8.5M9 11l-1.5 1.5A2.5 2.5 0 0 1 4 9l1.5-1.5',
+  language: 'M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z',
+  packer: 'M2.5 5L8 2.5 13.5 5v6L8 13.5 2.5 11zM2.5 5L8 7.5 13.5 5M8 7.5v6',
+  installer: 'M8 2v8M4.5 6.5L8 10l3.5-3.5M2.5 11v2.5h11V11',
+  signature: 'M8 1.5l5 2v4c0 3-2.2 5.3-5 7-2.8-1.7-5-4-5-7v-4zM5.5 8l2 2 3-3.5',
+  debug: 'M5.5 5.5h5v6a2.5 2.5 0 0 1-5 0zM8 5.5v8.5M5.5 8.5h-3M10.5 8.5h3M6 3.5l1 2M10 3.5l-1 2',
+  embedded: 'M2.5 2.5h11v11h-11zM5.5 5.5h5v5h-5z',
+  overlay: 'M2.5 3.5h11v4h-11zM2.5 9.5h11v3h-11z',
+};
+const traitLabel = (k: TraitKind, t: (en: string, tr: string) => string) =>
+  ({
+    compiler: t('Compiler', 'Derleyici'),
+    linker: t('Linker', 'Bağlayıcı'),
+    language: t('Language', 'Dil'),
+    packer: t('Packer', 'Paketleyici'),
+    installer: t('Installer', 'Kurulum programı'),
+    signature: t('Signature', 'İmza'),
+    debug: t('Debug data', 'Hata ayıklama verisi'),
+    embedded: t('Embedded file', 'Gömülü dosya'),
+    overlay: t('Appended data', 'Eklenmiş veri'),
+  })[k];
+
+/** The findings about how the file was made, grouped by kind; each button selects the bytes that prove it. '' when there are none. */
+export function traitsPanel(m: Model, lang: Lang) {
+  const t = translator(lang);
+  const all = m.traits ?? [];
+  if (!all.length) return '';
+  const groups = TRAIT_ORDER.map((k) => [k, all.flatMap((x, i) => (x.kind === k ? [[x, i] as const] : []))] as const).filter(([, xs]) => xs.length);
+  const body = groups
+    .map(
+      ([k, xs]) =>
+        `<h3 class=trk><svg class=tri viewBox="0 0 16 16" aria-hidden=true><path d="${TRAIT_ICON[k]}"/></svg>${traitLabel(k, t)}</h3><ul>${xs
+          .map(
+            ([x, i]) =>
+              `<li><p class=trn><b>${esc(x.name)}</b>${x.detail ? ` <span>${esc(x.detail)}</span>` : ''}</p><p class=trw>${esc(x.why)}</p><p class=trb><button type=button class=pb data-to=${x.o} data-tn=${x.n}>${t(`Show the evidence: ${by(x.n)} at ${hx(x.o)}`, `Kanıtı göster: ${hx(x.o)} konumunda ${by(x.n)}`)}</button>${
+                x.kind === 'embedded' ? `<button type=button class=pb data-emb=${i}>${t('Open this embedded file', 'Bu gömülü dosyayı aç')}</button>` : ''
+              }</p></li>`,
+          )
+          .join('')}</ul>`,
+    )
+    .join('');
+  return `<h2 class=dgt id=traits-h>${t('Findings', 'Bulgular')} <span class=dgn>${all.length}</span></h2><p class=trh>${t(
+    'What the bytes show about how this file was made. Each finding names the bytes that prove it.',
+    'Byte’ların bu dosyanın nasıl üretildiği hakkında gösterdikleri. Her bulgu, onu kanıtlayan byte’ları gösterir.',
+  )}</p>${body}`;
+}
+
+/** Rows [a, z) of the Strings tab; `idx` are the strings shown (all, or those matching the filter). */
+export function stringRows(s: Strings, list: string[], idx: ArrayLike<number>, a: number, z: number) {
+  let h = '';
+  for (let r = a; r < z && r < idx.length; r++) {
+    const i = idx[r]!;
+    const w = s.w[i] === 2;
+    h += `<tr data-so=${s.o[i]} data-sn=${s.n[i]} aria-rowindex=${r + 1} tabindex=0><td class=n>${hx(s.o[i]!)}</td><td class=n title="${w ? 'UTF-16LE' : 'ASCII'}">${w ? 'U16' : 'A'}</td><td class=v>${esc(list[i])}</td></tr>`;
+  }
+  return h;
 }
 
 /** Most segments the ribbon draws; past this, neighbouring regions share one segment. */

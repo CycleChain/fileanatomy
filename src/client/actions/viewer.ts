@@ -1,15 +1,16 @@
 import { colsFor } from '../cols';
 import type { Context } from 'cyclewire';
-import { esc, H2 } from '../../core/bytes';
+import { esc, H2, hx } from '../../core/bytes';
 import type { Lang } from '../../core/i18n';
 import { translator } from '../../core/i18n';
 import type { Model } from '../../core/model';
-import { archiveTree, details, diagnosis, fieldAt, findFields, hashList, hexNav, hexRowCount, hexRows, listItems, listRows, rangeDetails, readout, ribbon, ribbonStep, ruler, windowSize } from '../../view/render';
+import { archiveTree, details, diagnosis, fieldAt, findFields, hashList, hexNav, hexRowCount, hexRows, listItems, listRows, rangeDetails, readout, ribbon, ribbonStep, ruler, stringRows, traitsPanel, windowSize } from '../../view/render';
+import type { Strings } from '../../core/strings';
 import { virtual } from '../virtual';
 import type { Virtual } from '../virtual';
 import { swallowClick } from '../click';
 import type { ArchiveEntry } from '../../core/archive';
-import type { ParseRequest, ParseResult, Viz } from '../parse-worker';
+import type { ParseRequest, ParseResult, StringsResult, Viz } from '../parse-worker';
 import { reveal, sync as syncRibbon } from './ribbon';
 import { mapSvg } from '../../view/map';
 import { bitfield, flip, intHex } from '../../view/bits';
@@ -45,6 +46,13 @@ let hexV: Virtual | null = null;
 let listV: Virtual | null = null;
 /** Bytes of the selected flags field with bits flipped, shown instead of the file's; the file is never changed. */
 let edit: Uint8Array | null = null;
+/** The strings of the file shown; null when the worker could not collect them. */
+let strs: Promise<Strings | null> = Promise.resolve(null);
+/** The Strings tab's list, drawn for the file shown. */
+let strV: Virtual | null = null;
+/** Name and note of the file shown, and the files an embedded file was opened from (the last is its parent). */
+let shown = { name: '', note: '' };
+let parents: { name: string; note: string; b: Uint8Array }[] = [];
 /** For each field, its row in the field list (-1 past the list's cap). */
 let rowOf = new Int32Array(0);
 /** The field list's rows, from listItems. */
@@ -86,8 +94,8 @@ export async function showSelected() {
   $('hex').focus({ preventScroll: true });
 }
 
-/** Shows one of the side tabs (Fields or Contents). */
-function showTab(id: 'lst' | 'arc') {
+/** Shows one of the side tabs (Fields, Contents or Strings). */
+function showTab(id: 'lst' | 'arc' | 'str') {
   for (const b of $('vtabs').querySelectorAll('[role=tab]')) {
     const on = b.getAttribute('aria-controls') === id;
     b.setAttribute('aria-selected', String(on));
@@ -102,7 +110,9 @@ export function reset() {
   S = null;
   loading = null;
   hexCells = asciiCells = [];
-  hexV = listV = null;
+  hexV = listV = strV = null;
+  strs = Promise.resolve(null);
+  parents = [];
   later.clear();
   edit = null;
   marks.sel = [];
@@ -112,7 +122,7 @@ export function reset() {
 const lang = () => (document.documentElement.lang === 'tr' ? 'tr' : 'en') as Lang;
 /** Bytes per row that fit the panel, a multiple of 4 (4–48); the CSS stretches cells over the rest. */
 /** Parses in a worker; a newer file cancels the one still being parsed. */
-function parseOff(src: Blob | ArrayBuffer): Promise<{ m: Model; b: Uint8Array; entries: ArchiveEntry[] | null; viz: Viz }> {
+function parseOff(src: Blob | ArrayBuffer): Promise<{ m: Model; b: Uint8Array; entries: ArchiveEntry[] | null; viz: Viz; strs: Promise<Strings | null> }> {
   if (job) {
     job.worker.terminate();
     job.reject(new DOMException('Superseded', 'AbortError'));
@@ -120,17 +130,25 @@ function parseOff(src: Blob | ArrayBuffer): Promise<{ m: Model; b: Uint8Array; e
   const worker = new Worker(new URL('parse-worker.js', import.meta.url), { type: 'module' });
   return new Promise((resolve, reject) => {
     const mine = (job = { worker, reject });
+    let gotStrs: (s: Strings | null) => void = () => {};
+    const strs = new Promise<Strings | null>((r) => (gotStrs = r));
     const end = () => {
       worker.terminate();
       if (job === mine) job = null;
     };
-    worker.onmessage = ({ data }: MessageEvent<ParseResult | { error: string }>) => {
+    // first the parsed file, then its strings; the worker stays until both arrived
+    worker.onmessage = ({ data }: MessageEvent<ParseResult | StringsResult | { error: string }>) => {
+      if ('m' in data) return resolve({ m: data.m, b: new Uint8Array(data.buf), entries: data.entries, viz: data.viz, strs });
       end();
-      if ('error' in data) reject(new Error(data.error));
-      else resolve({ m: data.m, b: new Uint8Array(data.buf), entries: data.entries, viz: data.viz });
+      if ('strings' in data) gotStrs(data.strings);
+      else {
+        gotStrs(null);
+        reject(new Error(data.error));
+      }
     };
     worker.onerror = (e) => {
       end();
+      gotStrs(null);
       reject(new Error(e.message || 'Worker failed'));
     };
     const req: ParseRequest = { src, lang: lang() };
@@ -156,7 +174,8 @@ export function state(): Promise<State | null> {
   loading ??= (async () => {
     const res = await fetch(src);
     if (!res.ok) throw new Error(`Sample failed to load (${res.status})`);
-    const { m, b, entries, viz } = await parseOff(await res.arrayBuffer());
+    const { m, b, entries, viz, strs: st } = await parseOff(await res.arrayBuffer());
+    strs = st;
     show(m, b, entries, null, viz);
     return S;
   })().catch((e: unknown) => {
@@ -178,7 +197,13 @@ function show(m: Model, b: Uint8Array, entries: ArchiveEntry[] | null, name: str
   rowOf = new Int32Array(0);
   if (name !== null) $('read').innerHTML = readout(m, name, b.length, l, note);
   else if (m.hashes) $('read').insertAdjacentHTML('beforeend', hashList(m.hashes, l));
+  shown = { name: name ?? $('read').querySelector('b')?.textContent ?? '', note: note ?? '' };
+  const parent = parents[parents.length - 1];
+  if (parent) $('read').insertAdjacentHTML('afterbegin', `<button type=button class=pb cw-action="viewer#back">${esc(translator(l)(`← Back to ${parent.name}`, `← ${parent.name} dosyasına dön`))}</button>`);
   $('diag').innerHTML = diagnosis(m, b, l);
+  const traits = $('traits');
+  traits.innerHTML = traitsPanel(m, l);
+  traits.hidden = !traits.innerHTML;
   $('rib').innerHTML = ribbon(m);
   $('ruler').innerHTML = ruler(b.length, l);
   syncRibbon();
@@ -188,8 +213,11 @@ function show(m: Model, b: Uint8Array, entries: ArchiveEntry[] | null, name: str
   // the Contents tab and the map are drawn when first seen; a sample page already has its tree
   if (name !== null) $('arc').innerHTML = '';
   if (entries && name !== null) lazy($('arc'), () => ($('arc').innerHTML = archiveTree(entries, l)));
-  $('vtabs').hidden = !entries;
-  if (!entries) showTab('lst');
+  $('tab-arc').hidden = !entries;
+  if (!entries && !$('arc').hidden) showTab('lst');
+  strV = null;
+  $('stb').innerHTML = '';
+  if (!$('str').hidden) void drawStrings();
   const mapName = name ?? opened?.name ?? '';
   if (name !== null) $('map').innerHTML = '';
   lazy($('map'), () => {
@@ -538,6 +566,110 @@ function byteIndex(t: Element): number | null {
   return parseInt(row.firstElementChild!.textContent!, 16) + Array.prototype.indexOf.call(t.parentElement.children, t);
 }
 
+/** Selects bytes [o, o + n) in the hex view and the field they start in on the map; `show` scrolls the viewer to them. */
+function evidence(o: number, n: number, show = true) {
+  const s = S!;
+  selectRange(o + Math.max(1, n) - 1, o);
+  const cell = cellAt(o);
+  if (cell) {
+    $('hex').scrollTop = cell.offsetTop - $('hex').clientHeight / 3;
+    hexV!.update();
+  }
+  const map = $('map');
+  map.querySelector('.mn.on')?.classList.remove('on');
+  map.querySelector(`.mn[data-f="${s.sel}"]:not([data-g])`)?.classList.add('on');
+  if (!show) return;
+  $('viewer').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  $('hex').focus({ preventScroll: true });
+}
+
+/** Opens the embedded file of finding `i` in place of the file shown; its back button returns here. */
+async function openEmbedded(s: State, i: number) {
+  const x = s.m.traits?.[i];
+  if (!x) return;
+  const t = translator(lang());
+  const name = `${x.name} @ ${hx(x.o)}`;
+  const note = t(
+    `Embedded in ${shown.name} at ${hx(x.o)}, ${x.n.toLocaleString('en-US')} byte; offsets here count from the start of the embedded file.`,
+    `${shown.name} içinde ${hx(x.o)} konumunda gömülü, ${x.n.toLocaleString('tr-TR')} byte; buradaki ofsetler gömülü dosyanın başından sayılır.`,
+  );
+  const trail = [...parents, { ...shown, b: s.b }];
+  if (await load(name, async () => s.b.slice(x.o, x.o + x.n).buffer, note, trail)) {
+    opened = null;
+    $('viewer-wrap').scrollIntoView({ block: 'start' });
+  }
+}
+
+/** Goes back from an embedded file to the file it was opened from. */
+export async function back() {
+  const p = parents[parents.length - 1];
+  if (p) await load(p.name, async () => p.b.slice().buffer, p.note, parents.slice(0, -1));
+}
+
+/** The Strings tab: shown at once, filled when the worker has collected the strings. */
+export async function strTab({ element }: Context) {
+  showTab((element as HTMLElement).getAttribute('aria-controls') as 'str');
+  if (await state()) await drawStrings();
+}
+
+async function drawStrings() {
+  const s = S;
+  if (!s || strV) return;
+  const l = lang();
+  const t = translator(l);
+  const box = $('str');
+  const status = box.querySelector<HTMLOutputElement>('.fq output')!;
+  const input = box.querySelector<HTMLInputElement>('.fq input')!;
+  status.textContent = t('Collecting…', 'Toplanıyor…');
+  const st = await strs;
+  if (S !== s || strV) return; // another file, or drawn meanwhile
+  const list = st ? st.text.split('\n') : [];
+  const count = (n: number) => n.toLocaleString(l === 'tr' ? 'tr-TR' : 'en-US');
+  const all = list.map((_, i) => i);
+  const draw = (idx: number[]) => {
+    box.scrollTop = 0;
+    box.querySelector('table')!.setAttribute('aria-rowcount', String(idx.length));
+    strV = virtual({
+      scroller: box,
+      box: $('stb'),
+      n: idx.length,
+      block: 40,
+      rows: (a, z) => stringRows(st!, list, idx, a, z),
+      spacer: (px) => `<tr class=vsp aria-hidden=true style="height:${px}px"></tr>`,
+    });
+    const more = st?.more ? t(` (first ${count(list.length)} collected)`, ` (ilk ${count(list.length)} toplandı)`) : '';
+    status.textContent = !list.length ? t('No strings found', 'Metin bulunamadı') : idx.length === list.length ? count(list.length) + more : `${count(idx.length)} / ${count(list.length)}`;
+  };
+  input.value = '';
+  input.oninput = () => {
+    const q = input.value.trim().toLowerCase();
+    draw(q ? all.filter((i) => list[i]!.toLowerCase().includes(q)) : all);
+  };
+  box.onscroll = () => strV?.update();
+  if (!observed.has(box)) {
+    observed.add(box);
+    new ResizeObserver(() => strV?.update()).observe(box);
+  }
+  draw(all);
+}
+
+/** Keys on a string row: Enter or Space selects its bytes, arrows reach rows not drawn yet. */
+export function strKeys({ event, target }: Context) {
+  const key = (event as KeyboardEvent).key;
+  const row = (target as Element).closest<HTMLElement>('#stb tr[data-so]');
+  if (!row || !S) return;
+  if (key === 'Enter' || key === ' ') {
+    event!.preventDefault();
+    return evidence(Number(row.dataset.so), Number(row.dataset.sn), false);
+  }
+  const d = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[key];
+  if (!d) return;
+  event!.preventDefault();
+  const n = Number($('str').querySelector('table')!.getAttribute('aria-rowcount'));
+  const r = Math.max(0, Math.min(n - 1, Number(row.getAttribute('aria-rowindex')) - 1 + d));
+  strV?.reveal(r)?.focus();
+}
+
 export async function openFile(file: File | undefined) {
   if (!file) return;
   const t = translator(lang());
@@ -564,13 +696,16 @@ export async function openUrl(url: string, name: string, note: string) {
   if (ok) opened = null;
 }
 
-/** Parses what `get` returns and shows it; false when it failed or a newer file took over. */
-async function load(name: string, get: () => Promise<Blob | ArrayBuffer>, note?: string) {
+/** Parses what `get` returns and shows it; false when it failed or a newer file took over. `trail`: the
+ * files an embedded file was opened from, kept for its back button (a file opened anew has none). */
+async function load(name: string, get: () => Promise<Blob | ArrayBuffer>, note?: string, trail: typeof parents = []) {
   const t = translator(lang());
   busy(t(`Reading ${name}…`, `${name} okunuyor…`));
   try {
-    const { m, b, entries, viz } = await parseOff(await get());
+    const { m, b, entries, viz, strs: st } = await parseOff(await get());
     busy(null);
+    strs = st;
+    parents = trail;
     show(m, b, entries, name, viz, note);
     return true;
   } catch (e) {
@@ -614,6 +749,12 @@ export async function pick({ event, target }: Context) {
   if (row) return select(Number(row.dataset.f), 'list');
   const dg = t.closest<HTMLElement>('#diag [data-f]');
   if (dg) return select(Number(dg.dataset.f));
+  const ev = t.closest<HTMLElement>('#traits [data-to]');
+  if (ev) return evidence(Number(ev.dataset.to), Number(ev.dataset.tn));
+  const emb = t.closest<HTMLElement>('#traits [data-emb]');
+  if (emb) return openEmbedded(s, Number(emb.dataset.emb));
+  const str = t.closest<HTMLElement>('#str tr[data-so]');
+  if (str) return evidence(Number(str.dataset.so), Number(str.dataset.sn), false);
   const mn = t.closest<SVGElement>('#map [data-f]');
   if (mn) return select(Number(mn.dataset.f));
   const i = byteIndex(t);

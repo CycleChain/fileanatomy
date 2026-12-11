@@ -5,6 +5,7 @@
   <div class="legrow"><div class="leg">{{{ panels.legend }}}</div>{{{ panels.zoom }}}</div>
   <p class="read" id="read">{{{ panels.readout }}}</p>
   <section class="diag" id="diag" aria-label="{{ t('Diagnosis', 'Teşhis') }}" aria-live="polite" cw-action="viewer#pick">{{{ panels.diag }}}</section>
+  <section class="diag trt" id="traits" aria-labelledby="traits-h" cw-action="viewer#pick" {{{ panels.traits ? '' : 'hidden' }}}>{{{ panels.traits || '' }}}</section>
 </section>
 <main class="band" style="padding-top:0" id="viewer" {{{ src ? 'data-src="' + src + '"' : '' }}}>
   <div class="pn hex" id="hex" tabindex="0" aria-label="{{ t('Hex view; arrow keys move between fields, drag or Shift + arrows select a byte range', 'Hex görünümü; ok tuşları alanlar arasında gezer, sürükleyerek ya da Shift + oklarla byte aralığı seçilir') }}"
@@ -12,12 +13,18 @@
   <div class="side">
     <div class="pn det" id="det" aria-live="polite">{{{ panels.details }}}</div>
     <div class="lstw">
-      <div class="tabs vt" role="tablist" id="vtabs" {{{ panels.tree ? '' : 'hidden' }}}>
+      <div class="tabs vt" role="tablist" id="vtabs">
         <button type="button" role="tab" id="tab-lst" aria-controls="lst" aria-selected="true" cw-action="code#tab">{{ t('Fields', 'Alanlar') }}</button>
-        <button type="button" role="tab" id="tab-arc" aria-controls="arc" aria-selected="false" cw-action="code#tab">{{ t('Contents', 'İçerik') }}</button>
+        <button type="button" role="tab" id="tab-arc" aria-controls="arc" aria-selected="false" cw-action="code#tab" {{{ panels.tree ? '' : 'hidden' }}}>{{ t('Contents', 'İçerik') }}</button>
+        <button type="button" role="tab" id="tab-str" aria-controls="str" aria-selected="false" cw-action="viewer#strTab">{{ t('Strings', 'Metinler') }}</button>
       </div>
       <div class="pn lst" id="lst" role="tabpanel"><table><tbody id="tb" cw-action="viewer#pick" cw-on-keydown="viewer#keys">{{{ panels.list }}}</tbody></table></div>
       <div class="pn lst arc" id="arc" role="tabpanel" hidden cw-action="viewer#pick">{{{ panels.tree }}}</div>
+      <div class="pn lst str" id="str" role="tabpanel" aria-labelledby="tab-str" hidden cw-action="viewer#pick" cw-on-keydown="viewer#strKeys">
+        <div class="fq"><input type="search" aria-label="{{ t('Filter strings', 'Metinleri süz') }}" placeholder="{{ t('Filter strings', 'Metinleri süz') }}"><output role="status"></output></div>
+        <p class="tnote mu">{{ t('Runs of at least 6 readable characters, ASCII (A) or UTF-16LE (U16). Select one to see its bytes.', 'En az 6 okunabilir karakterlik diziler, ASCII (A) ya da UTF-16LE (U16). Byte’larını görmek için birini seçin.') }}</p>
+        <table aria-label="{{ t('Strings', 'Metinler') }}"><tbody id="stb"></tbody></table>
+      </div>
     </div>
   </div>
 </main>
