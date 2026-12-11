@@ -3,6 +3,7 @@ import type { Int, Reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { seq } from '../core/model';
 import type { Bit, Builder } from '../core/model';
+import { jvmCode } from './jvm-ops';
 
 const TAG: Record<number, string> = { 1: 'Utf8', 3: 'Integer', 4: 'Float', 5: 'Long', 6: 'Double', 7: 'Class', 8: 'String', 9: 'Fieldref', 10: 'Methodref', 11: 'InterfaceMethodref', 12: 'NameAndType', 15: 'MethodHandle', 16: 'MethodType', 17: 'Dynamic', 18: 'InvokeDynamic', 19: 'Module', 20: 'Package' };
 /** Bytes after the tag byte. */
@@ -93,6 +94,8 @@ const MAX_TABLE_ROWS = 65_535;
 const MAX_DEPTH = 3;
 /** Attributes listed over the whole class; past this the viewer would drop fields anyway. */
 const MAX_LISTED = 50_000;
+/** Instruction fields over the whole class, well under MAX_FIELDS; Code past it stays one field. */
+const MAX_INSNS = 100_000;
 
 export function javaClass(b: Uint8Array, B: Builder) {
   const { t } = B;
@@ -197,6 +200,7 @@ export function javaClass(b: Uint8Array, B: Builder) {
   if (!complete) return;
 
   let listed = 0;
+  let insns = MAX_INSNS;
   /** Attribute table at p, bounded by `lim`; returns the offset after it. */
   const attributes = (p: number, lim: number, depth: number): number => {
     const R: Reader = { ...r, len: lim };
@@ -227,7 +231,7 @@ export function javaClass(b: Uint8Array, B: Builder) {
       const z = Math.min(d + len, lim);
       const A: Reader = { ...r, len: z };
       let q = d;
-      // shortcut: bytecode is not disassembled and only Code, ConstantValue, SourceFile, Signature and LineNumberTable are decoded, upgrade per attribute when needed
+      // shortcut: only Code, ConstantValue, SourceFile, Signature and LineNumberTable are decoded, upgrade per attribute when needed
       if (nm === 'Code' && depth < MAX_DEPTH) {
         const v = seq(A, B, d, [
           ['ms', 2, 'hdr', 'max_stack', undefined, t('Deepest operand stack the code needs.', 'Kodun ihtiyaç duyduğu en derin operand yığını.')],
@@ -236,7 +240,9 @@ export function javaClass(b: Uint8Array, B: Builder) {
         ]);
         q = v._end;
         if (v.cl !== undefined && q + Number(v.cl) <= z) {
-          B.add(q, Number(v.cl), 'dat', 'code', by(Number(v.cl)), t('JVM bytecode instructions.', 'JVM bayt kodu komutları.'));
+          // code_length bounds the field count (every field is at least one byte), so the budget is never overrun
+          if (Number(v.cl) <= insns) insns -= jvmCode(b, q, Number(v.cl), B, show);
+          else B.add(q, Number(v.cl), 'dat', 'code', by(Number(v.cl)), t(`JVM bytecode instructions. Not disassembled: the class has more code than the ${MAX_INSNS} instructions listed per file.`, `JVM bayt kodu komutları. Çözülmedi: sınıfta dosya başına listelenen ${MAX_INSNS} komuttan fazlası var.`));
           q += Number(v.cl);
           const e = seq(A, B, q, [['n', 2, 'len', 'exception_table_length']]);
           q = e._end;

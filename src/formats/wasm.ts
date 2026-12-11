@@ -1,6 +1,7 @@
 import { by, hx } from '../core/bytes';
 import type { T } from '../core/i18n';
 import type { Builder, Kind } from '../core/model';
+import { HEAP, SHORT, VAL, wasmCode, wasmNames } from './wasm-ops';
 
 const sectionNames = (t: T): Record<number, [string, string]> => ({
   0: ['custom', t('Named extra data; engines ignore it (debug names, producers, source maps).', 'Adı olan ek veri; çalışma ortamları yok sayar (hata ayıklama adları, üretici bilgisi, kaynak haritaları).')],
@@ -18,10 +19,6 @@ const sectionNames = (t: T): Record<number, [string, string]> => ({
   12: ['datacount', t('Number of data segments, announced before the code section.', 'Veri segmenti sayısı; code bölümünden önce bildirilir.')],
   13: ['tag', t('Exception tags (exception handling proposal).', 'İstisna etiketleri (exception handling önerisi).')],
 });
-const VAL: Record<number, string> = { 0x7f: 'i32', 0x7e: 'i64', 0x7d: 'f32', 0x7c: 'f64', 0x7b: 'v128' };
-/** Abstract heap types; as a value type each byte alone is the shorthand `<name>ref` (0x71 none → nullref etc.). */
-const HEAP: Record<number, string> = { 0x74: 'noexn', 0x73: 'nofunc', 0x72: 'noextern', 0x71: 'none', 0x70: 'func', 0x6f: 'extern', 0x6e: 'any', 0x6d: 'eq', 0x6c: 'i31', 0x6b: 'struct', 0x6a: 'array', 0x69: 'exn' };
-const SHORT: Record<number, string> = { 0x74: 'nullexnref', 0x73: 'nullfuncref', 0x72: 'nullexternref', 0x71: 'nullref' };
 const UTF8 = new TextDecoder();
 const KIND = ['func', 'table', 'memory', 'global', 'tag'];
 const NAME_SUB = ['module', 'functions', 'locals', 'labels', 'types', 'tables', 'memories', 'globals', 'elem segments', 'data segments', 'fields', 'tags'];
@@ -33,6 +30,8 @@ const MAX_LOCAL_DECLS = 1000;
 /** Entries listed over the whole module; past this the viewer would drop fields anyway. */
 const MAX_LISTED = 200_000;
 const MAX_LISTED_TYPES = 16;
+/** Instruction fields over the whole module, well under MAX_FIELDS; bodies past it stay one field each. */
+const MAX_INSNS = 100_000;
 
 class Stop {}
 const STOP = new Stop();
@@ -166,13 +165,14 @@ export function wasm(b: Uint8Array, B: Builder) {
     q = end;
   };
   /** A vector of entries: count, then `entry(i)` for each, capped; the unlisted tail stays one field. */
-  const entries = (label: string, entry: (i: number) => void) => {
+  const entries = (label: string, entry: (i: number) => void, regroup?: () => void) => {
     const n = num('len', t('Count', 'Sayı'), (x) => x + ' ' + label);
     for (let i = 0; i < n && i < MAX_ENTRIES && listed < MAX_LISTED && q < end; i++, listed++) {
       const before = q;
       entry(i);
       if (q === before) throw STOP;
     }
+    regroup?.();
     rest(t('More entries (not listed)', 'Diğer kayıtlar (listelenmedi)'));
   };
 
@@ -192,6 +192,8 @@ export function wasm(b: Uint8Array, B: Builder) {
   }
 
   let imported = 0;
+  const fname = wasmNames(b);
+  let insns = MAX_INSNS;
   // a function section promises a code section with the bodies; without one the module was cut
   let bodies = false;
   let p = 8;
@@ -222,7 +224,8 @@ export function wasm(b: Uint8Array, B: Builder) {
     if (id === 3 && size > 1) bodies = true;
     if (id === 10) bodies = false;
     const [sn, sd] = SN[id] ?? [hx(id), t('Unknown section id.', 'Bilinmeyen bölüm kimliği.')];
-    B.group(id === 0 ? t(`Custom section · ${custom}`, `Özel bölüm · ${custom}`) : t(`${sn} section`, `${sn} bölümü`));
+    const sg = id === 0 ? t(`Custom section · ${custom}`, `Özel bölüm · ${custom}`) : t(`${sn} section`, `${sn} bölümü`);
+    B.group(sg);
     B.add(p, 1, 'hdr', t('Section id', 'Bölüm kimliği'), `${id} · ${sn}`, sd);
     B.add(p + 1, s - p - 1, 'len', t('Section size', 'Bölüm boyutu'), by(size), t('Size of the section contents in bytes (LEB128).', 'Bölüm içeriğinin byte cinsinden boyutu (LEB128).'));
     if (s + size > b.length) B.bad(true);
@@ -296,6 +299,8 @@ export function wasm(b: Uint8Array, B: Builder) {
         rest(t('Element segments', 'Öğe segmentleri'), t('Mode, target table, offset expression and function indexes of each segment.', 'Her segmentin modu, hedef tablosu, ofset ifadesi ve fonksiyon indeksleri.'));
       } else if (id === 10)
         entries(t('function bodies', 'fonksiyon gövdesi'), (i) => {
+          const nm = fname(imported + i);
+          B.group(t(`Function #${imported + i}`, `Fonksiyon #${imported + i}`) + (nm ? ' · ' + nm : ''));
           const size = num('len', t(`Body #${imported + i} size`, `Gövde #${imported + i} boyutu`), by);
           const z = q + size;
           if (z > end) throw STOP;
@@ -305,9 +310,15 @@ export function wasm(b: Uint8Array, B: Builder) {
           for (let k = 0; k < decls && k < MAX_LOCAL_DECLS && q < end; k++) field('hdr', t('Locals', 'Yerel değişkenler'), () => leb() + ' × ' + valtype(), t('Run-length encoded: count and value type.', 'Tekrar sayısıyla kodlanır: adet ve değer türü.'));
           // shortcut: past MAX_LOCAL_DECLS the rest of the locals and the code stay one field, upgrade if such bodies appear in practice
           if (decls > MAX_LOCAL_DECLS) rest(t('More locals and instructions', 'Diğer yerel değişkenler ve komutlar'));
-          rest(t('Instructions', 'Komutlar'), t('Bytecode of the function, ending with 0x0B (end).', 'Fonksiyonun bayt kodu; 0x0B (end) ile biter.'));
+          if (q < end && end - q <= insns) insns -= wasmCode(b, q, end, B, fname);
+          else
+            rest(
+              t('Instructions', 'Komutlar'),
+              t(`Bytecode of the function, ending with 0x0B (end). Not disassembled: the module has more code than the ${MAX_INSNS} instructions listed per file.`, `Fonksiyonun bayt kodu; 0x0B (end) ile biter. Çözülmedi: modülde dosya başına listelenen ${MAX_INSNS} komuttan fazlası var.`),
+            );
+          q = end;
           end = outer;
-        });
+        }, () => B.group(sg));
       else if (id === 11)
         entries(t('segments', 'segment'), (i) => {
           const flag = num('hdr', `#${i} ` + t('Segment mode', 'Segment modu'), (x) => x + ' · ' + ([t('active', 'aktif'), t('passive', 'pasif'), t('active, explicit memory', 'aktif, belirtilmiş bellek')][x] ?? '?'), t('0 active in memory 0, 1 passive (copied by memory.init), 2 active with a memory index.', '0 bellek 0’da aktif, 1 pasif (memory.init ile kopyalanır), 2 bellek indeksiyle aktif.'));
