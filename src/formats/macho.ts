@@ -3,6 +3,7 @@ import type { Int, Reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { seq } from '../core/model';
 import type { Bit, Builder, Spec } from '../core/model';
+import { toolchain } from './toolchain';
 
 const CPU: Record<number, string> = { 7: 'x86', 0x01000007: 'x86-64', 12: 'ARM', 0x0100000c: 'ARM64', 0x0200000c: 'ARM64_32', 18: 'PowerPC', 0x01000012: 'PowerPC64' };
 const FILETYPE: Record<number, string> = { 1: 'OBJECT', 2: 'EXECUTE', 3: 'FVMLIB', 4: 'CORE', 5: 'PRELOAD', 6: 'DYLIB', 7: 'DYLINKER', 8: 'BUNDLE', 9: 'DYLIB_STUB', 10: 'DSYM', 11: 'KEXT_BUNDLE', 12: 'FILESET' };
@@ -157,13 +158,19 @@ export function macho(b: Uint8Array, B0: Builder) {
   const r = reader(b, L >= 4 && b[0] === 0xcf);
   const be = reader(b, false);
   const spans: [number, number][] = [];
+  // one finding per kind and name: the first, most telling place wins
+  const seen = new Set<string>();
   const B: Builder = {
     t,
     group: (n) => B0.group(n),
     bad: (eof) => B0.bad(eof),
     bits: (spec, le) => B0.bits(spec, le),
     short: (o) => B0.short(o),
-    trait: (x) => B0.trait(x),
+    trait(x) {
+      if (seen.has(x.kind + x.name)) return;
+      seen.add(x.kind + x.name);
+      B0.trait(x);
+    },
     add(o, n, k, name, val, desc) {
       if (n > 0) spans.push([o, o + n]);
       return B0.add(o, n, k, name, val, desc);
@@ -193,7 +200,8 @@ export function macho(b: Uint8Array, B0: Builder) {
   let need = 'res' in hr ? 32 + Number(h.size) : L + 1;
   // shortcut: 32-bit (0xFEEDFACE) and fat/universal files are not parsed, upgrade when they get their own registry entry
 
-  const sections: { seg: string; name: string; o: number; n: number; type: number }[] = [];
+  const sections: { seg: string; name: string; o: number; n: number; type: number; code: boolean }[] = [];
+  const headers: [string, number][] = [];
   const blobs: [string, number, number][] = [];
   const segments: [number, number, string][] = [];
   const relocs: [string, number, number][] = [];
@@ -267,7 +275,8 @@ export function macho(b: Uint8Array, B0: Builder) {
         ]) };
         const type = Number(v.f) & 255;
         const off = Number(v.off);
-        if (!ZEROFILL.has(type) && off && off < L && Number(v.size)) sections.push({ seg: cstr(x + 16, 16), name: sect, o: off, n: Math.min(Number(v.size), L - off), type });
+        headers.push([sect, x]);
+        if (!ZEROFILL.has(type) && off && off < L && Number(v.size)) sections.push({ seg: cstr(x + 16, 16), name: sect, o: off, n: Math.min(Number(v.size), L - off), type, code: (Number(v.f) & 0x80000000) !== 0 });
         if (Number(v.nrel) && Number(v.rel)) relocs.push([cstr(x + 16, 16) + ',' + sect, Number(v.rel), Number(v.nrel)]);
       }
     } else if (cmd === 0x2 && fits(16)) {
@@ -309,8 +318,11 @@ export function macho(b: Uint8Array, B0: Builder) {
       const nt = Math.min(Number(v.nt), MAX_TOOLS);
       for (let k = 0; k < nt && fits(16 + k * 8 + 8); k++) {
         const x = q + 16 + k * 8;
-        B.add(x, 4, 'hdr', 'tool', named(TOOL)(r.u32(x)), t('Tool that took part in the build.', 'Derlemede yer alan araç.'));
+        const tool = r.u32(x);
+        B.add(x, 4, 'hdr', 'tool', named(TOOL)(tool), t('Tool that took part in the build.', 'Derlemede yer alan araç.'));
         B.add(x + 4, 4, 'hdr', t('tool version', 'araç sürümü'), xyz(r.u32(x + 4)));
+        const tn = ({ 1: 'clang', 2: 'Swift', 3: 'ld', 4: 'LLD' } as Record<number, string>)[tool];
+        if (tn) B.trait({ kind: tool > 2 ? 'linker' : 'compiler', name: tn, detail: xyz(r.u32(x + 4)), o: x, n: 8, why: t(`LC_BUILD_VERSION lists the tools that built the file; this entry is tool ${tool} (${tn}) at version ${xyz(r.u32(x + 4))}.`, `LC_BUILD_VERSION dosyayı oluşturan araçları listeler; bu kayıt ${tool} numaralı araç (${tn}), sürüm ${xyz(r.u32(x + 4))}.`) });
       }
     } else if ((cmd === 0x24 || cmd === 0x25 || cmd === 0x2f || cmd === 0x30) && fits(8)) {
       seq(r, B, q, [
@@ -350,6 +362,13 @@ export function macho(b: Uint8Array, B0: Builder) {
     if (q < end && spans.length === before) B.add(q, end - q, 'dat', t('Command data', 'Komut verisi'), by(end - q));
     p += size;
   }
+
+  const swift = headers.find(([n]) => n.startsWith('__swift5_'));
+  if (swift) B.trait({ kind: 'language', name: 'Swift', o: swift[1], n: 80, why: t(`Section ${swift[0]}: the Swift compiler puts its runtime metadata (types, protocols, entry point) in __swift5_* sections.`, `${swift[0]} bölümü: Swift derleyicisi çalışma zamanı üst verisini (türler, protokoller, giriş noktası) __swift5_* bölümlerine koyar.`) });
+  // __objc_imageinfo alone is written by Swift too; classes, selectors or method lists are Objective-C metadata
+  const objc = headers.find(([n]) => /^__objc_(classlist|catlist|protolist|selrefs|methname|classname)$/.test(n));
+  if (objc) B.trait({ kind: 'language', name: 'Objective-C', o: objc[1], n: 80, why: t(`Section ${objc[0]} holds Objective-C runtime metadata (classes, selectors, method names). Swift code that subclasses Objective-C classes produces it too.`, `${objc[0]} bölümü Objective-C çalışma zamanı üst verisi taşır (sınıflar, seçiciler, metot adları). Objective-C sınıflarından türeyen Swift kodu da bunu üretir.`) });
+  for (const s of sections) if (!s.code) toolchain(b, s.o, s.o + s.n, t).forEach(B.trait);
 
   for (const s of sections) {
     B.group(t('Section · ', 'Bölüm · ') + s.seg + ',' + s.name);
@@ -432,12 +451,19 @@ function codeSignature(b: Uint8Array, r: Reader, B: Builder, o: number, end: num
   ]);
   const count = Math.min(r.u32(o + 8), MAX_BLOBS);
   const seen = new Set<number>();
+  const offs: number[] = [];
   for (let i = 0; i < count && o + 12 + i * 8 + 8 <= end; i++) {
     const x = o + 12 + i * 8;
     const type = r.u32(x);
     const off = r.u32(x + 4);
     B.add(x, 4, 'hdr', t('Slot type', 'Yuva türü'), hx(type) + ' · ' + (type >= 0x1000 && type < 0x1005 ? t('alternate CodeDirectory', 'alternatif CodeDirectory') : SLOT[type] ?? '?'));
     B.add(x + 4, 4, 'len', t('Blob offset', 'Blob ofseti'), hx(off));
+    offs.push(off);
+  }
+  // what the signature says about itself, for the trait
+  let cd: { flags: number; fo: number; id: string; team: string } | undefined;
+  let cms: [number, number] | undefined;
+  for (const off of offs) {
     const q = o + off;
     if (seen.has(q) || q + 8 > end) continue;
     seen.add(q);
@@ -479,6 +505,7 @@ function codeSignature(b: Uint8Array, r: Reader, B: Builder, o: number, end: num
       if (cdv >= 0x20500) tail.push(['rt', 4, 'hdr', 'runtime', xyz, t('SDK version of the hardened runtime.', 'Sıkılaştırılmış çalışma zamanının SDK sürümü.')], ['peo', 4, 'len', 'preEncryptOffset', hx]);
       if (cdv >= 0x20600) tail.push(['lht', 1, 'hdr', 'linkageHashType'], ['lat', 1, 'hdr', 'linkageApplicationType'], ['las', 2, 'hdr', 'linkageApplicationSubType'], ['lo', 4, 'len', 'linkageOffset', hx], ['ls', 4, 'len', 'linkageSize', by]);
       const hdrEnd = Math.min(end, q + len, q + Number(v.ho), q + Number(v.io));
+      let tm = 0;
       // fields that would run into the identifier or the hashes are left out, so a short header keeps what fits
       if (hdrEnd > v._end) {
         const R = reader(b.subarray(0, hdrEnd), false);
@@ -486,18 +513,61 @@ function codeSignature(b: Uint8Array, r: Reader, B: Builder, o: number, end: num
         const a = seq(R, B, v._end, k ? tail.slice(0, k) : tail);
         if ('esf' in a) B.bits(execSegBits(t), false);
         if (k) seq(R, B, a._end, tail.slice(k));
+        tm = Number(a.tm ?? 0);
       }
       const id = q + Number(v.io);
       const ho = q + Number(v.ho);
       const hs = Number(v.hs);
       const blobEnd = Math.min(end, q + len);
       const hashes = ho - Number(v.ns) * hs;
-      if (id >= v._end && id < blobEnd) B.add(id, Math.min(cstrLen(b, id, blobEnd) + 1, blobEnd - id), 'str', 'identifier', r.str(id, Math.min(cstrLen(b, id, blobEnd), MAX_NAME)), t('Signing identifier, usually the bundle ID or file name.', 'İmzalama kimliği; çoğunlukla paket kimliği ya da dosya adı.'));
+      const ident = id >= v._end && id < blobEnd ? r.str(id, Math.min(cstrLen(b, id, blobEnd), MAX_NAME)) : '';
+      if (ident) B.add(id, Math.min(cstrLen(b, id, blobEnd) + 1, blobEnd - id), 'str', 'identifier', ident, t('Signing identifier, usually the bundle ID or file name.', 'İmzalama kimliği; çoğunlukla paket kimliği ya da dosya adı.'));
+      const team = tm && q + tm >= v._end && q + tm < blobEnd && q + tm !== id ? r.str(q + tm, Math.min(cstrLen(b, q + tm, blobEnd), MAX_NAME)) : '';
+      if (team) B.add(q + tm, Math.min(cstrLen(b, q + tm, blobEnd) + 1, blobEnd - q - tm), 'str', 'teamID', team, t('Team ID of the Apple developer certificate that signed the file.', 'Dosyayı imzalayan Apple geliştirici sertifikasının ekip kimliği.'));
+      cd ??= { flags: Number(v.fl), fo: q + 12, id: ident, team };
       // shortcut: page hashes are not re-computed (SHA-256 is async in browsers), upgrade with a sync SHA-256 in the WASM core
       if (hashes > q && hashes < blobEnd) B.add(hashes, blobEnd - hashes, 'chk', t('Hash slots', 'Özet yuvaları'), Number(v.ns) + ' + ' + Number(v.nc) + ' × ' + hs + ' byte', t('Special slot hashes, then one hash per code page.', 'Özel yuva özetleri, ardından kod sayfası başına bir özet.'));
     }
     const rest = Math.min(end, q + len);
-    if (magic !== 0xfade0c02 && rest > q + 8) B.add(q + 8, rest - q - 8, 'dat', t('Blob data', 'Blob verisi'), by(rest - q - 8));
+    const n = rest - q - 8;
+    if (magic === 0xfade0b01) cms ??= [q, Math.max(0, n)];
+    if (magic === 0xfade0c02 || n <= 0) continue;
+    if (magic === 0xfade7171) {
+      const keys = [...r.str(q + 8, Math.min(n, 0x10000)).matchAll(/<key>([^<]{1,200})<\/key>/g)].map((m) => m[1]);
+      B.add(q + 8, n, 'str', t('Entitlements (XML)', 'Yetkiler (XML)'), by(n) + (keys.length ? ' · ' + keys.slice(0, 8).join(' · ') : ''), t('Property list of the rights the program asks for; the keys are listed here.', 'Programın istediği hakların özellik listesi; anahtarlar burada listelenir.'));
+    } else if (magic === 0xfade7172) {
+      const keys: string[] = [];
+      derKeys(b, q + 8, rest, keys, 0, 0);
+      B.add(q + 8, n, 'dat', t('Entitlements (DER)', 'Yetkiler (DER)'), by(n) + (keys.length ? ' · ' + keys.slice(0, 8).join(' · ') : ''), t('The same entitlements encoded as DER, read by the kernel; the dictionary keys are listed here.', 'Aynı yetkilerin çekirdeğin okuduğu DER kodlaması; sözlük anahtarları burada listelenir.'));
+    } else if (magic === 0xfade0b01) {
+      B.add(q + 8, n, 'dat', t('CMS signature data', 'CMS imza verisi'), by(n), t('CMS (PKCS #7) SignedData: certificates and a signature over the CodeDirectory hash. Not verified here.', 'CMS (PKCS #7) SignedData: sertifikalar ve CodeDirectory özeti üzerinde bir imza. Burada doğrulanmaz.'));
+    } else B.add(q + 8, n, 'dat', t('Blob data', 'Blob verisi'), by(n));
+  }
+  if (!cd) return;
+  const adhoc = (cd.flags & 2) !== 0;
+  const detail = [cd.id, cd.team && t('team ', 'ekip ') + cd.team, cd.flags & 0x20000 ? t('linker-signed', 'bağlayıcı imzalı') : ''].filter(Boolean).join(' · ');
+  if (adhoc || !cms?.[1])
+    B.trait({ kind: 'signature', name: t('Ad-hoc code signature', 'Ad-hoc kod imzası'), detail, o: cd.fo, n: 4, why: adhoc ? t('The CodeDirectory flags have CS_ADHOC set: the pages are hashed, but no certificate vouches for who signed. Nothing is verified here.', 'CodeDirectory bayraklarında CS_ADHOC açık: sayfalar özetlenmiş ama imzalayanı onaylayan bir sertifika yok. Burada hiçbir şey doğrulanmaz.') : t('There is a CodeDirectory but no CMS signature data, so no certificate vouches for who signed. Nothing is verified here.', 'CodeDirectory var ama CMS imza verisi yok; imzalayanı onaylayan bir sertifika yok. Burada hiçbir şey doğrulanmaz.') });
+  else B.trait({ kind: 'signature', name: t('Code signature with certificate', 'Sertifikalı kod imzası'), detail, o: cms[0], n: cms[1] + 8, why: t(`The CMS blob holds ${cms[1]} byte of signature data (certificates and a signature over the CodeDirectory). Whether it is valid, trusted or revoked is not checked here.`, `CMS blob’u ${cms[1]} byte imza verisi taşır (sertifikalar ve CodeDirectory üzerinde bir imza). Geçerli, güvenilir ya da iptal edilmiş olup olmadığı burada denetlenmez.`) });
+}
+
+/** Keys of DER entitlements: UTF8String first elements of SEQUENCEs inside the [16] dictionary. */
+function derKeys(b: Uint8Array, a: number, z: number, keys: string[], parent: number, depth: number) {
+  for (let p = a; p + 2 <= z && depth < 8 && keys.length < 32; ) {
+    const tag = b[p]!;
+    let len = b[p + 1]!;
+    let s = p + 2;
+    if (len & 0x80) {
+      const k = len & 0x7f;
+      if (k > 3 || s + k > z) return;
+      len = 0;
+      for (let i = 0; i < k; i++) len = len * 256 + b[s++]!;
+    }
+    const e = s + len;
+    if (e > z) return;
+    if (tag === 0x30 && parent === 0xb0 && b[s] === 0x0c && b[s + 1]! < 0x80 && s + 2 + b[s + 1]! <= e) keys.push(new TextDecoder().decode(b.subarray(s + 2, s + 2 + b[s + 1]!)));
+    if (tag & 0x20) derKeys(b, s, e, keys, tag, depth + 1);
+    p = e;
   }
 }
 const cstrLen = (b: Uint8Array, o: number, end: number) => {
