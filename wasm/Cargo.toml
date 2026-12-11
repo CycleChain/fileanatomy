@@ -9,6 +9,16 @@ description = "WebAssembly core of File Anatomy: hot loops that run on whole fil
 [lib]
 crate-type = ["cdylib"]
 
+[dependencies]
+sha2 = { version = "0.11", default-features = false }
+sha1 = { version = "0.11", default-features = false }
+md-5 = { version = "0.11", default-features = false }
+miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
+ruzstd = { version = "0.9", default-features = false }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+dlmalloc = { version = "0.2", features = ["global"] }
+
 # Small artifacts: no debug info and stripped symbols in every profile.
 [profile.release]
 opt-level = 3

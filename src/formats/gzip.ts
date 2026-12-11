@@ -1,4 +1,4 @@
-import { by, crc32, hx, reader } from '../core/bytes';
+import { by, crc32, hx, inflate, INFLATE_MAX, reader } from '../core/bytes';
 import type { Int } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { seq } from '../core/model';
@@ -91,7 +91,20 @@ export function gzip(b: Uint8Array, B: Builder) {
   }
   if (end === b.length) return;
   B.group(t('Member trailer', 'Üye kapanışı'));
-  // shortcut: CRC32 and ISIZE are shown but not checked, as that needs the inflated data; upgrade with a synchronous inflater
-  B.add(end, 4, 'chk', 'CRC-32', hx(r.u32(end)), t('CRC-32 of the uncompressed data.', 'Sıkıştırılmamış verinin CRC-32’si.'));
-  B.add(end + 4, 4, 'len', t('Uncompressed size (ISIZE)', 'Açık boyut (ISIZE)'), by(r.u32(end + 4)), t('Size of the original data modulo 2^32.', 'Özgün verinin boyutu, 2^32 modunda.'));
+  const crc = r.u32(end);
+  const size = r.u32(end + 4);
+  const check = verdict(t, inflate(b, p, end, 'deflate'));
+  B.add(end, 4, 'chk', 'CRC-32', hx(crc) + check((out) => crc32(out, 0, out.length) === crc), t(
+    'CRC-32 of the uncompressed data. This site inflates the stream, recomputes it and compares.',
+    'Sıkıştırılmamış verinin CRC-32’si. Bu site akışı açar, yeniden hesaplayıp karşılaştırır.',
+  ));
+  B.add(end + 4, 4, 'len', t('Uncompressed size (ISIZE)', 'Açık boyut (ISIZE)'), by(size) + check((out) => out.length >>> 0 === size), t('Size of the original data modulo 2^32, compared with the inflated size.', 'Özgün verinin boyutu, 2^32 modunda; açılan boyutla karşılaştırılır.'));
 }
+
+/** Suffix for a trailer value: valid or MISMATCH against the inflated data, or why it was not checked. */
+const verdict = (t: T, res: ReturnType<typeof inflate>) => (ok: (out: Uint8Array) => boolean) => {
+  if (!res) return '';
+  if (res.end) return ok(res.out) ? t(' · valid', ' · doğru') : t(' · MISMATCH', ' · UYUŞMUYOR');
+  if (res.out.length >= INFLATE_MAX) return t(' · not checked, over 64 MiB inflated', ' · denetlenmedi, açılınca 64 MiB’ı aşıyor');
+  return t(' · MISMATCH, the DEFLATE stream is damaged or cut short', ' · UYUŞMUYOR, DEFLATE akışı bozuk ya da kesik');
+};

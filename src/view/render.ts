@@ -4,7 +4,7 @@ import { by, esc, H2, hx } from '../core/bytes';
 import { locale, translator } from '../core/i18n';
 import type { Lang } from '../core/i18n';
 import { KIND_ORDER, kindLabel } from '../core/model';
-import type { Kind, Model } from '../core/model';
+import type { Hashes, Kind, Model } from '../core/model';
 import { ENTRIES_MAX } from '../core/archive';
 import type { ArchiveEntry } from '../core/archive';
 
@@ -30,14 +30,21 @@ export const legend = (lang: Lang) => {
   return KIND_ORDER.map((k) => `<span><span class="dot k-${k}"></span>${kindLabel(k, t)}</span>`).join('');
 };
 
-export function readout(m: Model, name: string, size: number, lang: Lang, note = '') {
+export function readout(m: Model, name: string, size: number, lang: Lang, note = m.note ?? '') {
   const t = translator(lang);
   const count = m.fields.filter((f) => f.k !== 'gap').length;
   return `<b>${esc(name)}</b><span>${esc(m.fmt)}</span><span>${size.toLocaleString(locale(lang))} byte</span><span>${count} ${t('fields', 'alan')} · ${m.groups.length} ${t('regions', 'bölge')}</span>${
     note ? `<span class=note>${esc(note)}</span>` : ''
   }${m.err ? `<span class=warn>${esc(m.err)}</span>` : ''}${
     m.raw ? `<button type=button class=nav cw-action="report#open">${t('Request this format on GitHub', 'Bu formatı GitHub’da isteyin')}</button>` : ''
-  }`;
+  }${m.hashes ? hashList(m.hashes, lang) : ''}`;
+}
+
+/** Digests of the whole file, each value selectable in one click for copying. */
+export function hashList(h: Hashes, lang: Lang) {
+  const t = translator(lang);
+  const rows = [['SHA-256', h.sha256], ['SHA-1', h.sha1], ['MD5', h.md5], ['CRC-32', h.crc32]];
+  return `<dl class=hashes role=group aria-label="${t('Hashes of the whole file', 'Dosyanın tamamının özetleri')}">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
 }
 
 /** Most segments the ribbon draws; past this, neighbouring regions share one segment. */

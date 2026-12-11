@@ -4,10 +4,10 @@ import { esc, H2 } from '../../core/bytes';
 import type { Lang } from '../../core/i18n';
 import { translator } from '../../core/i18n';
 import type { Model } from '../../core/model';
-import { archiveTree, details, fieldAt, fieldList, hexView, rangeDetails, readout, ribbon, ribbonStep, ruler, windowSize } from '../../view/render';
+import { archiveTree, details, fieldAt, fieldList, hashList, hexView, rangeDetails, readout, ribbon, ribbonStep, ruler, windowSize } from '../../view/render';
 import { swallowClick } from '../click';
-import { archiveEntries } from '../../core/archive';
-import type { ParseRequest } from '../parse-worker';
+import type { ArchiveEntry } from '../../core/archive';
+import type { ParseRequest, ParseResult } from '../parse-worker';
 import { reveal, sync as syncRibbon } from './ribbon';
 import { mapSvg } from '../../view/map';
 import { dirNow, reset as resetMap } from './map';
@@ -73,7 +73,7 @@ export function reset() {
 const lang = () => (document.documentElement.lang === 'tr' ? 'tr' : 'en') as Lang;
 /** Bytes per row that fit the panel, a multiple of 4 (4–48); the CSS stretches cells over the rest. */
 /** Parses in a worker; a newer file cancels the one still being parsed. */
-function parseOff(src: Blob | ArrayBuffer): Promise<{ m: Model; b: Uint8Array }> {
+function parseOff(src: Blob | ArrayBuffer): Promise<{ m: Model; b: Uint8Array; entries: ArchiveEntry[] | null }> {
   if (job) {
     job.worker.terminate();
     job.reject(new DOMException('Superseded', 'AbortError'));
@@ -85,10 +85,10 @@ function parseOff(src: Blob | ArrayBuffer): Promise<{ m: Model; b: Uint8Array }>
       worker.terminate();
       if (job === mine) job = null;
     };
-    worker.onmessage = ({ data }) => {
+    worker.onmessage = ({ data }: MessageEvent<ParseResult | { error: string }>) => {
       end();
-      if (data.error) reject(new Error(data.error));
-      else resolve({ m: data.m, b: new Uint8Array(data.buf) });
+      if ('error' in data) reject(new Error(data.error));
+      else resolve({ m: data.m, b: new Uint8Array(data.buf), entries: data.entries });
     };
     worker.onerror = (e) => {
       end();
@@ -116,8 +116,8 @@ export function state(): Promise<State | null> {
   loading ??= (async () => {
     const res = await fetch(src);
     if (!res.ok) throw new Error(`Sample failed to load (${res.status})`);
-    const { m, b } = await parseOff(await res.arrayBuffer());
-    show(m, b, null);
+    const { m, b, entries } = await parseOff(await res.arrayBuffer());
+    show(m, b, entries, null);
     return S;
   })().catch((e: unknown) => {
     loading = null;
@@ -127,17 +127,17 @@ export function state(): Promise<State | null> {
 }
 
 /** Renders every panel for `b`; `name` null keeps the page's own readout. */
-function show(m: Model, b: Uint8Array, name: string | null) {
+function show(m: Model, b: Uint8Array, entries: ArchiveEntry[] | null, name: string | null) {
   const l = lang();
   const hex = $('hex');
   $('viewer-wrap').hidden = false;
   S = { m, b, sel: -1, base: 0, cols: colsFor(hex), range: null };
   if (name !== null) $('read').innerHTML = readout(m, name, b.length, l);
+  else if (m.hashes) $('read').insertAdjacentHTML('beforeend', hashList(m.hashes, l));
   $('rib').innerHTML = ribbon(m);
   $('ruler').innerHTML = ruler(b.length, l);
   syncRibbon();
   $('tb').innerHTML = fieldList(m, l);
-  const entries = archiveEntries(m.fmt, b);
   $('arc').innerHTML = entries ? archiveTree(entries, l) : '';
   $('vtabs').hidden = !entries;
   if (!entries) showTab('lst');
@@ -280,10 +280,10 @@ export async function openFile(file: File | undefined) {
   }
   busy(t(`Reading ${file.name}…`, `${file.name} okunuyor…`));
   try {
-    const { m, b } = await parseOff(file);
+    const { m, b, entries } = await parseOff(file);
     busy(null);
     opened = file;
-    show(m, b, file.name);
+    show(m, b, entries, file.name);
     $('viewer-wrap').scrollIntoView({ block: 'start' });
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') return;

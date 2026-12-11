@@ -36,12 +36,23 @@ export interface Field {
   gi: number;
 }
 
+export interface Hashes {
+  sha256: string;
+  sha1: string;
+  md5: string;
+  crc32: string;
+}
+
 /** Every byte of the file belongs to exactly one field; fields are sorted and contiguous. */
 export interface Model {
   fmt: string;
   err: string;
   /** No parser knows this format: the bytes are shown unmapped. */
   raw?: true;
+  /** Lowercase hex digests of the whole file as opened; only where the WASM core ran. */
+  hashes?: Hashes;
+  /** What the shown bytes are when they are not the file as opened (a decompressed payload). */
+  note?: string;
   fields: Field[];
   groups: Group[];
 }

@@ -17,8 +17,8 @@ describe('gzip', () => {
     expect(field(m, 'Comment (FCOMMENT)')?.val).toBe('made for fileanatomy.com');
     expect(field(m, 'Header CRC-16 (FHCRC)')?.val).toEndWith('valid');
     expect(field(m, 'DEFLATE stream')?.val).toBe('58 byte · first block: fixed Huffman, final');
-    expect(field(m, 'CRC-32')?.val).toBe('0x2D37E57B');
-    expect(field(m, 'Uncompressed size (ISIZE)')?.val).toBe('228 byte');
+    expect(field(m, 'CRC-32')?.val).toBe('0x2D37E57B · valid');
+    expect(field(m, 'Uncompressed size (ISIZE)')?.val).toBe('228 byte · valid');
     expect(m.fields.some((f) => f.k === 'gap')).toBe(false);
   });
 
@@ -26,6 +26,22 @@ describe('gzip', () => {
     const b = await load('sample.txt.gz');
     b[25] ^= 1;
     expect(field(run(gzip, b), 'Header CRC-16 (FHCRC)')?.val).toEndWith('MISMATCH');
+  });
+
+  test('trailer CRC-32 and ISIZE are checked against the inflated data', async () => {
+    const b = await load('sample.txt.gz');
+    const crc = b.length - 8;
+    const wrongCrc = b.slice();
+    wrongCrc[crc] ^= 1;
+    expect(field(run(gzip, wrongCrc), 'CRC-32')?.val).toBe('0x2D37E57A · MISMATCH');
+    expect(field(run(gzip, wrongCrc), 'Uncompressed size (ISIZE)')?.val).toEndWith('valid');
+    const wrongSize = b.slice();
+    wrongSize[crc + 4] ^= 1;
+    expect(field(run(gzip, wrongSize), 'Uncompressed size (ISIZE)')?.val).toBe('229 byte · MISMATCH');
+    const damaged = b.slice();
+    damaged[crc - 20] ^= 0xff;
+    expect(field(run(gzip, damaged), 'CRC-32')?.val).toContain('MISMATCH');
+    expect(field(run(gzip, damaged, 'tr'), 'CRC-32')?.val).toContain('UYUŞMUYOR');
   });
 
   test('Turkish gives the same offsets with Turkish names', async () => {

@@ -91,6 +91,8 @@ h1{font-size:clamp(32px,4vw,46px);line-height:1.05;letter-spacing:-.02em;margin:
 .read b{color:var(--ink);font-weight:500;overflow-wrap:anywhere}
 .read .note,.read .warn{font-family:Geist,system-ui,sans-serif;margin:0}
 .read .warn{color:var(--sel)}
+.read .hashes{flex-basis:100%;display:grid;grid-template-columns:auto 1fr;gap:0 12px;margin:6px 0 0;font-size:13px}
+.read .hashes dd{margin:0;color:var(--ink);overflow-wrap:anywhere;user-select:all}
 .rib{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;padding:4px 0}
 .rib::-webkit-scrollbar{display:none}
 .rib.zoomed,.rib.zoomed .seg{cursor:grab}

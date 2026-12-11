@@ -1,5 +1,5 @@
-import { at } from '../core/bytes';
-import { translator } from '../core/i18n';
+import { at, inflate, INFLATE_MAX } from '../core/bytes';
+import { locale, translator } from '../core/i18n';
 import type { Lang, T } from '../core/i18n';
 import { builder, MAX_FIELDS } from '../core/model';
 import type { Builder, Model } from '../core/model';
@@ -356,4 +356,39 @@ export function parse(b: Uint8Array, lang: Lang = 'en'): Model {
   const { fields, groups, full } = B.done(b);
   if (full && !err) err = t(`Only the first ${MAX_FIELDS.toLocaleString('en-US')} fields are shown; the rest is marked unmapped.`, `Yalnızca ilk ${MAX_FIELDS.toLocaleString('tr-TR')} alan gösteriliyor; kalanı tanımsız işaretlendi.`);
   return { fmt: name === '?' ? t('Unknown', 'Tanınmadı') : name, err, fields, groups, ...(format ? {} : { raw: true as const }) };
+}
+
+const ZSTD = '\x28\xb5\x2f\xfd';
+
+/**
+ * Parses a file as opened. A zstd-compressed .blend (Blender 3.0+ "Compress" option) is decompressed
+ * and the inner Blender file is parsed and shown instead, so `b` is always the bytes the fields cover
+ * and the model keeps its invariant; `m.note` says that offsets refer to the decompressed data.
+ */
+export function parseFile(b: Uint8Array, lang: Lang = 'en'): { m: Model; b: Uint8Array } {
+  if (!at(b, 0, ZSTD)) return { m: parse(b, lang), b };
+  const t = translator(lang);
+  // a short probe first, so a large zstd file that is not a .blend is not decompressed in full
+  const probe = inflate(b, 0, b.length, 'zstd', 16);
+  if (!probe) {
+    const m = parse(b, lang);
+    m.note = t('Zstandard-compressed data: looking inside needs the WebAssembly core, which did not load.', 'Zstandard ile sıkıştırılmış veri: içine bakmak için WebAssembly çekirdeği gerekiyor, ancak yüklenmedi.');
+    return { m, b };
+  }
+  if (!at(probe.out, 0, 'BLENDER')) {
+    const m = parse(b, lang);
+    m.note = probe.out.length
+      ? t('Zstandard-compressed data: only a compressed Blender file is opened and shown decompressed.', 'Zstandard ile sıkıştırılmış veri: yalnızca sıkıştırılmış Blender dosyaları açılıp gösterilir.')
+      : t('Zstandard-compressed data that does not decompress: the stream is damaged or cut short.', 'Açılamayan Zstandard verisi: akış bozuk ya da kesik.');
+    return { m, b };
+  }
+  const r = inflate(b, 0, b.length, 'zstd', INFLATE_MAX)!;
+  const m = parse(r.out, lang);
+  const n = (x: number) => x.toLocaleString(locale(lang));
+  m.note = t(
+    `Zstandard-compressed Blender file (${n(b.length)} byte): the ${n(r.out.length)} decompressed bytes are shown, and every offset refers to them.`,
+    `Zstandard ile sıkıştırılmış Blender dosyası (${n(b.length)} byte): açılan ${n(r.out.length)} byte gösteriliyor, tüm ofsetler onlara göredir.`,
+  );
+  if (!r.end && !m.err) m.err = t('The zstd stream is damaged, cut short or larger than 64 MiB; only what decompressed is shown.', 'zstd akışı bozuk, kesik ya da 64 MiB’tan büyük; yalnızca açılabilen kısım gösteriliyor.');
+  return { m, b: r.out };
 }

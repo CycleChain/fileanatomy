@@ -1,12 +1,39 @@
-//! CRC-32 (IEEE 802.3, as used by PNG and ZIP) compiled to WebAssembly.
+//! The hot loops of File Anatomy compiled to WebAssembly: CRC-32, whole-file
+//! hashes (SHA-256, SHA-1, MD5) and decompression (DEFLATE, zlib, zstd).
 //!
-//! JavaScript copies up to `chunk_size()` bytes into `buffer()` and calls
-//! `crc32_update` once per chunk, so memory stays fixed whatever the file size.
+//! JavaScript copies up to `chunk_size()` bytes into `buffer()` and calls an
+//! update function once per chunk, so input memory stays fixed whatever the
+//! file size; decompressed bytes come back in chunks through `out_buffer()`.
 #![cfg_attr(not(test), no_std)]
+
+extern crate alloc;
+
+mod hash;
+mod inflate;
+
+// dlmalloc, not a bump allocator: ruzstd and miniz_oxide grow and free buffers within one stream.
+#[cfg(all(not(test), target_arch = "wasm32"))]
+#[global_allocator]
+static ALLOC: dlmalloc::GlobalDlmalloc = dlmalloc::GlobalDlmalloc;
 
 const CHUNK: usize = 1 << 20;
 
 static mut BUF: [u8; CHUNK] = [0; CHUNK];
+static mut OUT: [u8; CHUNK] = [0; CHUNK];
+
+/// The first `len` bytes JavaScript copied into the input buffer.
+fn input(len: usize) -> &'static [u8] {
+    let len = if len > CHUNK { CHUNK } else { len };
+    unsafe { core::slice::from_raw_parts(core::ptr::addr_of!(BUF) as *const u8, len) }
+}
+
+fn input_mut() -> &'static mut [u8; CHUNK] {
+    unsafe { &mut *core::ptr::addr_of_mut!(BUF) }
+}
+
+fn output() -> &'static mut [u8; CHUNK] {
+    unsafe { &mut *core::ptr::addr_of_mut!(OUT) }
+}
 
 /// Slice-by-8 lookup tables, built at compile time.
 const fn tables() -> [[u32; 256]; 8] {
@@ -69,12 +96,16 @@ pub extern "C" fn chunk_size() -> usize {
     CHUNK
 }
 
+/// Address of the output buffer the decompressor fills.
+#[no_mangle]
+pub extern "C" fn out_buffer() -> *mut u8 {
+    core::ptr::addr_of_mut!(OUT) as *mut u8
+}
+
 /// CRC-32 of the first `len` bytes of the buffer, continuing from `crc`.
 #[no_mangle]
 pub extern "C" fn crc32_update(crc: u32, len: usize) -> u32 {
-    let len = if len > CHUNK { CHUNK } else { len };
-    let data = unsafe { core::slice::from_raw_parts(core::ptr::addr_of!(BUF) as *const u8, len) };
-    update(crc, data)
+    update(crc, input(len))
 }
 
 #[cfg(not(test))]

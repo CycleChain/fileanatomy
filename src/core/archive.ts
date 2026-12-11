@@ -2,7 +2,7 @@
 // central directory, tar from its 512-byte headers (with GNU long names and pax paths), 7-Zip from
 // its plain header, RAR from its file headers, ISO 9660 from its directory records, MSI from its compound file directory, and a gzip-compressed tar after inflating it.
 
-import { Gunzip } from 'fflate';
+import { gzipDataStart, inflate } from './bytes';
 import { debEntries } from '../formats/deb';
 import { isoEntries } from '../formats/iso';
 import { msiEntries } from '../formats/msi';
@@ -74,27 +74,12 @@ function tar(b: Uint8Array): ArchiveEntry[] {
   return out;
 }
 
-/** A gzip file is listed only when it inflates to a tar; at most this much is inflated. */
-const TGZ_MAX = 64 << 20;
-
+/** A gzip file is listed only when it inflates to a tar (at most INFLATE_MAX bytes of it); a corrupt or truncated stream lists what inflated. */
 function tgz(b: Uint8Array): ArchiveEntry[] | null {
-  const parts: Uint8Array[] = [];
-  let n = 0;
-  try {
-    const g = new Gunzip((c) => {
-      if (n < TGZ_MAX) parts.push(c);
-      n += c.length;
-    });
-    for (let p = 0; p < b.length && n < TGZ_MAX; p += 1 << 16) g.push(b.subarray(p, p + (1 << 16)), p + (1 << 16) >= b.length);
-  } catch {
-    // a corrupt or truncated stream: list what inflated so far
-  }
-  const out = new Uint8Array(Math.min(n, TGZ_MAX));
-  let o = 0;
-  for (const c of parts) {
-    out.set(c.subarray(0, out.length - o), o);
-    o += Math.min(c.length, out.length - o);
-  }
+  const p = gzipDataStart(b);
+  if (p < 0) return null;
+  // the same range as the gzip parser, so the inflate result is shared
+  const out = inflate(b, p, Math.max(p, b.length - 8), 'deflate')?.out ?? new Uint8Array(0);
   if (out.length < 512 || cstr(out, 257, 5) !== 'ustar') return null;
   // the tar offsets are inside the inflated data, so every entry points at the compressed data
   return tar(out).map((e) => ({ ...e, o: 10 }));
