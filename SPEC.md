@@ -686,3 +686,16 @@ Mapped structures:
 Limits:
 - At most 20 000 lines are mapped one by one; the rest is one field.
 - The .mtl material file is separate and not read.
+
+### glTF
+
+Specification: [glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html)
+
+Mapped structures:
+- GLB header: magic, version, length
+- Chunks: length, type (JSON, BIN), data
+- JSON: one field per top-level member, with item counts and the asset fields; the same for a JSON .gltf file
+- BIN: every buffer view of buffer 0, named by the mesh attributes and indices whose accessors read it; uncovered bytes as buffer data
+
+Limits:
+- Accessor values are not decoded; external and base64 buffers of a .gltf are not read.

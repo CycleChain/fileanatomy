@@ -39,6 +39,7 @@ import { apk, apkMatch, docx, docxMatch, pptx, pptxMatch, xlsx, xlsxMatch } from
 import { dmg, dmgMatch } from './dmg';
 import { msi, msiMatch } from './msi';
 import { obj, objMatch } from './obj';
+import { gltf, gltfMatch } from './gltf';
 
 export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security' | 'models';
 
@@ -288,6 +289,11 @@ export const FORMATS: Format[] = [
     key: 'obj', name: 'OBJ', category: 'models', match: objMatch, parser: obj, sample: 'obj/sample.obj', exts: ['obj'], mime: 'model/obj',
     summary: (t) => t('Wavefront OBJ: a text model, one statement per line. The map names every line: vertices, texture coordinates, normals and faces (numbered), object and group names, smoothing groups, material library and material uses, comments.', 'Wavefront OBJ: satır başına bir ifade içeren metin model. Harita her satırı adlandırır: köşeler, doku koordinatları, normaller ve yüzler (numaralı), nesne ve grup adları, yumuşatma grupları, malzeme kütüphanesi ve malzeme kullanımları, yorumlar.'),
     sampleNote: (t) => t('Sample: a cube with normals and UVs (914 bytes), exported from Blender for this project.', 'Örnek: normalleri ve UV’leriyle bir küp (914 byte); bu proje için Blender’dan dışa aktarıldı.'),
+  },
+  {
+    key: 'gltf', name: 'glTF', category: 'models', match: gltfMatch, parser: gltf, sample: 'gltf/sample.glb', exts: ['glb', 'gltf'], mime: 'model/gltf-binary',
+    summary: (t) => t('glTF 2.0: in a GLB, the 12-byte header, the JSON chunk with one field per top-level member (asset, scenes, nodes, meshes, materials, accessors, bufferViews, buffers) and the BIN chunk, where every buffer view is named by the mesh attributes that read it. A JSON .gltf maps its members the same way.', 'glTF 2.0: GLB’de 12 byte’lık başlık, her üst düzey üye (asset, scenes, nodes, meshes, materials, accessors, bufferViews, buffers) için bir alan içeren JSON bloğu ve her arabellek görünümünün onu okuyan ağ öznitelikleriyle adlandırıldığı BIN bloğu. JSON .gltf üyelerini aynı biçimde eşler.'),
+    sampleNote: (t) => t('Sample: a cube with normals, UVs and one material as GLB (1 944 bytes), exported from Blender for this project.', 'Örnek: normalleri, UV’leri ve bir malzemesiyle GLB olarak bir küp (1 944 byte); bu proje için Blender’dan dışa aktarıldı.'),
   },
 ];
 
