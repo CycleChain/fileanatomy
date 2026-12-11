@@ -149,6 +149,14 @@ export function mp4(b: Uint8Array, B: Builder) {
       }
     } else if ((type === 'mvhd' || type === 'tkhd' || type === 'mdhd') && fits(4)) {
       const v = full(q);
+      // ISO/IEC 14496-12 §8.3.2 track header flags
+      if (type === 'tkhd')
+        B.bits([
+          { at: 0, name: 'track_enabled', desc: t('The track is enabled; a disabled track is ignored by players.', 'İz etkin; devre dışı izi oynatıcılar yok sayar.') },
+          { at: 1, name: 'track_in_movie', desc: t('The track is used in the presentation.', 'İz sunumda kullanılır.') },
+          { at: 2, name: 'track_in_preview', desc: t('The track is used when previewing.', 'İz önizlemede kullanılır.') },
+          { at: 3, name: 'track_size_is_aspect_ratio', desc: t('Width and height give only an aspect ratio, not a size.', 'Genişlik ve yükseklik boyut değil yalnızca en-boy oranı verir.') },
+        ], false);
       q += 4;
       const w = W(v);
       const head: Spec = [
@@ -179,7 +187,15 @@ export function mp4(b: Uint8Array, B: Builder) {
         s([['nt', 4, 'hdr', t('Next track ID', 'Sonraki iz kimliği'), undefined, t('A value larger than every track ID in use.', 'Kullanılan tüm iz kimliklerinden büyük bir değer.')]]);
       } else {
         if (!fits(w * 3 + 8)) return finish(q, z, type);
-        s([...head, ['ts', 4, 'hdr', t('Timescale', 'Zaman ölçeği'), (x) => x + ' Hz', t('Time units per second for this track’s media.', 'Bu izin medyası için saniyedeki zaman birimi.')], ['du', w, 'hdr', t('Duration', 'Süre')], ['lg', 2, 'hdr', t('Language', 'Dil'), lang, t('ISO 639-2/T code packed as three 5-bit letters.', 'Üç adet 5 bitlik harfe paketlenmiş ISO 639-2/T kodu.')], ['pd', 2, 'hdr', t('Pre-defined', 'Önceden tanımlı')]]);
+        s([...head, ['ts', 4, 'hdr', t('Timescale', 'Zaman ölçeği'), (x) => x + ' Hz', t('Time units per second for this track’s media.', 'Bu izin medyası için saniyedeki zaman birimi.')], ['du', w, 'hdr', t('Duration', 'Süre')], ['lg', 2, 'hdr', t('Language', 'Dil'), lang, t('ISO 639-2/T code packed as three 5-bit letters.', 'Üç adet 5 bitlik harfe paketlenmiş ISO 639-2/T kodu.')]]);
+        const letter = t('A letter as its code minus 0x60 (1 = a). QuickTime values below 0x400 are Macintosh language codes instead.', 'Kodu eksi 0x60 olarak bir harf (1 = a). QuickTime’da 0x400’ün altındaki değerler bunun yerine Macintosh dil kodudur.');
+        B.bits([
+          { at: 15, name: t('Pad', 'Dolgu'), desc: t('Always 0.', 'Her zaman 0.') },
+          { at: 10, w: 5, name: t('First letter', 'Birinci harf'), desc: letter },
+          { at: 5, w: 5, name: t('Second letter', 'İkinci harf'), desc: letter },
+          { at: 0, w: 5, name: t('Third letter', 'Üçüncü harf'), desc: letter },
+        ], false);
+        s([['pd', 2, 'hdr', t('Pre-defined', 'Önceden tanımlı')]]);
       }
     } else if (type === 'hdlr' && fits(24)) {
       full(q);
@@ -199,6 +215,7 @@ export function mp4(b: Uint8Array, B: Builder) {
       s([['bl', 2, 'hdr', t('Balance', 'Denge'), s8_8, t('8.8 fixed point stereo balance; 0 is centre, -1 full left.', '8.8 sabit noktalı stereo denge; 0 orta, -1 tamamen sol.')], ['rs', 2, 'hdr', t('Reserved', 'Ayrılmış')]]);
     } else if (type === 'url ' && fits(4)) {
       full(q);
+      B.bits([{ at: 0, name: t('Self-contained', 'Kendi içinde'), desc: t('The media data is in this file; no URL string follows.', 'Medya verisi bu dosyada; ardından URL dizgesi gelmez.') }], false);
       q += 4;
       if (q < z) q = B.add(q, z - q, 'str', 'URL', r.utf(q, Math.min(z - q, MAX_NAME)));
     } else if (type === 'stsz' && fits(12)) {

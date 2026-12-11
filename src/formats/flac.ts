@@ -118,6 +118,26 @@ export function flac(b: Uint8Array, B: Builder) {
   const le = reader(b, true);
   const BT = blockTypes(t);
   const ok = (v: boolean) => (v ? t(' · valid', ' · doğru') : t(' · MISMATCH', ' · UYUŞMUYOR'));
+  const BLOCK_BITS = [
+    { at: 7, name: t('Last block', 'Son blok'), desc: t('Set on the last metadata block; audio frames follow it.', 'Son meta veri bloğunda 1; ardından ses çerçeveleri gelir.') },
+    { at: 0, w: 7, name: t('Block type', 'Blok türü'), vals: Object.fromEntries(Object.entries(BT).map(([k, v]) => [k, v[0]])) },
+  ];
+  // frame header, RFC 9639 §9.1
+  const SYNC_BITS = [
+    { at: 2, w: 14, name: t('Sync code', 'Eşleme kodu'), desc: t('Always 0b11111111111110.', 'Her zaman 0b11111111111110.') },
+    { at: 1, name: t('Reserved', 'Ayrılmış'), desc: t('Must be 0.', '0 olmalı.') },
+    { at: 0, name: t('Blocking strategy', 'Blok stratejisi'), vals: { 0: t('fixed block size', 'sabit blok boyutu'), 1: t('variable block size', 'değişken blok boyutu') } },
+  ];
+  const code = (a: number[], tail: Record<number, string>) => ({ ...Object.fromEntries(a.flatMap((v, i) => (v > 0 ? [[i, String(v)]] : []))), ...tail });
+  const SIZE_BITS = [
+    { at: 4, w: 4, name: t('Block size code', 'Blok boyutu kodu'), vals: code(BS, { 6: t('8-bit value − 1 follows', '8 bit değer − 1 izliyor'), 7: t('16-bit value − 1 follows', '16 bit değer − 1 izliyor') }) },
+    { at: 0, w: 4, name: t('Sample rate code', 'Örnekleme hızı kodu'), vals: code(SR, { 0: t('from STREAMINFO', 'STREAMINFO’dan'), 12: t('8-bit kHz follows', '8 bit kHz izliyor'), 13: t('16-bit Hz follows', '16 bit Hz izliyor'), 14: t('16-bit tens of Hz follow', '16 bit onlarca Hz izliyor'), 15: t('forbidden', 'yasak') }) },
+  ];
+  const CH_BITS = [
+    { at: 4, w: 4, name: t('Channel assignment', 'Kanal ataması'), vals: { ...Object.fromEntries([...Array(8)].map((_, i) => [i, t(`${i + 1} independent`, `${i + 1} bağımsız`)])), 8: t('left/side', 'sol/fark'), 9: t('side/right', 'fark/sağ'), 10: t('mid/side', 'orta/fark') } },
+    { at: 1, w: 3, name: t('Sample size code', 'Örnek boyutu kodu'), vals: { ...code(BITS, {}), 0: t('from STREAMINFO', 'STREAMINFO’dan'), 3: t('reserved', 'ayrılmış') } },
+    { at: 0, name: t('Reserved', 'Ayrılmış'), desc: t('Must be 0.', '0 olmalı.') },
+  ];
 
   B.group(t('FLAC signature', 'FLAC imzası'));
   B.add(0, 4, 'sig', t('Signature', 'İmza'), 'fLaC', t('Every native FLAC stream starts with these 4 ASCII bytes.', 'Her yerel FLAC akışı bu 4 ASCII byte ile başlar.'));
@@ -138,6 +158,7 @@ export function flac(b: Uint8Array, B: Builder) {
     const [name, desc] = BT[type] ?? [t(`Block type ${type}`, `Blok türü ${type}`), type === 127 ? t('Type 127 is invalid; it would clash with a frame sync code.', 'Tür 127 geçersizdir; çerçeve eşleme koduyla karışırdı.') : t('Reserved block type.', 'Ayrılmış blok türü.')];
     B.group(t(`${name} block`, `${name} bloğu`));
     B.add(p, 1, 'hdr', t('Last-block flag / type', 'Son blok bayrağı / tür'), `${last ? t('last', 'son') : t('more follow', 'devamı var')} · ${type} ${name}`, t('Bit 7 is set on the last metadata block; the low 7 bits give the block type. ', 'Bit 7 son meta veri bloğunda 1 olur; alt 7 bit blok türünü verir. ') + desc);
+    B.bits(BLOCK_BITS);
     B.add(p + 1, 3, 'len', t('Block length', 'Blok uzunluğu'), by(n), t('24-bit big-endian size of the block data.', 'Blok verisinin 24 bit big-endian boyutu.'));
 
     if (type === 0 && n >= 34 && d + 34 <= b.length) {
@@ -157,6 +178,12 @@ export function flac(b: Uint8Array, B: Builder) {
       total = (b[x + 3]! & 15) * 2 ** 32 + r.u32(x + 4);
       const secs = streamRate ? ` · ${(total / streamRate).toFixed(3)} s` : '';
       B.add(x, 8, 'hdr', t('Stream properties', 'Akış özellikleri'), `${streamRate} Hz · ${ch} ${t('ch', 'kanal')} · ${streamBits} bit · ${total} ${t('samples', 'örnek')}${secs}`, t('Bit-packed: 20 bits sample rate, 3 bits channels − 1, 5 bits bits per sample − 1, 36 bits total samples per channel (0 = unknown).', 'Bit düzeyinde paketli: 20 bit örnekleme hızı, 3 bit kanal − 1, 5 bit örnek başına bit − 1, 36 bit kanal başına toplam örnek (0 = bilinmiyor).'));
+      B.bits([
+        { at: 44, w: 20, name: t('Sample rate', 'Örnekleme hızı'), desc: t('In Hz.', 'Hz cinsinden.') },
+        { at: 41, w: 3, name: t('Channels − 1', 'Kanal − 1') },
+        { at: 36, w: 5, name: t('Bits per sample − 1', 'Örnek başına bit − 1') },
+        { at: 0, w: 36, name: t('Total samples', 'Toplam örnek'), desc: t('Per channel; 0 means unknown.', 'Kanal başına; 0 bilinmiyor demektir.') },
+      ], false);
       const md5 = Array.from(b.subarray(d + 18, d + 34), (c) => c.toString(16).padStart(2, '0')).join('');
       B.add(d + 18, 16, 'chk', 'MD5', md5, t('MD5 of the decoded samples; lets a decoder verify the whole stream. All zeros means not set.', 'Çözülmüş örneklerin MD5’i; çözücü tüm akışı bununla doğrular. Tamamı sıfırsa ayarlanmamıştır.'));
       if (n > 34) B.add(d + 34, n - 34, 'dat', t('Extra data', 'Fazla veri'), by(n - 34));
@@ -223,6 +250,8 @@ export function flac(b: Uint8Array, B: Builder) {
     // shortcut: CUESHEET contents are one field, upgrade when cue sheets need a per-track view
     p = d + n;
     if (last) break;
+    // the file ends before the block marked last
+    if (p + 4 > b.length) B.short(Math.min(p, b.length));
   }
   if (p > b.length) B.short(b.length);
 
@@ -290,9 +319,12 @@ export function flac(b: Uint8Array, B: Builder) {
     B.group(t(`Frame ${i + 1}`, `Çerçeve ${i + 1}`));
     const fixed = (b[s + 1]! & 1) === 0;
     B.add(s, 2, 'sig', t('Sync code', 'Eşleme kodu'), hx(r.u16(s)) + ' · ' + (fixed ? t('fixed block size', 'sabit blok boyutu') : t('variable block size', 'değişken blok boyutu')), t('14-bit sync 0b11111111111110, a reserved 0 bit, then the blocking strategy bit.', '14 bit eşleme 0b11111111111110, ayrılmış bir 0 biti, ardından blok stratejisi biti.'));
+    B.bits(SYNC_BITS, false);
     B.add(s + 2, 1, 'hdr', t('Block size / sample rate', 'Blok boyutu / örnekleme hızı'), `${h.bs} ${t('samples', 'örnek')} · ${h.sr || streamRate} Hz`, t('High nibble codes the block size, low nibble the sample rate (0 = take it from STREAMINFO). Codes 6, 7, 12–14 store the value after the coded number.', 'Üst dörtlü blok boyutunu, alt dörtlü örnekleme hızını kodlar (0 = STREAMINFO’dan al). 6, 7, 12–14 kodlarında değer kodlu numaradan sonra gelir.'));
+    B.bits(SIZE_BITS);
     const bits = BITS[(b[s + 3]! >> 1) & 7] || streamBits;
     B.add(s + 3, 1, 'hdr', t('Channels / sample size', 'Kanallar / örnek boyutu'), `${chName(b[s + 3]! >> 4)} · ${bits} bit`, t('High nibble: channel assignment (8–10 are stereo decorrelation modes). Next 3 bits: sample size code. Last bit reserved.', 'Üst dörtlü: kanal ataması (8–10 stereo ilinti giderme kipleri). Sonraki 3 bit: örnek boyutu kodu. Son bit ayrılmıştır.'));
+    B.bits(CH_BITS);
     B.add(s + 4, h.numLen, 'hdr', fixed ? t('Frame number', 'Çerçeve numarası') : t('Sample number', 'Örnek numarası'), h.num, t('UTF-8 style variable-length number, 1 to 7 bytes.', 'UTF-8 benzeri değişken uzunluklu sayı, 1–7 byte.'));
     const extra = h.n - 5 - h.numLen;
     if (extra > 0) B.add(s + 4 + h.numLen, extra, 'hdr', t('Explicit block size / rate', 'Açık blok boyutu / hız'), extra + ' byte', t('Block size − 1 and/or sample rate stored outside the code table.', 'Kod tablosunun dışında saklanan blok boyutu − 1 ve/veya örnekleme hızı.'));
@@ -312,6 +344,8 @@ export function flac(b: Uint8Array, B: Builder) {
     s = fe;
     h = nh;
   }
+  // STREAMINFO promises samples but the file ends right after the metadata
+  if (!i && total && p >= b.length) B.short(b.length);
   if (i >= MAX_FRAMES && s < b.length) {
     B.group(t('Remaining frames', 'Kalan çerçeveler'));
     // shortcut: frames past MAX_FRAMES are one field, upgrade with paging in the viewer

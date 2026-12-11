@@ -46,6 +46,16 @@ const infoNames = (t: T): Record<string, string> => ({
   ITRK: t('Track number', 'Parça numarası'),
 });
 
+/** dwChannelMask of WAVEFORMATEXTENSIBLE (ksmedia.h SPEAKER_*): one bit per speaker, in channel order. */
+const speakers = (t: T) =>
+  [
+    ['Front left', 'Ön sol'], ['Front right', 'Ön sağ'], ['Front centre', 'Ön orta'], ['Low frequency (LFE)', 'Düşük frekans (LFE)'],
+    ['Back left', 'Arka sol'], ['Back right', 'Arka sağ'], ['Front left of centre', 'Ortanın ön solu'], ['Front right of centre', 'Ortanın ön sağı'],
+    ['Back centre', 'Arka orta'], ['Side left', 'Yan sol'], ['Side right', 'Yan sağ'], ['Top centre', 'Üst orta'],
+    ['Top front left', 'Üst ön sol'], ['Top front centre', 'Üst ön orta'], ['Top front right', 'Üst ön sağ'], ['Top back left', 'Üst arka sol'],
+    ['Top back centre', 'Üst arka orta'], ['Top back right', 'Üst arka sağ'],
+  ].map(([en, tr], at) => ({ at, name: t(en!, tr!), desc: t('The channel for this speaker is present; channels are stored in bit order.', 'Bu hoparlörün kanalı var; kanallar bit sırasıyla saklanır.') }));
+
 export function wav(b: Uint8Array, B: Builder) {
   const { t } = B;
   const r = reader(b, true);
@@ -92,10 +102,12 @@ export function wav(b: Uint8Array, B: Builder) {
         const cb = r.u16(q);
         q = B.add(q, 2, 'len', t('Extension size', 'Ek boyutu'), by(cb), t('Bytes of codec-specific data that follow.', 'Ardından gelen codec’e özgü verinin boyutu.'));
         if (Number(v.tag) === 0xfffe && cb >= 22 && n >= 40) {
-          q = seq(r, B, q, [
+          const x = seq(r, B, q, [
             ['vb', 2, 'hdr', t('Valid bits per sample', 'Geçerli örnek biti'), (x) => x + ' bit', t('Bits actually used inside each container sample.', 'Her örnek kabında gerçekten kullanılan bit sayısı.')],
             ['mask', 4, 'hdr', t('Channel mask', 'Kanal maskesi'), hx, t('Speaker positions: bit 0 front left, bit 1 front right, bit 2 centre…', 'Hoparlör konumları: bit 0 ön sol, bit 1 ön sağ, bit 2 orta…')],
-          ])._end;
+          ]);
+          if (x.mask !== undefined) B.bits(speakers(t));
+          q = x._end;
           if (q + 16 <= b.length) q = B.add(q, 16, 'hdr', t('Sub-format GUID', 'Alt biçim GUID’i'), hx(r.u16(q)) + ' · ' + (FT[r.u16(q)] ?? t('unknown', 'bilinmiyor')), t('The first two bytes are the real format tag; the rest is a fixed GUID suffix.', 'İlk iki byte gerçek biçim etiketidir; kalanı sabit GUID sonekidir.'));
         }
       }

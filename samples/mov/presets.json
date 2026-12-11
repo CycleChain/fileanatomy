@@ -1,0 +1,6 @@
+[
+  {"id": "sample", "file": "sample.mov", "en": "MJPEG, media first", "tr": "MJPEG, önce medya"},
+  {"id": "faststart", "file": "presets/faststart.mov", "en": "Fast start", "tr": "Hızlı başlangıç", "note_en": "moov is moved right after ftyp, in front of wide and mdat, so playback can start before the whole file arrives; the chunk offsets grow by the size of moov.", "note_tr": "moov, ftyp’ın hemen ardına, wide ve mdat’ın önüne taşınır; oynatma tüm dosya gelmeden başlayabilir. Parça ofsetleri moov’un boyutu kadar büyür."},
+  {"id": "pcm-audio", "file": "presets/pcm-audio.mov", "en": "PCM audio only", "tr": "Yalnızca PCM ses", "note_en": "One sound track: smhd instead of vmhd, and a twos sample description for 16-bit big-endian PCM.", "note_tr": "Tek ses izi: vmhd yerine smhd ve 16 bit big-endian PCM için twos örnek tanımı."},
+  {"id": "raw-video", "file": "presets/raw-video.mov", "en": "Uncompressed RGB", "tr": "Sıkıştırmasız RGB", "note_en": "A raw sample description: each sample in mdat is a full 16×16 RGB frame of 768 bytes.", "note_tr": "Ham örnek tanımı: mdat’taki her örnek 768 byte’lık tam bir 16×16 RGB karedir."}
+]

@@ -1,0 +1,6 @@
+[
+  {"id": "sample", "file": "sample.aac", "en": "LC mono 22 kHz", "tr": "LC mono 22 kHz"},
+  {"id": "mono-8khz", "file": "presets/mono-8khz.aac", "en": "LC mono 8 kHz", "tr": "LC mono 8 kHz", "note_en": "Sampling frequency index 11 (8000 Hz) in every header; fewer, longer frames.", "note_tr": "Her başlıkta örnekleme frekansı dizini 11 (8000 Hz); daha az ve daha uzun çerçeve."},
+  {"id": "stereo-48khz", "file": "presets/stereo-48khz.aac", "en": "LC stereo 48 kHz", "tr": "LC stereo 48 kHz", "note_en": "Sampling frequency index 3 (48000 Hz) and channel configuration 2, split across the header bytes.", "note_tr": "Örnekleme frekansı dizini 3 (48000 Hz) ve başlık byte’larına bölünmüş kanal yapılandırması 2."},
+  {"id": "id3v2", "file": "presets/id3v2.aac", "en": "With ID3v2 tag", "tr": "ID3v2 etiketli", "note_en": "An ID3v2 tag with a title sits before the first ADTS frame; the frames that follow are unchanged.", "note_tr": "İlk ADTS çerçevesinden önce başlık taşıyan bir ID3v2 etiketi var; ardından gelen çerçeveler aynıdır."}
+]

@@ -1,0 +1,6 @@
+[
+  {"id": "sample", "file": "tone.flac", "en": "Mono with seek table", "tr": "Arama tablolu mono"},
+  {"id": "stereo", "file": "presets/stereo.flac", "en": "Stereo (left/side)", "tr": "Stereo (sol/fark)", "note_en": "No SEEKTABLE or PADDING. Each frame header names channel assignment 8 (left/side): the encoder stores left and the difference instead of left and right.", "note_tr": "SEEKTABLE ya da PADDING yok. Her çerçeve başlığı kanal ataması 8’i (sol/fark) gösterir: kodlayıcı sol ve sağ yerine sol ile farkı saklar."},
+  {"id": "hires", "file": "presets/hires-24bit.flac", "en": "24-bit 96 kHz", "tr": "24 bit 96 kHz", "note_en": "STREAMINFO packs 96000 Hz and 24 bits; one frame whose header uses sample rate code 11 (96 kHz) and sample size code 6 (24 bit).", "note_tr": "STREAMINFO 96000 Hz ve 24 biti paketler; tek çerçevenin başlığı örnekleme hızı kodu 11 (96 kHz) ve örnek boyutu kodu 6’yı (24 bit) kullanır."},
+  {"id": "picture", "file": "presets/tags-picture.flac", "en": "Tags + cover picture", "tr": "Etiketler + kapak resmi", "note_en": "VORBIS_COMMENT carries TITLE and ARTIST, and a PICTURE block (type 3, front cover) embeds a 2×2 PNG before the frames.", "note_tr": "VORBIS_COMMENT TITLE ve ARTIST taşır; çerçevelerden önce bir PICTURE bloğu (tür 3, ön kapak) 2×2 PNG gömer."}
+]

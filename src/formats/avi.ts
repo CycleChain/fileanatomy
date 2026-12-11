@@ -39,6 +39,7 @@ export function avi(b: Uint8Array, B: Builder) {
     B.add(o, 4, 'sig', t('Chunk ID', 'Parça kimliği'), fcc(r, o), desc);
     const n = r.u32(o + 4);
     B.add(o + 4, 4, 'len', t('Chunk size', 'Parça boyutu'), by(n), t(`Bytes of ${name} after this field; odd sizes get a pad byte.`, `Bu alandan sonraki ${name} byte sayısı; tek boyutlara bir dolgu byte’ı eklenir.`));
+    if (o + 8 + n > b.length) B.bad(true);
     return Math.min(o + 8 + n, end);
   };
 
@@ -69,11 +70,22 @@ export function avi(b: Uint8Array, B: Builder) {
     const rc = { ...r, len: dEnd }; // fields stop at the chunk's end
     if (id === 'avih') {
       head(o, end, t('the main header', 'ana başlığın'), t('Main AVI header: timing and size for the whole file.', 'Ana AVI başlığı: tüm dosya için zamanlama ve boyut.'));
-      seq(rc, B, d, [
+      const a = seq(rc, B, d, [
         ['usPerFrame', 4, 'hdr', t('Microseconds per frame', 'Kare başına mikrosaniye'), (x) => `${x} µs (${x ? (1e6 / Number(x)).toFixed(3) : 0} fps)`],
         ['maxBps', 4, 'hdr', t('Max bytes per second', 'Saniyede en çok byte')],
         ['gran', 4, 'hdr', t('Padding granularity', 'Dolgu birimi'), undefined, t('Data is padded to multiples of this.', 'Veri bunun katlarına doldurulur.')],
         ['flags', 4, 'hdr', t('Flags', 'Bayraklar'), (x) => `${hx(x)}${Number(x) & 0x10 ? ' HASINDEX' : ''}${Number(x) & 0x100 ? ' ISINTERLEAVED' : ''}`, t('0x10: an idx1 index exists; 0x100: audio and video are interleaved.', '0x10: idx1 dizini var; 0x100: ses ve video iç içe.')],
+      ]);
+      if (a.flags !== undefined)
+        B.bits([
+          { at: 4, name: 'AVIF_HASINDEX', desc: t('The file has an idx1 index.', 'Dosyada idx1 dizini var.') },
+          { at: 5, name: 'AVIF_MUSTUSEINDEX', desc: t('Play chunks in index order, not file order.', 'Parçaları dosya sırasıyla değil dizin sırasıyla oynat.') },
+          { at: 8, name: 'AVIF_ISINTERLEAVED', desc: t('Audio and video chunks are interleaved.', 'Ses ve video parçaları iç içe.') },
+          { at: 11, name: 'AVIF_TRUSTCKTYPE', desc: t('Keyframe flags in the index can be trusted.', 'Dizindeki anahtar kare bayraklarına güvenilebilir.') },
+          { at: 16, name: 'AVIF_WASCAPTUREFILE', desc: t('A file allocated for real-time capture.', 'Gerçek zamanlı yakalama için ayrılmış dosya.') },
+          { at: 17, name: 'AVIF_COPYRIGHTED', desc: t('Contains copyrighted material.', 'Telifli içerik taşır.') },
+        ]);
+      seq(rc, B, a._end, [
         ['frames', 4, 'len', t('Total frames', 'Toplam kare'), undefined, t('Frames in the first RIFF form only; OpenDML keeps the real total in dmlh.', 'Yalnızca ilk RIFF formundaki kareler; OpenDML gerçek toplamı dmlh’de tutar.')],
         ['init', 4, 'hdr', t('Initial frames', 'Başlangıç kareleri')],
         ['streams', 4, 'len', t('Streams', 'Akışlar')],
@@ -85,10 +97,17 @@ export function avi(b: Uint8Array, B: Builder) {
     } else if (id === 'strh') {
       head(o, end, t('the stream header', 'akış başlığının'));
       if (d + 4 <= dEnd) streamType = fcc(r, d);
-      seq(rc, B, d, [
+      const h = seq(rc, B, d, [
         ['type', 4, 'sig', t('Stream type', 'Akış türü'), () => `${streamType} (${{ vids: t('video', 'video'), auds: t('audio', 'ses'), txts: t('text', 'metin'), mids: 'MIDI' }[streamType] ?? '?'})`],
         ['handler', 4, 'hdr', t('Handler', 'İşleyici'), (x) => (/^[\x20-\x7e]{4}$/.test(r.str(d + 4, 4)) ? r.str(d + 4, 4) : hx(x)), t('FourCC of the codec, such as MJPG, H264 or XVID; often 0 for audio.', 'MJPG, H264 ya da XVID gibi codec FourCC’si; ses için çoğu zaman 0.')],
         ['flags', 4, 'hdr', t('Flags', 'Bayraklar'), (x) => hx(x)],
+      ]);
+      if (h.flags !== undefined)
+        B.bits([
+          { at: 0, name: 'AVISF_DISABLED', desc: t('The stream should not be played by default.', 'Akış varsayılan olarak oynatılmamalı.') },
+          { at: 16, name: 'AVISF_VIDEO_PALCHANGES', desc: t('The video palette changes during playback (xxpc chunks).', 'Video paleti oynatma sırasında değişir (xxpc parçaları).') },
+        ]);
+      seq(rc, B, h._end, [
         ['prio', 2, 'hdr', t('Priority', 'Öncelik')],
         ['lang', 2, 'hdr', t('Language', 'Dil')],
         ['init', 4, 'hdr', t('Initial frames', 'Başlangıç kareleri')],

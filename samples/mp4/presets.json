@@ -1,0 +1,6 @@
+[
+  {"id": "sample", "file": "sample.mp4", "en": "H.264, fast start", "tr": "H.264, hızlı başlangıç"},
+  {"id": "mdat-first", "file": "presets/mdat-first.mp4", "en": "Media first", "tr": "Önce medya", "note_en": "The same video written in one pass: free and mdat come before moov, so the chunk offsets in stco point back into the mdat before it.", "note_tr": "Aynı video tek geçişte yazılmış: free ve mdat moov’dan önce gelir; stco’daki parça ofsetleri geride kalan mdat’ı gösterir."},
+  {"id": "fragmented", "file": "presets/fragmented.mp4", "en": "Fragmented", "tr": "Parçalı", "note_en": "An empty moov with mvex/trex (no sample tables filled), then a fragment as used for streaming: moof (mfhd, traf with tfhd, tfdt, trun) and its own mdat.", "note_tr": "mvex/trex’li boş bir moov (örnek tabloları dolu değil), ardından akışta kullanılan bir parça: moof (mfhd, tfhd, tfdt ve trun’lı traf) ve kendi mdat’ı."},
+  {"id": "aac-audio", "file": "presets/aac-audio.m4a", "en": "AAC audio (M4A)", "tr": "AAC ses (M4A)", "note_en": "One sound track with an mp4a sample entry and its esds decoder configuration; no video boxes.", "note_tr": "mp4a örnek girdisi ve esds çözücü yapılandırmasıyla tek ses izi; video kutusu yok."}
+]

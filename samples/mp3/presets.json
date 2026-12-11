@@ -1,0 +1,6 @@
+[
+  {"id": "sample", "file": "tone.mp3", "en": "ID3v2 + Xing + ID3v1", "tr": "ID3v2 + Xing + ID3v1"},
+  {"id": "cbr", "file": "presets/cbr-no-xing.mp3", "en": "CBR, bare frames", "tr": "CBR, yalın çerçeveler", "note_en": "No tags and no Xing/Info frame: just MPEG-2.5 Layer III frames of one size, back to back.", "note_tr": "Etiket ve Xing/Info çerçevesi yok: yalnızca aynı boyutta, art arda MPEG-2.5 Layer III çerçeveleri."},
+  {"id": "vbr", "file": "presets/vbr-xing.mp3", "en": "VBR with Xing", "tr": "Xing’li VBR", "note_en": "MPEG-1 at 32 kHz: the first frame is a Xing header (frame count, byte count, seek TOC, quality, LAME tag) and the audio frames vary in bitrate.", "note_tr": "32 kHz’de MPEG-1: ilk çerçeve Xing başlığıdır (çerçeve sayısı, byte sayısı, arama tablosu, kalite, LAME etiketi) ve ses çerçevelerinin bit hızı değişir."},
+  {"id": "crc", "file": "presets/mpeg1-crc.mp3", "en": "MPEG-1 with CRC", "tr": "CRC’li MPEG-1", "note_en": "The protection bit is 0, so every frame header is followed by a CRC-16 over the header and side information.", "note_tr": "Koruma biti 0, bu yüzden her çerçeve başlığını başlık ve yan bilginin CRC-16’sı izler."}
+]

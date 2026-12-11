@@ -93,7 +93,12 @@ export function ogg(b: Uint8Array, B: Builder) {
       ]);
       const bs = b[v._end]!;
       B.add(v._end, 1, 'hdr', t('Block sizes', 'Blok boyutları'), `${1 << (bs & 15)} / ${1 << (bs >> 4)}`, t('Short and long window sizes, each as a power of two in 4 bits.', 'Kısa ve uzun pencere boyutları; her biri 4 bitte ikinin kuvveti olarak.'));
+      B.bits([
+        { at: 0, w: 4, name: 'blocksize_0', desc: t('Short window: 2 to this power samples.', 'Kısa pencere: 2 üzeri bu değer kadar örnek.') },
+        { at: 4, w: 4, name: 'blocksize_1', desc: t('Long window: 2 to this power samples.', 'Uzun pencere: 2 üzeri bu değer kadar örnek.') },
+      ]);
       B.add(v._end + 1, 1, 'hdr', t('Framing bit', 'Çerçeve biti'), b[v._end + 1]! & 1);
+      B.bits([{ at: 0, name: t('Framing flag', 'Çerçeve bayrağı'), desc: t('Must be 1; a 0 makes the header invalid.', '1 olmalı; 0 başlığı geçersiz kılar.') }]);
       return v._end + 2;
     }
     if (p + 7 <= z && b[p] === 3 && at(b, p + 1, 'vorbis')) {
@@ -120,6 +125,14 @@ export function ogg(b: Uint8Array, B: Builder) {
     return `TOC ${hx(x)} · ${t('config', 'yapılandırma')} ${c} · ${mode} ${bw} ${ms} ms` + (x & 4 ? ' stereo' : '') + ['', t(' · 2 equal frames', ' · 2 eşit çerçeve'), t(' · 2 frames', ' · 2 çerçeve'), t(' · N frames', ' · N çerçeve')][x & 3];
   };
 
+  // RFC 3533 §6: header_type_flag
+  const PAGE_BITS = [
+    { at: 0, name: t('Continued packet', 'Devam eden paket'), desc: t('The first packet on this page continues one from the previous page.', 'Bu sayfadaki ilk paket önceki sayfadakinin devamıdır.') },
+    { at: 1, name: 'BOS', desc: t('Beginning of stream: the first page of a logical stream.', 'Akış başı: mantıksal bir akışın ilk sayfası.') },
+    { at: 2, name: 'EOS', desc: t('End of stream: the last page of a logical stream.', 'Akış sonu: mantıksal bir akışın son sayfası.') },
+  ];
+  /** Streams that began (BOS) and have not ended (EOS) yet. */
+  const open = new Set<number>();
   let p = 0;
   for (let pages = 0; p < b.length && pages < MAX_PAGES; pages++) {
     if (!at(b, p, 'OggS')) {
@@ -132,7 +145,7 @@ export function ogg(b: Uint8Array, B: Builder) {
     if (p + 27 > b.length) {
       B.group(t('Truncated page', 'Kesik sayfa'));
       B.add(p, b.length - p, 'dat', t('Partial page header', 'Yarım sayfa başlığı'), by(b.length - p));
-      return;
+      return B.short(b.length);
     }
     const seqNo = r.u32(p + 18);
     const serial = r.u32(p + 14);
@@ -148,10 +161,15 @@ export function ogg(b: Uint8Array, B: Builder) {
     const h = seq(r, B, p + 4, [
       ['v', 1, 'hdr', t('Stream structure version', 'Akış yapısı sürümü'), undefined, t('Always 0.', 'Her zaman 0.')],
       ['f', 1, 'hdr', t('Header type', 'Başlık türü'), flags, t('Bit 0: page continues a packet; bit 1: first page of a stream; bit 2: last page.', 'Bit 0: sayfa bir paketi sürdürür; bit 1: akışın ilk sayfası; bit 2: son sayfa.')],
+    ]);
+    B.bits(PAGE_BITS);
+    seq(r, B, p + 6, [
       ['g', 8, 'hdr', t('Granule position', 'Granül konumu'), granule, t('Codec-defined position of the last packet that ends on this page; for Opus and Vorbis, a sample count.', 'Bu sayfada biten son paketin codec’e özgü konumu; Opus ve Vorbis’te örnek sayısı.')],
       ['s', 4, 'hdr', t('Stream serial number', 'Akış seri numarası'), hx, t('Identifies the logical stream this page belongs to.', 'Sayfanın ait olduğu mantıksal akışı tanımlar.')],
       ['n', 4, 'hdr', t('Page sequence number', 'Sayfa sıra numarası'), undefined, t('Counts pages per stream; a gap reveals lost pages.', 'Akış başına sayfaları sayar; atlama kayıp sayfayı gösterir.')],
     ]);
+    if (Number(h.f) & 2) open.add(serial);
+    if (Number(h.f) & 4) open.delete(serial);
     const c = r.u32(p + 22);
     const ok = whole && oggCrc(b, p, end) === c;
     B.add(p + 22, 4, 'chk', 'CRC-32', hx(c) + (!whole ? t(' · page truncated', ' · sayfa kesik') : ok ? t(' · valid', ' · doğru') : t(' · MISMATCH', ' · UYUŞMUYOR')), t(
@@ -183,8 +201,10 @@ export function ogg(b: Uint8Array, B: Builder) {
     }
     if (q < end) B.add(q, end - q, 'dat', t('Packets', 'Paketler'), by(end - q));
     p = end;
-    if (!whole) return;
+    if (!whole) return B.short(b.length);
   }
+  // a stream that began but never sent its EOS page was cut at a page boundary
+  if (p >= b.length && open.size) B.short(b.length);
   if (p < b.length) {
     B.group(t('Remaining pages', 'Kalan sayfalar'));
     B.add(p, b.length - p, 'dat', t('Not listed', 'Listelenmedi'), by(b.length - p), t('Pages after the page limit of this viewer.', 'Bu görüntüleyicinin sayfa sınırından sonraki sayfalar.'));
