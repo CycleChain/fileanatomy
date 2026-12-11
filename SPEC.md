@@ -673,3 +673,16 @@ Limits:
 - Binary DER is recognised only for certificates that start SEQUENCE, SEQUENCE, [0] version, so DER keys and v1 certificates (no version field) are not; a single DER element is read per file.
 - ASN.1 nesting deeper than 40 levels, length fields longer than 4 bytes and indefinite (BER) lengths are rejected.
 - Long strings are shown up to 200 characters (BMPString 100) and long byte values up to 32 bytes.
+
+## 3D models
+
+### OBJ
+
+Specification: [Wavefront OBJ](https://paulbourke.net/dataformats/obj/)
+
+Mapped structures:
+- Every line: comments, v, vt, vn, vp (numbered), f, l, p (numbered faces), o and g (each object or group is its own region), s, mtllib, usemtl
+
+Limits:
+- At most 20 000 lines are mapped one by one; the rest is one field.
+- The .mtl material file is separate and not read.

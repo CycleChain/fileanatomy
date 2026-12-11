@@ -38,8 +38,9 @@ import { iso, isoMatch } from './iso';
 import { apk, apkMatch, docx, docxMatch, pptx, pptxMatch, xlsx, xlsxMatch } from './ooxml';
 import { dmg, dmgMatch } from './dmg';
 import { msi, msiMatch } from './msi';
+import { obj, objMatch } from './obj';
 
-export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security';
+export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security' | 'models';
 
 export interface Category {
   key: CategoryKey;
@@ -56,6 +57,7 @@ export const CATEGORIES: Category[] = [
   { key: 'documents', name: (t) => t('Documents', 'Belgeler'), summary: (t) => t('Page and office document formats: PDF objects and cross-reference tables, Word, Excel and PowerPoint packages and their XML parts.', 'Sayfa ve ofis belgesi formatları: PDF nesneleri ve çapraz başvuru tabloları, Word, Excel ve PowerPoint paketleri ve XML parçaları.') },
   { key: 'databases', name: (t) => t('Databases', 'Veritabanları'), summary: (t) => t('Single-file databases: headers, pages and B-tree cells.', 'Tek dosyalık veritabanları: başlıklar, sayfalar ve B-ağacı hücreleri.') },
   { key: 'security', name: (t) => t('Certificates & keys', 'Sertifikalar ve anahtarlar'), summary: (t) => t('Certificates and keys: ASN.1 DER structures, the algorithms they use and how private keys are encrypted.', 'Sertifikalar ve anahtarlar: ASN.1 DER yapıları, kullandıkları algoritmalar ve özel anahtarların nasıl şifrelendiği.') },
+  { key: 'models', name: (t) => t('3D models', '3B modeller'), summary: (t) => t('3D model and scene files: meshes, vertices and faces, materials, node trees and binary chunks.', '3B model ve sahne dosyaları: ağlar, köşeler ve yüzler, malzemeler, düğüm ağaçları ve ikili bloklar.') },
 ];
 
 type Parser = (b: Uint8Array, B: Builder) => void;
@@ -281,6 +283,11 @@ export const FORMATS: Format[] = [
     key: 'msi', name: 'MSI', category: 'executables', match: msiMatch, parser: msi, sample: 'msi/sample.msi', exts: ['msi', 'msp', 'msm'], mime: 'application/x-msi',
     summary: (t) => t('Windows Installer package: a Compound File Binary with a 512-byte header and DIFAT, FAT and mini FAT sectors, 128-byte directory entries and streams. Table stream names are decoded, and SummaryInformation, the string pool, the table list and the Property table are shown as values.', 'Windows Installer paketi: 512 byte’lık başlık ve DIFAT, FAT ve mini FAT sektörleri, 128 byte’lık dizin kayıtları ve akışlar içeren bir Compound File Binary. Tablo akış adları çözülür; SummaryInformation, dize havuzu, tablo listesi ve Property tablosu değer olarak gösterilir.'),
     sampleNote: (t) => t('Sample: a minimal installer database with summary information, a string pool and a Property table (3 584 bytes), written byte by byte for this project and checked with 7-Zip and olefile.', 'Örnek: özet bilgi, dize havuzu ve Property tablosu içeren en küçük kurulum veritabanı (3 584 byte); bu proje için byte byte yazıldı, 7-Zip ve olefile ile denetlendi.'),
+  },
+  {
+    key: 'obj', name: 'OBJ', category: 'models', match: objMatch, parser: obj, sample: 'obj/sample.obj', exts: ['obj'], mime: 'model/obj',
+    summary: (t) => t('Wavefront OBJ: a text model, one statement per line. The map names every line: vertices, texture coordinates, normals and faces (numbered), object and group names, smoothing groups, material library and material uses, comments.', 'Wavefront OBJ: satır başına bir ifade içeren metin model. Harita her satırı adlandırır: köşeler, doku koordinatları, normaller ve yüzler (numaralı), nesne ve grup adları, yumuşatma grupları, malzeme kütüphanesi ve malzeme kullanımları, yorumlar.'),
+    sampleNote: (t) => t('Sample: a cube with normals and UVs (914 bytes), exported from Blender for this project.', 'Örnek: normalleri ve UV’leriyle bir küp (914 byte); bu proje için Blender’dan dışa aktarıldı.'),
   },
 ];
 

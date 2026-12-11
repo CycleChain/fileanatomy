@@ -41,11 +41,12 @@ import { faq as pptx } from './pptx';
 import { faq as apk } from './apk';
 import { faq as dmg } from './dmg';
 import { faq as msi } from './msi';
+import { faq as obj } from './obj';
 
 export type { Faq };
 
 const ALL: Record<string, (t: T) => Faq[]> = {
-  bmp, class: cls, elf, flac, gif, gzip, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, webp, x509, zip, deb, svg, tga, dds, aac, avi, mkv, webm, avif, mov, sevenzip, rar, iso, docx, xlsx, pptx, apk, dmg, msi,
+  bmp, class: cls, elf, flac, gif, gzip, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, webp, x509, zip, deb, svg, tga, dds, aac, avi, mkv, webm, avif, mov, sevenzip, rar, iso, docx, xlsx, pptx, apk, dmg, msi, obj,
 };
 
 /** The FAQ of a format in the translator's language; empty when it has none. */

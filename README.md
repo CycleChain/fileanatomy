@@ -11,7 +11,7 @@ Built by [CycleChain](https://github.com/CycleChain). Site: [fileanatomy.com](ht
 Early preview, with hand-written parsers for 21 formats.
 
 <details>
-<summary><b>Supported formats (41)</b></summary>
+<summary><b>Supported formats (42)</b></summary>
 
 | Format | Category | What is mapped |
 |---|---|---|
@@ -56,6 +56,7 @@ Early preview, with hand-written parsers for 21 formats.
 | [PPTX](SPEC.md#pptx) | Documents | PowerPoint package: ZIP records with presentation, slides, layouts and masters named; contents tree. |
 | [SQLite](SPEC.md#sqlite-3) | Databases | SQLite 3 database: 100-byte header, b-tree pages with cell pointers, cells, records and column values, overflow chains, freelist trunk and leaf pages, pointer-map pages. |
 | [X.509 / PEM](SPEC.md#x509--pem) | Certificates & keys | X.509 certificates, CSRs and keys in PEM or DER: every ASN.1 element mapped back to its base64 characters, with the key type and size, curve, signature algorithm and private-key encryption (PBES2 or legacy DEK-Info) named. |
+| [OBJ](SPEC.md#obj) | 3D models | Text model: vertices, texture coordinates, normals and faces numbered line by line, objects, groups and materials. |
 
 Details and limits per format: [SPEC.md](SPEC.md).
 
