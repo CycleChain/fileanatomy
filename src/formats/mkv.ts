@@ -88,6 +88,7 @@ export function mkv(b: Uint8Array, B: Builder) {
   const D = desc(t);
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   let count = 0;
+  let segment = false;
   let scale = 1_000_000;
 
   const value = (ty: Ty, o: number, n: number, name: string): string => {
@@ -115,6 +116,17 @@ export function mkv(b: Uint8Array, B: Builder) {
     return by(n);
   };
 
+  // Matroska (RFC 9559) §10.1 Block and §10.2 SimpleBlock header flags
+  const lacing = { at: 1, w: 2, name: t('Lacing', 'Lacing'), desc: t('How several frames are packed into one block.', 'Birden çok karenin tek bloğa nasıl paketlendiği.'), vals: { 0: t('none', 'yok'), 1: 'Xiph', 2: t('fixed-size', 'sabit boyutlu'), 3: 'EBML' } };
+  const invisible = { at: 3, name: t('Invisible', 'Görünmez'), desc: t('Decode the frame but do not show it.', 'Kareyi çöz ama gösterme.') };
+  const BLOCK_BITS = [invisible, lacing];
+  const SIMPLE_BITS = [
+    { at: 7, name: t('Keyframe', 'Anahtar kare'), desc: t('The frame can be decoded without earlier frames.', 'Kare önceki kareler olmadan çözülebilir.') },
+    invisible,
+    lacing,
+    { at: 0, name: t('Discardable', 'Atılabilir'), desc: t('The frame may be dropped during playback, e.g. a non-reference B-frame.', 'Kare oynatma sırasında atılabilir, ör. başvurulmayan bir B karesi.') },
+  ];
+
   /** A SimpleBlock or Block body: track vint, 16-bit relative timestamp, flags, frame data. */
   const block = (o: number, end: number, simple: boolean) => {
     const [l, track] = vint(b, o);
@@ -124,6 +136,7 @@ export function mkv(b: Uint8Array, B: Builder) {
     const f = b[o + l + 2]!;
     const lace = ['', ' Xiph', ' fixed', ' EBML'][(f >> 1) & 3];
     B.add(o + l + 2, 1, 'hdr', t('Block flags', 'Blok bayrakları'), `${hx(f)}${simple && f & 0x80 ? t(' keyframe', ' anahtar kare') : ''}${f & 0x08 ? t(' invisible', ' görünmez') : ''}${lace ? t(` lacing:${lace}`, ` lacing:${lace}`) : ''}${simple && f & 1 ? t(' discardable', ' atılabilir') : ''}`);
+    B.bits(simple ? SIMPLE_BITS : BLOCK_BITS);
     if (o + l + 3 < end) B.add(o + l + 3, end - o - l - 3, 'dat', t('Frame data', 'Kare verisi'), by(end - o - l - 3), t('Codec data of the frame (or of several laced frames).', 'Karenin (ya da birden çok bitişik karenin) codec verisi.'));
   };
 
@@ -154,9 +167,11 @@ export function mkv(b: Uint8Array, B: Builder) {
       const d = p + il + sl;
       const dEnd = unknown ? end : Math.min(d + size, end);
       count++;
+      if (name === 'Segment') segment = true;
       if (groupKids) B.group(name);
       B.add(p, il, 'sig', name, hx(id), D[name] ?? '');
       B.add(p + il, sl, 'len', t('Element size', 'Öğe boyutu'), unknown ? t('unknown (until the parent ends)', 'bilinmiyor (üst öğe bitene kadar)') : by(size));
+      if (!unknown && d + size > b.length) B.bad(true);
       if (ty === 'm' && depth < MAX_DEPTH) {
         const stop = walk(d, dEnd, depth + 1, unknown, name === 'Segment');
         if (!unknown && stop < dEnd) B.add(stop, dEnd - stop, 'dat', t('Unparsed', 'Çözülmemiş'), by(dEnd - stop));
@@ -172,4 +187,6 @@ export function mkv(b: Uint8Array, B: Builder) {
     return p;
   };
   walk(0, b.length, 0, false, true);
+  // an EBML header alone is not a document: the Segment was cut off
+  if (!segment) B.short(b.length);
 }

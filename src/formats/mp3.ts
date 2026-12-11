@@ -121,6 +121,46 @@ export function mp3(b: Uint8Array, B: Builder) {
     return i < 0 || i >= z ? z : i;
   };
 
+  // ISO/IEC 11172-3 §2.4.1.3 frame header, read as big-endian integers
+  const SYNC_BITS = [
+    { at: 5, w: 11, name: t('Frame sync', 'Çerçeve eşlemesi'), desc: t('All 11 bits set.', '11 bitin hepsi 1.') },
+    { at: 3, w: 2, name: t('Version', 'Sürüm'), vals: { 0: 'MPEG-2.5', 1: t('reserved', 'ayrılmış'), 2: 'MPEG-2', 3: 'MPEG-1' } },
+    { at: 1, w: 2, name: t('Layer', 'Katman'), vals: { 0: t('reserved', 'ayrılmış'), 1: 'III', 2: 'II', 3: 'I' } },
+    { at: 0, name: t('Protection bit', 'Koruma biti'), desc: t('0: a 16-bit CRC follows the header; 1: no CRC.', '0: başlıktan sonra 16 bitlik CRC gelir; 1: CRC yok.') },
+  ];
+  const RATE_BITS = [
+    { at: 4, w: 4, name: t('Bitrate index', 'Bit hızı indeksi'), desc: t('Row of the bitrate table for this version and layer; 0 free format, 15 invalid.', 'Bu sürüm ve katman için bit hızı tablosundaki satır; 0 serbest biçim, 15 geçersiz.') },
+    { at: 2, w: 2, name: t('Sample rate index', 'Örnekleme hızı indeksi'), vals: { 0: '44100 / 22050 / 11025 Hz', 1: '48000 / 24000 / 12000 Hz', 2: '32000 / 16000 / 8000 Hz', 3: t('reserved', 'ayrılmış') } },
+    { at: 1, name: t('Padding', 'Dolgu'), desc: t('The frame has one extra slot (1 byte, 4 in Layer I).', 'Çerçevede bir ek yuva var (1 byte, Layer I’de 4).') },
+    { at: 0, name: t('Private bit', 'Özel bit'), desc: t('Free for the application.', 'Uygulamaya bırakılmış.') },
+  ];
+  const MODE_BITS = [
+    { at: 6, w: 2, name: t('Channel mode', 'Kanal kipi'), vals: { 0: 'stereo', 1: t('joint stereo', 'birleşik stereo'), 2: t('dual channel', 'çift kanal'), 3: 'mono' } },
+    { at: 4, w: 2, name: t('Mode extension', 'Kip uzantısı'), desc: t('Joint stereo only: Layer III intensity (bit 4) and M/S stereo (bit 5); Layer I/II bound band.', 'Yalnızca birleşik stereo: Layer III yoğunluk (bit 4) ve M/S stereo (bit 5); Layer I/II sınır bandı.') },
+    { at: 3, name: t('Copyright', 'Telif') },
+    { at: 2, name: t('Original', 'Orijinal'), desc: t('Set on the original, clear on a copy.', 'Asılda 1, kopyada 0.') },
+    { at: 0, w: 2, name: t('Emphasis', 'Vurgu'), vals: { 0: t('none', 'yok'), 1: '50/15 µs', 2: t('reserved', 'ayrılmış'), 3: 'CCITT J.17' } },
+  ];
+  // ID3v2.3 §3.3.1 and ID3v2.4 §4.1 frame flags (status byte, then format byte)
+  const FLAGS_V3 = [
+    { at: 15, name: t('Tag alter preservation', 'Etiket değişince koru'), desc: t('1: discard this frame when the tag is altered by an unknowing program.', '1: etiketi tanımayan bir program değiştirirse bu çerçeveyi at.') },
+    { at: 14, name: t('File alter preservation', 'Dosya değişince koru'), desc: t('1: discard this frame when the audio is altered.', '1: ses değişirse bu çerçeveyi at.') },
+    { at: 13, name: t('Read only', 'Salt okunur') },
+    { at: 7, name: t('Compression', 'Sıkıştırma'), desc: t('zlib-compressed; a 4-byte decompressed size precedes the data.', 'zlib ile sıkıştırılmış; verinin önünde 4 byte’lık açık boyut var.') },
+    { at: 6, name: t('Encryption', 'Şifreleme'), desc: t('A method byte (see ENCR) precedes the data.', 'Verinin önünde bir yöntem byte’ı (bkz. ENCR) var.') },
+    { at: 5, name: t('Grouping identity', 'Gruplama kimliği'), desc: t('A group byte precedes the data.', 'Verinin önünde bir grup byte’ı var.') },
+  ];
+  const FLAGS_V4 = [
+    { at: 14, name: t('Tag alter preservation', 'Etiket değişince koru'), desc: t('1: discard this frame when the tag is altered by an unknowing program.', '1: etiketi tanımayan bir program değiştirirse bu çerçeveyi at.') },
+    { at: 13, name: t('File alter preservation', 'Dosya değişince koru'), desc: t('1: discard this frame when the audio is altered.', '1: ses değişirse bu çerçeveyi at.') },
+    { at: 12, name: t('Read only', 'Salt okunur') },
+    { at: 6, name: t('Grouping identity', 'Gruplama kimliği'), desc: t('A group byte precedes the data.', 'Verinin önünde bir grup byte’ı var.') },
+    { at: 3, name: t('Compression', 'Sıkıştırma'), desc: t('zlib-compressed.', 'zlib ile sıkıştırılmış.') },
+    { at: 2, name: t('Encryption', 'Şifreleme') },
+    { at: 1, name: t('Unsynchronisation', 'Eşzamansızlaştırma') },
+    { at: 0, name: t('Data length indicator', 'Veri uzunluğu göstergesi'), desc: t('A 4-byte syncsafe data length precedes the data.', 'Verinin önünde 4 byte’lık syncsafe veri uzunluğu var.') },
+  ];
+
   let p = 0;
   if (at(b, 0, 'ID3') && b.length >= 10) {
     const major = b[3]!;
@@ -137,7 +177,14 @@ export function mp3(b: Uint8Array, B: Builder) {
     if (flags & 0x20) fl.push(t('experimental', 'deneysel'));
     if (footer) fl.push(t('footer', 'alt bilgi'));
     B.add(5, 1, 'hdr', t('Flags', 'Bayraklar'), hx(flags) + (fl.length ? ' · ' + fl.join(', ') : ''), t('Bit 7 unsynchronisation, bit 6 extended header, bit 5 experimental, bit 4 footer (2.4).', 'Bit 7 eşzamansızlaştırma, bit 6 genişletilmiş başlık, bit 5 deneysel, bit 4 alt bilgi (2.4).'));
+    B.bits([
+      { at: 7, name: t('Unsynchronisation', 'Eşzamansızlaştırma'), desc: t('0xFF bytes in the tag are followed by 0x00 so no false sync appears.', 'Etiketteki 0xFF byte’larından sonra 0x00 gelir; sahte eşleme oluşmaz.') },
+      { at: 6, name: t('Extended header', 'Genişletilmiş başlık') },
+      { at: 5, name: t('Experimental', 'Deneysel') },
+      ...(major >= 4 ? [{ at: 4, name: t('Footer present', 'Alt bilgi var'), desc: t('A 10-byte footer (3DI) ends the tag.', 'Etiket 10 byte’lık bir alt bilgiyle (3DI) biter.') }] : []),
+    ]);
     B.add(6, 4, 'len', t('Tag size', 'Etiket boyutu'), by(size), t('Syncsafe integer: 7 bits per byte, so the size never contains a false MPEG sync. Excludes the 10-byte header.', 'Syncsafe tamsayı: byte başına 7 bit, böylece boyut sahte bir MPEG eşlemesi içermez. 10 byte’lık başlık hariçtir.'));
+    if (10 + size > b.length) B.bad(true);
     // shortcut: unsynchronised tags are mapped as stored, without undoing the 0xFF 0x00 escaping
     let q = 10;
     if (flags & 0x40 && q + 4 <= bodyEnd) {
@@ -162,6 +209,7 @@ export function mp3(b: Uint8Array, B: Builder) {
         const f2 = b[q + 9]!;
         packed = major >= 4 ? (f2 & 0x4f) !== 0 : (f2 & 0xe0) !== 0;
         B.add(q + 8, 2, 'hdr', t('Frame flags', 'Çerçeve bayrakları'), hx(r.u16(q + 8)), t('First byte: status (discard on tag/file change, read-only). Second byte: format (grouping, compression, encryption…).', 'İlk byte: durum (etiket/dosya değişince at, salt okunur). İkinci byte: biçim (gruplama, sıkıştırma, şifreleme…).'));
+        B.bits(major >= 4 ? FLAGS_V4 : FLAGS_V3, false);
       }
       if (z > d) {
         const enc = b[d]!;
@@ -208,14 +256,18 @@ export function mp3(b: Uint8Array, B: Builder) {
   // shortcut: APEv2 tags and ID3v2 tags at the end of the file stay unmapped, upgrade when they are common in uploads
   const audioEnd = b.length >= 128 && at(b, b.length - 128, 'TAG') && b.length - 128 >= p ? b.length - 128 : b.length;
 
+  /** Non-audio bytes [o, z) that are the start of an ID3v1 tag cut by the end of the file. */
+  const cutTag = (o: number, z: number) => z === b.length && z - o < 128 && at(b, o, 'TAG') && B.short(b.length);
   const MODES = ['stereo', t('joint stereo', 'birleşik stereo'), t('dual channel', 'çift kanal'), 'mono'];
   let i = 0;
+  let xingFrames = 0;
   while (p + 4 <= audioEnd && i < MAX_FRAMES) {
     const f = frameAt(b, p);
     if (!f) {
       let q = p + 1;
       while (q + 4 <= audioEnd && !(b[q] === 0xff && frameAt(b, q))) q++;
       if (q + 4 > audioEnd) q = audioEnd;
+      cutTag(p, q);
       B.group(t('Non-audio data', 'Ses dışı veri'));
       B.add(p, q - p, 'dat', t('Non-audio data', 'Ses dışı veri'), by(q - p), t('Bytes between frames that do not start with a valid frame header: junk, a broken frame or an unsupported tag.', 'Geçerli çerçeve başlığıyla başlamayan, çerçeveler arasındaki byte’lar: çöp, bozuk çerçeve ya da desteklenmeyen etiket.'));
       p = q;
@@ -227,8 +279,13 @@ export function mp3(b: Uint8Array, B: Builder) {
     const lName = ['I', 'II', 'III'][f.layer - 1];
     B.group(t(`Frame ${i}`, `Çerçeve ${i}`));
     B.add(p, 2, 'sig', t('Sync / version / layer', 'Eşleme / sürüm / katman'), `${hx(r.u16(p))} · ${vName} Layer ${lName}${f.crc ? t(' · CRC', ' · CRC var') : ''}`, t('11 sync bits (all 1), 2 bits version, 2 bits layer, 1 bit “no CRC”.', '11 eşleme biti (hepsi 1), 2 bit sürüm, 2 bit katman, 1 bit “CRC yok”.'));
+    B.bits(SYNC_BITS, false);
     B.add(p + 2, 1, 'hdr', t('Bitrate / sample rate', 'Bit hızı / örnekleme hızı'), `${f.kbps} kbps · ${f.hz} Hz${f.pad ? t(' · padded', ' · dolgulu') : ''}`, t('4 bits bitrate index, 2 bits sample rate index, padding bit (one extra slot), private bit.', '4 bit bit hızı indeksi, 2 bit örnekleme hızı indeksi, dolgu biti (bir ek yuva), özel bit.'));
+    B.bits(RATE_BITS);
     B.add(p + 3, 1, 'hdr', t('Channel mode', 'Kanal kipi'), MODES[f.mode], t('2 bits channel mode, 2 bits mode extension, copyright, original, 2 bits emphasis.', '2 bit kanal kipi, 2 bit kip uzantısı, telif, orijinal, 2 bit vurgu.'));
+    B.bits(MODE_BITS);
+    // the file ends inside this frame
+    if (p + f.len > audioEnd) B.short(audioEnd);
     let q = p + 4;
     if (f.crc && q + 2 <= fe) {
       const c = r.u16(q);
@@ -244,7 +301,14 @@ export function mp3(b: Uint8Array, B: Builder) {
       B.add(q, 4, 'sig', t('VBR header', 'VBR başlığı'), tag, t('Xing marks a VBR file, Info a CBR one. This frame carries no audio, only stream totals for players.', 'Xing VBR, Info CBR dosyayı işaretler. Bu çerçeve ses taşımaz, yalnızca oynatıcılar için akış toplamlarını taşır.'));
       const xf = r.u32(q + 4);
       B.add(q + 4, 4, 'hdr', t('VBR flags', 'VBR bayrakları'), hx(xf), t('Bit 0 frame count, bit 1 byte count, bit 2 seek TOC, bit 3 quality.', 'Bit 0 çerçeve sayısı, bit 1 byte sayısı, bit 2 arama tablosu, bit 3 kalite.'));
+      B.bits([
+        { at: 0, name: t('Frame count', 'Çerçeve sayısı'), desc: t('A 4-byte frame count follows.', '4 byte’lık çerçeve sayısı izler.') },
+        { at: 1, name: t('Byte count', 'Byte sayısı'), desc: t('A 4-byte stream size follows.', '4 byte’lık akış boyutu izler.') },
+        { at: 2, name: t('Seek TOC', 'Arama tablosu'), desc: t('A 100-byte seek table follows.', '100 byte’lık arama tablosu izler.') },
+        { at: 3, name: t('Quality', 'Kalite'), desc: t('A 4-byte quality indicator follows.', '4 byte’lık kalite göstergesi izler.') },
+      ], false);
       let o = q + 8;
+      if (xf & 1 && o + 4 <= fe) xingFrames = r.u32(o);
       if (xf & 1 && o + 4 <= fe) o = B.add(o, 4, 'len', t('Frame count', 'Çerçeve sayısı'), r.u32(o), t('Audio frames in the stream, excluding this one.', 'Bu çerçeve hariç akıştaki ses çerçevesi sayısı.'));
       if (xf & 2 && o + 4 <= fe) o = B.add(o, 4, 'len', t('Byte count', 'Byte sayısı'), by(r.u32(o)), t('Size of the audio stream.', 'Ses akışının boyutu.'));
       if (xf & 4 && o + 100 <= fe) o = B.add(o, 100, 'dat', t('Seek TOC', 'Arama tablosu'), '100 byte', t('100 entries: byte position (÷256 of the size) at each percent of the duration.', '100 kayıt: sürenin her yüzdesindeki byte konumu (boyutun 256’da biri cinsinden).'));
@@ -262,6 +326,7 @@ export function mp3(b: Uint8Array, B: Builder) {
   if (p < audioEnd && i < MAX_FRAMES) {
     B.group(t('Non-audio data', 'Ses dışı veri'));
     B.add(p, audioEnd - p, 'dat', t('Non-audio data', 'Ses dışı veri'), by(audioEnd - p), t('Trailing bytes too short for a frame header.', 'Çerçeve başlığı için fazla kısa olan son byte’lar.'));
+    cutTag(p, audioEnd);
   } else if (p < audioEnd) {
     let n = 0;
     let q = p;
@@ -271,6 +336,8 @@ export function mp3(b: Uint8Array, B: Builder) {
     B.add(p, audioEnd - p, 'dat', t('Remaining frames', 'Kalan çerçeveler'), `${by(audioEnd - p)} · ${n}+ ${t('frames', 'çerçeve')}`, t(`Only the first ${MAX_FRAMES} frames are mapped one by one.`, `Yalnızca ilk ${MAX_FRAMES} çerçeve tek tek gösterilir.`));
   }
 
+  // the Xing/Info header promises more frames than the file holds (it does not count itself)
+  if (i < MAX_FRAMES && i - 1 < xingFrames) B.short(audioEnd);
   if (audioEnd < b.length) {
     const o = audioEnd;
     const s = (x: number, n: number) => r.str(x, n).replace(/[\0 ]+$/, '');
