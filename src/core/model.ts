@@ -25,6 +25,17 @@ export interface Group {
   fs: number[];
 }
 
+/** One named part of a flags field: bit `at` (0 = least significant bit of the field's integer) and `w` bits up. */
+export interface Bit {
+  at: number;
+  /** Width in bits; 1 when absent. */
+  w?: number;
+  name: string;
+  desc?: string;
+  /** Names of the part's values, for multi-bit parts. */
+  vals?: Record<number, string>;
+}
+
 export interface Field {
   o: number;
   n: number;
@@ -38,6 +49,10 @@ export interface Field {
   cut?: number;
   /** The parser found this value wrong: a checksum that does not match, a size or offset out of bounds; 'eof' when it points past the end of the file. */
   bad?: 'eof' | 'value';
+  /** The field is a flags integer; these name its bits. */
+  bits?: Bit[];
+  /** Byte order of a multi-byte flags integer: true for little-endian. */
+  le?: boolean;
 }
 
 export interface Hashes {
@@ -75,6 +90,8 @@ interface Draft {
   g: { name: string };
   cut?: number;
   bad?: 'eof' | 'value';
+  bits?: Bit[];
+  le?: boolean;
 }
 
 /** Fields kept per file. Past this, the rest of the file shows as unmapped, so huge files stay responsive. */
@@ -87,6 +104,8 @@ export interface Builder {
   add(o: number, n: number, k: Kind, name: string, val?: unknown, desc?: string): number;
   /** Marks the field added last as wrong (failed checksum, size or offset out of bounds); `eof` when it reaches past the file end. */
   bad(eof?: boolean): void;
+  /** Names the bits of the field added last, a flags integer stored little-endian (`le`) or big-endian. */
+  bits(spec: Bit[], le?: boolean): void;
   /** The file ends at `o` but the format needs more there, e.g. its end record is missing. */
   short(o: number): void;
 }
@@ -114,6 +133,12 @@ export function builder(t: T) {
     bad(eof = false) {
       const d = drafts[drafts.length - 1];
       if (d && !full) d.bad = eof ? 'eof' : 'value';
+    },
+    bits(spec, le = true) {
+      const d = drafts[drafts.length - 1];
+      if (!d || full) return;
+      d.bits = spec;
+      if (d.n > 1) d.le = le;
     },
     short(o) {
       short ??= o;
@@ -154,6 +179,8 @@ export function builder(t: T) {
       const f: Field = { o: x.o, n: x.n, k: x.k, name: x.name, val: x.val, desc: x.desc, gi };
       if (x.cut) f.cut = x.cut;
       if (x.bad) f.bad = x.bad;
+      if (x.bits) f.bits = x.bits;
+      if (x.le !== undefined) f.le = x.le;
       return f;
     });
     return { fields, groups, full, short };

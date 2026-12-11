@@ -12,6 +12,7 @@ import type { ArchiveEntry } from '../../core/archive';
 import type { ParseRequest, ParseResult } from '../parse-worker';
 import { reveal, sync as syncRibbon } from './ribbon';
 import { mapSvg } from '../../view/map';
+import { bitfield, flip } from '../../view/bits';
 import { dirNow, reset as resetMap } from './map';
 
 export interface State {
@@ -40,6 +41,8 @@ let cellBase = 0;
 let hovered = -1;
 let hexV: Virtual | null = null;
 let listV: Virtual | null = null;
+/** Bytes of the selected flags field with bits flipped, shown instead of the file's; the file is never changed. */
+let edit: Uint8Array | null = null;
 /** For each field, its row in the field list (-1 past the list's cap). */
 let rowOf = new Int32Array(0);
 /** The field list's rows, from listItems. */
@@ -99,6 +102,7 @@ export function reset() {
   hexCells = asciiCells = [];
   hexV = listV = null;
   later.clear();
+  edit = null;
   marks.sel = [];
   marks.hov = [];
   marks.rng = [];
@@ -165,6 +169,7 @@ function show(m: Model, b: Uint8Array, entries: ArchiveEntry[] | null, name: str
   const l = lang();
   const hex = $('hex');
   $('viewer-wrap').hidden = false;
+  edit = null;
   S = { m, b, sel: -1, base: 0, cols: colsFor(hex), range: null };
   hovered = -1;
   listV = null;
@@ -342,6 +347,63 @@ function remark(from: number) {
   if (s.range) markRange();
   else if (s.sel >= 0) mark('sel', s.sel);
   if (hovered >= 0) mark('hov', hovered);
+  if (edit) paintEdit();
+}
+
+/** Shows the edited bytes of the selected field in the hex view, or the file's own when there is no edit. */
+function paintEdit() {
+  const s = S!;
+  const f = s.m.fields[s.sel];
+  if (!f) return;
+  for (let i = 0; i < f.n; i++) {
+    const h = hexCells[f.o + i - cellBase];
+    const c = asciiCells[f.o + i - cellBase];
+    if (!h || !c) continue;
+    const v = edit ? edit[i]! : s.b[f.o + i]!;
+    h.textContent = H2[v]!;
+    c.textContent = v > 32 && v < 127 ? String.fromCharCode(v) : v === 32 ? '\u00a0' : '·';
+    h.classList.toggle('mod', v !== s.b[f.o + i]);
+    c.classList.toggle('mod', v !== s.b[f.o + i]);
+  }
+}
+
+/** Drops the bit preview, putting the file's bytes back in the hex view. */
+function dropEdit() {
+  if (!edit) return;
+  edit = null;
+  paintEdit();
+}
+
+/** Redraws the bit panel for `v` and keeps keyboard focus on bit `at`. */
+function drawBits(v: Uint8Array, at: number | null) {
+  const s = S!;
+  const f = s.m.fields[s.sel]!;
+  const orig = s.b.subarray(f.o, f.o + f.n);
+  edit = v.some((x, i) => x !== orig[i]) ? v : null;
+  paintEdit();
+  $('bits').outerHTML = bitfield(f, v, orig, lang());
+  if (at !== null) $('bits').querySelector<HTMLElement>(`[data-at="${at}"]`)?.focus();
+}
+
+/** A bit box flips its bit; Reset puts the file's value back. */
+export async function bit({ target }: Context) {
+  const s = await state();
+  const f = s?.m.fields[s.sel];
+  if (!s || !f) return;
+  const orig = s.b.subarray(f.o, f.o + f.n);
+  const t = target as Element;
+  if (t.closest('[data-reset]')) return drawBits(orig, null);
+  const box = t.closest<HTMLElement>('[data-at]');
+  if (box) drawBits(flip(edit ?? orig, f.le ?? true, Number(box.dataset.at)), Number(box.dataset.at));
+}
+
+export async function bitKey({ event, target }: Context) {
+  if ((event as KeyboardEvent).key !== 'Escape' || !edit) return;
+  const s = await state();
+  const f = s?.m.fields[s.sel];
+  if (!s || !f) return;
+  const at = (target as Element).closest<HTMLElement>('[data-at]')?.dataset.at;
+  drawBits(s.b.subarray(f.o, f.o + f.n), at === undefined ? null : Number(at));
 }
 
 /** The hex cell of byte `i` in the current window, drawing its row if needed. */
@@ -385,6 +447,7 @@ function markRange() {
 /** Selects bytes from `from` to `to` (both included, any order) and shows them in the inspector. */
 function selectRange(from: number, to: number, scroll = false) {
   const s = S!;
+  dropEdit();
   const last = s.b.length - 1;
   s.range = { from: Math.max(0, Math.min(last, from)), to: Math.max(0, Math.min(last, to)) };
   const focus = s.range.to;
@@ -408,6 +471,7 @@ function select(fi: number, from?: 'hex' | 'list') {
   const s = S!;
   const f = s.m.fields[fi];
   if (!f) return;
+  dropEdit();
   s.sel = fi;
   if (s.range) {
     s.range = null;
@@ -633,6 +697,8 @@ export async function keys({ event, target, element }: Context) {
   const s = await state();
   if (!s) return;
   if (key === 'Escape') {
+    const f = s.m.fields[s.sel];
+    if (!s.range && edit && f) return drawBits(s.b.subarray(f.o, f.o + f.n), null);
     if (!s.range) return;
     s.range = null; // clear in place: no paging or scrolling away from where the range was
     markRange();

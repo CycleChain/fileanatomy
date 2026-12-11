@@ -11,6 +11,7 @@ const shifted = (B: Builder, base: number, prefix: string): Builder => ({
   t: B.t,
   group: (name) => B.group(prefix + name),
   bad: (eof) => B.bad(eof),
+  bits: (spec, le) => B.bits(spec, le),
   short: (o) => B.short(base + o),
   add: (o, n, k, name, val, desc) => B.add(base + o, n, k, name, val, desc),
 });
