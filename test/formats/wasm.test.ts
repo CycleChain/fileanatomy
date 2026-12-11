@@ -20,6 +20,8 @@ describe('wasm', () => {
       'element section',
       'datacount section',
       'code section',
+      'Function #1 · add',
+      'Function #2 · main',
       'data section',
       'Custom section · name',
     ]);

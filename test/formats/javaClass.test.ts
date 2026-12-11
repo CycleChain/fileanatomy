@@ -30,7 +30,9 @@ describe('javaClass', () => {
     expect(field(m, 'reference_kind')?.val).toBe('6 · invokeStatic');
     expect(field(m, 'bootstrap_method_attr_index')?.val).toBe('0');
     expect(m.fields.filter((f) => f.name === 'constantvalue_index').map((f) => f.val)).toEqual(['#38 → 1234567890123L', '#42 → 0.75']);
-    expect(m.fields.filter((f) => f.name === 'code').map((f) => f.n)).toEqual([5, 39, 11]);
+    // the three Code attributes (5, 39 and 11 bytes) are disassembled, one field per instruction
+    expect(m.fields.filter((f) => f.val.startsWith('pc ')).reduce((n, f) => n + f.n, 0)).toBe(5 + 39 + 11);
+    expect(m.fields.filter((f) => f.val.startsWith('pc ')).slice(0, 3).map((f) => f.name)).toEqual(['aload_0', 'invokespecial #1 java/lang/Object.<init>:()V', 'return']);
     expect(field(m, 'sourcefile_index')?.val).toBe('#50 → Anatomy.java');
     // Long and Double take two slots, so 65 slots hold 63 entries
     expect(m.fields.filter((f) => f.name.endsWith(' tag'))).toHaveLength(63);
