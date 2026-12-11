@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "sample.rar", "en": "RAR 5: folder and two files", "tr": "RAR 5: klasör ve iki dosya" },
+  { "id": "rar5-stored", "file": "presets/rar5-stored.rar", "en": "RAR 5, one stored file", "tr": "RAR 5, tek sıkıştırmasız dosya",
+    "note_en": "The smallest useful RAR 5 archive: signature, main archive header, one file header with the data area flag and the stored bytes, then the end of archive header.",
+    "note_tr": "En küçük kullanışlı RAR 5 arşivi: imza, ana arşiv başlığı, veri alanı bayraklı tek dosya başlığı ve saklanan byte’lar, ardından arşiv sonu başlığı." },
+  { "id": "rar5-extra", "file": "presets/rar5-extra.rar", "en": "RAR 5 with an extra area", "tr": "Ek alanlı RAR 5",
+    "note_en": "Header flag bit 0 adds an extra area size field, and the file header ends with an extra record of type 3 (file time) holding the modification time.",
+    "note_tr": "Başlık bayrağı biti 0 bir ek alan boyutu alanı ekler; dosya başlığı değişiklik zamanını taşıyan 3 türünde (dosya zamanı) bir ek kayıtla biter." },
+  { "id": "rar4", "file": "presets/rar4.rar", "en": "RAR 4 (2.9 format)", "tr": "RAR 4 (2.9 biçimi)",
+    "note_en": "The older format: a 7-byte signature, fixed-width blocks with a CRC-16, a main header (0x73), file headers (0x74) with the long block flag and packed sizes, a directory marked by dictionary bits 111, and an end block (0x7B).",
+    "note_tr": "Eski biçim: 7 byte’lık imza, CRC-16’lı sabit genişlikli bloklar, ana başlık (0x73), uzun blok bayraklı ve paketli boyutlu dosya başlıkları (0x74), sözlük bitleri 111 ile işaretlenen bir dizin ve son blok (0x7B)." }
+]
