@@ -57,6 +57,9 @@ import { pif, pifMatch } from './pif';
 import { tim, timMatch } from './tim';
 import { wmf, wmfMatch } from './wmf';
 import { xwd, xwdMatch } from './xwd';
+import { dbf, dbfMatch } from './dbf';
+import { mo, moMatch } from './mo';
+import { tsm, tsmMatch } from './tsm';
 
 export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security' | 'models';
 
@@ -73,7 +76,7 @@ export const CATEGORIES: Category[] = [
   { key: 'archives', name: (t) => t('Archives', 'Arşivler'), summary: (t) => t('Containers that pack and compress files: entries, directories, checksums.', 'Dosyaları paketleyip sıkıştıran kapsayıcılar: kayıtlar, dizinler, sağlamalar.') },
   { key: 'executables', name: (t) => t('Executables', 'Çalıştırılabilirler'), summary: (t) => t('Programs and libraries: headers, segments, sections the loader maps into memory.', 'Programlar ve kütüphaneler: yükleyicinin belleğe eşlediği başlıklar, segmentler, bölümler.') },
   { key: 'documents', name: (t) => t('Documents', 'Belgeler'), summary: (t) => t('Page and office document formats: PDF objects and cross-reference tables, Word, Excel and PowerPoint packages and their XML parts.', 'Sayfa ve ofis belgesi formatları: PDF nesneleri ve çapraz başvuru tabloları, Word, Excel ve PowerPoint paketleri ve XML parçaları.') },
-  { key: 'databases', name: (t) => t('Databases', 'Veritabanları'), summary: (t) => t('Single-file databases: headers, pages and B-tree cells.', 'Tek dosyalık veritabanları: başlıklar, sayfalar ve B-ağacı hücreleri.') },
+  { key: 'databases', name: (t) => t('Databases', 'Veritabanları'), summary: (t) => t('Single-file databases and data stores: SQLite pages and B-tree cells, dBASE records, gettext string tables and InfluxDB TSM blocks.', 'Tek dosyalık veritabanları ve veri depoları: SQLite sayfaları ve B-ağacı hücreleri, dBASE kayıtları, gettext dize tabloları ve InfluxDB TSM blokları.') },
   { key: 'security', name: (t) => t('Certificates & keys', 'Sertifikalar ve anahtarlar'), summary: (t) => t('Certificates and keys: ASN.1 DER structures, the algorithms they use and how private keys are encrypted.', 'Sertifikalar ve anahtarlar: ASN.1 DER yapıları, kullandıkları algoritmalar ve özel anahtarların nasıl şifrelendiği.') },
   { key: 'models', name: (t) => t('3D models', '3B modeller'), summary: (t) => t('3D model and scene files: meshes, vertices and faces, materials, node trees and binary chunks.', '3B model ve sahne dosyaları: ağlar, köşeler ve yüzler, malzemeler, düğüm ağaçları ve ikili bloklar.') },
 ];
@@ -186,6 +189,16 @@ export const FORMATS: Format[] = [
     key: 'sqlite', name: 'SQLite', category: 'databases', match: (b) => at(b, 0, 'SQLite format 3\0'), parser: sqlite, sample: 'sqlite/sample.sqlite', exts: ['sqlite', 'sqlite3', 'db'], mime: 'application/vnd.sqlite3',
     summary: (t) => t('SQLite 3 database: 100-byte header, b-tree pages with cell pointers, cells, records and column values, overflow chains, freelist trunk and leaf pages, pointer-map pages.', 'SQLite 3 veritabanı: 100 byte’lık başlık, hücre işaretçileri, hücreler, kayıtlar ve sütun değerleriyle b-tree sayfaları, taşma zincirleri, boş liste gövde ve yaprak sayfaları, işaretçi haritası sayfaları.'),
     sampleNote: (t) => t('A 4 KB database with 512-byte pages: one table with four rows (one long enough to spill onto an overflow page), an index, and a dropped table whose pages now sit on the freelist.', '512 byte’lık sayfalı 4 KB’lık veritabanı: dört satırlı bir tablo (biri taşma sayfasına geçecek kadar uzun), bir dizin ve sayfaları artık boş listede duran silinmiş bir tablo.'),
+  },
+  {
+    key: 'mo', name: 'gettext MO', category: 'databases', match: moMatch, parser: mo, sample: 'mo/sample.mo', exts: ['mo', 'gmo'], mime: 'application/x-gettext-translation',
+    summary: (t) => t('GNU gettext compiled message catalog: a 28-byte header with the magic in either byte order, the string count and the table offsets, two tables of length and offset pairs, a hash table of string indexes, then the NUL-terminated msgids and translations, the PO header among them.', 'GNU gettext derlenmiş ileti kataloğu: her iki byte sırasında sihirli sayıyı, dize sayısını ve tablo ofsetlerini taşıyan 28 byte’lık başlık, uzunluk ve ofset çiftlerinden oluşan iki tablo, dize indeksleri taşıyan bir hash tablosu, ardından aralarında PO başlığının da bulunduğu NUL ile biten msgid’ler ve çeviriler.'),
+    sampleNote: (t) => t('Sample: three English strings with Turkish translations and a PO header naming File Anatomy as the translator, little-endian with a 5-slot hash table (342 bytes), compiled with msgfmt for this project.', 'Örnek: Türkçe çevirileri olan üç İngilizce dize ve çevirmen olarak File Anatomy’yi adlandıran bir PO başlığı; 5 yuvalı hash tablolu, little-endian (342 byte); bu proje için msgfmt ile derlendi.'),
+  },
+  {
+    key: 'tsm', name: 'InfluxDB TSM', category: 'databases', match: tsmMatch, parser: tsm, sample: 'tsm/sample.tsm', exts: ['tsm'], mime: 'application/octet-stream',
+    summary: (t) => t('InfluxDB TSM storage file: magic and version, data blocks with a checked CRC-32, block type and the encoding of each timestamp and value section, the key index with time ranges, and the footer.', 'InfluxDB TSM depolama dosyası: sihirli sayı ve sürüm, CRC-32’si denetlenen veri blokları, blok türü ve her zaman damgası ile değer bölümünün kodlaması, zaman aralıklarıyla anahtar dizini ve alt bilgi.'),
+    sampleNote: (t) => t('Sample written byte by byte for this project after the tsm1 source: a float series cpu,host=a#!~#usage with four Gorilla-encoded points and an integer series with five run-length points, both on run-length timestamps (185 bytes).', 'Bu proje için tsm1 kaynağına göre byte byte yazılmış örnek: dört Gorilla kodlu noktalı cpu,host=a#!~#usage float serisi ve beş run-length noktalı bir tamsayı serisi, ikisi de run-length zaman damgalı (185 byte).'),
   },
   {
     key: 'pdf', name: 'PDF', category: 'documents', match: (b) => at(b, 0, '%PDF-'), parser: pdf, sample: 'pdf/sample.pdf', exts: ['pdf'], mime: 'application/pdf',
@@ -386,6 +399,12 @@ export const FORMATS: Format[] = [
     key: 'gr2', name: 'Granny 3D', category: 'models', match: gr2Match, parser: gr2, sample: 'gr2/sample.gr2', exts: ['gr2'], mime: 'application/octet-stream',
     summary: (t) => t('Granny 3D (.gr2): the 16-byte signature with its byte order and pointer size, the file header with a checked CRC-32, root type and object references and tags, every 44-byte section header, section data, and the relocation and mixed-marshalling tables of uncompressed sections.', 'Granny 3D (.gr2): bayt sırası ve işaretçi boyutuyla 16 byte’lık imza, denetlenen CRC-32’si, kök tür ve nesne başvuruları ve etiketleriyle dosya başlığı, her 44 byte’lık bölüm başlığı, bölüm verisi ve sıkıştırılmamış bölümlerin yer değiştirme ve karma dönüştürme tabloları.'),
     sampleNote: (t) => t('Sample: a minimal little-endian 32-bit file with three uncompressed sections and one relocation (288 bytes), written byte by byte for this project from LSLib’s description of the format.', 'Örnek: üç sıkıştırılmamış bölüm ve bir yer değiştirme içeren en küçük little-endian 32 bit dosya (288 byte); bu proje için LSLib’in format tanımından byte byte yazıldı.'),
+  },
+  // Last: DBF has no magic, only a version byte and header lengths, so every magic-based format goes first.
+  {
+    key: 'dbf', name: 'dBASE DBF', category: 'databases', match: dbfMatch, parser: dbf, sample: 'dbf/sample.dbf', exts: ['dbf'], mime: 'application/x-dbf',
+    summary: (t) => t('dBASE and FoxPro DBF table: a 32-byte header with the version, last update date, record count, header and record lengths and language driver, 32-byte column descriptors ended by 0x0D, the Visual FoxPro database backlink, then fixed-length records that each start with a deletion flag and hold typed column values.', 'dBASE ve FoxPro DBF tablosu: sürümü, son güncelleme tarihini, kayıt sayısını, başlık ve kayıt uzunluklarını ve dil sürücüsünü taşıyan 32 byte’lık başlık, 0x0D ile biten 32 byte’lık sütun tanımlayıcıları, Visual FoxPro veritabanı geri bağlantısı, ardından her biri bir silme işaretiyle başlayıp türlü sütun değerleri taşıyan sabit uzunluklu kayıtlar.'),
+    sampleNote: (t) => t('Sample: a dBASE III table with three columns (name, count, date) and three records, the second marked deleted (202 bytes), made for this project.', 'Örnek: üç sütunlu (ad, sayı, tarih) ve üç kayıtlı, ikinci kaydı silinmiş olarak işaretli bir dBASE III tablosu (202 byte); bu proje için hazırlandı.'),
   },
 ];
 

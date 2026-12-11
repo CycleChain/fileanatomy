@@ -11,7 +11,7 @@ Built by [CycleChain](https://github.com/CycleChain). Site: [fileanatomy.com](ht
 Early preview, with hand-written parsers for 21 formats.
 
 <details>
-<summary><b>Supported formats (58)</b></summary>
+<summary><b>Supported formats (61)</b></summary>
 
 | Format | Category | What is mapped |
 |---|---|---|
@@ -66,6 +66,9 @@ Early preview, with hand-written parsers for 21 formats.
 | [XLSX](SPEC.md#xlsx) | Documents | Excel package: ZIP records with workbook, worksheets, shared strings and styles named; contents tree. |
 | [PPTX](SPEC.md#pptx) | Documents | PowerPoint package: ZIP records with presentation, slides, layouts and masters named; contents tree. |
 | [SQLite](SPEC.md#sqlite-3) | Databases | SQLite 3 database: 100-byte header, b-tree pages with cell pointers, cells, records and column values, overflow chains, freelist trunk and leaf pages, pointer-map pages. |
+| [dBASE DBF](SPEC.md#dbase-dbf) | Databases | dBASE/FoxPro table: 32-byte header, column descriptors ended by 0x0D, Visual FoxPro backlink, records with deletion flag and typed values, 0x1A end marker. |
+| [gettext MO](SPEC.md#gettext-mo) | Databases | Compiled message catalog in either byte order: header, original and translation tables naming their strings, hash table slots, msgids and msgstrs with plural forms, PO header lines. |
+| [InfluxDB TSM](SPEC.md#influxdb-tsm) | Databases | InfluxDB TSM storage file: magic and version, data blocks with a checked CRC-32, block type and the encoding of each timestamp and value section, the key index with time ranges, and the footer. |
 | [X.509 / PEM](SPEC.md#x509--pem) | Certificates & keys | X.509 certificates, CSRs and keys in PEM or DER: every ASN.1 element mapped back to its base64 characters, with the key type and size, curve, signature algorithm and private-key encryption (PBES2 or legacy DEK-Info) named. |
 | [OBJ](SPEC.md#obj) | 3D models | Text model: vertices, texture coordinates, normals and faces numbered line by line, objects, groups and materials. |
 | [glTF](SPEC.md#gltf) | 3D models | GLB header and chunks, JSON members, BIN buffer views named by mesh attribute (POSITION, NORMAL, indices); JSON .gltf too. |

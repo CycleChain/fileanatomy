@@ -25,6 +25,9 @@ export const EXTRA: [string[], string, number][] = [
   [['tim'], '\x10\0\0\0', 0],
   [['wmf'], '\xd7\xcd\xc6\x9a', 0],
   [['xwd'], '\0\0\0\x07', 4],
+  [['mo'], '\xde\x12\x04\x95', 0],
+  [['mo'], '\x95\x04\x12\xde', 0],
+  [['tsm'], '\x16\xd1\x16\xd1', 0],
 ];
 
 /** The carve table keys WebAssembly on the byte after its leading zero; the dictionary shows the real header. */
@@ -81,6 +84,9 @@ export const APART: Record<string, Text> = {
   '10-00-00-00': (t) => t('Many binary files begin with the 32-bit value 16; a TIM also needs flags 0-4 or 8-12 and a first block length of 12 plus width × height × 2.', 'Birçok ikili dosya 32 bitlik 16 değeriyle başlar; TIM ayrıca 0-4 ya da 8-12 bayraklarını ve 12 artı genişlik × yükseklik × 2 uzunlukta ilk bloğu ister.'),
   'd7-cd-c6-9a': (t) => t('D7 CD C6 9A is the Aldus placeable key; a real WMF has META_HEADER at offset 22: 01 00 or 02 00, then 09 00 and version 00 03 or 00 01.', 'D7 CD C6 9A Aldus yerleştirilebilir anahtarıdır; gerçek WMF’te 22 ofsetinde META_HEADER gelir: 01 00 ya da 02 00, ardından 09 00 ve 00 03 ya da 00 01 sürümü.'),
   '00-00-00-07': (t) => t('Zeros then 07 appear in many binaries; in XWD the 4 bytes before give the header size (100 + window name) and the pixmap format at offset 8 is 0, 1 or 2.', 'Sıfırlar ve ardından 07 pek çok dosyada geçer; XWD’de önceki 4 byte başlık boyutunu (100 + pencere adı) verir, 8 ofsetindeki pixmap biçimi 0, 1 ya da 2’dir.'),
+  'de-12-04-95': (t) => t('DE 12 04 95 is 0x950412DE little-endian; big-endian catalogs start 95 04 12 DE. Then come the revision (major 0 or 1), the string count and two table offsets of 28 or more.', 'DE 12 04 95, little-endian 0x950412DE’dir; big-endian kataloglar 95 04 12 DE ile başlar. Ardından revizyon (ana numarası 0 ya da 1), dize sayısı ve 28 ya da daha büyük iki tablo ofseti gelir.'),
+  '95-04-12-de': (t) => t('95 04 12 DE is the gettext magic 0x950412DE big-endian, written by msgfmt on a big-endian host or with --endianness=big; every later field is big-endian too. Little-endian catalogs start DE 12 04 95.', '95 04 12 DE, gettext sihirli sayısı 0x950412DE’nin big-endian biçimidir; msgfmt bunu big-endian bir makinede ya da --endianness=big ile yazar; sonraki tüm alanlar da big-endian’dır. Little-endian kataloglar DE 12 04 95 ile başlar.'),
+  '16-d1-16-d1': (t) => t('TSM files start 16 D1 16 D1 then version 01; the last 8 bytes point back at the index. WAL segments and .tombstone files lack this magic.', 'TSM dosyaları 16 D1 16 D1 ve 01 sürümüyle başlar; son 8 byte dizini gösterir. WAL parçaları ve .tombstone dosyaları bu sihirli sayıyı taşımaz.'),
 };
 
 /** Opening sentences for signatures the generic one would overstate. */

@@ -1,0 +1,9 @@
+[
+  { "id": "sample", "file": "sample.tsm", "en": "Float + integer series", "tr": "Float + tamsayı serisi" },
+  { "id": "boolstr", "file": "presets/boolstr.tsm", "en": "Boolean + string series", "tr": "Mantıksal + metin serisi",
+    "note_en": "Block type 2 packs six booleans into bits after a varint count; block type 3 is a Snappy block whose one literal holds three length-prefixed strings.",
+    "note_tr": "Blok türü 2 altı mantıksal değeri bir varint sayının ardından bitlere paketler; blok türü 3, tek literali uzunluk önekli üç metin tutan bir Snappy bloğudur." },
+  { "id": "raw", "file": "presets/raw.tsm", "en": "Two blocks, uncompressed", "tr": "İki blok, sıkıştırmasız",
+    "note_en": "One unsigned series with an index entry count of 2: both blocks store timestamps and values uncompressed (encoding 0), 8 bytes each: the first value, then deltas; the integer values are zigzag-encoded.",
+    "note_tr": "Dizin girdi sayısı 2 olan tek bir işaretsiz seri: iki blok da zaman damgalarını ve değerleri sıkıştırmasız (kodlama 0), her biri 8 byte olarak saklar: önce ilk değer, sonra farklar; tamsayı değerler zigzag ile kodlanır." }
+]

@@ -832,6 +832,55 @@ Limits:
 - Column names are shown only for sqlite_schema rows; other tables show Column N. Schema pages numbered below their parent interior page get no names.
 - WAL and rollback journal files are not parsed; the lock-byte page at 1 GiB is not special-cased.
 
+### dBASE DBF
+
+Specification: [dBASE III PLUS / dBASE IV table file structure (Xbase file format description)](https://www.clicketyclick.dk/databases/xbase/format/dbf.html), [Microsoft Visual FoxPro: Table File Structure (.dbc, .dbf, .frx, .lbx, .mnx, .pjx, .scx, .vcx)](https://learn.microsoft.com/en-us/previous-versions/visualstudio/foxpro/st4a0s68(v=vs.80))
+
+Mapped structures:
+- 32-byte header: version byte (version number, memo and SQL flag bits), last update date (YY MM DD), record count, header length, record length, incomplete transaction and encryption flags, multi-user area, production MDX flag or Visual FoxPro table flags (bits), language driver ID with its code page
+- Column descriptors (32 bytes each): name, type, data address, length, decimal count, Visual FoxPro column flags (bits) and autoincrement values, reserved bytes
+- Header terminator 0x0D, the 263-byte Visual FoxPro database backlink, any padding up to the header length
+- Records: deletion flag (space or `*`), then one field per column with a typed value: C text, N/F numbers, D dates as YYYY-MM-DD, L logicals named, M/G/P/B memo block numbers, Visual FoxPro I integers, Y currency, T date-time, O/B doubles
+- 0x1A end-of-file marker; bytes after it are trailing data
+
+Limits:
+- Records are mapped one by one up to 20 000 cells; the rest is one field.
+- The record count is clamped to the records that fit in the file; a cut record is flagged.
+- dBASE 7 tables (version 0x04, 0x8C) use a longer header and are not recognised; memo files (.dbt, .fpt) and index files (.mdx, .cdx, .ndx) are separate formats and not parsed.
+
+### gettext MO
+
+Specification: [The Format of GNU MO Files](https://www.gnu.org/software/gettext/manual/html_node/MO-Files.html) (GNU gettext manual), [msgfmt Invocation](https://www.gnu.org/software/gettext/manual/html_node/msgfmt-Invocation.html)
+
+- 28-byte header: magic 0x950412DE read in either byte order (DE 12 04 95 little-endian, 95 04 12 DE big-endian), revision (major.minor), string count, original and translation table offsets, hash table size and offset; revision x.1 adds the five system-dependent string fields
+- Original and translation tables: one (length, offset) pair per string, each offset showing the text it points to; offsets past the end of the file are marked
+- Hash table: one 32-bit slot each, empty or naming the string it indexes (index + 1)
+- Strings: every msgid and msgstr with its closing NUL; plural entries shown as their NUL-separated forms (msgid | plural msgid_plural, msgstr[0] | msgstr[1] …)
+- PO header (the translation of the empty msgid): one field per "Name: value" line, such as Content-Type and Plural-Forms
+- Bytes no table points to are mapped as unreferenced; bytes after the last string as trailing data
+
+Limits:
+- Tables and the hash table are mapped entry by entry for the first 20 000 entries; the rest of each is one field.
+- System-dependent string tables (revision x.1) are not decoded; their bytes show as unreferenced.
+- Overlapping strings are shown once, at the first offset; strings are decoded as UTF-8 whatever the charset in the PO header.
+
+### InfluxDB TSM
+
+Specification: [InfluxDB storage engine and the Time-Structured Merge Tree](https://docs.influxdata.com/influxdb/v1/concepts/storage_engine/), [tsm1 source (writer.go, encoding.go)](https://github.com/influxdata/influxdb/tree/1.8/tsdb/engine/tsm1)
+
+Mapped structures:
+- 5-byte header: magic `16 D1 16 D1`, version 1
+- Data blocks, placed from the index entries: CRC-32 (IEEE) of the block, checked; block type (float, integer, boolean, string, unsigned); varint timestamp-section length
+- Timestamp and value sections: the first byte's high 4 bits name the encoding (uncompressed, simple8b, RLE, Gorilla XOR, bit-packed, Snappy), for timestamps the low 4 bits are the divisor exponent; run-length timestamps show first timestamp, interval and count
+- Index, one group per key: key length, key (`measurement,tags#!~#field`), block type, entry count, entries of min time, max time, block offset and block size, all big-endian
+- 8-byte footer: index offset
+
+Limits:
+- Encoded values and non-RLE timestamps are one field each; simple8b, Gorilla, bit-packed and Snappy data are not decoded.
+- At most 2 000 index entries and blocks are mapped one by one; the rest are one field.
+- Block bytes no index entry points to are one field; without a valid index offset the blocks and index are one field.
+- Tombstone (.tombstone) and WAL (.wal) files are not parsed.
+
 ## Certificates & keys
 
 ### X.509 / PEM

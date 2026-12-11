@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "sample.dbf", "en": "dBASE III, 3 records", "tr": "dBASE III, 3 kayıt" },
+  { "id": "vfp", "file": "presets/vfp.dbf", "en": "Visual FoxPro", "tr": "Visual FoxPro",
+    "note_en": "Version 0x30: integer, currency, date-time and character columns stored as binary values, and a 263-byte database backlink after the header terminator.",
+    "note_tr": "Sürüm 0x30: ikili değer olarak saklanan tamsayı, para birimi, tarih-saat ve karakter sütunları; başlık sonlandırıcısından sonra 263 byte’lık veritabanı geri bağlantısı." },
+  { "id": "memo", "file": "presets/memo.dbf", "en": "dBASE IV with memo", "tr": "Memolu dBASE IV",
+    "note_en": "Version 0x8B: bit 7 says a .dbt memo file goes with the table, and the M column holds block numbers into it. Also a logical and a 2-decimal numeric column.",
+    "note_tr": "Sürüm 0x8B: 7. bit tablonun yanında bir .dbt memo dosyası olduğunu söyler, M sütunu ona blok numaraları tutar. Ayrıca mantıksal ve 2 ondalıklı sayısal sütun." },
+  { "id": "empty", "file": "presets/empty.dbf", "en": "Empty table", "tr": "Boş tablo",
+    "note_en": "Record count 0: the header and two column descriptors, then the 0x1A end-of-file marker right after the header.",
+    "note_tr": "Kayıt sayısı 0: başlık ve iki sütun tanımlayıcısı, ardından hemen başlığın arkasında 0x1A dosya sonu işareti." }
+]

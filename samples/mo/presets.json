@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "sample.mo", "en": "English to Turkish, little-endian", "tr": "İngilizceden Türkçeye, little-endian" },
+  { "id": "big-endian", "file": "presets/big-endian.mo", "en": "Big-endian", "tr": "Big-endian",
+    "note_en": "The same catalog written with msgfmt --endianness=big: the magic reads 95 04 12 DE and every length and offset is big-endian.",
+    "note_tr": "Aynı katalog msgfmt --endianness=big ile yazıldı: sihirli sayı 95 04 12 DE okunur ve her uzunluk ve ofset big-endian’dır." },
+  { "id": "plural", "file": "presets/plural.mo", "en": "Plural forms", "tr": "Çoğul biçimler",
+    "note_en": "A msgid with msgid_plural: the original holds \"%d file\", a NUL byte and \"%d files\"; the translation holds both forms, and the PO header carries Plural-Forms.",
+    "note_tr": "msgid_plural’lı bir msgid: özgün dize \"%d file\", bir NUL byte’ı ve \"%d files\" taşır; çeviri iki biçimi de taşır ve PO başlığında Plural-Forms vardır." },
+  { "id": "no-hash", "file": "presets/no-hash.mo", "en": "No hash table", "tr": "Hash tablosu yok",
+    "note_en": "Written with msgfmt --no-hash: the hash table size is 0, so readers binary-search the sorted original table.",
+    "note_tr": "msgfmt --no-hash ile yazıldı: hash tablosu boyutu 0’dır; okuyucular sıralı özgün tabloda ikili arama yapar." }
+]
