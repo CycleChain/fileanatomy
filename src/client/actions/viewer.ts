@@ -9,11 +9,12 @@ import { virtual } from '../virtual';
 import type { Virtual } from '../virtual';
 import { swallowClick } from '../click';
 import type { ArchiveEntry } from '../../core/archive';
-import type { ParseRequest, ParseResult } from '../parse-worker';
+import type { ParseRequest, ParseResult, Viz } from '../parse-worker';
 import { reveal, sync as syncRibbon } from './ribbon';
 import { mapSvg } from '../../view/map';
 import { bitfield, flip } from '../../view/bits';
 import { dirNow, reset as resetMap } from './map';
+import { clear as clearViz, drawBlocks, drawEntropy, drawMap } from './viz';
 
 export interface State {
   m: Model;
@@ -23,6 +24,7 @@ export interface State {
   cols: number;
   /** A byte range chosen in the hex view: the byte it started from and the byte it reaches. */
   range: { from: number; to: number } | null;
+  viz: Viz;
 }
 
 const MAX_FILE = 512 * 1024 * 1024;
@@ -110,7 +112,7 @@ export function reset() {
 const lang = () => (document.documentElement.lang === 'tr' ? 'tr' : 'en') as Lang;
 /** Bytes per row that fit the panel, a multiple of 4 (4–48); the CSS stretches cells over the rest. */
 /** Parses in a worker; a newer file cancels the one still being parsed. */
-function parseOff(src: Blob | ArrayBuffer): Promise<{ m: Model; b: Uint8Array; entries: ArchiveEntry[] | null }> {
+function parseOff(src: Blob | ArrayBuffer): Promise<{ m: Model; b: Uint8Array; entries: ArchiveEntry[] | null; viz: Viz }> {
   if (job) {
     job.worker.terminate();
     job.reject(new DOMException('Superseded', 'AbortError'));
@@ -125,7 +127,7 @@ function parseOff(src: Blob | ArrayBuffer): Promise<{ m: Model; b: Uint8Array; e
     worker.onmessage = ({ data }: MessageEvent<ParseResult | { error: string }>) => {
       end();
       if ('error' in data) reject(new Error(data.error));
-      else resolve({ m: data.m, b: new Uint8Array(data.buf), entries: data.entries });
+      else resolve({ m: data.m, b: new Uint8Array(data.buf), entries: data.entries, viz: data.viz });
     };
     worker.onerror = (e) => {
       end();
@@ -154,8 +156,8 @@ export function state(): Promise<State | null> {
   loading ??= (async () => {
     const res = await fetch(src);
     if (!res.ok) throw new Error(`Sample failed to load (${res.status})`);
-    const { m, b, entries } = await parseOff(await res.arrayBuffer());
-    show(m, b, entries, null);
+    const { m, b, entries, viz } = await parseOff(await res.arrayBuffer());
+    show(m, b, entries, null, viz);
     return S;
   })().catch((e: unknown) => {
     loading = null;
@@ -165,12 +167,12 @@ export function state(): Promise<State | null> {
 }
 
 /** Renders every panel for `b`; `name` null keeps the page's own readout. */
-function show(m: Model, b: Uint8Array, entries: ArchiveEntry[] | null, name: string | null) {
+function show(m: Model, b: Uint8Array, entries: ArchiveEntry[] | null, name: string | null, viz: Viz) {
   const l = lang();
   const hex = $('hex');
   $('viewer-wrap').hidden = false;
   edit = null;
-  S = { m, b, sel: -1, base: 0, cols: colsFor(hex), range: null };
+  S = { m, b, sel: -1, base: 0, cols: colsFor(hex), range: null, viz };
   hovered = -1;
   listV = null;
   rowOf = new Int32Array(0);
@@ -196,6 +198,11 @@ function show(m: Model, b: Uint8Array, entries: ArchiveEntry[] | null, name: str
     resetMap(box.querySelector('svg')!);
     if (S?.m === m && S.sel >= 0) box.querySelector(`.mn[data-f="${S.sel}"]:not([data-g])`)?.classList.add('on');
   });
+  const s = S;
+  clearViz();
+  lazy($('ent'), () => drawEntropy(s));
+  lazy($('bmap'), () => drawMap(s));
+  lazy($('bsz'), () => drawBlocks(s));
   renderHex();
   select(Math.min(1, m.fields.length - 1));
   if (!observed.has(hex)) {
@@ -467,6 +474,9 @@ function selectRange(from: number, to: number, scroll = false) {
   $('det').innerHTML = rangeDetails(s.m, s.b, lo, hi, lang());
 }
 
+/** Selects field `fi` of the file shown (the pictures under the map pick fields this way). */
+export const selectField = (fi: number) => S && select(fi);
+
 function select(fi: number, from?: 'hex' | 'list') {
   const s = S!;
   const f = s.m.fields[fi];
@@ -521,10 +531,10 @@ export async function openFile(file: File | undefined) {
   }
   busy(t(`Reading ${file.name}…`, `${file.name} okunuyor…`));
   try {
-    const { m, b, entries } = await parseOff(file);
+    const { m, b, entries, viz } = await parseOff(file);
     busy(null);
     opened = file;
-    show(m, b, entries, file.name);
+    show(m, b, entries, file.name, viz);
     $('viewer-wrap').scrollIntoView({ block: 'start' });
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') return;
