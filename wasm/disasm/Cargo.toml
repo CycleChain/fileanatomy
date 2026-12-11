@@ -1,0 +1,27 @@
+[package]
+name = "fa-disasm"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+description = "Lazily loaded disassembler of File Anatomy: x86 (32/64-bit) and AArch64 instruction text."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+iced-x86 = { version = "1.21", default-features = false, features = ["decoder", "intel", "no_std"] }
+yaxpeax-arm = { version = "0.5", default-features = false, features = ["fmt"] }
+yaxpeax-arch = { version = "0.3", default-features = false }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+dlmalloc = { version = "0.2", features = ["global"] }
+
+# Small first: this module downloads on demand, so size matters more than speed.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
+strip = "symbols"

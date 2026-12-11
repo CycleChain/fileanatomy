@@ -1,0 +1,60 @@
+
+x86_64.elf:	file format elf64-x86-64
+
+Disassembly of section .text:
+
+0000000000201180 <mix>:
+  201180:      	test	edi, edi
+  201182:      	jle	0x2011a3 <mix+0x23>
+  201184:      	xor	eax, eax
+  201186:      	mov	edx, edi
+  201188:      	xor	r8d, r8d
+  20118b:      	mov	ecx, r8d
+  20118e:      	nop
+  201190:      	sar	ecx, 0x3
+  201193:      	xor	ecx, eax
+  201195:      	add	ecx, r8d
+  201198:      	add	eax, esi
+  20119a:      	mov	r8d, ecx
+  20119d:      	dec	edx
+  20119f:      	jne	0x201190 <mix+0x10>
+  2011a1:      	jmp	0x2011a5 <mix+0x25>
+  2011a3:      	xor	ecx, ecx
+  2011a5:      	lea	eax, [8*rdi]
+  2011ac:      	sub	eax, edi
+  2011ae:      	add	eax, ecx
+  2011b0:      	ret
+  2011b1:      	nop	word ptr cs:[rax + rax]
+
+00000000002011c0 <sum>:
+  2011c0:      	test	rsi, rsi
+  2011c3:      	jle	0x2011e9 <sum+0x29>
+  2011c5:      	xor	ecx, ecx
+  2011c7:      	xor	eax, eax
+  2011c9:      	nop	dword ptr [rax]
+  2011d0:      	mov	edx, dword ptr [rdi + 4*rcx]
+  2011d3:      	mov	r8d, edx
+  2011d6:      	neg	r8d
+  2011d9:      	cmovs	r8d, edx
+  2011dd:      	add	rax, r8
+  2011e0:      	inc	rcx
+  2011e3:      	cmp	rsi, rcx
+  2011e6:      	jne	0x2011d0 <sum+0x10>
+  2011e8:      	ret
+  2011e9:      	xor	eax, eax
+  2011eb:      	ret
+  2011ec:      	nop	dword ptr [rax]
+
+00000000002011f0 <start>:
+  2011f0:      	push	rax
+  2011f1:      	mov	edi, 0x9
+  2011f6:      	mov	esi, 0x3
+  2011fb:      	call	0x201180 <mix>
+  201200:      	mov	dword ptr [rip + 0x1022], eax # 0x202228 <sink>
+  201206:      	lea	rdi, [rip - 0x10ad]     # 0x200160 <data>
+  20120d:      	mov	esi, 0x8
+  201212:      	call	0x2011c0 <sum>
+  201217:      	add	dword ptr [rip + 0x100b], eax # 0x202228 <sink>
+  20121d:      	mov	eax, dword ptr [rip + 0x1005] # 0x202228 <sink>
+  201223:      	pop	rcx
+  201224:      	ret

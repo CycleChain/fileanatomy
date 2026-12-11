@@ -1,0 +1,17 @@
+@if(!src || /\/samples\/(pe|elf|macho)\//.test(src))
+<section class="band disb" aria-labelledby="dis-h">
+  <details class="mapw dis" id="dis">
+    <summary class="mbar" cw-action="disasm#open">
+      <h2 id="dis-h">{{ t('Disassembly', 'Disassembly') }}</h2>
+      <span class="mhint">{{ t('PE, ELF and Mach-O · x86 and AArch64 · loads when opened', 'PE, ELF ve Mach-O · x86 ve AArch64 · açılınca yüklenir') }}</span>
+    </summary>
+    <div class="dbar">
+      <label for="dis-fn">{{ t('Function', 'Fonksiyon') }}</label>
+      <select id="dis-fn" cw-on-change="disasm#fn" disabled></select>
+      <span class="darch" id="dis-arch"></span>
+    </div>
+    <p class="vnote">{{ t('Instructions decoded in a straight line from the entry point or a named function, never run. Decoding stops at a return, a jump out of the function, a trap or 256 instructions. Click a line to select its bytes in the hex view.', 'Giriş noktasından ya da adı olan bir fonksiyondan düz bir çizgide çözülen komutlar; kod hiç çalıştırılmaz. Çözme bir dönüşte, fonksiyondan çıkan bir atlamada, bir tuzak komutunda ya da 256 komutta durur. Bir satıra tıklayınca byte’ları hex görünümünde seçilir.') }}</p>
+    <div class="dlst" id="dis-l" aria-live="polite" cw-action="disasm#pick" cw-on-keydown="disasm#keys"></div>
+  </details>
+</section>
+@end

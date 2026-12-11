@@ -1,0 +1,58 @@
+
+aarch64.elf:	file format elf64-littleaarch64
+
+Disassembly of section .text:
+
+0000000000210178 <mix>:
+  210178:      	cmp	w0, #0x1
+  21017c:      	b.lt	0x2101a4 <mix+0x2c>
+  210180:      	mov	w9, wzr
+  210184:      	mov	w8, wzr
+  210188:      	mov	w10, w0
+  21018c:      	eor	w11, w9, w8, asr #3
+  210190:      	subs	w10, w10, #0x1
+  210194:      	add	w9, w9, w1
+  210198:      	add	w8, w11, w8
+  21019c:      	b.ne	0x21018c <mix+0x14>
+  2101a0:      	b	0x2101a8 <mix+0x30>
+  2101a4:      	mov	w8, wzr
+  2101a8:      	sub	w8, w8, w0
+  2101ac:      	add	w0, w8, w0, lsl #3
+  2101b0:      	ret
+
+00000000002101b4 <sum>:
+  2101b4:      	cmp	x1, #0x1
+  2101b8:      	b.lt	0x2101e0 <sum+0x2c>
+  2101bc:      	mov	x8, xzr
+  2101c0:      	ldr	w9, [x0], #0x4
+  2101c4:      	cmp	w9, #0x0
+  2101c8:      	cneg	w9, w9, mi
+  2101cc:      	subs	x1, x1, #0x1
+  2101d0:      	add	x8, x8, x9
+  2101d4:      	b.ne	0x2101c0 <sum+0xc>
+  2101d8:      	mov	x0, x8
+  2101dc:      	ret
+  2101e0:      	mov	x8, xzr
+  2101e4:      	mov	x0, x8
+  2101e8:      	ret
+
+00000000002101ec <start>:
+  2101ec:      	stp	x29, x30, [sp, #-0x20]!
+  2101f0:      	mov	w0, #0x9                // =9
+  2101f4:      	mov	w1, #0x3                // =3
+  2101f8:      	str	x19, [sp, #0x10]
+  2101fc:      	mov	x29, sp
+  210200:      	bl	0x210178 <mix>
+  210204:      	adrp	x19, 0x220000 <start+0xfe14>
+  210208:      	mov	w1, #0x8                // =8
+  21020c:      	str	w0, [x19, #0x238]
+  210210:      	nop
+  210214:      	adr	x0, 0x200158 <data>
+  210218:      	bl	0x2101b4 <sum>
+  21021c:      	ldr	w8, [x19, #0x238]
+  210220:      	add	w8, w8, w0
+  210224:      	str	w8, [x19, #0x238]
+  210228:      	ldr	w0, [x19, #0x238]
+  21022c:      	ldr	x19, [sp, #0x10]
+  210230:      	ldp	x29, x30, [sp], #0x20
+  210234:      	ret

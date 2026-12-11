@@ -7,9 +7,10 @@
   "type": "module",
   "scripts": {
     "build:wasm": "cargo build --manifest-path wasm/Cargo.toml --release --target wasm32-unknown-unknown",
-    "build": "bun run build:wasm && bun scripts/build.ts",
+    "build:disasm": "cargo build --manifest-path wasm/disasm/Cargo.toml --release --target wasm32-unknown-unknown --target-dir wasm/target",
+    "build": "bun run build:wasm && bun run build:disasm && bun scripts/build.ts",
     "preview": "bun run build && bun src/server/main.ts",
-    "test": "cargo test --manifest-path wasm/Cargo.toml -q && bun run build:wasm && bun test",
+    "test": "cargo test --manifest-path wasm/Cargo.toml -q && bun run build:wasm && bun run build:disasm && bun test",
     "typecheck": "tsc --noEmit",
     "start": "bun src/server/main.ts"
   },

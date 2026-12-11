@@ -20,6 +20,7 @@ start({
     compare: () => import('./actions/compare'),
     viz: () => import('./actions/viz'),
     preset: () => import('./actions/preset'),
+    disasm: () => import('./actions/disasm'),
   },
 });
 
