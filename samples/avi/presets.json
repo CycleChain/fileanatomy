@@ -1,0 +1,6 @@
+[
+  {"id": "sample", "file": "sample.avi", "en": "MJPEG + PCM", "tr": "MJPEG + PCM"},
+  {"id": "mjpeg-video", "file": "presets/mjpeg-video.avi", "en": "MJPEG video only", "tr": "Yalnızca MJPEG video", "note_en": "One stream list (vids, MJPG); movi holds only 00dc chunks.", "note_tr": "Tek akış listesi (vids, MJPG); movi yalnızca 00dc parçaları taşır."},
+  {"id": "raw-video", "file": "presets/raw-video.avi", "en": "Uncompressed RGB", "tr": "Sıkıştırmasız RGB", "note_en": "BITMAPINFOHEADER with compression 0 and 24 bits per pixel; each 00dc chunk in movi is one raw 8×8 BGR frame of 192 bytes.", "note_tr": "Sıkıştırması 0 ve piksel başına 24 bitli BITMAPINFOHEADER; movi’deki her 00dc parçası 192 byte’lık ham bir 8×8 BGR karedir."},
+  {"id": "pcm-audio", "file": "presets/pcm-audio.avi", "en": "PCM audio only", "tr": "Yalnızca PCM ses", "note_en": "One stream list (auds) with a WAVEFORMATEX; movi holds 00wb chunks.", "note_tr": "WAVEFORMATEX’li tek akış listesi (auds); movi 00wb parçaları taşır."}
+]

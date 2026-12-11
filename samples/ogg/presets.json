@@ -1,0 +1,6 @@
+[
+  {"id": "sample", "file": "sample.opus", "en": "Opus mono", "tr": "Opus mono"},
+  {"id": "opus-stereo", "file": "presets/opus-stereo.opus", "en": "Opus stereo", "tr": "Opus stereo", "note_en": "The same three pages (BOS with OpusHead, OpusTags, audio with EOS), but OpusHead says 2 channels and the TOC bytes of the packets carry the stereo flag.", "note_tr": "Aynı üç sayfa (OpusHead’li BOS, OpusTags, EOS’lu ses), ama OpusHead 2 kanal der ve paketlerin TOC byte’larında stereo bayrağı açıktır."},
+  {"id": "vorbis", "file": "presets/vorbis.ogg", "en": "Vorbis", "tr": "Vorbis", "note_en": "A Vorbis stream: identification header (rates, block sizes), comment header and the large setup header with codebooks, then audio packets.", "note_tr": "Bir Vorbis akışı: kimlik başlığı (hızlar, blok boyutları), yorum başlığı ve kod kitaplı büyük kurulum başlığı, ardından ses paketleri."},
+  {"id": "flac", "file": "presets/flac.oga", "en": "FLAC in Ogg", "tr": "Ogg içinde FLAC", "note_en": "The first packet starts with 0x7F \"FLAC\" and wraps the STREAMINFO block; later packets are native FLAC frames.", "note_tr": "İlk paket 0x7F \"FLAC\" ile başlar ve STREAMINFO bloğunu sarar; sonraki paketler yerel FLAC çerçeveleridir."}
+]

@@ -1,0 +1,6 @@
+[
+  {"id": "sample", "file": "sample.webm", "en": "VP8 + Opus", "tr": "VP8 + Opus"},
+  {"id": "vp9", "file": "presets/vp9.webm", "en": "VP9 video", "tr": "VP9 video", "note_en": "One V_VP9 track; the second SimpleBlock is not a keyframe (flags 0x00).", "note_tr": "Tek V_VP9 izi; ikinci SimpleBlock anahtar kare değildir (bayraklar 0x00)."},
+  {"id": "opus-audio", "file": "presets/opus-audio.webm", "en": "Opus audio only", "tr": "Yalnızca Opus ses", "note_en": "One A_OPUS track with CodecDelay and SeekPreRoll; no video element.", "note_tr": "CodecDelay ve SeekPreRoll’lu tek A_OPUS izi; video öğesi yok."},
+  {"id": "cues-front", "file": "presets/cues-front.webm", "en": "Cues before clusters", "tr": "Kümelerden önce Cues", "note_en": "Space reserved by the muxer lets Cues sit before the Cluster, followed by a Void for the unused room.", "note_tr": "Çoklayıcının ayırdığı alan sayesinde Cues, Cluster’dan önce durur; kullanılmayan alan için ardından bir Void gelir."}
+]

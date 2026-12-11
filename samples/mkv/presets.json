@@ -1,0 +1,6 @@
+[
+  {"id": "sample", "file": "sample.mkv", "en": "MJPEG video", "tr": "MJPEG video"},
+  {"id": "subtitles", "file": "presets/subtitles.mkv", "en": "Video + subtitles", "tr": "Video + altyazı", "note_en": "A second TrackEntry (S_TEXT/UTF8); the subtitle is a BlockGroup with a Block and a BlockDuration instead of a SimpleBlock.", "note_tr": "İkinci bir TrackEntry (S_TEXT/UTF8); altyazı SimpleBlock yerine Block ve BlockDuration taşıyan bir BlockGroup’tur."},
+  {"id": "opus-audio", "file": "presets/opus-audio.mka", "en": "Opus audio", "tr": "Opus ses", "note_en": "An audio-only file: the track has an Audio element and CodecPrivate holds the OpusHead.", "note_tr": "Yalnızca ses dosyası: izde Audio öğesi var ve CodecPrivate OpusHead’i taşır."},
+  {"id": "flac-audio", "file": "presets/flac-audio.mka", "en": "FLAC audio", "tr": "FLAC ses", "note_en": "A_FLAC: CodecPrivate holds the fLaC signature and STREAMINFO; each SimpleBlock is one FLAC frame.", "note_tr": "A_FLAC: CodecPrivate fLaC imzasını ve STREAMINFO’yu taşır; her SimpleBlock bir FLAC çerçevesidir."}
+]
