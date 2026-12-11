@@ -41,6 +41,7 @@ import { msi, msiMatch } from './msi';
 import { obj, objMatch } from './obj';
 import { gltf, gltfMatch } from './gltf';
 import { fbx, fbxMatch } from './fbx';
+import { blend, blendMatch } from './blend';
 
 export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security' | 'models';
 
@@ -300,6 +301,11 @@ export const FORMATS: Format[] = [
     key: 'fbx', name: 'FBX', category: 'models', match: fbxMatch, parser: fbx, sample: 'fbx/sample.fbx', exts: ['fbx'], mime: 'application/vnd.autodesk.fbx',
     summary: (t) => t('Binary FBX: the Kaydara header and version, then the node tree. Every node record maps its end offset, property count, property list length and name, each typed property (int, float, double, string, raw, and arrays with their zlib sizes) and its child records with the null record that closes them. Versions 7500 and later use 64-bit record fields.', 'İkili FBX: Kaydara başlığı ve sürümü, ardından düğüm ağacı. Her düğüm kaydı bitiş konumunu, özellik sayısını, özellik listesi uzunluğunu ve adını, her türlü özelliği (int, float, double, dize, ham ve zlib boyutlarıyla diziler) ve alt kayıtlarını onları kapatan boş kayıtla eşler. 7500 ve sonraki sürümler 64 bit kayıt alanları kullanır.'),
     sampleNote: (t) => t('Sample: a cube with one material as FBX 7.4 (15 180 bytes), exported from Blender for this project.', 'Örnek: bir malzemeli küp, FBX 7.4 (15 180 byte); bu proje için Blender’dan dışa aktarıldı.'),
+  },
+  {
+    key: 'blend', name: 'Blender', category: 'models', match: blendMatch, parser: blend, sample: 'blend/sample.blend', exts: ['blend'], mime: 'application/x-blender',
+    summary: (t) => t('Uncompressed .blend file: the header (old 12-byte or Blender 4.1+ 17-byte), then every file block with its code, SDNA index, old address, length and count. The DNA1 catalogue is decoded, so each block is named by its struct type, and datablocks by their ID name (OB, ME, MA...).', 'Sıkıştırılmamış .blend dosyası: başlık (eski 12 byte’lık ya da Blender 4.1+ 17 byte’lık), ardından kodu, SDNA dizini, eski adresi, uzunluğu ve sayısıyla her dosya bloğu. DNA1 kataloğu çözülür; böylece her blok yapı türüyle, veri blokları da ID adlarıyla (OB, ME, MA...) adlandırılır.'),
+    sampleNote: (t) => t('Sample: a cube object, its mesh and one material written from Blender 5.2 without compression (164 413 bytes, mostly the DNA1 catalogue).', 'Örnek: bir küp nesnesi, ağı ve bir malzemesi; Blender 5.2’den sıkıştırmadan yazıldı (164 413 byte, çoğu DNA1 kataloğu).'),
   },
 ];
 

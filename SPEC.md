@@ -714,3 +714,17 @@ Mapped structures:
 Limits:
 - ASCII FBX is not recognised; zlib arrays are not inflated.
 - At most 50 000 nodes, 10 000 properties per node and 32 levels are mapped.
+
+### Blender
+
+Specification: [Blender developer docs: blend file](https://developer.blender.org/docs/features/core/blend_file/)
+
+Mapped structures:
+- Header: magic, pointer size and byte order (12-byte) or header size, format version and version (17-byte)
+- Block headers: code, length, old address, SDNA index (with the struct name), count; 20, 24 or 32 bytes
+- Block data named by struct type; datablocks grouped under their ID name, DATA blocks under their owner
+- DNA1: names, types, type lengths and structs decoded to find struct names and the ID.name offset; REND frame range and scene, TEST thumbnail size
+
+Limits:
+- Compressed files (zstd or gzip) are not recognised.
+- Struct fields inside blocks are not mapped one by one; at most 50 000 blocks.
