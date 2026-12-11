@@ -117,7 +117,7 @@ describe('PE traits', () => {
   test('no packer, .NET or signature traits on the plain presets', async () => {
     for (const p of await loadPresets('pe')) {
       const m = parse(await load(`pe/${p.file}`), 'en');
-      expect((m.traits ?? []).filter((x) => x.kind !== 'compiler' && x.kind !== 'linker')).toEqual([]);
+      expect((m.traits ?? []).filter((x) => x.kind !== 'compiler' && x.kind !== 'linker' && x.kind !== 'overlay')).toEqual([]); // hello.exe carries a deliberate 16-byte overlay
     }
   });
 
