@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "sample.ico", "en": "BMP + PNG icon", "tr": "BMP + PNG simge" },
+  { "id": "two-sizes", "file": "presets/two-sizes.ico", "en": "Two BMP sizes", "tr": "İki BMP boyutu",
+    "note_en": "The directory lists two entries, 8×8 and 4×4; each points to its own DIB header, colour pixels and AND mask.",
+    "note_tr": "Dizin 8×8 ve 4×4 olmak üzere iki kayıt listeler; her biri kendi DIB başlığını, renk piksellerini ve AND maskesini gösterir." },
+  { "id": "png-icon", "file": "presets/png-icon.ico", "en": "PNG only", "tr": "Yalnızca PNG",
+    "note_en": "One entry whose image is a complete PNG file instead of a DIB, as Windows Vista and later allow; it has no AND mask. 115 bytes.",
+    "note_tr": "Görüntüsü DIB yerine eksiksiz bir PNG dosyası olan tek kayıt (Windows Vista ve sonrası izin verir); AND maskesi yok. 115 byte." },
+  { "id": "cursor", "file": "presets/cursor.cur", "en": "Cursor (.cur)", "tr": "İmleç (.cur)",
+    "note_en": "Type 2 in the directory header; the entry’s planes and bit depth fields become the hotspot X and Y.",
+    "note_tr": "Dizin başlığında tür 2; kaydın düzlem ve bit derinliği alanları etkin nokta X ve Y olur." }
+]

@@ -221,6 +221,10 @@ export function jpeg(b: Uint8Array, B: Builder) {
         const head: number[] = [];
         for (let k = q + 1; head.length < 8 && k + (pq ? 2 : 1) <= z; k += pq ? 2 : 1) head.push(pq ? r.u16(k) : b[k]!);
         B.add(q, 1, 'hdr', t('Precision / table id', 'Hassasiyet / tablo no'), `${pq ? 16 : 8} bit · ${t('table', 'tablo')} ${b[q]! & 15}`, t('High nibble: 0 for 8-bit, 1 for 16-bit values. Low nibble: destination 0–3.', 'Üst dörtlü: 8 bit için 0, 16 bit için 1. Alt dörtlü: hedef 0–3.'));
+        B.bits([
+          { at: 4, w: 4, name: 'Pq', desc: t('Precision of the table values.', 'Tablo değerlerinin hassasiyeti.'), vals: { 0: '8 bit', 1: '16 bit' } },
+          { at: 0, w: 4, name: 'Tq', desc: t('Destination the table is stored in (0–3).', 'Tablonun saklandığı hedef (0–3).') },
+        ]);
         // clamped to the segment so a short length cannot swallow the next marker
         B.add(q + 1, Math.min(n, z - q - 1), 'dat', t('Quantization table', 'Niceleme tablosu'), head.join(' ') + ' …', t('64 coefficients in zig-zag order.', 'Zikzak sırasında 64 katsayı.'));
         q += 1 + n;
@@ -231,6 +235,10 @@ export function jpeg(b: Uint8Array, B: Builder) {
         let sum = 0;
         for (let k = 1; k <= 16; k++) sum += b[q + k]!;
         B.add(q, 1, 'hdr', t('Class / table id', 'Sınıf / tablo no'), `${b[q]! >> 4 ? 'AC' : 'DC'} · ${t('table', 'tablo')} ${b[q]! & 15}`, t('High nibble: 0 DC, 1 AC. Low nibble: destination 0–3.', 'Üst dörtlü: 0 DC, 1 AC. Alt dörtlü: hedef 0–3.'));
+        B.bits([
+          { at: 4, w: 4, name: 'Tc', desc: t('Table class.', 'Tablo sınıfı.'), vals: { 0: 'DC', 1: 'AC' } },
+          { at: 0, w: 4, name: 'Th', desc: t('Destination the table is stored in (0–3).', 'Tablonun saklandığı hedef (0–3).') },
+        ]);
         B.add(q + 1, 16, 'len', t('Code counts', 'Kod sayıları'), Array.from(b.subarray(q + 1, q + 17)).join(' '), t('Number of codes of each length 1 to 16 bits.', '1’den 16 bite kadar her uzunluktaki kod sayısı.'));
         if (sum) B.add(q + 17, Math.min(sum, z - q - 17), 'dat', t('Symbols', 'Semboller'), sum + t(' symbols', ' sembol'), t('Values assigned to the codes, shortest code first.', 'Kodlara atanan değerler; en kısa kod önce.'));
         q += 17 + sum;
@@ -244,6 +252,12 @@ export function jpeg(b: Uint8Array, B: Builder) {
       ]);
       for (let i = 0, q = d + 6; i < Number(v.n) && q + 3 <= z; i++, q += 3) {
         B.add(q, 3, 'hdr', t('Component ', 'Bileşen ') + b[q], t(`sampling ${b[q + 1]! >> 4}×${b[q + 1]! & 15} · table ${b[q + 2]}`, `örnekleme ${b[q + 1]! >> 4}×${b[q + 1]! & 15} · tablo ${b[q + 2]}`), t('Component id, horizontal×vertical sampling factors, quantization table.', 'Bileşen no, yatay×dikey örnekleme katsayıları, niceleme tablosu.'));
+        B.bits([
+          { at: 16, w: 8, name: 'C', desc: t('Component identifier.', 'Bileşen tanımlayıcısı.') },
+          { at: 12, w: 4, name: 'H', desc: t('Horizontal sampling factor (1–4).', 'Yatay örnekleme katsayısı (1–4).') },
+          { at: 8, w: 4, name: 'V', desc: t('Vertical sampling factor (1–4).', 'Dikey örnekleme katsayısı (1–4).') },
+          { at: 0, w: 8, name: 'Tq', desc: t('Quantization table used by this component.', 'Bu bileşenin kullandığı niceleme tablosu.') },
+        ], false);
       }
     } else if (m === 0xda && d < z) {
       const ns = b[d]!;
@@ -251,11 +265,20 @@ export function jpeg(b: Uint8Array, B: Builder) {
       let q = d + 1;
       for (let i = 0; i < ns && q + 2 <= z; i++, q += 2) {
         B.add(q, 2, 'hdr', t('Component ', 'Bileşen ') + b[q], `DC ${b[q + 1]! >> 4} · AC ${b[q + 1]! & 15}`, t('Component id and its DC/AC Huffman table numbers.', 'Bileşen no ve DC/AC Huffman tablo numaraları.'));
+        B.bits([
+          { at: 8, w: 8, name: 'Cs', desc: t('Component identifier, as in the frame header.', 'Çerçeve başlığındaki bileşen tanımlayıcısı.') },
+          { at: 4, w: 4, name: 'Td', desc: t('DC Huffman table.', 'DC Huffman tablosu.') },
+          { at: 0, w: 4, name: 'Ta', desc: t('AC Huffman table.', 'AC Huffman tablosu.') },
+        ], false);
       }
       if (q + 3 <= z) {
         B.add(q, 1, 'hdr', t('Spectral start', 'Spektral başlangıç'), b[q]);
         B.add(q + 1, 1, 'hdr', t('Spectral end', 'Spektral bitiş'), b[q + 1], t('63 for a baseline scan; smaller ranges mean a progressive scan.', 'Temel taramada 63; daha dar aralık aşamalı tarama demektir.'));
         B.add(q + 2, 1, 'hdr', t('Successive approximation', 'Ardışık yaklaşım'), `Ah ${b[q + 2]! >> 4} · Al ${b[q + 2]! & 15}`);
+        B.bits([
+          { at: 4, w: 4, name: 'Ah', desc: t('Bit position of the previous pass; 0 in the first scan of a band.', 'Önceki geçişin bit konumu; bir bandın ilk taramasında 0.') },
+          { at: 0, w: 4, name: 'Al', desc: t('Point transform: the coefficients are shifted right by this many bits in this pass.', 'Nokta dönüşümü: bu geçişte katsayılar bu kadar bit sağa kaydırılır.') },
+        ]);
       }
     } else if (m === 0xdd && d + 2 <= z) {
       B.add(d, 2, 'hdr', t('Restart interval', 'Yeniden başlatma aralığı'), r.u16(d) + ' MCU');
@@ -283,6 +306,8 @@ export function jpeg(b: Uint8Array, B: Builder) {
       p = q;
     }
   }
+  // out of bytes before EOI (a segment or the scan reaches the end); stray bytes mid-file are not truncation
+  if (!eoi && p + 4 > len) B.short(Math.min(p, len));
   if (eoi && p < len) {
     B.group(t('Trailing data', 'Sondaki veri'));
     B.add(p, len - p, 'dat', t('Data after EOI', 'EOI sonrası veri'), by(len - p), t('Bytes after the end-of-image marker: often an appended preview (MPF) or a video (motion photo).', 'Görüntü sonu işaretçisinden sonraki byte’lar: çoğu zaman eklenmiş önizleme (MPF) ya da video (hareketli fotoğraf).'));

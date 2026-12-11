@@ -1,0 +1,15 @@
+[
+  { "id": "sample", "file": "sample.png", "en": "RGB + text", "tr": "RGB + metin" },
+  { "id": "palette", "file": "presets/palette.png", "en": "Palette (PLTE)", "tr": "Paletli (PLTE)",
+    "note_en": "Colour type 3 sets the palette bit: a PLTE chunk with 4 RGB entries sits between IHDR and IDAT, and each pixel is a 2-bit index. 104 bytes.",
+    "note_tr": "Renk tipi 3 palet bitini açar: IHDR ile IDAT arasında 4 RGB kaydı olan bir PLTE bloğu durur, her piksel 2 bitlik bir indekstir. 104 byte." },
+  { "id": "rgba", "file": "presets/rgba.png", "en": "RGBA", "tr": "RGBA",
+    "note_en": "Colour type 6 sets the colour and alpha bits: four 8-bit samples per pixel and no palette.",
+    "note_tr": "Renk tipi 6 renk ve alfa bitlerini açar: piksel başına dört 8 bitlik örnek, palet yok." },
+  { "id": "interlaced", "file": "presets/interlaced.png", "en": "Interlaced (Adam7)", "tr": "Geçmeli (Adam7)",
+    "note_en": "The IHDR interlace byte is 1: IDAT holds seven Adam7 passes, so the same 8×8 image compresses a little larger.",
+    "note_tr": "IHDR geçmeli byte’ı 1: IDAT yedi Adam7 geçişini tutar, bu yüzden aynı 8×8 görüntü biraz daha büyük sıkışır." },
+  { "id": "grey16", "file": "presets/grey16.png", "en": "16-bit greyscale", "tr": "16 bit gri tonlama",
+    "note_en": "Colour type 0 with bit depth 16: one big-endian 16-bit sample per pixel, all colour type bits clear.",
+    "note_tr": "Bit derinliği 16 olan renk tipi 0: piksel başına bir big-endian 16 bit örnek, renk tipi bitlerinin hepsi kapalı." }
+]

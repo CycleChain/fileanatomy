@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "sample.svg", "en": "Gradient drawing", "tr": "Gradyanlı çizim" },
+  { "id": "minimal", "file": "presets/minimal.svg", "en": "Minimal", "tr": "En küçük",
+    "note_en": "No XML declaration: just the <svg> root with xmlns and viewBox, one rect and the end tag. 108 bytes.",
+    "note_tr": "XML bildirimi yok: yalnızca xmlns ve viewBox’lı <svg> kökü, bir rect ve kapanış etiketi. 108 byte." },
+  { "id": "doctype", "file": "presets/doctype.svg", "en": "SVG 1.1 with DOCTYPE", "tr": "DOCTYPE’lı SVG 1.1",
+    "note_en": "An XML declaration with standalone, the SVG 1.1 DOCTYPE, and a <style> element whose CSS sits in a CDATA section.",
+    "note_tr": "standalone içeren XML bildirimi, SVG 1.1 DOCTYPE’ı ve CSS’i CDATA bölümünde duran bir <style> öğesi." },
+  { "id": "symbols", "file": "presets/symbols.svg", "en": "BOM, symbol and use", "tr": "BOM, symbol ve use",
+    "note_en": "A UTF-8 byte order mark before the root, the xlink namespace, a <symbol> in <defs> drawn twice by <use>, and a path.",
+    "note_tr": "Kökten önce UTF-8 bayt sırası işareti, xlink ad alanı, <defs> içinde <use> ile iki kez çizilen bir <symbol> ve bir yol." }
+]

@@ -45,10 +45,18 @@ export function gif(b: Uint8Array, B: Builder) {
       'Bit 7 global colour table present, bits 6–4 colour resolution − 1, bit 3 sorted, bits 2–0 table size as 2^(n+1).',
       'Bit 7 genel renk tablosu var, bit 6–4 renk çözünürlüğü − 1, bit 3 sıralı, bit 2–0 tablo boyutu 2^(n+1).',
     )],
+  ]);
+  if (v._end === 11) B.bits([
+    { at: 7, name: t('Global colour table', 'Genel renk tablosu'), desc: t('A global colour table follows this descriptor.', 'Bu tanımlayıcının ardından genel renk tablosu gelir.') },
+    { at: 4, w: 3, name: t('Colour resolution', 'Renk çözünürlüğü'), desc: t('Bits per primary colour of the source, minus 1.', 'Kaynağın ana renk başına bit sayısı eksi 1.') },
+    { at: 3, name: t('Sorted', 'Sıralı'), desc: t('The global table is sorted by decreasing importance.', 'Genel tablo azalan önem sırasına göre dizilmiş.') },
+    { at: 0, w: 3, name: t('Table size', 'Tablo boyutu'), desc: t('The table holds 2^(n+1) colours.', 'Tablo 2^(n+1) renk tutar.') },
+  ]);
+  const v2 = seq(r, B, v._end, [
     ['bg', 1, 'hdr', t('Background colour index', 'Arka plan renk indeksi'), String],
     ['ar', 1, 'hdr', t('Pixel aspect ratio', 'Piksel en-boy oranı'), (x) => (x ? ((Number(x) + 15) / 64).toFixed(3) : t('0 · not given', '0 · belirtilmemiş')), t('If non-zero, aspect = (value + 15) / 64.', 'Sıfır değilse oran = (değer + 15) / 64.')],
   ]);
-  if (v._end < 13) return;
+  if (v2._end < 13) return B.short(len);
   let p = colourTable(13, Number(v.f), false);
   let img = 0;
   for (let k = 0; k < MAX_BLOCKS && p < len; k++) {
@@ -77,9 +85,16 @@ export function gif(b: Uint8Array, B: Builder) {
           'Bit 7 yerel renk tablosu, bit 6 geçmeli, bit 5 sıralı, bit 2–0 tablo boyutu.',
         )],
       ]);
-      if (d._end < p + 10) return;
+      if (d._end < p + 10) return B.short(len);
+      // bits 4–3 are reserved
+      B.bits([
+        { at: 7, name: t('Local colour table', 'Yerel renk tablosu'), desc: t('A local colour table follows; it replaces the global one for this image.', 'Ardından yerel renk tablosu gelir; bu görüntü için genel tablonun yerini alır.') },
+        { at: 6, name: t('Interlaced', 'Geçmeli'), desc: t('Rows are stored in four passes: every 8th row, then the 4th, 2nd and the rest.', 'Satırlar dört geçişte saklanır: her 8. satır, sonra 4., 2. ve kalanlar.') },
+        { at: 5, name: t('Sorted', 'Sıralı'), desc: t('The local table is sorted by decreasing importance.', 'Yerel tablo azalan önem sırasına göre dizilmiş.') },
+        { at: 0, w: 3, name: t('Table size', 'Tablo boyutu'), desc: t('The local table holds 2^(n+1) colours.', 'Yerel tablo 2^(n+1) renk tutar.') },
+      ]);
       p = colourTable(p + 10, Number(d.f), true);
-      if (p >= len) return;
+      if (p >= len) return B.short(len);
       B.group(t(`Image #${img} data`, `Görüntü #${img} verisi`));
       B.add(p, 1, 'hdr', t('LZW minimum code size', 'LZW en küçük kod boyu'), b[p]! + ' bit', t('Initial LZW code width minus one; usually the colour depth.', 'Başlangıç LZW kod genişliğinin bir eksiği; çoğunlukla renk derinliği.'));
       const s = subBlocks(b, p + 1);
@@ -87,7 +102,7 @@ export function gif(b: Uint8Array, B: Builder) {
         'Compressed pixel indexes, split into sub-blocks of up to 255 bytes, each led by its size byte.',
         'Sıkıştırılmış piksel indeksleri; her biri boyut byte’ıyla başlayan en fazla 255 byte’lık alt bloklara bölünür.',
       ));
-      if (!s.term) return;
+      if (!s.term) return B.short(len);
       p = terminator(s.end);
       continue;
     }
@@ -109,11 +124,19 @@ export function gif(b: Uint8Array, B: Builder) {
           'Bits 4–2 disposal method (1 keep, 2 restore background, 3 restore previous), bit 1 wait for input, bit 0 transparent colour set.',
           'Bit 4–2 atma yöntemi (1 bırak, 2 arka planı geri yükle, 3 öncekini geri yükle), bit 1 kullanıcı girdisi bekle, bit 0 saydam renk var.',
         )],
+      ]);
+      // bits 7–5 are reserved
+      if (b[p + 2] === 4 && p + 4 <= len) B.bits([
+        { at: 2, w: 3, name: t('Disposal method', 'Atma yöntemi'), desc: t('What happens to the frame before the next one is drawn.', 'Sonraki kare çizilmeden önce bu kareye ne olacağı.'), vals: { 0: t('not specified', 'belirtilmemiş'), 1: t('keep', 'bırak'), 2: t('restore background', 'arka planı geri yükle'), 3: t('restore previous', 'öncekini geri yükle') } },
+        { at: 1, name: t('User input', 'Kullanıcı girdisi'), desc: t('Wait for user input before going on.', 'Devam etmeden önce kullanıcı girdisi bekle.') },
+        { at: 0, name: t('Transparent colour', 'Saydam renk'), desc: t('The transparent colour index field is in use.', 'Saydam renk indeksi alanı kullanılıyor.') },
+      ]);
+      if (b[p + 2] === 4) seq(r, B, p + 4, [
         ['dl', 2, 'hdr', t('Delay', 'Gecikme'), (x) => Number(x) * 10 + ' ms', t('Time to wait before the next frame, in 1/100 s.', 'Sonraki kareden önce beklenecek süre; 1/100 s biriminde.')],
         ['ti', 1, 'hdr', t('Transparent colour index', 'Saydam renk indeksi'), String],
       ]);
       if (b[p + 2] === 4 && s.end > p + 7) B.add(p + 7, s.end - p - 7, 'dat', t('Extra sub-blocks', 'Fazla alt bloklar'), by(s.end - p - 7));
-      if (!s.term) return;
+      if (!s.term) return B.short(len);
       p = terminator(s.end);
     } else if (label === 0xff && p + 14 <= len && b[p + 2] === 11) {
       const app = r.str(p + 3, 11);
@@ -132,7 +155,7 @@ export function gif(b: Uint8Array, B: Builder) {
       }
       const s = subBlocks(b, q);
       if (s.end > q) B.add(q, s.end - q, 'dat', t('Application data', 'Uygulama verisi'), `${by(s.data)} · ${s.count} ${t('sub-blocks', 'alt blok')}`, app.startsWith('XMP') ? t('XMP metadata packet.', 'XMP meta veri paketi.') : '');
-      if (!s.term) return;
+      if (!s.term) return B.short(len);
       p = terminator(s.end);
     } else {
       const name = label === 0xfe ? t('Comment extension', 'Yorum uzantısı') : label === 0x01 ? t('Plain text extension', 'Düz metin uzantısı') : t('Extension ', 'Uzantı ') + hx(label);
@@ -144,8 +167,10 @@ export function gif(b: Uint8Array, B: Builder) {
         if (label === 0xfe) B.add(p + 2, s.end - p - 2, 'str', t('Comment', 'Yorum'), r.str(p + 3, Math.min(b[p + 2]!, 160)), t('Free text in sub-blocks; ignored by decoders.', 'Alt bloklardaki serbest metin; çözücüler yok sayar.'));
         else B.add(p + 2, s.end - p - 2, 'dat', t('Data sub-blocks', 'Veri alt blokları'), `${by(s.data)} · ${s.count} ${t('sub-blocks', 'alt blok')}`);
       }
-      if (!s.term) return;
+      if (!s.term) return B.short(len);
       p = terminator(s.end);
     }
   }
+  // the blocks ran to the end of the file without the 0x3B trailer
+  if (p >= len) B.short(len);
 }

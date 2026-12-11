@@ -1,0 +1,18 @@
+[
+  { "id": "sample", "file": "sample.tga", "en": "RLE + TGA 2.0 footer", "tr": "RLE + TGA 2.0 alt bilgisi" },
+  { "id": "truecolor", "file": "presets/truecolor.tga", "en": "Uncompressed true-colour", "tr": "Sıkıştırmasız gerçek renk",
+    "note_en": "Image type 2: an 18-byte header, then 8×8 pixels of 3 bytes (B, G, R) with no packets and no footer.",
+    "note_tr": "Görüntü türü 2: 18 byte’lık başlık, ardından paketsiz ve alt bilgisiz 3 byte’lık (B, G, R) 8×8 piksel." },
+  { "id": "rle", "file": "presets/rle.tga", "en": "RLE true-colour", "tr": "RLE gerçek renk",
+    "note_en": "Image type 10: the same pixels as run-length packets, each led by a byte whose bit 7 says run or raw. 50 bytes.",
+    "note_tr": "Görüntü türü 10: aynı pikseller run-length paketleri olarak; her paketi 7. biti tekrar ya da ham olduğunu söyleyen bir byte açar. 50 byte." },
+  { "id": "palette", "file": "presets/palette.tga", "en": "Colour-mapped", "tr": "Paletli",
+    "note_en": "Image type 1 with colour map type 1: a colour map follows the header and each pixel is a 1-byte index into it.",
+    "note_tr": "Palet türü 1 olan görüntü türü 1: başlığın ardından palet gelir ve her piksel ona 1 byte’lık bir indekstir." },
+  { "id": "grey", "file": "presets/grey.tga", "en": "Greyscale", "tr": "Gri tonlama",
+    "note_en": "Image type 3: one byte per pixel and no colour map.",
+    "note_tr": "Görüntü türü 3: piksel başına bir byte, palet yok." },
+  { "id": "alpha", "file": "presets/alpha.tga", "en": "32-bit with alpha", "tr": "32 bit alfalı",
+    "note_en": "Pixel depth 32, and the image descriptor’s low 4 bits say 8 alpha bits; bit 5 marks top-to-bottom rows.",
+    "note_tr": "Piksel derinliği 32; görüntü tanımlayıcının alt 4 biti 8 alfa biti der, 5. bit satırların yukarıdan aşağı olduğunu işaretler." }
+]

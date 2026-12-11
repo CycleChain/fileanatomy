@@ -50,12 +50,24 @@ export function png(b: Uint8Array, B: Builder) {
     B.group(t(`${type} chunk`, `${type} bloğu`));
     B.add(p, 4, 'len', t('Length', 'Uzunluk'), by(L), t('Length of the data field (big-endian). Excludes the type and CRC.', 'Veri alanının uzunluğu (big-endian). Tür ve CRC alanlarını kapsamaz.'));
     B.add(p + 4, 4, 'hdr', t('Chunk type', 'Blok türü'), type, (CH[type] ?? t('A chunk type this site does not describe yet.', 'Bu sitede henüz açıklaması olmayan blok türü.')) + caseNote(type, t));
+    // bit 5 of each type letter (lower case = 1); the type is read as a big-endian u32
+    B.bits([
+      { at: 29, name: t('Ancillary', 'Yardımcı'), desc: t('Lower-case first letter: a decoder may skip this chunk. Upper case: critical, needed to show the image.', 'İlk harf küçük: çözücü bu bloğu atlayabilir. Büyük: kritik, görüntüyü göstermek için gerekir.') },
+      { at: 21, name: t('Private', 'Özel'), desc: t('Lower-case second letter: a private, unregistered chunk type.', 'İkinci harf küçük: kayıtlı olmayan özel blok türü.') },
+      { at: 13, name: t('Reserved', 'Ayrılmış'), desc: t('Third letter must be upper case (0) in this version of PNG.', 'PNG’nin bu sürümünde üçüncü harf büyük (0) olmalı.') },
+      { at: 5, name: t('Safe to copy', 'Kopyalanabilir'), desc: t('Lower-case fourth letter: editors that do not know the chunk may copy it unchanged after changing critical chunks.', 'Dördüncü harf küçük: bloğu tanımayan düzenleyiciler kritik blokları değiştirdikten sonra onu olduğu gibi kopyalayabilir.') },
+    ], false);
     if (type === 'IHDR' && L >= 13 && d + 13 <= b.length) {
       const ct = b[d + 9]!;
       B.add(d, 4, 'hdr', t('Width', 'Genişlik'), r.u32(d) + ' px');
       B.add(d + 4, 4, 'hdr', t('Height', 'Yükseklik'), r.u32(d + 4) + ' px');
       B.add(d + 8, 1, 'hdr', t('Bit depth', 'Bit derinliği'), b[d + 8], t('Bits per channel or palette index.', 'Kanal ya da palet indeksi başına bit.'));
       B.add(d + 9, 1, 'hdr', t('Colour type', 'Renk tipi'), ct + ' · ' + (colorTypes(t)[ct] ?? t('invalid', 'geçersiz')), t('Bit 0 means palette, bit 1 colour, bit 2 alpha channel.', 'Bit 0 palet, bit 1 renk, bit 2 alfa kanalı demektir.'));
+      B.bits([
+        { at: 0, name: t('Palette', 'Palet'), desc: t('Pixels are indexes into the PLTE palette.', 'Pikseller PLTE paletine indekstir.') },
+        { at: 1, name: t('Colour', 'Renk'), desc: t('Pixels carry red, green and blue; clear means greyscale.', 'Pikseller kırmızı, yeşil ve mavi taşır; kapalıysa gri tonlama.') },
+        { at: 2, name: t('Alpha channel', 'Alfa kanalı'), desc: t('Each pixel has its own alpha sample.', 'Her pikselin kendi alfa örneği vardır.') },
+      ]);
       B.add(d + 10, 1, 'hdr', t('Compression method', 'Sıkıştırma yöntemi'), b[d + 10] + (b[d + 10] ? t(' · invalid', ' · geçersiz') : ' · deflate'));
       B.add(d + 11, 1, 'hdr', t('Filter method', 'Filtre yöntemi'), b[d + 11] + (b[d + 11] ? t(' · invalid', ' · geçersiz') : t(' · adaptive (5 filters per row)', ' · uyarlamalı (satır başına 5 filtre)')));
       B.add(d + 12, 1, 'hdr', t('Interlace', 'Geçmeli (interlace)'), b[d + 12] ? '1 · Adam7' : t('0 · none', '0 · yok'));

@@ -29,6 +29,8 @@ export function webp(b: Uint8Array, B: Builder) {
   B.add(4, 4, 'len', t('File size', 'Dosya boyutu'), by(riff) + (riff + 8 === b.length ? '' : t(' · differs from actual', ' · gerçek boyuttan farklı')), t('Bytes after this field: the file size minus 8.', 'Bu alandan sonraki byte sayısı: dosya boyutu eksi 8.'));
   B.add(8, 4, 'sig', t('Form type', 'Form türü'), r.str(8, 4), t('“WEBP” names the RIFF form.', '“WEBP”, RIFF formunu belirtir.'));
   const end = Math.min(b.length, 8 + riff);
+  // the RIFF size covers the whole file, so a shorter file was cut
+  if (8 + riff > b.length) B.short(b.length);
   let count = 0;
 
   const chunks = (p: number, z: number, depth: number, prefix: string) => {

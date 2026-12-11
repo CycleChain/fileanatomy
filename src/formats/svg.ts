@@ -147,6 +147,8 @@ export function svg(b: Uint8Array, B: Builder) {
     if (!empty) depth++;
     p = e;
   }
+  // the text ran out before the root element closed (or before it began): a cut file
+  if (p >= b.length && (!rootSeen || depth > 0)) B.short(b.length);
   if (p < b.length) B.add(p, b.length - p, 'dat', t('Rest of the document', 'Belgenin geri kalanı'), by(b.length - p), t(`Only the first ${MAX_TOKENS} tokens are mapped.`, `Yalnızca ilk ${MAX_TOKENS} parça gösterilir.`));
 }
 

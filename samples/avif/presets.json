@@ -1,0 +1,15 @@
+[
+  { "id": "sample", "file": "sample.avif", "en": "8-bit 4:2:0", "tr": "8 bit 4:2:0" },
+  { "id": "yuv444", "file": "presets/yuv444.avif", "en": "4:4:4", "tr": "4:4:4",
+    "note_en": "Both av1C chroma subsampling bits are 0 and the AV1 profile is High (1).",
+    "note_tr": "av1C renk alt örnekleme bitlerinin ikisi de 0 ve AV1 profili High (1)." },
+  { "id": "depth10", "file": "presets/depth10.avif", "en": "10-bit", "tr": "10 bit",
+    "note_en": "av1C sets high_bitdepth and pixi lists 10 bits for each of the three channels.",
+    "note_tr": "av1C high_bitdepth bitini açar ve pixi üç kanalın her biri için 10 bit listeler." },
+  { "id": "mono", "file": "presets/mono.avif", "en": "Monochrome", "tr": "Tek renk",
+    "note_en": "av1C sets the monochrome bit and pixi lists one channel: luma only.",
+    "note_tr": "av1C monochrome bitini açar ve pixi tek kanal listeler: yalnızca parlaklık." },
+  { "id": "alpha", "file": "presets/alpha.avif", "en": "With alpha", "tr": "Alfalı",
+    "note_en": "A second av01 item holds the alpha plane: iinf has two infe, iref links it with auxl, and ipco gains a monochrome av1C and an auxC property naming the alpha URN.",
+    "note_tr": "İkinci bir av01 öğesi alfa düzlemini tutar: iinf’te iki infe var, iref onu auxl ile bağlar, ipco tek renkli bir av1C ve alfa URN’ünü belirten bir auxC özelliği kazanır." }
+]

@@ -1,0 +1,15 @@
+[
+  { "id": "sample", "file": "sample.gif", "en": "Animated, two frames", "tr": "Animasyonlu, iki kare" },
+  { "id": "static", "file": "presets/static.gif", "en": "Still image", "tr": "Durağan görüntü",
+    "note_en": "One image with a 4-colour global table: header, screen descriptor, table, a graphic control extension, one image block and the trailer. 60 bytes.",
+    "note_tr": "4 renkli genel tablolu tek görüntü: başlık, ekran tanımlayıcısı, tablo, bir grafik kontrol uzantısı, bir görüntü bloğu ve sonlandırıcı. 60 byte." },
+  { "id": "interlaced", "file": "presets/interlaced.gif", "en": "Interlaced", "tr": "Geçmeli",
+    "note_en": "The same image with bit 6 of the image descriptor flags set: rows are stored in four interlace passes.",
+    "note_tr": "Görüntü tanımlayıcı bayraklarının 6. biti açık aynı görüntü: satırlar dört geçmeli geçişte saklanır." },
+  { "id": "animated", "file": "presets/animated.gif", "en": "Animated, looping", "tr": "Animasyonlu, döngülü",
+    "note_en": "A NETSCAPE2.0 application extension sets an endless loop; each of three frames has a graphic control extension with a 200 ms delay and disposal method 2, and frames 2 and 3 bring local colour tables.",
+    "note_tr": "NETSCAPE2.0 uygulama uzantısı sonsuz döngü koyar; üç karenin her birinde 200 ms gecikme ve 2 numaralı atma yöntemi olan bir grafik kontrol uzantısı var, 2. ve 3. kareler yerel renk tablosu getirir." },
+  { "id": "transparent", "file": "presets/transparent.gif", "en": "Transparent", "tr": "Saydam",
+    "note_en": "The graphic control extension sets the transparent colour bit and names the palette index drawn as see-through.",
+    "note_tr": "Grafik kontrol uzantısı saydam renk bitini açar ve saydam çizilen palet indeksini belirtir." }
+]

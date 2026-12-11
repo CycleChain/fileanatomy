@@ -144,6 +144,8 @@ export function bmp(b: Uint8Array, B: Builder) {
     ['r2', 2, 'hdr', t('Reserved 2', 'Ayrılmış 2'), String],
     ['off', 4, 'len', t('Pixel data offset', 'Piksel verisi ofseti'), hx, t('Where the pixel array starts, from the start of the file.', 'Piksel dizisinin dosya başından itibaren başladığı yer.')],
   ]);
+  // the header states the whole file size, so a shorter file was cut
+  if (Number(f.size ?? 0) > b.length) B.short(b.length);
   if (b.length < 18) return;
   B.group(t('DIB header', 'DIB başlığı'));
   const off = Number(f.off ?? 0);

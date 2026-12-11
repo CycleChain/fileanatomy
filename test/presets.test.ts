@@ -23,7 +23,7 @@ test('manifest entries are checked and paths cannot leave the format folder', ()
 
 test('every format with a manifest lists files that exist; formats without one have none', async () => {
   for (const f of FORMATS) await loadPresets(f.key); // throws on a bad or missing entry
-  expect(await loadPresets('png')).toEqual([]);
+  expect(await loadPresets('no-such-format')).toEqual([]);
   expect((await loadPresets('webp')).map((p) => p.id)).toEqual(['sample', 'lossy', 'lossless', 'alpha', 'animated', 'metadata']);
 });
 
@@ -86,5 +86,6 @@ test('the WebP page renders preset tabs and the compare form in both languages',
   expect(tr).toContain('data-src="../../samples/webp/sample.webp"');
   expect(tr).toContain('action="../../tr/compare/"');
   const png = FORMATS.find((x) => x.key === 'png')!;
-  expect(await formatPage('en', png, await load('png/sample.png'))).not.toContain('id="presets"');
+  // a format key with no manifest gets no preset tabs
+  expect(await formatPage('en', { ...png, key: 'no-such-format' }, await load('png/sample.png'))).not.toContain('id="presets"');
 });

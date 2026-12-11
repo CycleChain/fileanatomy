@@ -1,0 +1,18 @@
+[
+  { "id": "sample", "file": "sample.bmp", "en": "8-bit palette", "tr": "8 bit paletli" },
+  { "id": "rgb24", "file": "presets/rgb24.bmp", "en": "24-bit", "tr": "24 bit",
+    "note_en": "BITMAPINFOHEADER with 24 bits per pixel: no colour table, each pixel stored as B, G, R and rows padded to 4 bytes.",
+    "note_tr": "Piksel başına 24 bitli BITMAPINFOHEADER: renk tablosu yok, her piksel B, G, R olarak saklanır, satırlar 4 byte’a doldurulur." },
+  { "id": "mono", "file": "presets/mono.bmp", "en": "1-bit monochrome", "tr": "1 bit tek renk",
+    "note_en": "One bit per pixel and a two-entry colour table; an 8-pixel row fits in one byte, padded to 4.",
+    "note_tr": "Piksel başına bir bit ve iki kayıtlı renk tablosu; 8 piksellik satır bir byte’a sığar, 4’e doldurulur." },
+  { "id": "rgb565", "file": "presets/rgb565.bmp", "en": "16-bit RGB565", "tr": "16 bit RGB565",
+    "note_en": "BITMAPV5HEADER with BI_BITFIELDS: the red, green and blue masks 0xF800, 0x07E0 and 0x001F say where each colour sits in a 16-bit pixel.",
+    "note_tr": "BI_BITFIELDS’lı BITMAPV5HEADER: 0xF800, 0x07E0 ve 0x001F kırmızı, yeşil ve mavi maskeleri her rengin 16 bitlik pikselde nerede durduğunu söyler." },
+  { "id": "argb32", "file": "presets/argb32.bmp", "en": "32-bit with alpha", "tr": "32 bit alfalı",
+    "note_en": "BITMAPV5HEADER with an alpha mask of 0xFF000000, the sRGB colour space and 4 bytes per pixel.",
+    "note_tr": "0xFF000000 alfa maskeli, sRGB renk uzaylı ve piksel başına 4 byte’lı BITMAPV5HEADER." },
+  { "id": "rle8", "file": "presets/rle8.bmp", "en": "RLE8 compressed", "tr": "RLE8 sıkıştırmalı",
+    "note_en": "Compression 1 (BI_RLE8): a 256-entry colour table, then run-length pairs instead of padded rows; the image size field gives the compressed length.",
+    "note_tr": "Sıkıştırma 1 (BI_RLE8): 256 kayıtlı renk tablosu, ardından dolgulu satırlar yerine run-length çiftleri; görüntü boyutu alanı sıkıştırılmış uzunluğu verir." }
+]

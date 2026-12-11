@@ -29,6 +29,26 @@ const HEADER_FLAGS = { 1: 'CAPS', 2: 'HEIGHT', 4: 'WIDTH', 8: 'PITCH', 0x1000: '
 const PF_FLAGS = { 1: 'ALPHAPIXELS', 2: 'ALPHA', 4: 'FOURCC', 0x40: 'RGB', 0x200: 'YUV', 0x20000: 'LUMINANCE', 0x80000: 'BUMPDUDV' };
 const CAPS = { 8: 'COMPLEX', 0x1000: 'TEXTURE', 0x400000: 'MIPMAP' };
 const CAPS2 = { 0x200: 'CUBEMAP', 0x400: '+X', 0x800: '-X', 0x1000: '+Y', 0x2000: '-Y', 0x4000: '+Z', 0x8000: '-Z', 0x200000: 'VOLUME' };
+const BIT_DESC: Record<string, [string, string]> = {
+  CAPS: ['Required.', 'Zorunlu.'],
+  PIXELFORMAT: ['Required.', 'Zorunlu.'],
+  PITCH: ['The pitch field gives bytes per row (uncompressed).', 'Adım alanı satır başına byte verir (sıkıştırmasız).'],
+  LINEARSIZE: ['The pitch field gives the size of the top surface (compressed).', 'Adım alanı en üst yüzeyin boyutunu verir (sıkıştırılmış).'],
+  ALPHAPIXELS: ['The alpha mask is valid.', 'Alfa maskesi geçerli.'],
+  FOURCC: ['The FourCC field names the format.', 'FourCC alanı biçimi adlandırır.'],
+  RGB: ['The colour masks are valid.', 'Renk maskeleri geçerli.'],
+  COMPLEX: ['More than one surface: mipmaps, cube map or volume.', 'Birden çok yüzey: mipmap, küp haritası ya da hacim.'],
+  MIPMAP: ['Mipmap levels follow the top surface.', 'En üst yüzeyi mipmap seviyeleri izler.'],
+  TEXTURE: ['Required.', 'Zorunlu.'],
+  CUBEMAP: ['Six faces, those listed by the face bits.', 'Altı yüz; yüz bitlerinin listelediği yüzler.'],
+  VOLUME: ['A 3D texture with depth slices.', 'Derinlik dilimli 3B doku.'],
+};
+/** Bit parts of a flags table keyed by mask. */
+const bitsOf = (names: Record<number, string>, t: T) =>
+  Object.entries(names).map(([k, name]) => {
+    const d = BIT_DESC[name];
+    return { at: Math.log2(Number(k)), name, ...(d ? { desc: t(d[0], d[1]) } : {}) };
+  });
 const FACES = ['+X', '-X', '+Y', '-Y', '+Z', '-Z'];
 
 const dim = (t: T, x: number) => ({ 2: t('1D texture', '1B doku'), 3: t('2D texture', '2B doku'), 4: t('3D (volume) texture', '3B (hacim) doku') })[x] ?? t('unknown', 'bilinmiyor');
@@ -40,9 +60,12 @@ export function dds(b: Uint8Array, B: Builder) {
   B.group(t('Header', 'Başlık'));
   if (b.length < 4) return;
   B.add(0, 4, 'sig', t('Magic', 'Sihirli sayı'), 'DDS ', t('ASCII "DDS " (44 44 53 20).', 'ASCII "DDS " (44 44 53 20).'));
-  const h = seq(r, B, 4, [
+  const hf = seq(r, B, 4, [
     ['size', 4, 'len', t('Header size', 'Başlık boyutu'), (x) => by(x), t('Always 124.', 'Her zaman 124.')],
     ['flags', 4, 'hdr', t('Flags', 'Bayraklar'), (x) => `${hx(x)}: ${flagList(Number(x), HEADER_FLAGS)}`, t('Which header fields hold valid values. Readers should not rely on them; many writers set them loosely.', 'Hangi başlık alanlarının geçerli olduğunu söyler. Okuyucular buna güvenmemeli; birçok yazıcı bunları özensiz ayarlar.')],
+  ]);
+  if (hf._end === 12) B.bits(bitsOf(HEADER_FLAGS, t));
+  const h = seq(r, B, 12, [
     ['h', 4, 'len', t('Height', 'Yükseklik'), (x) => `${x} px`],
     ['w', 4, 'len', t('Width', 'Genişlik'), (x) => `${x} px`],
     ['pitch', 4, 'len', t('Pitch or linear size', 'Satır adımı ya da doğrusal boyut'), (x) => by(x), t('Bytes per row for uncompressed data, or bytes in the top-level surface for compressed data.', 'Sıkıştırmasız veride satır başına byte, sıkıştırılmış veride en üst yüzeyin byte sayısı.')],
@@ -53,7 +76,7 @@ export function dds(b: Uint8Array, B: Builder) {
   if (p + 44 <= b.length) {
     const writer = r.str(p, 44).replace(/\0+/g, ' ').trim();
     p = B.add(p, 44, 'dat', t('Reserved', 'Ayrılmış'), writer || t('zeros', 'sıfırlar'), t('Eleven unused 32-bit values. Some tools write their name here, such as NVTT or GIMP.', 'Kullanılmayan on bir 32 bitlik değer. NVTT ya da GIMP gibi bazı araçlar adlarını buraya yazar.'));
-  } else return;
+  } else return B.short(b.length);
 
   B.group(t('Pixel format', 'Piksel biçimi'));
   const pf = seq(r, B, p, [
@@ -61,7 +84,8 @@ export function dds(b: Uint8Array, B: Builder) {
     ['flags', 4, 'hdr', t('Pixel format flags', 'Piksel biçimi bayrakları'), (x) => `${hx(x)}: ${flagList(Number(x), PF_FLAGS)}`, t('FOURCC means the next field names a compressed or special format; RGB, LUMINANCE and ALPHA mean the bit masks describe the pixels.', 'FOURCC, sonraki alanın sıkıştırılmış ya da özel bir biçim adı taşıdığını söyler; RGB, LUMINANCE ve ALPHA bit maskelerinin pikselleri tanımladığını söyler.')],
   ]);
   p = pf._end;
-  if (p + 4 > b.length) return;
+  if (p === 84) B.bits(bitsOf(PF_FLAGS, t));
+  if (p + 4 > b.length) return B.short(b.length);
   const fcRaw = r.u32(p);
   const fcText = r.str(p, 4);
   const fourcc = /^[\x20-\x7e]{4}$/.test(fcText) ? fcText.trim() : fcRaw ? String(fcRaw) : '';
@@ -76,34 +100,47 @@ export function dds(b: Uint8Array, B: Builder) {
   p = pf2._end;
 
   B.group(t('Capabilities', 'Yetenekler'));
-  const caps = seq(r, B, p, [
+  const c1 = seq(r, B, p, [
     ['caps', 4, 'hdr', t('Caps', 'Caps'), (x) => `${hx(x)}: ${flagList(Number(x), CAPS)}`, t('TEXTURE is required; MIPMAP and COMPLEX mark mipmaps, cube maps and volumes.', 'TEXTURE zorunludur; MIPMAP ve COMPLEX mipmap, küp haritası ve hacimleri işaretler.')],
+  ]);
+  if (c1._end === 112) B.bits(bitsOf(CAPS, t));
+  const c2 = seq(r, B, c1._end, [
     ['caps2', 4, 'hdr', t('Caps 2', 'Caps 2'), (x) => `${hx(x)}: ${flagList(Number(x), CAPS2)}`, t('Cube map faces present, or a volume texture.', 'Bulunan küp haritası yüzleri ya da hacim dokusu.')],
+  ]);
+  if (c2._end === 116) B.bits(bitsOf(CAPS2, t));
+  const c3 = seq(r, B, c2._end, [
     ['caps3', 4, 'hdr', t('Caps 3', 'Caps 3'), (x) => hx(x), t('Unused.', 'Kullanılmaz.')],
     ['caps4', 4, 'hdr', t('Caps 4', 'Caps 4'), (x) => hx(x), t('Unused.', 'Kullanılmaz.')],
     ['res2', 4, 'hdr', t('Reserved', 'Ayrılmış'), (x) => hx(x)],
   ]);
-  p = caps._end;
-  if (p < 128) return;
+  const caps = { ...c1, ...c2 };
+  p = c3._end;
+  if (p < 128) return B.short(b.length);
 
   let dxgi = 0;
   let layers = 1;
   let cube = (Number(caps.caps2) & 0x200) !== 0;
   if (fourcc === 'DX10') {
     B.group(t('DX10 header', 'DX10 başlığı'));
-    const d = seq(r, B, p, [
+    const d1 = seq(r, B, p, [
       ['fmt', 4, 'hdr', t('DXGI format', 'DXGI biçimi'), (x) => `${x} (${DXGI[Number(x)]?.[0] ?? t('other', 'diğer')})`, t('The DXGI_FORMAT of the pixels, as in Direct3D 10 and later.', 'Direct3D 10 ve sonrasındaki gibi piksellerin DXGI_FORMAT değeri.')],
       ['dim', 4, 'hdr', t('Resource dimension', 'Kaynak boyutu'), (x) => `${x} (${dim(t, Number(x))})`],
       ['misc', 4, 'hdr', t('Misc flags', 'Diğer bayraklar'), (x) => `${hx(x)}${Number(x) & 4 ? t(': cube map', ': küp haritası') : ''}`],
+    ]);
+    if (d1._end === 140) B.bits([{ at: 2, name: 'TEXTURECUBE', desc: t('The 2D texture is a cube map: six faces per array element.', '2B doku bir küp haritasıdır: dizi öğesi başına altı yüz.') }]);
+    const d2 = seq(r, B, d1._end, [
       ['arr', 4, 'len', t('Array size', 'Dizi boyutu'), undefined, t('Textures in the array; for a cube map, the number of cubes.', 'Dizideki doku sayısı; küp haritasında küp sayısı.')],
       ['misc2', 4, 'hdr', t('Misc flags 2', 'Diğer bayraklar 2'), (x) => `${hx(x)}: ${t(['alpha unknown', 'straight alpha', 'premultiplied alpha', 'opaque', 'custom alpha'][Number(x) & 7] ?? '-', ['alfa bilinmiyor', 'düz alfa', 'önceden çarpılmış alfa', 'opak', 'özel alfa'][Number(x) & 7] ?? '-')}`],
     ]);
-    p = d._end;
+    if (d2._end === 148) B.bits([{ at: 0, w: 3, name: t('Alpha mode', 'Alfa kipi'), vals: { 0: t('unknown', 'bilinmiyor'), 1: t('straight', 'düz'), 2: t('premultiplied', 'önceden çarpılmış'), 3: t('opaque', 'opak'), 4: t('custom', 'özel') } }]);
+    const d = { ...d1, ...d2 };
+    p = d2._end;
     dxgi = Number(d.fmt ?? 0);
     cube = (Number(d.misc ?? 0) & 4) !== 0;
     layers = Math.max(1, Number(d.arr ?? 1));
   }
-  if (p >= b.length) return;
+  // the header promises surfaces; none are there
+  if (p >= b.length) return B.short(p);
 
   // bytes of one surface at a mip level: block-compressed (>0) or bits per pixel (<0)
   const pfBits = Number(pf2.bits ?? 0);

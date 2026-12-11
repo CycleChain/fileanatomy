@@ -317,6 +317,12 @@ export function mp4(b: Uint8Array, B: Builder) {
       q += 4;
       const os = b[q]! >> 4, ls = b[q]! & 15, bs = b[q + 1]! >> 4, is = v ? b[q + 1]! & 15 : 0;
       q = B.add(q, 2, 'hdr', t('Field sizes', 'Alan boyutları'), `offset ${os}, length ${ls}, base offset ${bs}${v ? `, index ${is}` : ''}`, t('Byte widths of the offset, length, base offset and extent index fields that follow (0, 4 or 8).', 'Ardından gelen offset, length, base offset ve extent index alanlarının byte genişlikleri (0, 4 ya da 8).'));
+      B.bits([
+        { at: 12, w: 4, name: 'offset_size', desc: t('Bytes of each extent offset.', 'Her parça konumunun byte sayısı.') },
+        { at: 8, w: 4, name: 'length_size', desc: t('Bytes of each extent length.', 'Her parça uzunluğunun byte sayısı.') },
+        { at: 4, w: 4, name: 'base_offset_size', desc: t('Bytes of each item’s base offset.', 'Her öğenin temel konumunun byte sayısı.') },
+        ...(v ? [{ at: 0, w: 4, name: 'index_size', desc: t('Bytes of each extent index (versions 1 and 2); reserved in version 0.', 'Her parça dizininin byte sayısı (sürüm 1 ve 2); sürüm 0’da ayrılmış.') }] : []),
+      ], false);
       const iw = v === 2 ? 4 : 2;
       if (!fits(iw)) return finish(q, z, type);
       const n = iw === 4 ? r.u32(q) : r.u16(q);
@@ -334,14 +340,18 @@ export function mp4(b: Uint8Array, B: Builder) {
         const ec = r.u16(e);
         e += 2;
         const ext: string[] = [];
+        let past = false;
         for (let k = 0; k < ec && e + is + os + ls <= z; k++) {
           e += is;
           const off = num(e, os), len = num(e + os, ls);
           e += os + ls;
           if (k < 3) ext.push(`${hx(base + off)}+${len}`);
+          // file-offset extents (method 0) must lie inside the file
+          past ||= cm === 0 && base + off + len > b.length;
         }
         q = Math.min(e, z);
         B.add(start, q - start, 'hdr', t('Item location', 'Öğe konumu'), t(`item ${id}${cm === 1 ? ' in idat' : ''}: ${ec} extent${ec === 1 ? '' : 's'} ${ext.join(', ')}`, `öğe ${id}${cm === 1 ? ' idat içinde' : ''}: ${ec} parça ${ext.join(', ')}`), i ? '' : t('Item ID, construction method (0 file offset, 1 idat), base offset, then offset and length of each extent.', 'Öğe kimliği, yapım yöntemi (0 dosya konumu, 1 idat), temel konum, ardından her parçanın konumu ve uzunluğu.'));
+        if (past) B.bad(true);
       }
     } else if (type === 'ispe' && fits(12)) {
       full(q);
@@ -356,9 +366,31 @@ export function mp4(b: Uint8Array, B: Builder) {
     } else if (type === 'av1C' && fits(4)) {
       const [b0, b1, b2] = [b[q]!, b[q + 1]!, b[q + 2]!];
       q = B.add(q, 1, 'hdr', t('Marker and version', 'İşaret ve sürüm'), `${b0 >> 7}, ${b0 & 127}`);
+      B.bits([
+        { at: 7, name: 'marker', desc: t('Always 1.', 'Her zaman 1.') },
+        { at: 0, w: 7, name: 'version', desc: t('Always 1.', 'Her zaman 1.') },
+      ]);
       q = B.add(q, 1, 'hdr', t('Profile and level', 'Profil ve seviye'), `profile ${b1 >> 5} (${['Main', 'High', 'Professional'][b1 >> 5] ?? '?'}), level ${b1 & 31}`);
+      B.bits([
+        { at: 5, w: 3, name: 'seq_profile', desc: t('AV1 profile: which bit depths and chroma formats are allowed.', 'AV1 profili: izin verilen bit derinlikleri ve renk biçimleri.'), vals: { 0: 'Main', 1: 'High', 2: 'Professional' } },
+        { at: 0, w: 5, name: 'seq_level_idx_0', desc: t('AV1 level of the first operating point.', 'İlk çalışma noktasının AV1 seviyesi.') },
+      ]);
       q = B.add(q, 1, 'hdr', t('Tier, depth, chroma', 'Katman, derinlik, renk'), `tier ${b2 >> 7}, ${b2 & 0x40 ? (b2 & 0x20 ? 12 : 10) : 8} bit${b2 & 0x10 ? ', monochrome' : ''}, subsampling ${(b2 >> 3) & 1}${(b2 >> 2) & 1}`);
+      B.bits([
+        { at: 7, name: 'seq_tier_0', desc: t('High tier for the first operating point.', 'İlk çalışma noktası için yüksek katman.') },
+        { at: 6, name: 'high_bitdepth', desc: t('10 bits per sample, or 12 with twelve_bit.', 'Örnek başına 10 bit; twelve_bit ile 12.') },
+        { at: 5, name: 'twelve_bit', desc: t('12 bits per sample (Professional profile).', 'Örnek başına 12 bit (Professional profil).') },
+        { at: 4, name: 'monochrome', desc: t('Luma only, no chroma planes.', 'Yalnızca parlaklık; renk düzlemi yok.') },
+        { at: 3, name: 'chroma_subsampling_x', desc: t('Chroma is halved horizontally.', 'Renk yatayda yarıya iner.') },
+        { at: 2, name: 'chroma_subsampling_y', desc: t('Chroma is halved vertically.', 'Renk dikeyde yarıya iner.') },
+        { at: 0, w: 2, name: 'chroma_sample_position', vals: { 0: t('unknown', 'bilinmiyor'), 1: t('vertical', 'dikey'), 2: t('colocated', 'eş konumlu') } },
+      ]);
       q = B.add(q, 1, 'hdr', t('Initial presentation delay', 'İlk sunum gecikmesi'), b[q]! & 0x10 ? (b[q]! & 15) + 1 : t('not present', 'yok'));
+      // bits 7–5 are reserved
+      B.bits([
+        { at: 4, name: 'initial_presentation_delay_present' },
+        { at: 0, w: 4, name: 'initial_presentation_delay_minus_one' },
+      ]);
       if (q < z) q = B.add(q, z - q, 'dat', t('Config OBUs', 'Yapılandırma OBU’ları'), by(z - q), t('The AV1 sequence header OBU.', 'AV1 dizi başlığı OBU’su.'));
     } else if (type === 'ipma' && fits(8)) {
       const v = full(q);

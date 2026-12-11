@@ -69,7 +69,13 @@ export function tga(b: Uint8Array, B: Builder) {
     }, t('Bits 0-3: alpha bits per pixel. Bit 5 set: the first row is the top one. Bit 4 set: rows run right to left.', 'Bit 0-3: piksel başına alfa biti. Bit 5 açıksa ilk satır en üsttekidir. Bit 4 açıksa satırlar sağdan sola gider.')],
   ]);
   let p = h._end;
-  if (p < HDR) return;
+  if (p < HDR) return B.short(b.length);
+  // bits 7–6: interleaving in TGA 1.0, reserved (0) in TGA 2.0
+  B.bits([
+    { at: 0, w: 4, name: t('Alpha bits', 'Alfa bitleri'), desc: t('Attribute (alpha) bits in each pixel: 0, 1 for 16-bit, 8 for 32-bit.', 'Her pikseldeki öznitelik (alfa) biti: 0, 16 bitte 1, 32 bitte 8.') },
+    { at: 4, name: t('Right to left', 'Sağdan sola'), desc: t('Pixels in a row run from right to left.', 'Satırdaki pikseller sağdan sola gider.') },
+    { at: 5, name: t('Top to bottom', 'Yukarıdan aşağı'), desc: t('The first row stored is the top one; clear means bottom-up.', 'Saklanan ilk satır en üsttekidir; kapalıysa aşağıdan yukarı.') },
+  ]);
   const [idLen, type, cmLen, cmBits, w, ht, depth] = [h.id, h.type, h.cmLen, h.cmBits, h.w, h.h, h.depth].map(Number) as number[];
 
   if (idLen) {
@@ -98,6 +104,7 @@ export function tga(b: Uint8Array, B: Builder) {
       let px = 0;
       let k = 0;
       let rest = -1;
+      let over = false;
       while (px < total && p < limit) {
         const c = b[p]!;
         const n = (c & 0x7f) + 1;
@@ -105,11 +112,19 @@ export function tga(b: Uint8Array, B: Builder) {
         if (k++ === MAX_PACKETS) rest = p;
         if (rest < 0) B.add(p, Math.min(size, limit - p), 'dat', t('RLE packet', 'RLE paketi'), c & 0x80 ? t(`run of ${n} × 1 pixel`, `1 pikselin ${n} tekrarı`) : n === 1 ? t('1 raw pixel', '1 ham piksel') : t(`${n} raw pixels`, `${n} ham piksel`), t('Header byte: bit 7 set means the next pixel repeats (low 7 bits + 1) times; clear means that many literal pixels follow.', 'Başlık byte’ı: bit 7 açıksa sonraki piksel (alt 7 bit + 1) kez tekrarlanır; kapalıysa o kadar düz piksel gelir.'));
         px += n;
+        over ||= p + size > limit;
         p = Math.min(p + size, limit);
       }
+      // pixels still owed, or the last packet cut, with no footer to bound the data: the file was cut
+      if ((over || px < total) && limit === b.length) B.short(b.length);
       if (rest >= 0) B.add(rest, p - rest, 'dat', t('More RLE packets', 'Diğer RLE paketleri'), by(p - rest), t(`Only the first ${MAX_PACKETS} packets are mapped one by one.`, `Yalnızca ilk ${MAX_PACKETS} paket tek tek gösterilir.`));
-    } else p = B.add(p, Math.min(total * bpp, limit - p), 'dat', t('Pixels', 'Pikseller'), t(`${w} × ${ht} × ${bpp} byte`, `${w} × ${ht} × ${bpp} byte`), t('Uncompressed pixels, row by row in the order the descriptor gives.', 'Tanımlayıcının verdiği sırayla satır satır sıkıştırmasız pikseller.'));
+    } else {
+      if (total * bpp > limit - p && limit === b.length) B.short(b.length);
+      p = B.add(p, Math.min(total * bpp, limit - p), 'dat', t('Pixels', 'Pikseller'), t(`${w} × ${ht} × ${bpp} byte`, `${w} × ${ht} × ${bpp} byte`), t('Uncompressed pixels, row by row in the order the descriptor gives.', 'Tanımlayıcının verdiği sırayla satır satır sıkıştırmasız pikseller.'));
+    }
   }
+  // a TGA 2.0 extension area (size 495) right after the pixels with no footer: the end of the file is missing
+  if (footer === b.length && p + 2 <= b.length && r.u16(p) === EXT) B.short(b.length);
   if (p < limit) B.add(p, limit - p, 'dat', t('Developer area', 'Geliştirici alanı'), by(limit - p), t('Bytes between the pixels and the extension area; TGA 2.0 keeps application data here.', 'Pikseller ile uzantı alanı arasındaki byte’lar; TGA 2.0 uygulama verisini burada tutar.'));
 
   if (limit < footer) {

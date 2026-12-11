@@ -1,0 +1,8 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 48 16">
+  <defs>
+    <symbol id="dot" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></symbol>
+  </defs>
+  <use xlink:href="#dot" x="0" width="16" height="16" fill="#ff4f00"/>
+  <use href="#dot" x="16" width="16" height="16" fill="#2f6bff"/>
+  <path d="M32 2 L46 8 L32 14 Z" fill="#00aa44"/>
+</svg>

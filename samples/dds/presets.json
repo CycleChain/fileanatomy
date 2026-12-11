@@ -1,0 +1,15 @@
+[
+  { "id": "sample", "file": "sample.dds", "en": "DXT1 with mipmaps", "tr": "Mipmap’li DXT1" },
+  { "id": "dxt1", "file": "presets/dxt1.dds", "en": "DXT1, one level", "tr": "DXT1, tek seviye",
+    "note_en": "FourCC DXT1 and no MIPMAPCOUNT flag: one 8×8 surface stored as four 8-byte 4×4 blocks. 160 bytes.",
+    "note_tr": "FourCC DXT1 ve MIPMAPCOUNT bayrağı yok: dört adet 8 byte’lık 4×4 blok olarak saklanan tek 8×8 yüzey. 160 byte." },
+  { "id": "dxt5", "file": "presets/dxt5.dds", "en": "DXT5 (BC3)", "tr": "DXT5 (BC3)",
+    "note_en": "FourCC DXT5: each 4×4 block is 16 bytes, 8 for interpolated alpha and 8 for colour, so the surface doubles in size.",
+    "note_tr": "FourCC DXT5: her 4×4 blok 16 byte; 8’i ara değerli alfa, 8’i renk için; bu yüzden yüzey iki katına çıkar." },
+  { "id": "rgba", "file": "presets/rgba.dds", "en": "Uncompressed RGBA", "tr": "Sıkıştırmasız RGBA",
+    "note_en": "No FourCC: the RGB and ALPHAPIXELS flags say 32 bits per pixel described by four bit masks.",
+    "note_tr": "FourCC yok: RGB ve ALPHAPIXELS bayrakları dört bit maskesiyle tanımlanan piksel başına 32 bit der." },
+  { "id": "dx10-cube", "file": "presets/dx10-cube.dds", "en": "DX10 cube map", "tr": "DX10 küp haritası",
+    "note_en": "FourCC DX10 adds a 20-byte header: DXGI format 28 (R8G8B8A8_UNORM) and the TEXTURECUBE misc flag, then six 4×4 faces.",
+    "note_tr": "FourCC DX10, 20 byte’lık bir başlık ekler: DXGI biçimi 28 (R8G8B8A8_UNORM) ve TEXTURECUBE bayrağı, ardından altı 4×4 yüz." }
+]

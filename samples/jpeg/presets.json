@@ -1,0 +1,15 @@
+[
+  { "id": "sample", "file": "sample.jpg", "en": "Baseline + Exif", "tr": "Temel + Exif" },
+  { "id": "progressive", "file": "presets/progressive.jpg", "en": "Progressive (SOF2)", "tr": "Aşamalı (SOF2)",
+    "note_en": "SOF2 instead of SOF0, then ten SOS scans with DHT tables between them; each scan has its own spectral range and successive approximation bits (Ah, Al).",
+    "note_tr": "SOF0 yerine SOF2, ardından aralarında DHT tabloları olan on SOS taraması; her taramanın kendi spektral aralığı ve ardışık yaklaşım bitleri (Ah, Al) var." },
+  { "id": "grey", "file": "presets/grey.jpg", "en": "Greyscale", "tr": "Gri tonlama",
+    "note_en": "One component in SOF0 and SOS, so only one quantization table and one DC/AC pair of Huffman tables.",
+    "note_tr": "SOF0 ve SOS’ta tek bileşen; bu yüzden yalnızca bir niceleme tablosu ve bir DC/AC Huffman tablo çifti var." },
+  { "id": "restart", "file": "presets/restart.jpg", "en": "Restart markers (DRI)", "tr": "Yeniden başlatma (DRI)",
+    "note_en": "A DRI segment sets a restart interval of 1 MCU, so RST markers appear inside the scan data of this 32×32 image.",
+    "note_tr": "DRI segmenti 1 MCU’luk yeniden başlatma aralığı koyar; bu 32×32 görüntünün tarama verisinde RST işaretçileri görünür." },
+  { "id": "yuv444", "file": "presets/yuv444.jpg", "en": "4:4:4 sampling", "tr": "4:4:4 örnekleme",
+    "note_en": "Every SOF0 component has sampling factors 1×1 (its H and V bits), so chroma is not subsampled.",
+    "note_tr": "SOF0’daki her bileşenin örnekleme katsayıları 1×1 (H ve V bitleri); renk alt örneklenmez." }
+]
