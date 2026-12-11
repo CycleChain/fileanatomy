@@ -60,6 +60,7 @@ export function wav(b: Uint8Array, B: Builder) {
     const sz = r.u32(4);
     const ok = sz + 8 === b.length;
     B.add(4, 4, 'len', t('RIFF size', 'RIFF boyutu'), by(sz) + (ok ? '' : t(` · file has ${b.length - 8}`, ` · dosyada ${b.length - 8} var`)), t('Size of everything after this field: the form type and all chunks.', 'Bu alandan sonraki her şeyin boyutu: form türü ve tüm bloklar.'));
+    if (!ok) B.bad(sz + 8 > b.length);
   }
   if (b.length >= 12) B.add(8, 4, 'sig', t('Form type', 'Form türü'), r.str(8, 4), t('WAVE marks a waveform audio file.', 'WAVE, dalga biçimli ses dosyası olduğunu belirtir.'));
 
@@ -74,6 +75,7 @@ export function wav(b: Uint8Array, B: Builder) {
     B.group(t(`${id.trim()} chunk`, `${id.trim()} bloğu`));
     B.add(p, 4, 'hdr', t('Chunk ID', 'Blok kimliği'), id, CD[id.trim()] ?? CD[id] ?? t('A chunk type this site does not describe yet.', 'Bu sitede henüz açıklaması olmayan blok türü.'));
     B.add(p + 4, 4, 'len', t('Chunk size', 'Blok boyutu'), by(n) + (d + n > b.length ? t(' · past end of file', ' · dosya sonunu aşıyor') : ''), t('Size of the chunk data, excluding this header and the pad byte.', 'Blok verisinin boyutu; bu başlık ve dolgu byte’ı hariç.'));
+    if (d + n > b.length) B.bad(true);
     if (id === 'fmt ' && n >= 16) {
       const v = seq(r, B, d, [
         ['tag', 2, 'hdr', t('Format tag', 'Biçim etiketi'), (x) => hx(x) + ' · ' + (FT[Number(x)] ?? t('unknown', 'bilinmiyor')), t('Codec of the data chunk. 1 is plain PCM, 0xFFFE means the real codec is the sub-format GUID below.', 'data bloğunun codec’i. 1 düz PCM’dir, 0xFFFE ise gerçek codec aşağıdaki alt biçim GUID’indedir.')],

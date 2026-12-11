@@ -63,10 +63,12 @@ export function zip(b: Uint8Array, B: Builder) {
     if (xl) q = B.add(q, xl, 'dat', t('Extra field', 'Ek alan'), by(xl), t('Tag-length records: ZIP64 sizes, Unix timestamps, NTFS times.', 'Etiket-uzunluk kayıtları: ZIP64 boyutları, Unix zaman damgaları, NTFS zamanları.'));
     const m = Number(v.m);
     let check = '';
-    if (m === 0 && q + cs <= b.length) check = crc32(b, q, q + cs) === Number(v.crc) ? t(' · CRC valid', ' · CRC doğru') : t(' · CRC MISMATCH', ' · CRC UYUŞMUYOR');
+    const good = m !== 0 || q + cs > b.length || crc32(b, q, q + cs) === Number(v.crc);
+    if (m === 0 && q + cs <= b.length) check = good ? t(' · CRC valid', ' · CRC doğru') : t(' · CRC MISMATCH', ' · CRC UYUŞMUYOR');
     q = B.add(q, cs, 'dat', t('File data', 'Dosya verisi'), by(cs) + check, m === 0
       ? t('Uncompressed content; readable as is.', 'Sıkıştırılmamış içerik; olduğu gibi okunabilir.')
       : t('Compressed content (', 'Sıkıştırılmış içerik (') + (M[m] ?? t('unknown method', 'bilinmeyen yöntem')) + ').');
+    if (!good) B.bad();
     if (Number(v.fl) & 8 && q + 12 <= b.length) {
       B.group(t('Data descriptor · ', 'Veri tanımlayıcı · ') + name);
       if (r.u32(q) === 0x08074b50) q = B.add(q, 4, 'sig', t('Signature', 'İmza'), 'PK 07 08', t('Optional data descriptor signature.', 'İsteğe bağlı veri tanımlayıcı imzası.'));
@@ -86,6 +88,7 @@ export function zip(b: Uint8Array, B: Builder) {
     // shortcut: no EOCD means a truncated or streamed ZIP; walk local headers in order instead
     let p = 0;
     for (let k = 0; k < MAX_ENTRIES && p + 30 <= b.length && r.u32(p) === 0x04034b50; k++) p = local(p, r.u32(p + 18));
+    B.short(Math.min(p, b.length));
     return;
   }
 

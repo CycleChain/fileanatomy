@@ -75,6 +75,7 @@ export function gzip(b: Uint8Array, B: Builder) {
       'Low 16 bits of the CRC-32 of every header byte before it. This site recomputes and compares it.',
       'Kendisinden önceki tüm başlık byte’larının CRC-32’sinin alt 16 biti. Bu site yeniden hesaplayıp karşılaştırır.',
     ));
+    if (!ok) B.bad();
     p += 2;
   }
   if (p >= b.length) return;
@@ -93,12 +94,24 @@ export function gzip(b: Uint8Array, B: Builder) {
   B.group(t('Member trailer', 'Üye kapanışı'));
   const crc = r.u32(end);
   const size = r.u32(end + 4);
-  const check = verdict(t, inflate(b, p, end, 'deflate'));
-  B.add(end, 4, 'chk', 'CRC-32', hx(crc) + check((out) => crc32(out, 0, out.length) === crc), t(
+  const res = inflate(b, p, end, 'deflate');
+  const check = verdict(t, res);
+  const cv = check((out) => crc32(out, 0, out.length) === crc);
+  B.add(end, 4, 'chk', 'CRC-32', hx(crc) + cv, t(
     'CRC-32 of the uncompressed data. This site inflates the stream, recomputes it and compares.',
     'Sıkıştırılmamış verinin CRC-32’si. Bu site akışı açar, yeniden hesaplayıp karşılaştırır.',
   ));
-  B.add(end + 4, 4, 'len', t('Uncompressed size (ISIZE)', 'Açık boyut (ISIZE)'), by(size) + check((out) => out.length >>> 0 === size), t('Size of the original data modulo 2^32, compared with the inflated size.', 'Özgün verinin boyutu, 2^32 modunda; açılan boyutla karşılaştırılır.'));
+  flag(B, cv, res);
+  const sv = check((out) => out.length >>> 0 === size);
+  B.add(end + 4, 4, 'len', t('Uncompressed size (ISIZE)', 'Açık boyut (ISIZE)'), by(size) + sv, t('Size of the original data modulo 2^32, compared with the inflated size.', 'Özgün verinin boyutu, 2^32 modunda; açılan boyutla karşılaştırılır.'));
+  flag(B, sv, res);
+}
+
+/** Marks a trailer field for the diagnosis: a cut-short stream reads as truncation, a wrong value as a bad value. */
+function flag(B: Builder, verdictText: string, res: ReturnType<typeof inflate>) {
+  if (!res || !verdictText || res.out.length >= INFLATE_MAX) return;
+  if (!res.end) B.bad(true);
+  else if (/MISMATCH|UYUŞMUYOR/.test(verdictText)) B.bad();
 }
 
 /** Suffix for a trailer value: valid or MISMATCH against the inflated data, or why it was not checked. */

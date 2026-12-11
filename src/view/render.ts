@@ -6,6 +6,7 @@ import type { Lang } from '../core/i18n';
 import { KIND_ORDER, kindLabel } from '../core/model';
 import type { Hashes, Kind, Model } from '../core/model';
 import { ENTRIES_MAX } from '../core/archive';
+import { diagnose } from '../core/diagnose';
 import type { ArchiveEntry } from '../core/archive';
 
 /** Bytes in one hex window: 1024 rows. */
@@ -45,6 +46,24 @@ export function hashList(h: Hashes, lang: Lang) {
   const t = translator(lang);
   const rows = [['SHA-256', h.sha256], ['SHA-1', h.sha1], ['MD5', h.md5], ['CRC-32', h.crc32]];
   return `<dl class=hashes role=group aria-label="${t('Hashes of the whole file', 'Dosyanın tamamının özetleri')}">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+}
+
+/** The diagnosis: a status badge and sentence, then findings that select their field. Healthy files stay one line. */
+export function diagnosis(m: Model, b: Uint8Array, lang: Lang) {
+  const t = translator(lang);
+  const d = diagnose(m, b, t);
+  const badge = { healthy: t('Healthy', 'Sağlıklı'), suspicious: t('Suspicious', 'Şüpheli'), broken: t('Broken', 'Bozuk') }[d.status];
+  const level = { error: t('Error', 'Hata'), warn: t('Warning', 'Uyarı'), info: t('Note', 'Not') };
+  const head = `<b class=dgt>${t('Diagnosis', 'Teşhis')}</b><span class="dgb dg-${d.status}">${badge}</span><span>${esc(d.summary)}</span>`;
+  if (!d.findings.length) return `<p class=dgs>${head}</p>`;
+  const items = d.findings
+    .map((x) => {
+      const body = `<span class="dgl dg-${x.level}">${level[x.level]}</span><span class=dgx>${esc(x.title)}${x.detail ? ` <small>${esc(x.detail)}</small>` : ''}</span>`;
+      return `<li>${x.f >= 0 ? `<button type=button data-f="${x.f}" title="${t('Select this field', 'Bu alanı seç')}">${body}</button>` : `<div>${body}</div>`}</li>`;
+    })
+    .join('');
+  const more = d.status === 'healthy' ? `<span class=dgn>${d.findings.length} ${t('notes', 'not')}</span>` : '';
+  return `<details${d.status === 'healthy' ? '' : ' open'}><summary class=dgs>${head}${more}</summary><ul>${items}</ul></details>`;
 }
 
 /** Most segments the ribbon draws; past this, neighbouring regions share one segment. */

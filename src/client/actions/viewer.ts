@@ -4,7 +4,7 @@ import { esc, H2 } from '../../core/bytes';
 import type { Lang } from '../../core/i18n';
 import { translator } from '../../core/i18n';
 import type { Model } from '../../core/model';
-import { archiveTree, details, fieldAt, fieldList, hashList, hexView, rangeDetails, readout, ribbon, ribbonStep, ruler, windowSize } from '../../view/render';
+import { archiveTree, details, diagnosis, fieldAt, fieldList, hashList, hexView, rangeDetails, readout, ribbon, ribbonStep, ruler, windowSize } from '../../view/render';
 import { swallowClick } from '../click';
 import type { ArchiveEntry } from '../../core/archive';
 import type { ParseRequest, ParseResult } from '../parse-worker';
@@ -104,6 +104,7 @@ function busy(text: string | null) {
   if (text !== null) {
     $('viewer-wrap').hidden = false;
     $('read').innerHTML = `<span class=note>${esc(text)}</span>`;
+    $('diag').innerHTML = '';
   }
 }
 
@@ -134,6 +135,7 @@ function show(m: Model, b: Uint8Array, entries: ArchiveEntry[] | null, name: str
   S = { m, b, sel: -1, base: 0, cols: colsFor(hex), range: null };
   if (name !== null) $('read').innerHTML = readout(m, name, b.length, l);
   else if (m.hashes) $('read').insertAdjacentHTML('beforeend', hashList(m.hashes, l));
+  $('diag').innerHTML = diagnosis(m, b, l);
   $('rib').innerHTML = ribbon(m);
   $('ruler').innerHTML = ruler(b.length, l);
   syncRibbon();
@@ -275,6 +277,7 @@ export async function openFile(file: File | undefined) {
   const t = translator(lang());
   if (file.size > MAX_FILE) {
     $('viewer-wrap').hidden = false;
+    $('diag').innerHTML = '';
     $('read').innerHTML = `<span class=warn>${t('The file is larger than 512 MB and was not opened in the browser.', 'Dosya 512 MB’tan büyük; tarayıcıda açılmadı.')}</span>`;
     return;
   }
@@ -322,6 +325,8 @@ export async function pick({ event, target }: Context) {
   }
   const row = t.closest<HTMLElement>('tr[data-f]');
   if (row) return select(Number(row.dataset.f), 'list');
+  const dg = t.closest<HTMLElement>('#diag [data-f]');
+  if (dg) return select(Number(dg.dataset.f));
   const mn = t.closest<SVGElement>('#map [data-f]');
   if (mn) return select(Number(mn.dataset.f));
   const i = byteIndex(t);

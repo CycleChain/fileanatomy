@@ -114,6 +114,7 @@ export function max3ds(b: Uint8Array, B: Builder) {
       if ((kind !== 'leaf' && depth <= 2) || id === 0x4000 || id === 0xafff) B.group(`${name}${id === 0x4000 ? ' · ' + (cstr(p + 6, e)?.[0] ?? '') : ''}`);
       B.add(p, 2, 'sig', t('Chunk ID', 'Blok kimliği'), `0x${id.toString(16).toUpperCase().padStart(4, '0')} · ${name}`);
       B.add(p + 2, 4, 'len', t('Chunk length', 'Blok uzunluğu'), by(len) + (len < 6 || p + len > z ? t(' · past its parent', ' · üst bloğun dışına taşıyor') : ''));
+      if (len < 6 || p + len > z) B.bad(p + len > b.length);
       let d = p + 6;
       if (kind === 'name') {
         const s = cstr(d, e);

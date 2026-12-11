@@ -232,9 +232,11 @@ export function mp3(b: Uint8Array, B: Builder) {
     let q = p + 4;
     if (f.crc && q + 2 <= fe) {
       const c = r.u16(q);
-      const check = f.layer === 3 && q + 2 + f.side <= fe ? ok(mpegCrc(b, p, f.side) === c) : '';
+      const good = f.layer === 3 && q + 2 + f.side <= fe ? mpegCrc(b, p, f.side) === c : null;
+      const check = good === null ? '' : ok(good);
       // shortcut: Layer I/II CRCs cover a variable bit-allocation part and are not checked
       q = B.add(q, 2, 'chk', 'CRC-16', hx(c) + check, t('CRC-16 (polynomial 0x8005) of header bytes 3–4 and the side information.', 'Başlığın 3–4. byte’ları ile yan bilginin CRC-16’sı (polinom 0x8005).'));
+      if (good === false) B.bad();
     }
     if (f.side && q + f.side <= fe) q = B.add(q, f.side, 'hdr', t('Side information', 'Yan bilgi'), by(f.side), t('Layer III: where the main data starts (bit reservoir), granule sizes, Huffman tables, scale factor setup.', 'Layer III: ana verinin başladığı yer (bit rezervuarı), granül boyutları, Huffman tabloları, ölçek çarpanı ayarları.'));
     if (i === 1 && (at(b, q, 'Xing') || at(b, q, 'Info')) && q + 8 <= fe) {

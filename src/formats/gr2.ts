@@ -45,10 +45,12 @@ export function gr2(b: Uint8Array, B: Builder) {
   B.add(0x20, 4, 'hdr', t('Version', 'Sürüm'), version, t('6 or 7; version 7 adds a string table CRC and reserved fields.', '6 ya da 7; 7. sürüm bir dize tablosu CRC’si ve ayrılmış alanlar ekler.'));
   const size = r.u32(0x24);
   B.add(0x24, 4, 'len', t('File size', 'Dosya boyutu'), by(size) + (size !== b.length ? t(` · file is ${b.length}`, ` · dosya ${b.length}`) : ''));
+  if (size !== b.length) B.bad(size > b.length);
   const end = 0x20 + hs;
   const crc = r.u32(0x28);
   const ok = size === b.length && end <= b.length ? crc32(b, end, b.length) === crc : null;
   B.add(0x28, 4, 'chk', 'CRC-32', `${hx(crc)}${ok === null ? '' : ok ? t(' · matches', ' · tutuyor') : t(' · does not match', ' · tutmuyor')}`, t('CRC-32 of everything after the file header.', 'Dosya başlığından sonraki her şeyin CRC-32’si.'));
+  if (ok === false) B.bad();
   const so = r.u32(0x2c);
   B.add(0x2c, 4, 'hdr', t('Sections offset', 'Bölümler konumu'), hx(so), t('Where the section headers start, counted from the file header.', 'Bölüm başlıklarının başladığı yer, dosya başlığından sayılır.'));
   const ns = r.u32(0x30);

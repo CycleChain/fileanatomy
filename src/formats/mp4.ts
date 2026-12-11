@@ -437,6 +437,7 @@ export function mp4(b: Uint8Array, B: Builder) {
       const path = parent ? parent + ' › ' + type : type;
       B.group(t(`${path} box`, `${path} kutusu`));
       B.add(p, 4, 'len', t('Box size', 'Kutu boyutu'), size === 1 ? t('1 · 64-bit size follows', '1 · 64 bit boyut izliyor') : size === 0 ? t('0 · to end of file', '0 · dosya sonuna kadar') : by(size) + cut, t('Size of the whole box, header included (big-endian).', 'Başlık dahil tüm kutunun boyutu (big-endian).'));
+      if (cut) B.bad(p + size > b.length);
       B.add(p + 4, 4, 'hdr', t('Box type', 'Kutu türü'), type, D[type] ?? t('A box type this site does not describe yet.', 'Bu sitede henüz açıklaması olmayan kutu türü.'));
       let h = 8;
       if (size === 1) {

@@ -92,6 +92,8 @@ export function pe(b: Uint8Array, B0: Builder) {
   const B: Builder = {
     t,
     group: (n) => B0.group(n),
+    bad: (eof) => B0.bad(eof),
+    short: (o) => B0.short(o),
     add(o, n, k, name, val, desc) {
       if (n > 0) spans.push([o, o + n]);
       return B0.add(o, n, k, name, val, desc);
@@ -180,8 +182,10 @@ export function pe(b: Uint8Array, B0: Builder) {
         B.add(p, 8, 'hdr', t('Tool entry', 'Araç kaydı'), t(`product ${hx(id >>> 16)} · build ${id & 0xffff} · ×${count}`, `ürün ${hx(id >>> 16)} · derleme ${id & 0xffff} · ×${count}`), t('Which compiler or linker version produced how many object files.', 'Hangi derleyici ya da bağlayıcı sürümünün kaç nesne dosyası ürettiği.'));
       }
       B.add(rich, 4, 'sig', t('“Rich” marker', '“Rich” işareti'), 'Rich', t('End marker of the Rich header, stored in clear text.', 'Rich başlığının bitiş işareti; açık metin olarak saklanır.'));
-      const ok = richChecksum(b, dans, ids) === key ? t(' · valid', ' · doğru') : t(' · MISMATCH', ' · UYUŞMUYOR');
+      const good = richChecksum(b, dans, ids) === key;
+      const ok = good ? t(' · valid', ' · doğru') : t(' · MISMATCH', ' · UYUŞMUYOR');
       B.add(rich + 4, 4, 'chk', t('XOR key', 'XOR anahtarı'), hx(key) + ok, t('Checksum over the DOS header and the entries, also used as the XOR mask.', 'DOS başlığı ve kayıtlar üzerinden hesaplanan sağlama; aynı zamanda XOR maskesi olarak kullanılır.'));
+      if (!good) B.bad();
     }
   }
   B.group(t('DOS stub', 'DOS saplaması'));
@@ -247,8 +251,10 @@ export function pe(b: Uint8Array, B0: Builder) {
     const ckAt = 'hdrs' in w ? w._end : optEnd;
     if (ckAt + 4 <= optEnd) {
       const stored = r.u32(ckAt);
-      const state = stored === 0 ? t(' · not set', ' · ayarlanmamış') : peChecksum(b, ckAt) === stored ? t(' · valid', ' · doğru') : t(' · MISMATCH', ' · UYUŞMUYOR');
+      const good = stored === 0 || peChecksum(b, ckAt) === stored;
+      const state = stored === 0 ? t(' · not set', ' · ayarlanmamış') : good ? t(' · valid', ' · doğru') : t(' · MISMATCH', ' · UYUŞMUYOR');
       B.add(ckAt, 4, 'chk', 'CheckSum', hx(stored) + state, t('Image checksum; required only for drivers and boot-time DLLs, so often 0.', 'Görüntü sağlaması; yalnızca sürücüler ve önyüklemede yüklenen DLL’ler için zorunludur, bu yüzden çoğu zaman 0’dır.'));
+      if (!good) B.bad();
     }
     const o = seq(ro, B, ckAt + 4, [
       ['sub', 2, 'hdr', 'Subsystem', named(SUBSYSTEM), t('Environment the image runs in, e.g. console (CUI) or GUI.', 'Görüntünün çalıştığı ortam, ör. konsol (CUI) ya da GUI.')],

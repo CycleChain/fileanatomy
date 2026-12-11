@@ -73,6 +73,7 @@ export function webp(b: Uint8Array, B: Builder) {
         if (key) {
           const ok = b[d + 3] === 0x9d && b[d + 4] === 0x01 && b[d + 5] === 0x2a;
           B.add(d + 3, 3, 'sig', t('Start code', 'Başlangıç kodu'), '9D 01 2A' + (ok ? '' : t(' · MISMATCH', ' · UYUŞMUYOR')), t('Fixed bytes that open every VP8 key frame.', 'Her VP8 anahtar karesini açan sabit byte’lar.'));
+          if (!ok) B.bad();
           const w = r.u16(d + 6);
           const h = r.u16(d + 8);
           B.add(d + 6, 2, 'hdr', t('Width', 'Genişlik'), (w & 0x3fff) + ' px' + (w >> 14 ? t(' · scale ', ' · ölçek ') + (w >> 14) : ''), t('Low 14 bits width, top 2 bits upscaling.', 'Alt 14 bit genişlik, üst 2 bit büyütme.'));
@@ -83,6 +84,7 @@ export function webp(b: Uint8Array, B: Builder) {
       } else if (id === 'VP8L' && d + 5 <= dz) {
         const s = b[d]!;
         B.add(d, 1, 'sig', t('Signature', 'İmza'), hx(s) + (s === 0x2f ? '' : t(' · MISMATCH', ' · UYUŞMUYOR')), t('Always 0x2F.', 'Her zaman 0x2F.'));
+        if (s !== 0x2f) B.bad();
         const v = r.u32(d + 1);
         q = B.add(d + 1, 4, 'hdr', t('Image info', 'Görüntü bilgisi'), `${(v & 0x3fff) + 1}×${((v >>> 14) & 0x3fff) + 1} px` + ((v >>> 28) & 1 ? t(' · alpha', ' · alfa') : '') + t(' · version ', ' · sürüm ') + (v >>> 29), t('14 bits width − 1, 14 bits height − 1, 1 bit alpha used, 3 bits version.', '14 bit genişlik − 1, 14 bit yükseklik − 1, 1 bit alfa, 3 bit sürüm.'));
         if (q < dz) q = B.add(q, dz - q, 'dat', t('VP8L data', 'VP8L verisi'), by(dz - q), t('Entropy-coded transforms, colour cache and pixels.', 'Entropi kodlu dönüşümler, renk önbelleği ve pikseller.'));

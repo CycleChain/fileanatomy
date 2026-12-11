@@ -4,6 +4,7 @@
   <div class="ruler" id="ruler">{{{ panels.ruler }}}</div>
   <div class="legrow"><div class="leg">{{{ panels.legend }}}</div>{{{ panels.zoom }}}</div>
   <p class="read" id="read">{{{ panels.readout }}}</p>
+  <section class="diag" id="diag" aria-label="{{ t('Diagnosis', 'Teşhis') }}" aria-live="polite" cw-action="viewer#pick">{{{ panels.diag }}}</section>
 </section>
 <main class="band" style="padding-top:0" id="viewer" {{{ src ? 'data-src="' + src + '"' : '' }}}>
   <div class="pn hex" id="hex" tabindex="0" aria-label="{{ t('Hex view; arrow keys move between fields, drag or Shift + arrows select a byte range', 'Hex görünümü; ok tuşları alanlar arasında gezer, sürükleyerek ya da Shift + oklarla byte aralığı seçilir') }}"
