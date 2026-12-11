@@ -13,6 +13,7 @@ const shifted = (B: Builder, base: number, prefix: string): Builder => ({
   bad: (eof) => B.bad(eof),
   bits: (spec, le) => B.bits(spec, le),
   short: (o) => B.short(base + o),
+  trait: (x) => B.trait({ ...x, o: base + x.o }),
   add: (o, n, k, name, val, desc) => B.add(base + o, n, k, name, val, desc),
 });
 

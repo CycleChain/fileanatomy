@@ -163,6 +163,7 @@ export function macho(b: Uint8Array, B0: Builder) {
     bad: (eof) => B0.bad(eof),
     bits: (spec, le) => B0.bits(spec, le),
     short: (o) => B0.short(o),
+    trait: (x) => B0.trait(x),
     add(o, n, k, name, val, desc) {
       if (n > 0) spans.push([o, o + n]);
       return B0.add(o, n, k, name, val, desc);

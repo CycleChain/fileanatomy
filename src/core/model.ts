@@ -63,6 +63,19 @@ export interface Hashes {
 }
 
 /** Every byte of the file belongs to exactly one field; fields are sorted and contiguous. */
+/** What the bytes reveal about how the file was made, with the bytes that prove it. */
+export interface Trait {
+  kind: 'compiler' | 'linker' | 'language' | 'packer' | 'installer' | 'signature' | 'embedded' | 'overlay' | 'debug';
+  name: string;
+  /** Version or other specifics, shown after the name. */
+  detail?: string;
+  /** Why this is concluded, in the reader's language. */
+  why: string;
+  /** Evidence: the byte range that proves it. */
+  o: number;
+  n: number;
+}
+
 export interface Model {
   fmt: string;
   err: string;
@@ -76,6 +89,8 @@ export interface Model {
   short?: number;
   /** The field cap was reached; the rest of the file is unmapped on purpose. */
   full?: boolean;
+  /** Toolchain, packer, signature and embedded-file findings, each pointing at its evidence. */
+  traits?: Trait[];
   fields: Field[];
   groups: Group[];
 }
@@ -108,6 +123,8 @@ export interface Builder {
   bits(spec: Bit[], le?: boolean): void;
   /** The file ends at `o` but the format needs more there, e.g. its end record is missing. */
   short(o: number): void;
+  /** Records a finding about how the file was made; the evidence range must hold the proof. */
+  trait(t: Trait): void;
 }
 
 export function builder(t: T) {
@@ -115,6 +132,7 @@ export function builder(t: T) {
   let cur = { name: '' };
   let full = false;
   let short: number | undefined;
+  const traits: Trait[] = [];
   const api: Builder = {
     t,
     group(name) {
@@ -143,9 +161,12 @@ export function builder(t: T) {
     short(o) {
       short ??= o;
     },
+    trait(x) {
+      if (traits.length < 64 && !traits.some((y) => y.kind === x.kind && y.name === x.name && y.o === x.o)) traits.push(x);
+    },
   };
   /** Sorts fields, drops overlaps (earliest offset wins) and fills holes with gap fields. */
-  function done(b: Uint8Array): Pick<Model, 'fields' | 'groups' | 'short'> & { full: boolean } {
+  function done(b: Uint8Array): Pick<Model, 'fields' | 'groups' | 'short' | 'traits'> & { full: boolean } {
     const sorted = drafts
       .filter((x) => x.n > 0 && x.o >= 0 && x.o < b.length)
       .map((x) => (x.o + x.n > b.length ? { ...x, n: b.length - x.o, cut: x.n } : x))
@@ -183,7 +204,7 @@ export function builder(t: T) {
       if (x.le !== undefined) f.le = x.le;
       return f;
     });
-    return { fields, groups, full, short };
+    return { fields, groups, full, short, ...(traits.length ? { traits: traits.filter((x) => x.o >= 0 && x.o < b.length) } : {}) };
   }
   return { ...api, done };
 }
