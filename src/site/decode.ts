@@ -16,6 +16,11 @@ export function parseHex(s: string): Uint8Array {
   return Uint8Array.from(out);
 }
 
+/** True when parseHex dropped the odd last digit of a run, so the user can be told. */
+export const oddHex = (s: string) => s.split(/0x|[^0-9a-f]+/i).some((tok) => tok.length > 2 && tok.length % 2 === 1);
+
+export const HALF_BYTE = (tr: boolean) => (tr ? 'Son yarım byte (tek hex hanesi) yok sayıldı.' : 'The last half byte (one hex digit) was ignored.');
+
 export const hexOf = (b: Uint8Array) => [...b].map((v) => v.toString(16).padStart(2, '0').toUpperCase()).join(' ');
 
 /** Reads LEB128 (little end first) or VLQ (big end first) from the start of b. */
@@ -70,8 +75,13 @@ export const DEMO_INPUT: Record<Demo, { hex: boolean; value: string }> = {
   dosdate: { hex: true, value: '00 50 21 58' },
 };
 
-/** The decoded result as lines of "label: value". */
+/** The decoded result as lines of "label: value", plus a note when hex input lost a half byte. */
 export function decode(kind: Demo, input: string, tr: boolean): string[] {
+  const out = lines(kind, input, tr);
+  return DEMO_INPUT[kind].hex && oddHex(input) ? [...out, HALF_BYTE(tr)] : out;
+}
+
+function lines(kind: Demo, input: string, tr: boolean): string[] {
   const L = (en: string, t: string) => (tr ? t : en);
   const text = new TextEncoder().encode(input);
   const b = DEMO_INPUT[kind].hex ? parseHex(input) : text;

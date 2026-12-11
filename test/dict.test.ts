@@ -253,3 +253,32 @@ test('review fixes: llms.txt lists the blog and dictionaries as H2 links', async
     for (const s of ['blog', ...SECTIONS]) expect(ref).toContain(`](https://fileanatomy.com/${lang === 'en' ? '' : lang + '/'}${s}/llms.txt)`);
   }
 });
+
+test('hex with an odd number of digits: parseHex keeps the bytes, oddHex and the decoders report the lost half byte', async () => {
+  const { oddHex } = await import('../src/site/decode');
+  expect([...parseHex('89504')]).toEqual([0x89, 0x50]);
+  expect(oddHex('89504')).toBe(true);
+  expect(oddHex('89 50 4')).toBe(false); // a lone separated digit is a whole byte
+  expect(oddHex('0x895')).toBe(true);
+  expect(oddHex('89 50 4E 47')).toBe(false);
+  expect(decode('endian', '0102030', false).at(-1)).toBe('The last half byte (one hex digit) was ignored.');
+  expect(decode('endian', '0102030', true).at(-1)).toBe('Son yarım byte (tek hex hanesi) yok sayıldı.');
+  expect(decode('endian', '01 02', false)).not.toContain('The last half byte (one hex digit) was ignored.');
+  // text decoders never read hex, so they never warn
+  expect(decode('crc32', 'abc', false).join()).not.toContain('half byte');
+});
+
+test('every dictionary page has a meta description of 100 to 160 characters', async () => {
+  for (const lang of LANGS) {
+    const t = translator(lang);
+    for (const e of await all()) {
+      if (!e.page) continue;
+      const n = [...firstSentence(e.lead(t))].length;
+      expect(n, `${lang} ${e.section}/${e.slug}`).toBeLessThanOrEqual(160);
+      expect(n, `${lang} ${e.section}/${e.slug}`).toBeGreaterThanOrEqual(100);
+    }
+  }
+  // the NOP sled has no page yet (no sample holds a long 90 run), but its row text is ready for one
+  const nop = (await dictionary()).get('pattern', 'nop-sled')!;
+  for (const lang of LANGS) expect([...firstSentence(nop.lead(translator(lang)))].length).toBeGreaterThanOrEqual(100);
+});

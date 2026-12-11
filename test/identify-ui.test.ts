@@ -22,3 +22,10 @@ test('a capped count reads "10,000+" and a file past ID_MAX says only the first 
   expect(out.innerHTML).toContain('2 times');
   expect(out.innerHTML).not.toContain('searched');
 });
+
+test('typed hex with an odd number of digits says the last half byte was ignored', () => {
+  show([], 1, undefined, true);
+  expect(out.innerHTML).toContain('The last half byte (one hex digit) was ignored.');
+  show([], 1);
+  expect(out.innerHTML).not.toContain('half byte');
+});

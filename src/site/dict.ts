@@ -107,7 +107,10 @@ function signatures(): Omit<Entry, 'hits' | 'page'>[] {
         const q = /[^.]/.test(ascii) ? ` (“${ascii}”)` : '';
         const s = t(`${w[0]!.toUpperCase() + w.slice(1)}, the bytes ${code}${q} identify ${label} files`, `${w} ${code}${q} byte’ları ${label} dosyalarını tanımlar`);
         // a short sentence is a thin meta description; a long one would be cut at 160 characters
-        return s.length < 100 ? s + t(': a reader checks them before anything else.', ': bir okuyucu her şeyden önce bunlara bakar.') : s + '.';
+        const tail = t(': a reader checks these bytes before anything else in the file.', ': bir okuyucu dosyada her şeyden önce bu byte’lara bakar.');
+        const short = t(', and a reader checks them first.', '; bir okuyucu önce bunlara bakar.');
+        if (s.length >= 100) return s + '.';
+        return s.length + tail.length <= 160 ? s + tail : s + short;
       }),
       more: APART[slug],
       terms: ['magic-number', ...(SIG_TERMS[slug] ?? [])],

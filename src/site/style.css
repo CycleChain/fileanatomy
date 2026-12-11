@@ -37,7 +37,7 @@ body{background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-se
 .cnav a{display:inline-flex;align-items:center;min-height:44px;color:var(--mu);text-decoration:none;font:500 15px Geist,system-ui,sans-serif;border-bottom:2px solid transparent;margin-bottom:-1px}
 .cnav a:hover{color:var(--ink)}
 .ci{width:16px;height:16px;flex:none;margin-right:6px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}
-.cmpl{display:inline-flex;align-items:center}
+.cmpl{position:relative}
 .cnav [aria-current=page]{color:var(--ink);border-color:var(--sel)}
 @media(max-width:760px){.topbar{flex-wrap:wrap}.search{order:3;flex-basis:100%;max-width:none}.tools{margin-left:auto}.lang span{display:none}.cnav{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}.cnav a{white-space:nowrap}}
 .intro{padding-top:clamp(16px,2.4vw,32px)}
@@ -423,7 +423,7 @@ body:has(.ask){padding-bottom:132px}
 .nicons{display:flex;gap:4px;margin-left:auto}
 .cnav .ni{position:relative;justify-content:center;min-width:40px}
 .cnav .ni .ci{width:18px;height:18px;margin:0}
-.cnav .ni[data-tip]:hover::after,.cnav .ni[data-tip]:focus-visible::after{content:attr(data-tip);position:absolute;top:calc(100% + 4px);right:0;z-index:40;padding:5px 9px;white-space:nowrap;font:500 13px Geist,system-ui,sans-serif;color:var(--bg);background:var(--ink);border-radius:6px;pointer-events:none}
+.cnav .ni[data-tip]:hover::after,.cnav .ni[data-tip]:focus-visible::after,.cmpl[data-tip]:hover::after,.cmpl[data-tip]:focus-visible::after{content:attr(data-tip);position:absolute;top:calc(100% + 4px);right:0;z-index:40;padding:5px 9px;white-space:nowrap;font:500 13px Geist,system-ui,sans-serif;color:var(--bg);background:var(--ink);border-radius:6px;pointer-events:none}
 .hblog svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .hblog[aria-current=page]{border-color:var(--acc)}
 .posts{padding-bottom:56px}
@@ -572,7 +572,7 @@ body:has(.ask){padding-bottom:132px}
 #ant .a.md pre{margin:0 0 8px;padding:8px 10px;background:var(--bg);border:1px solid var(--ln);border-radius:8px;overflow-x:auto}
 #ant .a.md pre code{border:0;padding:0;background:none}
 /* Compare page: two file slots, summary, difference table beside a two-sided hex window */
-.top .cmpl{margin-left:auto;font-size:14px;color:var(--mu)}
+.top .cmpl{margin-left:auto}
 .top .cmpl+.acts{margin-left:0}
 .cmp{display:block}
 .cslots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}

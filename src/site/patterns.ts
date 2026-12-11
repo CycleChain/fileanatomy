@@ -25,8 +25,8 @@ export const PATTERNS: Pattern[] = [
   {
     slug: 'cafebabe', name: () => 'CAFEBABE', hex: ['cafebabe'], keys: ['class', 'macho'], terms: ['magic-number', 'endianness'],
     what: (t) => t(
-      'CA FE BA BE is the magic number of a compiled Java class file, stored big-endian at offset 0. The same four bytes also open a Mach-O universal (fat) binary that holds code for several CPU types.',
-      'CA FE BA BE, derlenmiş bir Java class dosyasının sihirli sayısıdır; 0 ofsetinde big-endian olarak durur. Aynı dört byte, birden çok işlemci türü için kod taşıyan Mach-O evrensel (fat) ikililerini de açar.'),
+      'CA FE BA BE is the magic number of a compiled Java class file, stored big-endian at offset 0 and followed by the class file’s minor and major version. The same four bytes also open a Mach-O universal (fat) binary that holds code for several CPU types.',
+      'CA FE BA BE, derlenmiş bir Java class dosyasının sihirli sayısıdır; 0 ofsetinde big-endian olarak durur ve ardından class dosyasının alt ve üst sürümü gelir. Aynı dört byte, birden çok işlemci türü için kod taşıyan Mach-O evrensel (fat) ikililerini de açar.'),
     where: (t) => t(
       'To tell the two apart, read the next four bytes. A class file has its minor and major version there, and the major version is 45 or higher. A fat Mach-O has the number of architectures, a small number such as 00 00 00 02.',
       'İkisini ayırmak için sonraki dört byte’a bakın. Class dosyasında orada alt ve ana sürüm vardır ve ana sürüm 45 ya da daha büyüktür. Fat Mach-O’da ise mimari sayısı durur; 00 00 00 02 gibi küçük bir sayı.'),
@@ -61,8 +61,8 @@ export const PATTERNS: Pattern[] = [
   {
     slug: 'int3-padding', name: (t) => t('CC int3 padding', 'CC int3 dolgusu'), hex: ['cccccccc'], keys: ['pe', 'elf'], terms: ['padding', 'alignment', 'section'],
     what: (t) => t(
-      'A run of CC bytes (CC CC CC CC …) is a run of x86 INT3 breakpoint instructions (opcode CC). Compilers fill the gaps between functions with it, so a jump into the padding stops in the debugger instead of running on; MSVC debug builds also fill uninitialised stack memory with 0xCC.',
-      'Ardışık CC byte’ları (CC CC CC CC …) ardışık x86 INT3 kesme noktası komutlarıdır (işlem kodu CC). Derleyiciler fonksiyonlar arasındaki boşlukları bununla doldurur; dolguya yapılan bir atlama çalışmaya devam etmek yerine hata ayıklayıcıda durur. MSVC hata ayıklama derlemeleri başlatılmamış yığın belleğini de 0xCC ile doldurur.'),
+      'A run of CC bytes (CC CC CC CC …) is a run of x86 INT3 breakpoint instructions (opcode CC), the filler compilers put in the gaps between functions. A jump into the padding stops in the debugger instead of running on; MSVC debug builds also fill uninitialised stack memory with 0xCC.',
+      'Ardışık CC byte’ları (CC CC CC CC …) ardışık x86 INT3 kesme noktası komutlarıdır (işlem kodu CC); derleyiciler fonksiyonlar arasındaki boşlukları bununla doldurur. Dolguya yapılan bir atlama çalışmaya devam etmek yerine hata ayıklayıcıda durur. MSVC hata ayıklama derlemeleri başlatılmamış yığın belleğini de 0xCC ile doldurur.'),
     where: (t) => t(
       'In a program it sits inside the code section, after a return instruction and up to the next 16-byte boundary. Elsewhere, for example in an image, a CC run is just pixel data.',
       'Bir programda kod bölümünün içinde, bir dönüş komutundan sonra ve bir sonraki 16 byte sınırına kadar durur. Başka yerlerde, örneğin bir görselde, CC dizisi yalnızca piksel verisidir.'),
@@ -141,12 +141,12 @@ export const PATTERNS: Pattern[] = [
   },
   {
     slug: 'utf-32le-bom', name: (t) => t('UTF-32 LE byte order mark', 'UTF-32 LE byte sırası işareti'), hex: ['fffe0000'], start: true, keys: [], terms: ['bom', 'endianness'],
-    what: (t) => t('FF FE 00 00 at the start of a text says it is UTF-32 in little-endian byte order.', 'Bir metnin başındaki FF FE 00 00, metnin little-endian byte sırasında UTF-32 olduğunu söyler.'),
+    what: (t) => t('FF FE 00 00 at the start of a text says it is UTF-32 in little-endian byte order: each character takes four bytes, least significant byte first.', 'Bir metnin başındaki FF FE 00 00, metnin little-endian byte sırasında UTF-32 olduğunu söyler: her karakter dört byte tutar, en düşük anlamlı byte önce gelir.'),
     where: (t) => t('It begins like the UTF-16 LE mark, so a reader checks the third and fourth bytes before deciding.', 'UTF-16 LE işareti gibi başlar; okuyucu karar vermeden önce üçüncü ve dördüncü byte’a bakar.'),
   },
   {
     slug: 'utf-32be-bom', name: (t) => t('UTF-32 BE byte order mark', 'UTF-32 BE byte sırası işareti'), hex: ['0000feff'], start: true, keys: [], terms: ['bom', 'endianness'],
-    what: (t) => t('00 00 FE FF at the start of a text says it is UTF-32 in big-endian byte order.', 'Bir metnin başındaki 00 00 FE FF, metnin big-endian byte sırasında UTF-32 olduğunu söyler.'),
+    what: (t) => t('00 00 FE FF at the start of a text says it is UTF-32 in big-endian byte order: each character takes four bytes, most significant byte first.', 'Bir metnin başındaki 00 00 FE FF, metnin big-endian byte sırasında UTF-32 olduğunu söyler: her karakter dört byte tutar, en yüksek anlamlı byte önce gelir.'),
     where: (t) => t('Rare in files; the leading zero bytes also make it easy to confuse with padding when it is not at offset 0.', 'Dosyalarda nadirdir; baştaki sıfır byte’ları, 0 ofsetinde değilken dolguyla karıştırılmasını kolaylaştırır.'),
   },
   {
@@ -170,8 +170,8 @@ export const PATTERNS: Pattern[] = [
   {
     slug: 'nop-sled', name: (t) => t('90 NOP sled', '90 NOP kızağı'), hex: ['90'.repeat(8)], keys: ['pe', 'elf'], terms: ['padding'],
     what: (t) => t(
-      'A run of 90 bytes (90 90 90 90 …) is a run of x86 NOP instructions. Assemblers use short NOP runs to align code; a long run in front of injected code is a “NOP sled” that lets an exploit land anywhere and slide into its payload.',
-      'Ardışık 90 byte’ları (90 90 90 90 …) ardışık x86 NOP komutlarıdır. Derleyiciler kodu hizalamak için kısa NOP dizileri kullanır; enjekte edilmiş kodun önündeki uzun bir dizi ise saldırının herhangi bir yere düşüp yüküne kaymasını sağlayan “NOP kızağı”dır.'),
+      'A run of 90 bytes (90 90 90 90 …) is a run of x86 NOP instructions, which the processor executes without doing anything except moving on to the next byte. Assemblers use short NOP runs to align code; a long run in front of injected code is a “NOP sled” that lets an exploit land anywhere and slide into its payload.',
+      'Ardışık 90 byte’ları (90 90 90 90 …) ardışık x86 NOP komutlarıdır; işlemci bunları hiçbir şey yapmadan yürütür ve yalnızca bir sonraki byte’a geçer. Derleyiciler kodu hizalamak için kısa NOP dizileri kullanır; enjekte edilmiş kodun önündeki uzun bir dizi ise saldırının herhangi bir yere düşüp yüküne kaymasını sağlayan “NOP kızağı”dır.'),
     where: (t) => t(
       'Modern compilers align with multi-byte NOPs such as 0F 1F 00 or 66 0F 1F 44 00 00, so a long run of single 90 bytes in a program is unusual and worth a look.',
       'Modern derleyiciler 0F 1F 00 ya da 66 0F 1F 44 00 00 gibi çok byte’lı NOP’larla hizalar; bu yüzden bir programda tek byte’lık 90’lardan oluşan uzun bir dizi alışılmadıktır ve incelemeye değer.'),

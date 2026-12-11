@@ -2,7 +2,7 @@
 // dictionaries, plus the format detection the viewer uses. Everything runs in the page; nothing is uploaded.
 import type { Context } from 'cyclewire';
 import { esc } from '../../core/bytes';
-import { parseHex } from '../../site/decode';
+import { HALF_BYTE, oddHex, parseHex } from '../../site/decode';
 import { ID_COUNT, ID_MAX, identify } from '../../site/identify';
 import type { IdData, IdHit } from '../../site/identify';
 import { pathOf } from '../../site/paths';
@@ -14,8 +14,8 @@ const root = () => document.body.dataset.root ?? './';
 let data: IdData | null = null;
 const load = () => (data ??= JSON.parse(document.getElementById('idata')!.textContent!) as IdData);
 
-/** `format` is set (null or a match) when the bytes came from a file. */
-export function show(hits: IdHit[], size: number, format?: { name: string; key: string } | null) {
+/** `format` is set (null or a match) when the bytes came from a file; `odd` when typed hex lost a half byte. */
+export function show(hits: IdHit[], size: number, format?: { name: string; key: string } | null, odd = false) {
   const out = document.getElementById('idt-out');
   if (!out) return;
   const li = (h: IdHit) =>
@@ -25,15 +25,17 @@ export function show(hits: IdHit[], size: number, format?: { name: string; key: 
   const head = format
     ? `<p>${L('Parser match', 'Ayrıştırıcı eşleşmesi')}: <a href="${esc(root() + pathOf(lang(), format.key))}">${esc(format.name)}</a></p>`
     : '';
+  const half = odd ? `<p class="mu">${HALF_BYTE(lang() === 'tr')}</p>` : '';
   const cut = size > ID_MAX ? `<p class="mu">${L(`Only the first ${ID_MAX >> 20} MB was searched.`, `Yalnızca ilk ${ID_MAX >> 20} MB tarandı.`)}</p>` : '';
   out.innerHTML = !size
     ? `<p>${format === undefined ? L('Type some bytes in hex.', 'Hex olarak birkaç byte yazın.') : L('This file is empty.', 'Bu dosya boş.')}</p>`
-    : head + cut + (hits.length ? `<ul class="idl">${hits.map(li).join('')}</ul>` : `<p>${L('No known signature or pattern in these bytes.', 'Bu byte’larda bilinen bir imza ya da desen yok.')}</p>`);
+    : head + half + cut + (hits.length ? `<ul class="idl">${hits.map(li).join('')}</ul>` : `<p>${L('No known signature or pattern in these bytes.', 'Bu byte’larda bilinen bir imza ya da desen yok.')}</p>`);
 }
 
 export function typed({ element }: Context) {
-  const b = parseHex((element as HTMLTextAreaElement).value);
-  show(identify(b, load(), false), b.length);
+  const v = (element as HTMLTextAreaElement).value;
+  const b = parseHex(v);
+  show(identify(b, load(), false), b.length, undefined, oddHex(v));
 }
 
 async function inspect(f: File) {

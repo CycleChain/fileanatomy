@@ -13,13 +13,14 @@ import { expectCoverage, field, load, mutations, run } from '../helpers';
 // pe-lld.exe: clang-cl --target=x86_64-pc-windows-msvc /c /O2 /GS- (a mainCRTStartup returning 42), then rust-lld -flavor link
 //   /Brepro /entry:mainCRTStartup /subsystem:console /nodefaultlib. The LLVM linker writes no Rich header, so it has none.
 // upx.exe: the same link of the table program, then upx 5.3.1 -9 (26 112 -> 18 944 byte).
-// nsis.exe: makensis 3.13 on `Unicode false`, Name "Sample", OutFile, RequestExecutionLevel user, one empty Section
-//   (the Unicode default aborts with std::bad_alloc in this makensis build, so the installer is ANSI).
+// nsis.exe: makensis 3.13 on `Unicode false`, Name "Sample", OutFile, RequestExecutionLevel user, one empty Section.
+// nsis-unicode.exe: the same script on `Unicode true` (x86-unicode stub). makensis on macOS aborts with std::bad_alloc
+//   at "Generating language tables" when no locale is set (LANG unset, C locale); LANG=en_US.UTF-8 builds it.
 // Inno Setup 7.1.1 output is 2.1 MB (1.5 MB as xz), so its test builds one when iscc is on PATH.
 const fixture = async (name: string) => new Uint8Array(await Bun.file(`test/fixtures/${name}`).arrayBuffer());
 const ascii = (b: Uint8Array, o: number, n: number) => String.fromCharCode(...b.subarray(o, o + n));
 const traits = (m: Model, kind: string) => (m.traits ?? []).filter((x) => x.kind === kind);
-const FIXTURES = ['pe-dotnet.exe', 'pe-signed.exe', 'pe-lld.exe', 'upx.exe', 'nsis.exe'];
+const FIXTURES = ['pe-dotnet.exe', 'pe-signed.exe', 'pe-lld.exe', 'upx.exe', 'nsis.exe', 'nsis-unicode.exe'];
 
 /** A minimal PE32 with one .idata section at file 0x200 / RVA 0x1000 holding the given imports (numbers import by ordinal). */
 function mkpe(imports: [string, (string | number)[]][]) {
@@ -228,6 +229,17 @@ describe('PE traits', () => {
     expect(ascii(b, i!.o + 8, 12)).toBe('NullsoftInst');
     expect(new DataView(b.buffer).getUint32(i!.o + 4, true)).toBe(0xdeadbeef);
     expect(traits(m, 'overlay')[0]).toMatchObject({ o: 0x9200, n: b.length - 0x9200 });
+  });
+
+  test('real NSIS 3.13 Unicode installer: the same overlay header marks it', async () => {
+    const b = await fixture('nsis-unicode.exe');
+    const m = parse(b, 'en');
+    expectCoverage(m, b.length);
+    const [i] = traits(m, 'installer');
+    expect(i).toMatchObject({ name: 'NSIS', o: 0x9600 });
+    expect(ascii(b, i!.o + 8, 12)).toBe('NullsoftInst');
+    expect(new DataView(b.buffer).getUint32(i!.o + 4, true)).toBe(0xdeadbeef);
+    expect(traits(m, 'overlay')[0]).toMatchObject({ o: 0x9600, n: b.length - 0x9600 });
   });
 
   const iscc = Bun.which('iscc');
