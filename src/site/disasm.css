@@ -1,0 +1,26 @@
+/* Disassembly panel (partials/disasm.edge); appended to style.css by scripts/build.ts */
+.disb{padding-top:0;padding-bottom:8px}
+.dis>summary{cursor:pointer;list-style:none;border-bottom:0}
+.dis>summary::-webkit-details-marker{display:none}
+.dis>summary::before{content:'';width:8px;height:8px;border:solid var(--mu);border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .15s;flex:none}
+.dis[open]>summary::before{transform:rotate(45deg)}
+.dis[open]>summary{border-bottom:1px solid var(--ln)}
+.dis>summary:focus-visible{outline:2px solid var(--sel);outline-offset:-2px}
+.dbar{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:10px 16px 0}
+.dbar label{font-size:14px;color:var(--mu)}
+.dbar select{min-height:36px;max-width:100%;padding:0 8px;font:14px 'Geist Mono',ui-monospace,monospace;color:var(--ink);background:var(--bg);border:1px solid var(--ln);border-radius:8px}
+.darch{font:13px 'Geist Mono',ui-monospace,monospace;color:var(--mu)}
+.dlst{max-height:520px;overflow:auto;margin:10px 0 0;border-top:1px solid var(--ln)}
+.dtab{border-collapse:collapse;width:100%;font:13px/1.7 'Geist Mono',ui-monospace,monospace}
+.dtab th{position:sticky;top:0;background:var(--pn);text-align:left;font:600 12px Geist,system-ui,sans-serif;color:var(--mu);padding:6px 12px;border-bottom:1px solid var(--ln)}
+.dtab td{padding:0 12px;white-space:nowrap;vertical-align:top}
+.dtab tbody tr{cursor:pointer}
+.dtab tbody tr:hover{background:color-mix(in srgb,var(--sel) 8%,transparent)}
+.dtab tbody tr[aria-current]{background:color-mix(in srgb,var(--sel) 18%,transparent)}
+.dtab tbody tr:focus-visible{outline:2px solid var(--sel);outline-offset:-2px}
+.dtab .da,.dtab .db,.dsym{color:var(--mu)}
+.dtab .dm{font-weight:600;padding-right:4px}
+.dtab .dop{width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+.dtab .dbad .dm{font-style:italic}
+.dnote{margin:8px 16px 12px;color:var(--mu);font-size:13px}
+@media(max-width:760px){.dtab .db{display:none}}

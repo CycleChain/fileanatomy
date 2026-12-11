@@ -1,0 +1,59 @@
+
+x64.exe:	file format coff-x86-64
+
+Disassembly of section .text:
+
+0000000140001000 <mix>:
+140001000:     	test	ecx, ecx
+140001002:     	jle	0x140001026 <mix+0x26>
+140001004:     	xor	eax, eax
+140001006:     	mov	r9d, ecx
+140001009:     	xor	r10d, r10d
+14000100c:     	mov	r8d, r10d
+14000100f:     	nop
+140001010:     	sar	r8d, 0x3
+140001014:     	xor	r8d, eax
+140001017:     	add	r8d, r10d
+14000101a:     	add	eax, edx
+14000101c:     	mov	r10d, r8d
+14000101f:     	dec	r9d
+140001022:     	jne	0x140001010 <mix+0x10>
+140001024:     	jmp	0x140001029 <mix+0x29>
+140001026:     	xor	r8d, r8d
+140001029:     	lea	eax, [8*rcx]
+140001030:     	sub	eax, ecx
+140001032:     	add	eax, r8d
+140001035:     	ret
+140001036:     	nop	word ptr cs:[rax + rax]
+
+0000000140001040 <sum>:
+140001040:     	test	edx, edx
+140001042:     	jle	0x14000106a <sum+0x2a>
+140001044:     	mov	edx, edx
+140001046:     	xor	r8d, r8d
+140001049:     	xor	eax, eax
+14000104b:     	nop	dword ptr [rax + rax]
+140001050:     	mov	r9d, dword ptr [rcx + 4*r8]
+140001054:     	mov	r10d, r9d
+140001057:     	neg	r10d
+14000105a:     	cmovs	r10d, r9d
+14000105e:     	add	eax, r10d
+140001061:     	inc	r8
+140001064:     	cmp	rdx, r8
+140001067:     	jne	0x140001050 <sum+0x10>
+140001069:     	ret
+14000106a:     	xor	eax, eax
+14000106c:     	ret
+14000106d:     	nop	dword ptr [rax]
+140001070:     	sub	rsp, 0x28
+140001074:     	mov	ecx, 0x9
+140001079:     	mov	edx, 0x3
+14000107e:     	call	0x140001000 <mix>
+140001083:     	mov	dword ptr [rip + 0x1f77], eax # 0x140003000
+140001089:     	lea	rcx, [rip + 0xf70]      # 0x140002000
+140001090:     	mov	edx, 0x8
+140001095:     	call	0x140001040 <sum>
+14000109a:     	add	dword ptr [rip + 0x1f60], eax # 0x140003000
+1400010a0:     	mov	eax, dword ptr [rip + 0x1f5a] # 0x140003000
+1400010a6:     	add	rsp, 0x28
+1400010aa:     	ret

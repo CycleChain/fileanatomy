@@ -11,6 +11,7 @@ import { loadPosts } from '../src/site/blog';
 
 const OUT = 'dist';
 const WASM = 'wasm/target/wasm32-unknown-unknown/release/fa_core.wasm';
+const DISASM = 'wasm/target/wasm32-unknown-unknown/release/fa_disasm.wasm';
 
 await rm(OUT, { recursive: true, force: true });
 const result = await Bun.build({
@@ -30,8 +31,14 @@ if (!(await Bun.file(WASM).exists())) {
   process.exit(1);
 }
 await cp(WASM, `${OUT}/assets/fa_core.wasm`);
+// the disassembler loads only when someone opens the Disassembly panel
+if (!(await Bun.file(DISASM).exists())) {
+  console.error(`Missing ${DISASM}: run \`bun run build:disasm\`.`);
+  process.exit(1);
+}
+await cp(DISASM, `${OUT}/assets/fa_disasm.wasm`);
 // Tom Select's structural CSS first, then ours on top (the model picker is themed in style.css)
-await Bun.write(`${OUT}/assets/style.css`, (await Bun.file('node_modules/tom-select/dist/css/tom-select.min.css').text()) + '\n' + (await Bun.file('src/site/style.css').text()));
+await Bun.write(`${OUT}/assets/style.css`, (await Bun.file('node_modules/tom-select/dist/css/tom-select.min.css').text()) + '\n' + (await Bun.file('src/site/style.css').text()) + '\n' + (await Bun.file('src/site/disasm.css').text()));
 await cp('samples', `${OUT}/samples`, { recursive: true });
 {
   const v = new Bun.CryptoHasher('sha256');
@@ -152,9 +159,9 @@ await Bun.write(
 const files = (await Array.fromAsync(new Bun.Glob('**/*').scan({ cwd: OUT }))).sort();
 const hash = new Bun.CryptoHasher('sha256');
 for (const f of files) hash.update(f).update(await Bun.file(`${OUT}/${f}`).arrayBuffer());
-// Offline needs the pages and the viewer; OG cards, text for crawlers, preset samples and the ~6 MB WebLLM
-// runtime are fetched (and then cached) only when asked for.
-const offline = files.filter((f) => !f.startsWith('og/') && !/\.(txt|xml)$/.test(f) && !/^samples\/[^/]+\/presets[/.]/.test(f) && Bun.file(`${OUT}/${f}`).size < 1024 * 1024);
+// Offline needs the pages and the viewer; OG cards, text for crawlers, preset samples, the disassembler and the
+// ~6 MB WebLLM runtime are fetched (and then cached) only when asked for.
+const offline = files.filter((f) => !f.startsWith('og/') && f !== 'assets/fa_disasm.wasm' && !/\.(txt|xml)$/.test(f) && !/^samples\/[^/]+\/presets[/.]/.test(f) && Bun.file(`${OUT}/${f}`).size < 1024 * 1024);
 const precache = offline.map((f) => (f.endsWith('index.html') ? f.slice(0, -'index.html'.length) || './' : f));
 const sw = await Bun.build({
   entrypoints: ['src/client/sw.ts'],

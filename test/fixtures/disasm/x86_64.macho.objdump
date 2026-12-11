@@ -1,0 +1,68 @@
+
+x86_64.macho:	file format mach-o 64-bit x86-64
+
+Disassembly of section __TEXT,__text:
+
+0000000100000350 <_mix>:
+100000350:     	push	rbp
+100000351:     	mov	rbp, rsp
+100000354:     	test	edi, edi
+100000356:     	jle	0x100000383 <_mix+0x33>
+100000358:     	xor	eax, eax
+10000035a:     	mov	edx, edi
+10000035c:     	xor	r8d, r8d
+10000035f:     	mov	ecx, r8d
+100000362:     	nop	word ptr cs:[rax + rax]
+100000370:     	sar	ecx, 0x3
+100000373:     	xor	ecx, eax
+100000375:     	add	ecx, r8d
+100000378:     	add	eax, esi
+10000037a:     	mov	r8d, ecx
+10000037d:     	dec	edx
+10000037f:     	jne	0x100000370 <_mix+0x20>
+100000381:     	jmp	0x100000385 <_mix+0x35>
+100000383:     	xor	ecx, ecx
+100000385:     	lea	eax, [8*rdi]
+10000038c:     	sub	eax, edi
+10000038e:     	add	eax, ecx
+100000390:     	pop	rbp
+100000391:     	ret
+100000392:     	nop	word ptr cs:[rax + rax]
+
+00000001000003a0 <_sum>:
+1000003a0:     	push	rbp
+1000003a1:     	mov	rbp, rsp
+1000003a4:     	test	rsi, rsi
+1000003a7:     	jle	0x1000003ca <_sum+0x2a>
+1000003a9:     	xor	ecx, ecx
+1000003ab:     	xor	eax, eax
+1000003ad:     	nop	dword ptr [rax]
+1000003b0:     	mov	edx, dword ptr [rdi + 4*rcx]
+1000003b3:     	mov	r8d, edx
+1000003b6:     	neg	r8d
+1000003b9:     	cmovs	r8d, edx
+1000003bd:     	add	rax, r8
+1000003c0:     	inc	rcx
+1000003c3:     	cmp	rsi, rcx
+1000003c6:     	jne	0x1000003b0 <_sum+0x10>
+1000003c8:     	pop	rbp
+1000003c9:     	ret
+1000003ca:     	xor	eax, eax
+1000003cc:     	pop	rbp
+1000003cd:     	ret
+1000003ce:     	nop
+
+00000001000003d0 <_start>:
+1000003d0:     	push	rbp
+1000003d1:     	mov	rbp, rsp
+1000003d4:     	mov	edi, 0x9
+1000003d9:     	mov	esi, 0x3
+1000003de:     	call	0x100000350 <_mix>
+1000003e3:     	mov	dword ptr [rip + 0xc17], eax ## 0x100001000 <_sink>
+1000003e9:     	lea	rdi, [rip + 0x20]       ## 0x100000410 <_data>
+1000003f0:     	mov	esi, 0x8
+1000003f5:     	call	0x1000003a0 <_sum>
+1000003fa:     	add	dword ptr [rip + 0xc00], eax ## 0x100001000 <_sink>
+100000400:     	mov	eax, dword ptr [rip + 0xbfa] ## 0x100001000 <_sink>
+100000406:     	pop	rbp
+100000407:     	ret

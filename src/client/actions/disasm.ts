@@ -1,0 +1,105 @@
+// The Disassembly panel: on first opening it loads the decoder, finds the entry point and named functions in
+// the headers of the file shown, lists one function's instructions, and selects a line's bytes in the hex view.
+import type { Context } from 'cyclewire';
+import { esc } from '../../core/bytes';
+import type { Lang } from '../../core/i18n';
+import { translator } from '../../core/i18n';
+import type { Code } from '../../view/disasm';
+import { findCode, fnOptions, listingHtml, MAX_INSNS, readListing } from '../../view/disasm';
+import { loadDecoder } from '../disasm';
+import { keys as viewerKeys, state } from './viewer';
+
+const lang = () => (document.documentElement.lang === 'tr' ? 'tr' : 'en') as Lang;
+const $ = (id: string) => document.getElementById(id)!;
+
+/** The file the panel was filled for and what its headers say. */
+let shown: { b: Uint8Array; code: Code | null } | null = null;
+
+function note(html: string) {
+  $('dis-l').innerHTML = `<p class=dnote>${html}</p>`;
+}
+
+/** Fills the panel for the file now shown, listing function `fi`. */
+async function fill(fi?: number) {
+  const t = translator(lang());
+  const s = await state().catch(() => null);
+  const sel = $('dis-fn') as HTMLSelectElement;
+  if (!s) {
+    sel.disabled = true;
+    return note(t('Open a PE, ELF or Mach-O file to see its code.', 'Kodunu görmek için bir PE, ELF ya da Mach-O dosyası açın.'));
+  }
+  if (shown?.b !== s.b) {
+    shown = { b: s.b, code: findCode(s.b) };
+    sel.innerHTML = shown.code ? fnOptions(shown.code, lang()) : '';
+    sel.disabled = !shown.code;
+    $('dis-arch').textContent = shown.code ? shown.code.arch : '';
+    fi = 0;
+  }
+  const code = shown.code;
+  if (!code)
+    return note(
+      esc(t(
+        `No x86 or AArch64 code found: the panel reads PE, ELF and Mach-O headers, and this file is ${s.m.fmt}.`,
+        `x86 ya da AArch64 kodu bulunamadı: panel PE, ELF ve Mach-O başlıklarını okur; bu dosya ${s.m.fmt}.`,
+      )),
+    );
+  if (fi !== undefined) sel.value = String(fi);
+  const fn = code.fns[Number(sel.value)] ?? code.fns[0]!;
+  $('dis-l').setAttribute('aria-busy', 'true');
+  try {
+    const dec = await loadDecoder();
+    if (shown?.code !== code) return; // another file arrived while the decoder loaded
+    // at most 15 bytes per x86 instruction, so this is enough for MAX_INSNS of them
+    const bytes = s.b.subarray(fn.o, Math.min(fn.end, fn.o + MAX_INSNS * 15));
+    const ins = readListing(dec(code.arch, bytes, fn.addr, MAX_INSNS), fn);
+    $('dis-l').innerHTML = listingHtml(code, ins, s.b, lang());
+    $('dis-l').querySelector('tbody tr')?.setAttribute('tabindex', '0');
+  } catch {
+    note(esc(t('The disassembler could not be loaded. Check the connection and open the panel again.', 'Disassembler yüklenemedi. Bağlantıyı denetleyip paneli yeniden açın.')));
+  } finally {
+    $('dis-l').removeAttribute('aria-busy');
+  }
+}
+
+/** The summary was clicked: the panel loads when it opens (the handler runs after the toggle). */
+export async function open({ element }: Context) {
+  if ((element.closest('details') as HTMLDetailsElement | null)?.open) await fill();
+}
+
+export async function fn({ element }: Context) {
+  await fill(Number((element as HTMLSelectElement).value));
+}
+
+/** Selects the bytes of instruction row `row` in the hex view. */
+async function choose(row: HTMLElement) {
+  const s = await state();
+  if (!s) return;
+  if (s.b !== shown?.b) return fill(); // a new file replaced the one listed
+  const o = Number(row.dataset.o);
+  const n = Number(row.dataset.n);
+  for (const r of row.parentElement!.querySelectorAll('tr[aria-current]')) r.removeAttribute('aria-current');
+  row.setAttribute('aria-current', 'true');
+  // the viewer extends a byte range by one with Shift + arrow; start it one byte short so it ends on [o, o + n)
+  s.range = { from: o, to: o + n - 2 };
+  await viewerKeys({ event: new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true }), target: $('hex'), element: $('hex') } as unknown as Context);
+  // the hex view sits above the panel: bring it back when it is scrolled out, so the selection is seen
+  if ($('hex').getBoundingClientRect().bottom < 80) $('hex').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+
+export async function pick({ target }: Context) {
+  const row = (target as Element).closest<HTMLElement>('tr[data-o]');
+  if (row) await choose(row);
+}
+
+/** Arrow keys move between lines (one is in the tab order at a time), Enter or Space selects one. */
+export async function keys({ event, target }: Context) {
+  const row = (target as Element).closest<HTMLElement>('tr[data-o]');
+  const k = (event as KeyboardEvent).key;
+  if (!row) return;
+  if (k === 'Enter' || k === ' ') return choose(row);
+  const next = (k === 'ArrowDown' ? row.nextElementSibling : k === 'ArrowUp' ? row.previousElementSibling : null) as HTMLElement | null;
+  if (!next) return;
+  row.setAttribute('tabindex', '-1');
+  next.setAttribute('tabindex', '0');
+  next.focus();
+}
