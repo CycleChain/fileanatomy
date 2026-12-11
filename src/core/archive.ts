@@ -1,10 +1,11 @@
 // The files inside an archive, read straight from its bytes for the Contents tree: ZIP from its
 // central directory, tar from its 512-byte headers (with GNU long names and pax paths), 7-Zip from
-// its plain header, RAR from its file headers, ISO 9660 from its directory records, and a gzip-compressed tar after inflating it.
+// its plain header, RAR from its file headers, ISO 9660 from its directory records, MSI from its compound file directory, and a gzip-compressed tar after inflating it.
 
 import { Gunzip } from 'fflate';
 import { debEntries } from '../formats/deb';
 import { isoEntries } from '../formats/iso';
+import { msiEntries } from '../formats/msi';
 import { rarEntries } from '../formats/rar';
 import { sevenZipEntries } from '../formats/sevenzip';
 
@@ -108,6 +109,7 @@ export function archiveEntries(fmt: string, b: Uint8Array): ArchiveEntry[] | nul
   if (fmt === '7-Zip') return sevenZipEntries(b);
   if (fmt === 'RAR') return rarEntries(b);
   if (fmt === 'ISO 9660') return isoEntries(b);
+  if (fmt === 'MSI') return msiEntries(b);
   if (fmt === 'gzip') return tgz(b);
   return null;
 }

@@ -37,6 +37,7 @@ import { rar, rarMatch } from './rar';
 import { iso, isoMatch } from './iso';
 import { apk, apkMatch, docx, docxMatch, pptx, pptxMatch, xlsx, xlsxMatch } from './ooxml';
 import { dmg, dmgMatch } from './dmg';
+import { msi, msiMatch } from './msi';
 
 export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security';
 
@@ -275,6 +276,11 @@ export const FORMATS: Format[] = [
     key: 'dmg', name: 'DMG', category: 'executables', match: dmgMatch, parser: dmg, sample: 'dmg/sample.dmg', exts: ['dmg'], mime: 'application/x-apple-diskimage',
     summary: (t) => t('Apple disk image (UDIF): the data fork of compressed chunks (zlib, bzip2, LZFSE, LZMA, raw), each mapped to the partition and sectors it expands to, the XML property list with the blkx chunk tables, and the 512-byte koly trailer with offsets, checksums and the sector count.', 'Apple disk kalıbı (UDIF): her biri açıldığı bölüme ve sektörlere eşlenen sıkıştırılmış parçalardan (zlib, bzip2, LZFSE, LZMA, ham) oluşan veri çatalı, blkx parça tablolarını taşıyan XML özellik listesi ve konumları, sağlamaları ve sektör sayısını taşıyan 512 byte’lık koly kapanışı.'),
     sampleNote: (t) => t('Sample: a 10 MB FAT12 volume with hello.txt, compressed as UDZO (4 900 bytes), made with hdiutil for this project.', 'Örnek: hello.txt içeren 10 MB’lık FAT12 birimi, UDZO olarak sıkıştırıldı (4 900 byte); bu proje için hdiutil ile yapıldı.'),
+  },
+  {
+    key: 'msi', name: 'MSI', category: 'executables', match: msiMatch, parser: msi, sample: 'msi/sample.msi', exts: ['msi', 'msp', 'msm'], mime: 'application/x-msi',
+    summary: (t) => t('Windows Installer package: a Compound File Binary with a 512-byte header and DIFAT, FAT and mini FAT sectors, 128-byte directory entries and streams. Table stream names are decoded, and SummaryInformation, the string pool, the table list and the Property table are shown as values.', 'Windows Installer paketi: 512 byte’lık başlık ve DIFAT, FAT ve mini FAT sektörleri, 128 byte’lık dizin kayıtları ve akışlar içeren bir Compound File Binary. Tablo akış adları çözülür; SummaryInformation, dize havuzu, tablo listesi ve Property tablosu değer olarak gösterilir.'),
+    sampleNote: (t) => t('Sample: a minimal installer database with summary information, a string pool and a Property table (3 584 bytes), written byte by byte for this project and checked with 7-Zip and olefile.', 'Örnek: özet bilgi, dize havuzu ve Property tablosu içeren en küçük kurulum veritabanı (3 584 byte); bu proje için byte byte yazıldı, 7-Zip ve olefile ile denetlendi.'),
   },
 ];
 

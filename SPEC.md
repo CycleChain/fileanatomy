@@ -570,6 +570,22 @@ Limits:
 - Chunks are not decompressed, so the file system inside is not listed.
 - At most 20 000 chunks are mapped; without a readable property list the data fork is one field.
 
+### MSI
+
+Specification: [MS-CFB Compound File Binary](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/), [Windows Installer database](https://learn.microsoft.com/en-us/windows/win32/msi/installer-database)
+
+Mapped structures:
+- Header: signature, versions, sector and mini sector shifts, sector counts, first directory, mini FAT and DIFAT sectors, the 109-entry DIFAT
+- FAT, DIFAT and mini FAT sectors
+- Directory: every 128-byte entry (name with MSI decoding, type, colour, siblings and child, CLSID, times, start sector, size)
+- Streams, in the regular or the mini stream, with mini sector padding; unused mini sectors and free sectors
+- Values: SummaryInformation properties, string pool and string data, the table list, the Property table
+- Contents tab: storages and streams
+
+Limits:
+- Tables other than _Tables and Property are not decoded, and embedded cabinets are not opened.
+- At most 50 000 directory entries are read.
+
 ## Documents
 
 ### PDF
