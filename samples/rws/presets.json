@@ -1,0 +1,9 @@
+[
+  { "id": "sample", "file": "sample.dff", "en": "Clump with one triangle", "tr": "Tek üçgenli clump" },
+  { "id": "empty-txd", "file": "presets/empty.txd", "en": "Empty texture dictionary", "tr": "Boş doku sözlüğü",
+    "note_en": "A .txd-style Texture Dictionary (0x16) whose Struct says 0 textures and device ID 0, followed by an empty Extension: 40 bytes in three chunk headers and one 4-byte struct.",
+    "note_tr": "Struct’ı 0 doku ve 0 aygıt kimliği söyleyen, ardından boş bir Extension gelen .txd tarzı Texture Dictionary (0x16): üç parça başlığı ve 4 byte’lık bir yapıda 40 byte." },
+  { "id": "rw31", "file": "presets/rw31.dff", "en": "RenderWare 3.1 stamp", "tr": "RenderWare 3.1 damgası",
+    "note_en": "The same clump with the old library ID 0x310 (RenderWare 3.1.0.0, no build number): the clump struct holds only the atomic count and the geometry struct carries ambient, specular and diffuse floats, as before 3.3 and 3.4.",
+    "note_tr": "Eski 0x310 kütüphane kimliğiyle (RenderWare 3.1.0.0, derleme numarası yok) aynı clump: clump yapısı yalnızca atomic sayısını tutar, geometri yapısı 3.3 ve 3.4 öncesindeki gibi ortam, yansıma ve dağınık kayan noktalı sayıları taşır." }
+]

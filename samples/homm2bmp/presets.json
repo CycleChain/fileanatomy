@@ -1,0 +1,9 @@
+[
+  { "id": "sample", "file": "sample.bmp", "en": "8×4 cursor-style image", "tr": "8×4 imleç biçimli görüntü" },
+  { "id": "1x1", "file": "presets/1x1.bmp", "en": "1×1 pixel", "tr": "1×1 piksel",
+    "note_en": "The smallest image: width 1 and height 1, so the 6-byte header is followed by a single pixel byte, 2 (black). 7 bytes.",
+    "note_tr": "En küçük görüntü: genişlik 1, yükseklik 1; 6 byte’lık başlığı tek bir piksel byte’ı, 2 (siyah), izler. 7 byte." },
+  { "id": "tall", "file": "presets/tall.bmp", "en": "Non-square 3×7", "tr": "Kare olmayan 3×7",
+    "note_en": "Width 3 and height 7: seven rows of three pixel bytes, a checkerboard of 1 (white) and 2 (black). The file is exactly 6 + 3 × 7 = 27 bytes.",
+    "note_tr": "Genişlik 3, yükseklik 7: üçer piksel byte’lık yedi satır, 1 (beyaz) ve 2’den (siyah) bir dama deseni. Dosya tam 6 + 3 × 7 = 27 byte’tır." }
+]

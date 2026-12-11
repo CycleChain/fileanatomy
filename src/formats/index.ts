@@ -60,8 +60,25 @@ import { xwd, xwdMatch } from './xwd';
 import { dbf, dbfMatch } from './dbf';
 import { mo, moMatch } from './mo';
 import { tsm, tsmMatch } from './tsm';
+import { wad, wadMatch } from './wad';
+import { quakepak, quakepakMatch } from './quakepak';
+import { heapspak, heapspakMatch } from './heapspak';
+import { gtvol, gtvolMatch } from './gtvol';
+import { vpp, vppMatch } from './vpp';
+import { allegro, allegroMatch } from './allegro';
+import { md2, md2Match } from './md2';
+import { mdl, mdlMatch } from './mdl';
+import { pud, pudMatch } from './pud';
+import { nbt, nbtMatch } from './nbt';
+import { homm2bmp, homm2bmpMatch } from './homm2bmp';
+import { dune2pak, dune2pakMatch } from './dune2pak';
+import { agg, aggMatch } from './agg';
+import { fallout1dat, fallout1datMatch } from './fallout1dat';
+import { fallout2dat, fallout2datMatch } from './fallout2dat';
+import { ftldat, ftldatMatch } from './ftldat';
+import { rws, rwsMatch } from './rws';
 
-export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security' | 'models';
+export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security' | 'models' | 'games';
 
 export interface Category {
   key: CategoryKey;
@@ -79,6 +96,7 @@ export const CATEGORIES: Category[] = [
   { key: 'databases', name: (t) => t('Databases', 'Veritabanları'), summary: (t) => t('Single-file databases and data stores: SQLite pages and B-tree cells, dBASE records, gettext string tables and InfluxDB TSM blocks.', 'Tek dosyalık veritabanları ve veri depoları: SQLite sayfaları ve B-ağacı hücreleri, dBASE kayıtları, gettext dize tabloları ve InfluxDB TSM blokları.') },
   { key: 'security', name: (t) => t('Certificates & keys', 'Sertifikalar ve anahtarlar'), summary: (t) => t('Certificates and keys: ASN.1 DER structures, the algorithms they use and how private keys are encrypted.', 'Sertifikalar ve anahtarlar: ASN.1 DER yapıları, kullandıkları algoritmalar ve özel anahtarların nasıl şifrelendiği.') },
   { key: 'models', name: (t) => t('3D models', '3B modeller'), summary: (t) => t('3D model and scene files: meshes, vertices and faces, materials, node trees and binary chunks.', '3B model ve sahne dosyaları: ağlar, köşeler ve yüzler, malzemeler, düğüm ağaçları ve ikili bloklar.') },
+  { key: 'games', name: (t) => t('Game data', 'Oyun verileri'), summary: (t) => t('Files games ship their data in: resource archives with their directories, maps, models, sprites and save data.', 'Oyunların verilerini taşıdığı dosyalar: dizinleriyle kaynak arşivleri, haritalar, modeller, sprite’lar ve kayıt verileri.') },
 ];
 
 type Parser = (b: Uint8Array, B: Builder) => void;
@@ -400,11 +418,97 @@ export const FORMATS: Format[] = [
     summary: (t) => t('Granny 3D (.gr2): the 16-byte signature with its byte order and pointer size, the file header with a checked CRC-32, root type and object references and tags, every 44-byte section header, section data, and the relocation and mixed-marshalling tables of uncompressed sections.', 'Granny 3D (.gr2): bayt sırası ve işaretçi boyutuyla 16 byte’lık imza, denetlenen CRC-32’si, kök tür ve nesne başvuruları ve etiketleriyle dosya başlığı, her 44 byte’lık bölüm başlığı, bölüm verisi ve sıkıştırılmamış bölümlerin yer değiştirme ve karma dönüştürme tabloları.'),
     sampleNote: (t) => t('Sample: a minimal little-endian 32-bit file with three uncompressed sections and one relocation (288 bytes), written byte by byte for this project from LSLib’s description of the format.', 'Örnek: üç sıkıştırılmamış bölüm ve bir yer değiştirme içeren en küçük little-endian 32 bit dosya (288 byte); bu proje için LSLib’in format tanımından byte byte yazıldı.'),
   },
+  {
+    key: 'wad', name: 'Doom WAD', category: 'games', match: wadMatch, parser: wad, sample: 'wad/sample.wad', exts: ['wad'], mime: 'application/x-doom',
+    summary: (t) => t('Doom WAD game data file: a 12-byte header with "IWAD" or "PWAD", the lump count and the directory offset, the lumps as plain blocks, and a directory of 16-byte entries giving each lump\'s offset, size and 8-byte name, size-0 markers such as MAP01 included.', 'Doom WAD oyun veri dosyası: "IWAD" ya da "PWAD", lump sayısı ve dizin ofsetini taşıyan 12 byte’lık başlık, düz bloklar olarak lump’lar ve MAP01 gibi boyutu 0 olan işaretçiler dahil her lump’ın ofsetini, boyutunu ve 8 byte’lık adını veren 16 byte’lık girdilerden oluşan dizin.'),
+    sampleNote: (t) => t('Sample: a PWAD with a one-sector map MAP01 (a size-0 marker, then THINGS, LINEDEFS, SIDEDEFS, VERTEXES and SECTORS lumps) and the directory at the end (346 bytes), written byte by byte for this project.', 'Örnek: tek sektörlü MAP01 haritalı (boyutu 0 olan bir işaretçi, ardından THINGS, LINEDEFS, SIDEDEFS, VERTEXES ve SECTORS lump’ları), dizini sonda olan bir PWAD (346 byte); bu proje için byte byte yazıldı.'),
+  },
+  {
+    key: 'quakepak', name: 'Quake PAK', category: 'games', match: quakepakMatch, parser: quakepak, sample: 'quakepak/sample.pak', exts: ['pak'], mime: 'application/octet-stream',
+    summary: (t) => t('Quake and Quake II PACK archive: the ASCII magic PACK, a little-endian directory offset and length, the files stored uncompressed, then a directory of 64-byte entries, each a 56-byte NUL-padded path, the file offset and its size.', 'Quake ve Quake II PACK arşivi: ASCII PACK sihirli sayısı, little-endian dizin ofseti ve uzunluğu, sıkıştırılmadan saklanan dosyalar, ardından her biri NUL ile doldurulmuş 56 byte’lık yol, dosya ofseti ve boyutundan oluşan 64 byte’lık girdilerle dizin.'),
+    sampleNote: (t) => t('Sample written byte by byte for this project: three short text files, progs/readme.txt, maps/test.ent and scripts/hello.cfg, followed by the directory at offset 0x85 (325 bytes).', 'Bu proje için byte byte yazılmış örnek: üç kısa metin dosyası, progs/readme.txt, maps/test.ent ve scripts/hello.cfg; ardından 0x85 ofsetinde dizin (325 byte).'),
+  },
+  {
+    key: 'heapspak', name: 'Heaps PAK', category: 'games', match: heapspakMatch, parser: heapspak, sample: 'heapspak/sample.pak', exts: ['pak'], mime: 'application/octet-stream',
+    summary: (t) => t('Heaps game engine resource pak (hxd.fmt.pak): "PAK", a version byte, header and data sizes, a tree of directory and file entries with names, flags, data positions, sizes and Adler-32 checksums, the DATA marker, then the files’ bytes.', 'Heaps oyun motoru kaynak paketi (hxd.fmt.pak): "PAK", sürüm byte’ı, başlık ve veri boyutları, adları, bayrakları, veri konumları, boyutları ve Adler-32 sağlama toplamlarıyla dizin ve dosya girdilerinden oluşan ağaç, DATA işaretçisi, ardından dosyaların byte’ları.'),
+    sampleNote: (t) => t('Sample: a pak with a text directory holding hello.txt and a 16-byte tiles.bin at the root, written byte by byte the way the Heaps writer lays it out (119 bytes), made for this project.', 'Örnek: hello.txt’yi içeren text dizini ve kökte 16 byte’lık tiles.bin bulunan, Heaps yazıcısının düzeniyle byte byte yazılmış pak (119 byte); bu proje için hazırlandı.'),
+  },
+  {
+    key: 'gtvol', name: 'Gran Turismo VOL', category: 'games', match: gtvolMatch, parser: gtvol, sample: 'gtvol/sample.vol', exts: ['vol'], mime: 'application/octet-stream',
+    summary: (t) => t('Gran Turismo 2 (PlayStation) GT2.VOL GTFS volume: the "GTFS" magic, offset and entry counts, a table of 32-bit offsets that are 2048-byte block addresses with the padding in their low 11 bits, a directory of 32-byte entries (timestamp, offset index, flags, name) and the stored files.', 'Gran Turismo 2 (PlayStation) GT2.VOL GTFS birimi: "GTFS" sihirli sayısı, ofset ve girdi sayıları, alt 11 bitinde dolguyu taşıyan 2048 byte’lık blok adreslerinden oluşan 32 bitlik ofset tablosu, 32 byte’lık girdilerden (zaman damgası, ofset dizini, bayraklar, ad) oluşan dizin ve saklanan dosyalar.'),
+    sampleNote: (t) => t('Sample: a synthetic volume with a root entry and two small files, readme.txt and data.bin, in 2048-byte blocks, written byte by byte for this project (8 192 bytes).', 'Örnek: bir kök girdisi ile readme.txt ve data.bin adlı iki küçük dosya içeren, 2048 byte’lık bloklardan oluşan yapay birim; bu proje için byte byte yazıldı (8 192 byte).'),
+  },
+  {
+    key: 'vpp', name: 'Saints Row 2 VPP_PC', category: 'games', match: vppMatch, parser: vpp, sample: 'vpp/sample.vpp_pc', exts: ['vpp_pc'], mime: 'application/octet-stream',
+    summary: (t) => t('Saints Row 2 VPP_PC package, Volition packfile version 4: a 2048-byte header with the magic, names, flags and block sizes, 28-byte directory entries, pools of file names and extensions, then the stored files or one zlib stream, each block aligned to 2048 bytes.', 'Saints Row 2 VPP_PC paketi, Volition paket dosyası sürüm 4: sihirli sayı, adlar, bayraklar ve blok boyutlarını taşıyan 2048 byte’lık başlık, 28 byte’lık dizin girdileri, dosya adı ve uzantı havuzları, ardından düz saklanan dosyalar ya da tek bir zlib akışı; her blok 2048 byte’a hizalı.'),
+    sampleNote: (t) => t('Sample written byte by byte for this project: a stored package holding two small text files, readme.txt and settings.xtbl, with every block padded to 2048 bytes (10 240 bytes).', 'Bu proje için byte byte yazılmış örnek: readme.txt ve settings.xtbl adlı iki küçük metin dosyasını düz saklayan, her bloğu 2048 byte’a doldurulmuş bir paket (10 240 byte).'),
+  },
+  {
+    key: 'allegro', name: 'Allegro DAT', category: 'games', match: allegroMatch, parser: allegro, sample: 'allegro/sample.dat', exts: ['dat'], mime: 'application/x-allegro-dat',
+    summary: (t) => t('Allegro 4 datafile: the packfile magic "slh." or "slh!" (the whole file packed with LZSS), "ALL." and a big-endian object count, then objects that each carry NAME, ORIG and DATE property chunks, a four-character type such as DATA, BMP, FONT or a nested FILE, compressed and uncompressed sizes and the data.', 'Allegro 4 veri dosyası: "slh." ya da "slh!" (tüm dosya LZSS ile paketli) packfile sihirli sayısı, "ALL." ve big-endian nesne sayısı, ardından her biri NAME, ORIG ve DATE özellik parçaları, DATA, BMP, FONT ya da iç içe FILE gibi dört karakterlik tür, sıkıştırılmış ve sıkıştırılmamış boyutlar ve veri taşıyan nesneler.'),
+    sampleNote: (t) => t('Sample: an unpacked datafile with a DATA object named NOTE and a 4×4 8-bit BMP object named TILE (115 bytes), made byte by byte for this project.', 'Örnek: NOTE adlı bir DATA nesnesi ve TILE adlı 4×4 8 bit BMP nesnesi taşıyan paketsiz veri dosyası (115 byte); bu proje için byte byte hazırlandı.'),
+  },
+  {
+    key: 'md2', name: 'Quake II MD2', category: 'games', match: md2Match, parser: md2, sample: 'md2/sample.md2', exts: ['md2'], mime: 'application/octet-stream',
+    summary: (t) => t('Quake II MD2 model: a 68-byte header with the IDP2 magic, version 8, skin size, counts and lump offsets, then skin names, texture coordinates, triangles, frames of byte-compressed vertices with their scale and translate, and the GL strip and fan command list.', 'Quake II MD2 modeli: IDP2 sihirli sayısı, 8 sürümü, kaplama boyutu, sayılar ve bölüm ofsetleriyle 68 byte’lık başlık, ardından kaplama adları, doku koordinatları, üçgenler, ölçek ve ötelemeleriyle byte’a sıkıştırılmış köşelerden oluşan kareler ve GL şerit ve yelpaze komut listesi.'),
+    sampleNote: (t) => t('Sample: a tetrahedron with one skin name, four texture coordinates, four triangles, one frame and a 6-vertex triangle strip (332 bytes), written byte by byte for this project.', 'Örnek: bir kaplama adı, dört doku koordinatı, dört üçgen, bir kare ve 6 köşelik üçgen şeridiyle bir dört yüzlü (332 byte); bu proje için byte byte yazıldı.'),
+  },
+  {
+    key: 'mdl', name: 'Quake MDL', category: 'games', match: mdlMatch, parser: mdl, sample: 'mdl/sample.mdl', exts: ['mdl'], mime: 'application/octet-stream',
+    summary: (t) => t('Quake alias model from id Software, the format of its monsters, weapons and pickups: an 84-byte IDPO version 6 header with scale, origin and counts, then palette-indexed skins, texture coordinates, triangles and frames whose vertices are packed into 4 bytes each.', 'id Software’ın Quake oyununda canavarlar, silahlar ve toplanabilir eşyalar için kullanılan alias modeli: ölçek, orijin ve sayıları taşıyan 84 byte’lık IDPO sürüm 6 başlığı, ardından palet dizinli kaplamalar, doku koordinatları, üçgenler ve köşeleri 4’er byte’a paketlenmiş kareler.'),
+    sampleNote: (t) => t('Sample written byte by byte for this project: a tetrahedron of 4 vertices and 4 triangles with one 8×8 skin and one frame named tetra1 (308 bytes).', 'Bu proje için byte byte yazılmış örnek: 4 köşe ve 4 üçgenden oluşan, 8×8 tek kaplamalı ve tetra1 adlı tek kareli bir dört yüzlü (308 byte).'),
+  },
+  {
+    key: 'pud', name: 'Warcraft II PUD', category: 'games', match: pudMatch, parser: pud, sample: 'pud/sample.pud', exts: ['pud'], mime: 'application/octet-stream',
+    summary: (t) => t('Warcraft II PUD map: a chain of sections, each a 4-character name, a 32-bit little-endian length and its data, from TYPE with the text WAR2 MAP through the version, players, races, map size, tile map and the 8-byte unit records.', 'Warcraft II PUD haritası: her biri 4 karakterlik ad, 32 bit little-endian uzunluk ve veriden oluşan bölümler zinciri; WAR2 MAP metnini taşıyan TYPE’tan sürüme, oyunculara, ırklara, harita boyutuna, karo haritasına ve 8 byte’lık birim kayıtlarına kadar.'),
+    sampleNote: (t) => t('Sample written byte by byte for this project: a synthetic 32x32 forest map with made-up tile numbers, a human and a computer player, a human start location and a gold mine holding 10000 gold (7 512 bytes).', 'Bu proje için byte byte yazılmış örnek: uydurma karo numaralı yapay 32x32 orman haritası, bir insan ve bir bilgisayar oyuncusu, bir insan başlangıç noktası ve 10000 altınlık bir altın madeni (7 512 byte).'),
+  },
+  {
+    key: 'nbt', name: 'Minecraft NBT', category: 'games', match: nbtMatch, parser: nbt, sample: 'nbt/sample.nbt', exts: ['nbt', 'dat', 'schematic'], mime: 'application/octet-stream',
+    summary: (t) => t('Minecraft Named Binary Tag (NBT), Java edition: a big-endian tree of typed, named tags under a root TAG_Compound, used by level.dat, player data and structure files. Each tag is a type byte, a 16-bit name length, the name and its payload, mapped as one group per tag named by its path.', 'Minecraft Named Binary Tag (NBT), Java sürümü: level.dat, oyuncu verisi ve yapı dosyalarının kullandığı, kök TAG_Compound altında türlü ve adlı etiketlerden oluşan big-endian bir ağaç. Her etiket bir tür byte’ı, 16 bit ad uzunluğu, ad ve yükten oluşur; her etiket yoluyla adlandırılmış ayrı bir grup olarak gösterilir.'),
+    sampleNote: (t) => t('Sample written byte by byte for this project: an uncompressed level.dat-like tree, a Data compound holding one tag of every type, from LevelName "hello world" to a list of compounds (310 bytes).', 'Bu proje için byte byte yazılmış örnek: sıkıştırılmamış, level.dat benzeri bir ağaç; LevelName "hello world" değerinden compound listesine kadar her türden bir etiket tutan bir Data compound’u (310 byte).'),
+  },
+  {
+    key: 'homm2bmp', name: 'Heroes of Might and Magic BMP', category: 'games', match: homm2bmpMatch, parser: homm2bmp, sample: 'homm2bmp/sample.bmp', exts: ['bmp'], mime: 'application/octet-stream',
+    summary: (t) => t('Heroes of Might and Magic II BMP image from the HEROES2.AGG archive, not a Windows bitmap: a 6-byte header with the 0x0021 magic, width and height, then one palette index byte per pixel, row by row from the top, with no compression and no palette of its own.', 'HEROES2.AGG arşivinden Heroes of Might and Magic II BMP görüntüsü, Windows bitmap’i değil: 0x0021 sihirli sayısını, genişliği ve yüksekliği taşıyan 6 byte’lık başlık, ardından en üst satırdan başlayarak satır satır piksel başına bir palet dizini byte’ı; sıkıştırma ve kendi paleti yok.'),
+    sampleNote: (t) => t('Sample: an 8×4 image of 32 distinct palette indexes (38 bytes), written byte by byte for this project.', 'Örnek: 32 farklı palet dizininden oluşan 8×4 görüntü (38 byte); bu proje için byte byte yazıldı.'),
+  },
   // Last: DBF has no magic, only a version byte and header lengths, so every magic-based format goes first.
   {
     key: 'dbf', name: 'dBASE DBF', category: 'databases', match: dbfMatch, parser: dbf, sample: 'dbf/sample.dbf', exts: ['dbf'], mime: 'application/x-dbf',
     summary: (t) => t('dBASE and FoxPro DBF table: a 32-byte header with the version, last update date, record count, header and record lengths and language driver, 32-byte column descriptors ended by 0x0D, the Visual FoxPro database backlink, then fixed-length records that each start with a deletion flag and hold typed column values.', 'dBASE ve FoxPro DBF tablosu: sürümü, son güncelleme tarihini, kayıt sayısını, başlık ve kayıt uzunluklarını ve dil sürücüsünü taşıyan 32 byte’lık başlık, 0x0D ile biten 32 byte’lık sütun tanımlayıcıları, Visual FoxPro veritabanı geri bağlantısı, ardından her biri bir silme işaretiyle başlayıp türlü sütun değerleri taşıyan sabit uzunluklu kayıtlar.'),
     sampleNote: (t) => t('Sample: a dBASE III table with three columns (name, count, date) and three records, the second marked deleted (202 bytes), made for this project.', 'Örnek: üç sütunlu (ad, sayı, tarih) ve üç kayıtlı, ikinci kaydı silinmiş olarak işaretli bir dBASE III tablosu (202 byte); bu proje için hazırlandı.'),
+  },
+  // No magic either: these game archives are told only by their table arithmetic, so they come after every magic-based format.
+  {
+    key: 'dune2pak', name: 'Dune II PAK', category: 'games', match: dune2pakMatch, parser: dune2pak, sample: 'dune2pak/sample.pak', exts: ['pak'], mime: 'application/octet-stream',
+    summary: (t) => t('Westwood Dune II PAK archive: no magic number, a table of entries that each hold a 32-bit little-endian file offset and a NUL-terminated DOS 8.3 name, ended by a zero offset or the archive size, then the stored files, each running to the next offset.', 'Westwood Dune II PAK arşivi: sihirli sayı yok; her biri 32 bit little-endian bir dosya ofseti ve NUL ile biten DOS 8.3 biçimli bir ad taşıyan girdilerden oluşan, sıfır ofsetle ya da arşiv boyutuyla biten bir tablo, ardından her biri sonraki ofsete kadar süren saklanmış dosyalar.'),
+    sampleNote: (t) => t('Sample: a three-file archive with TEST.VOC (a 16-sample 8-bit Creative Voice clip), README.TXT and PALETTE.PAL (16 RGB colours), written byte by byte for this project (184 bytes).', 'Örnek: TEST.VOC (16 örneklik 8 bitlik Creative Voice klibi), README.TXT ve PALETTE.PAL (16 RGB renk) içeren üç dosyalı arşiv; bu proje için byte byte yazıldı (184 byte).'),
+  },
+  {
+    key: 'agg', name: 'Heroes of Might and Magic AGG', category: 'games', match: aggMatch, parser: agg, sample: 'agg/sample.agg', exts: ['agg'], mime: 'application/octet-stream',
+    summary: (t) => t('Heroes of Might and Magic II AGG resource archive: a 16-bit file count, a table of 12-byte entries with each name\'s 32-bit hash (checked), offset and size, the files stored uncompressed, and a block of 15-byte DOS 8.3 names at the very end in table order.', 'Heroes of Might and Magic II AGG kaynak arşivi: 16 bitlik dosya sayısı, her adın 32 bitlik özetini (denetlenir), ofsetini ve boyutunu taşıyan 12 byte’lık girdilerden oluşan tablo, sıkıştırmasız saklanan dosyalar ve en sonda tablo sırasıyla 15 byte’lık DOS 8.3 adlarından oluşan blok.'),
+    sampleNote: (t) => t('Sample: an archive of three synthetic files, a 25-byte text note and two small binary patterns, with matching name hashes (136 bytes), written byte by byte for this project.', 'Örnek: eşleşen ad özetleriyle 25 byte’lık bir metin notu ve iki küçük ikili desenden oluşan üç yapay dosyalık arşiv (136 byte); bu proje için byte byte yazıldı.'),
+  },
+  {
+    key: 'fallout1dat', name: 'Fallout DAT', category: 'games', match: fallout1datMatch, parser: fallout1dat, sample: 'fallout1dat/sample.dat', exts: ['dat'], mime: 'application/octet-stream',
+    summary: (t) => t('Fallout 1 DAT archive: a big-endian header with the directory count and timestamp, the length-prefixed directory names, then one block per directory with its file count and file entries. Each entry shows its storage mode bits (0x20 plain, 0x40 LZSS), offset, original and packed size, and the file data is mapped per file.', 'Fallout 1 DAT arşivi: dizin sayısı ve zaman damgasıyla big-endian başlık, uzunluk önekli dizin adları, ardından dosya sayısı ve dosya girdileriyle dizin başına bir blok. Her girdi saklama kipi bitlerini (0x20 düz, 0x40 LZSS), ofsetini, özgün ve paketli boyutunu gösterir; dosya verisi dosya dosya eşlenir.'),
+    sampleNote: (t) => t('Sample: an archive with two directories, "." and TEXT, holding three small plain text files (194 bytes), written byte by byte for this project.', 'Örnek: "." ve TEXT adlı iki dizinde üç küçük düz metin dosyası taşıyan bir arşiv (194 byte); bu proje için byte byte yazıldı.'),
+  },
+  {
+    key: 'fallout2dat', name: 'Fallout 2 DAT', category: 'games', match: fallout2datMatch, parser: fallout2dat, sample: 'fallout2dat/sample.dat', exts: ['dat'], mime: 'application/octet-stream',
+    summary: (t) => t('Fallout 2 DAT archive, little-endian with no magic: file data from byte 0, a directory tree of backslash paths with compressed flag, sizes and offsets, and an 8-byte footer giving the tree size and the file length. Compressed files are zlib streams with their header, deflate data and Adler-32.', 'Fallout 2 DAT arşivi, sihirli sayısı olmayan little-endian: 0. byte’tan başlayan dosya verisi, sıkıştırma bayrağı, boyutlar ve ofsetlerle ters eğik çizgili yolların dizin ağacı ve ağaç boyutu ile dosya uzunluğunu veren 8 byte’lık alt bilgi. Sıkıştırılmış dosyalar başlık, deflate verisi ve Adler-32 taşıyan zlib akışlarıdır.'),
+    sampleNote: (t) => t('Sample written by a script for this project: three small synthetic text and binary files under TEXT, DATA and ART, the middle one zlib-compressed with Python\'s zlib, then the directory tree and footer (254 bytes).', 'Bu proje için bir betikle yazılmış örnek: TEXT, DATA ve ART altında üç küçük yapay metin ve ikili dosya, ortadaki Python zlib ile sıkıştırılmış; ardından dizin ağacı ve alt bilgi (254 byte).'),
+  },
+  {
+    key: 'ftldat', name: 'FTL DAT', category: 'games', match: ftldatMatch, parser: ftldat, sample: 'ftldat/sample.dat', exts: ['dat'], mime: 'application/octet-stream',
+    summary: (t) => t('FTL: Faster Than Light resource archive in its pre-1.6.1 layout, as used by data.dat and resource.dat files. A slot count, an index of 32-bit offsets where 0 marks an empty slot, and one entry per file with its data size, path length, forward-slash path and uncompressed bytes.', 'FTL: Faster Than Light kaynak arşivinin 1.6.1 öncesi düzeni; data.dat ve resource.dat dosyalarında kullanılır. Bir yuva sayısı, 0’ın boş yuvayı gösterdiği 32 bitlik ofsetlerden bir dizin ve her dosya için veri boyutu, yol uzunluğu, eğik çizgili yol ve sıkıştırılmamış byte’larıyla bir girdi.'),
+    sampleNote: (t) => t('Sample written byte by byte for this project: a 4-slot index with slot 2 empty and three small synthetic files, data/sample.xml, data/notes.txt and data/config.xml (332 bytes).', 'Bu proje için byte byte yazılmış örnek: 2. yuvası boş 4 yuvalı bir dizin ve üç küçük yapay dosya, data/sample.xml, data/notes.txt ve data/config.xml (332 byte).'),
+  },
+  {
+    key: 'rws', name: 'RenderWare binary stream', category: 'games', match: rwsMatch, parser: rws, sample: 'rws/sample.dff', exts: ['dff', 'txd', 'rws'], mime: 'application/octet-stream',
+    summary: (t) => t('RenderWare binary stream (.dff models, .txd texture dictionaries): nested chunks, each a little-endian type, a body size that excludes the 12-byte header and a library ID stamp holding the RenderWare version and build; Clump, Frame List, Geometry List, Geometry, Material, Atomic and Texture Dictionary chunks hold further chunks, with a Struct child for their own fields.', 'RenderWare ikili akışı (.dff modelleri, .txd doku sözlükleri): her biri little-endian tür, 12 byte’lık başlığı saymayan gövde boyutu ve RenderWare sürümünü ve derlemesini tutan kütüphane kimliği damgasından oluşan iç içe parçalar; Clump, Frame List, Geometry List, Geometry, Material, Atomic ve Texture Dictionary parçaları başka parçalar tutar, kendi alanları için bir Struct alt parçası taşır.'),
+    sampleNote: (t) => t('Sample made byte by byte for this project: a Clump stamped RenderWare 3.6.0.3 with one identity frame, a geometry of 1 triangle and 3 vertices with UVs and one material, and one atomic (464 bytes).', 'Bu proje için byte byte hazırlanmış örnek: RenderWare 3.6.0.3 damgalı, bir birim çerçeve, UV’li ve tek malzemeli 1 üçgen ve 3 köşelik bir geometri ve bir atomic taşıyan Clump (464 byte).'),
   },
 ];
 

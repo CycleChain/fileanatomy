@@ -1,0 +1,9 @@
+[
+  { "id": "sample", "file": "sample.pak", "en": "Directory at the end", "tr": "Dizin sonda" },
+  { "id": "dir-first", "file": "presets/dir-first.pak", "en": "Directory after the header", "tr": "Dizin başlıktan sonra",
+    "note_en": "The same three files, but the directory offset is 0x0C: the 192-byte directory sits right after the header and the files follow it. Readers only follow the offset, so both orders load.",
+    "note_tr": "Aynı üç dosya, ama dizin ofseti 0x0C: 192 byte’lık dizin başlığın hemen ardından gelir, dosyalar onu izler. Okuyucular yalnızca ofseti izlediğinden iki sıra da yüklenir." },
+  { "id": "empty", "file": "presets/empty.pak", "en": "Empty archive", "tr": "Boş arşiv",
+    "note_en": "Only the 12-byte header: directory offset 0x0C and directory length 0, so the archive holds no files.",
+    "note_tr": "Yalnızca 12 byte’lık başlık: dizin ofseti 0x0C ve dizin uzunluğu 0; arşivde hiç dosya yok." }
+]

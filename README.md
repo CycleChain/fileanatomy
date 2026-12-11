@@ -11,7 +11,7 @@ Built by [CycleChain](https://github.com/CycleChain). Site: [fileanatomy.com](ht
 Early preview, with hand-written parsers for 21 formats.
 
 <details>
-<summary><b>Supported formats (61)</b></summary>
+<summary><b>Supported formats (78)</b></summary>
 
 | Format | Category | What is mapped |
 |---|---|---|
@@ -76,12 +76,29 @@ Early preview, with hand-written parsers for 21 formats.
 | [Blender](SPEC.md#blender) | 3D models | .blend header and every file block, named by SDNA struct and ID name; DNA1 catalogue decoded. |
 | [3DS](SPEC.md#3ds) | 3D models | Chunk tree: materials and colours, objects with vertices, UVs, faces, material groups and matrix. |
 | [Granny 3D](SPEC.md#granny-3d) | 3D models | GR2 magic and byte order, header with checked CRC-32, section headers, section data, relocation and marshalling tables. |
+| [Doom WAD](SPEC.md#doom-wad) | Game data | id Software game data: IWAD/PWAD header, lumps grouped by name with THINGS, LINEDEFS, SIDEDEFS, VERTEXES, SECTORS and PLAYPAL fields, directory with size-0 markers. |
+| [Quake PAK](SPEC.md#quake-pak) | Game data | Quake and Quake II PACK archive: header with the directory offset and length, one group per file named by its path, 64-byte directory entries with path, offset and size. |
+| [Heaps PAK](SPEC.md#heaps-pak) | Game data | Heaps engine resource pak: "PAK" header with sizes, tree of directory and file entries with positions, sizes and Adler-32 checksums, DATA marker, file bytes. |
+| [Gran Turismo VOL](SPEC.md#gran-turismo-vol) | Game data | GTFS volume of Gran Turismo 2 (PlayStation, GT2.VOL): header, offset table of 2048-byte block addresses, directory of named entries, file data and block padding. |
+| [Saints Row 2 VPP_PC](SPEC.md#saints-row-2-vpp_pc) | Game data | Volition packfile version 4: header with names, flags and block sizes, 28-byte directory entries naming their files and extensions, name and extension pools, stored files or one zlib stream, 2048-byte padding. |
+| [Allegro DAT](SPEC.md#allegro-dat) | Game data | Allegro 4 datafile: slh./slh! packfile magic, ALL. object list, prop chunks (NAME, ORIG, DATE), typed objects with sizes, nested FILE datafiles, BMP depth, width and height. |
+| [Quake II MD2](SPEC.md#quake-ii-md2) | Game data | IDP2 header with counts and offsets, skins, texture coordinates, triangles, frames of byte-packed vertices, GL strips and fans. |
+| [Quake MDL](SPEC.md#quake-mdl) | Game data | 84-byte IDPO header with scale, origin, counts and effect flags, palette-indexed skins and skin groups, texture coordinates, triangles, single frames and frame groups with decoded vertices. |
+| [Warcraft II PUD](SPEC.md#warcraft-ii-pud) | Game data | Warcraft II map: one group per named section, TYPE tag and ID, version, player controllers and races, terrain, map size, tile map and 8-byte unit records. |
+| [Minecraft NBT](SPEC.md#minecraft-nbt) | Game data | Named Binary Tag, Java edition: big-endian tags with type, name length and name, one group per tag named by its path, lists, compounds and arrays with their values; gzip files are named. |
+| [Heroes of Might and Magic BMP](SPEC.md#heroes-of-might-and-magic-bmp) | Game data | 6-byte header with the 0x0021 magic, width and height, then one palette index byte per pixel, no palette of its own. |
+| [Dune II PAK](SPEC.md#dune-ii-pak) | Game data | Westwood resource archive without magic: offset and 8.3 name table ended by 0 or the archive size, then the stored files. |
+| [Heroes of Might and Magic AGG](SPEC.md#heroes-of-might-and-magic-agg) | Game data | No magic: file count, 12-byte entries with checked name hash, offset and size, uncompressed files, 15-byte 8.3 names at the end. |
+| [Fallout DAT](SPEC.md#fallout-dat) | Game data | Fallout 1 big-endian archive: header, directory names, directory blocks with file entries (plain or LZSS attributes, offset, sizes), file data. |
+| [Fallout 2 DAT](SPEC.md#fallout-2-dat) | Game data | Fallout 2 archive read from its footer: file data, directory tree of backslash paths with compressed flag, sizes and offsets, zlib header bytes and Adler-32, tree size and archive size. |
+| [FTL DAT](SPEC.md#ftl-dat) | Game data | FTL: Faster Than Light pre-1.6.1 resource archive: slot count, index of offsets naming each path, empty slots, and per file its data size, path length, path and data. |
+| [RenderWare binary stream](SPEC.md#renderware-binary-stream) | Game data | Nested chunks of .dff and .txd files: type, size and library ID with the decoded version, clump, frames, geometry with triangles and vertices, materials, atomics, texture dictionary. |
 
 Details and limits per format: [SPEC.md](SPEC.md).
 
 </details>
 
-- Formats are grouped by category: images, audio, video, archives, executables, documents, databases.
+- Formats are grouped by category: images, audio, video, archives, executables, documents, databases, certificates and keys, 3D models, game data.
 - Each format page shows a sample; open or drop your own file on any page. Files never leave the browser.
 - Click a byte, a field or a block in the structure ribbon to see its offset, size, value and description.
 - Unrecognised formats are shown as raw hex with a best-guess format name.

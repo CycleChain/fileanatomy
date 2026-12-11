@@ -1,0 +1,9 @@
+[
+  { "id": "sample", "file": "sample.pud", "en": "32x32 forest map", "tr": "32x32 orman haritası" },
+  { "id": "expansion", "file": "presets/expansion.pud", "en": "Expansion map with ERAX", "tr": "ERAX’lı genişleme haritası",
+    "note_en": "Version 19 for Beyond the Dark Portal, an ERAX section with the winter tileset instead of ERA, a 16x16 map without OILM, and four units: two start locations, an oil patch holding 5000 oil and an active peon.",
+    "note_tr": "Beyond the Dark Portal için sürüm 19, ERA yerine kış karo setli ERAX bölümü, OILM içermeyen 16x16 harita ve dört birim: iki başlangıç noktası, 5000 petrollük bir petrol alanı ve aktif bir peon." },
+  { "id": "allow", "file": "presets/allow.pud", "en": "Map with an ALOW section", "tr": "ALOW bölümlü harita",
+    "note_en": "An 8x8 swamp map with a 384-byte ALOW section of allowed units, spells and upgrades, all bits set. This page keeps it as one field and the next section is read through its length.",
+    "note_tr": "İzin verilen birim, büyü ve yükseltmeleri tutan, tüm bitleri dolu 384 byte’lık ALOW bölümüne sahip 8x8 bataklık haritası. Bu sayfa onu tek alan olarak gösterir; sonraki bölüme uzunluğu üzerinden geçilir." }
+]

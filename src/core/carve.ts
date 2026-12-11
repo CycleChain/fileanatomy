@@ -51,6 +51,7 @@ export const MAGIC: [string, string, number][] = [
   ['blend', 'BLENDER', 0],
   ['dds', 'DDS |', 0],
   ['dcx', '\xb1\x68\xde\x3a', 0],
+  ['md2', 'IDP2\x08\0\0\0', 0],
 ];
 
 /** A JPEG's first marker after SOI: APPn, DQT, DHT, SOF0-3 or COM. Three bytes alone are too common. */

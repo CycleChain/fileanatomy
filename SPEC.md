@@ -984,3 +984,273 @@ Mapped structures:
 
 Limits:
 - Oodle and BitKnit sections are not decompressed, and objects are not decoded from their type descriptors.
+
+## Game data
+
+### Doom WAD
+
+Specification: [The Unofficial Doom Specs, v1.666 (Matthew S Fell)](https://www.gamers.org/dhs/helpdocs/dmsp1666.html), [WAD](https://doomwiki.org/wiki/WAD), [Thing](https://doomwiki.org/wiki/Thing), [Linedef](https://doomwiki.org/wiki/Linedef), [PLAYPAL](https://doomwiki.org/wiki/PLAYPAL) (Doom Wiki). WAD is community-documented: id Software published the engine source but no formal file specification.
+
+Mapped structures:
+- 12-byte header: identification `IWAD` (internal, complete game data) or `PWAD` (patch), lump count, directory offset (little-endian 32-bit)
+- Directory: 16-byte entries of lump offset, lump size and 8-byte NUL-padded name; size-0 entries named as markers (`MAP01`, `E1M1`, `S_START`, `S_END`); offsets and sizes past the end of the file are flagged
+- One group per lump, named after the lump
+- THINGS (10-byte records): position, angle, type (player and deathmatch starts named), flags as bits (skill levels, ambush, multiplayer only, Boom and MBF bits)
+- LINEDEFS (14-byte records): start and end vertex, flags as bits (impassable, two-sided, unpegged, secret, automap bits), special, sector tag, right and left sidedef
+- SIDEDEFS (30 bytes): texture offsets, upper, lower and middle texture names, sector; VERTEXES (4 bytes): X, Y; SECTORS (26 bytes): floor and ceiling heights and flats, light level, special, tag
+- PLAYPAL: the first colour as RGB, the rest as palette data
+- Other lumps as one data field; bytes no entry points to as unreferenced, bytes after the last part as trailing data
+
+Limits:
+- Graphics, sounds, the node lumps (SEGS, SSECTORS, NODES, REJECT, BLOCKMAP) and other lumps are not decoded.
+- Hexen-format maps (a BEHAVIOR lump in the directory) use longer THINGS and LINEDEFS records; those lumps are shown as data.
+- At most 20 000 directory entries and 2 000 records per lump are mapped one by one; lumps that overlap the header, the directory or an earlier lump are mapped once.
+
+### Quake PAK
+
+Specification: no official document; the format is defined by id Software's released source code: [Quake `common.c`](https://github.com/id-Software/Quake/blob/master/WinQuake/common.c) (`dpackheader_t`, `dpackfile_t`, `COM_LoadPackFile`) and [Quake II `qcommon/files.c`](https://github.com/id-Software/Quake-2/blob/master/qcommon/files.c), with [`qfiles.h`](https://github.com/id-Software/Quake-2/blob/master/qcommon/qfiles.h) for the structures
+
+- 12-byte header: magic PACK, directory offset and directory length (32-bit little-endian); the length shown with its entry count (length / 64); a length that is not a multiple of 64 or a directory past the end of the file is marked
+- Directory: one 64-byte entry per file, each as its 56-byte NUL-padded path, offset and size; offsets and sizes past the end of the file are marked
+- Files: one group per file, named by its path, with its bytes as one field and a quoted preview when the file is printable text
+- Works with the directory at the end (as the id tools write it) or anywhere after the header
+- Bytes no entry points to are mapped as unreferenced; bytes after the last file and the directory as trailing data
+
+Limits:
+- The directory is mapped entry by entry for the first 20 000 entries; the rest is one field.
+- Overlapping files are shown once, at the first offset.
+- File contents (BSP maps, MDL models, WAV sounds) are not parsed; the matching format pages decode them on their own.
+- Daikatana's 72-byte compressed PACK entries and SiN's SPAK are not read.
+
+### Heaps PAK
+
+Specification: [hxd/fmt/pak/Reader.hx](https://github.com/HeapsIO/heaps/blob/master/hxd/fmt/pak/Reader.hx), [hxd/fmt/pak/Writer.hx](https://github.com/HeapsIO/heaps/blob/master/hxd/fmt/pak/Writer.hx) and [hxd/fmt/pak/Build.hx](https://github.com/HeapsIO/heaps/blob/master/hxd/fmt/pak/Build.hx) (Heaps engine source, MIT); the format has no separate written specification, so this layout is taken from that reader and writer code.
+
+- 12-byte header, little-endian: "PAK", version byte (0), header size (bytes up to the first data byte, counting the 12 header bytes, the tree, alignment padding and the DATA marker), data size
+- File tree, depth first from an unnamed root directory: 1-byte name length, UTF-8 name, flags byte (bits: 0 directory, 1 64-bit position); directories hold a 32-bit child count and their children, files a data position (32-bit integer, or a 64-bit double when bit 1 is set), a size and an Adler-32 checksum checked against the bytes; each entry is a group named by its full path
+- Alignment padding before the DATA marker, then the 4-byte "DATA" marker
+- File data: each file's bytes at header size + position, named by its path; zero padding between files when the pak was built with alignment, other unreferenced bytes as such; bytes after the data size as trailing data
+
+Limits:
+- The tree is mapped entry by entry for the first 5 000 entries; the rest is one field.
+- Child counts are clamped to what fits in the header; positions or sizes past the data area are flagged.
+- Files that share bytes (the builder deduplicates identical files) are shown once, at the first entry; diff paks, whose positions are entry indexes, are not told apart.
+
+### Gran Turismo VOL
+
+Specification: no official specification; the layout is community-documented. Sources: the [Kaitai Struct format gallery description of the GTFS volume](https://formats.kaitai.io/gran_turismo_vol/), [GTVolTools](https://github.com/adeyblue/GTVolTools) (timestamp, flags and directory index) and [Wikidata Q32096599](https://www.wikidata.org/wiki/Q32096599). The layout is that of GT2.VOL, the single volume of Gran Turismo 2 on the original PlayStation. Field meanings these sources do not give are named Unknown.
+
+Mapped structures:
+- Header: `GTFS` plus four zero bytes, offset count, entry count, reserved zero word
+- Offset table: 32-bit offsets, bits 11-31 a 2048-byte block address and bits 0-10 the padding after the data (size = next offset with the low bits cleared − this stored offset); offset 0 is the header block, offset 1 the directory, the last one the end of the volume
+- Directory at offset 1: 32-byte entries with timestamp (shown as Unix seconds), offset index, flags (bit 0 directory, bit 7 last entry, bits 1-6 Unknown) and a 25-byte zero-padded name
+- One region per file entry, then zero padding up to the next block; bytes after the end-of-volume offset are trailing data
+
+Limits:
+- At most 20 000 directory entries are mapped.
+- The directory is read as the flat list the entry count gives; sub-directory listings and the game's own compressed files inside the volume are not decoded.
+- Gran Turismo 3 and later use other volume layouts (GT3 uses RoFS) and are not recognised.
+
+### Saints Row 2 VPP_PC
+
+Specification: no official specification; Volition never published version 4. Sources: [ASM and VPP file formats](https://saintsrowmods.com/forum/threads/asm-and-vpp-file-formats.8448) (Saints Row Mods forum, a Volition developer's description of the packfile header and entry), [Saints Row 2 VPP_PC](https://formats.kaitai.io/saints_row_2_vpp_pc/) (Kaitai Struct format gallery, community spec), [Volition VPP notes](https://saintsrowmods2.github.io/volition-docs/SRTT/formats/vpp) (later packfile versions)
+
+- Header (0x000-0x17B, padded with zeros to 2048 bytes): magic 0x51890ACE (CE 0A 89 51), version 4, 65-byte short name, 256-byte path name, 3 bytes of alignment, flags (bit 0 compressed, bit 1 condensed), an unknown word, file count, package size, directory size, file names size, extensions size, uncompressed data size, compressed data size (0xFFFFFFFF when stored) and three unknown words
+- Directory at 0x800: one 28-byte entry per file with its name offset and extension offset (each showing the string it points to), an unknown word, data offset from the start of the data block, size, compressed size and the run-time package pointer (0 on disk)
+- File names and extensions: two pools of NUL-terminated strings, each starting on the next 2048-byte boundary; entries can share an extension
+- Data block on the next 2048-byte boundary: one field per stored file, named by its file name, with the bytes between files as padding; a compressed package's data is one zlib stream field
+- Padding after each block up to the next 2048-byte boundary; bytes past the package size in the header are trailing data
+
+Limits:
+- Undocumented header words and the third directory word are named Unknown.
+- Compressed data is mapped as one field and not decompressed; per-file compressed sizes are shown but not used to split the stream.
+- Directory entries and pool strings are mapped one by one for the first 20 000; the rest is one field.
+
+### Allegro DAT
+
+Specification: [Allegro 4 documentation, "Datafile format"](https://liballeg.org/stabledocs/en/datafile.html), [Allegro 4 datafile API](https://liballeg.org/stabledocs/en/alleg012.html), [Allegro 4.4 source: src/datafile.c and src/lzss.c](https://github.com/liballeg/allegro5/tree/4.4/src). The format is defined by the Allegro library's own documentation and source; there is no separate standard.
+
+Mapped structures:
+- Packfile magic: `slh.` (stored) or `slh!` (everything after it is one LZSS stream, shown as one field)
+- `ALL.` datafile magic and the 32-bit big-endian object count
+- Property chunks: `prop`, 4-character property type (NAME, ORIG, DATE, XPOS, YPOS, ...), 32-bit size, text value
+- Objects: 4-character type (DATA, FILE, FONT, BMP, RLE, CMP, XCMP, PAL, SAMP, MIDI, PAT, FLIC, info), compressed size, uncompressed size (negative: the object alone is LZSS-packed), data
+- FILE objects: a nested datafile with no magic of its own (its data starts with the object count), mapped recursively up to 8 levels
+- BMP objects: colour depth (8, 15, 16, 24, 32; -32 for 32-bit with alpha), width, height, pixels
+- Bytes after the last object as trailing data
+
+Limits:
+- LZSS-packed files and individually packed objects are not decompressed; their payload is one field.
+- At most 5 000 objects per datafile are mapped one by one; the rest is one field.
+- Only the BMP header is decoded; FONT, RLE, PAL, SAMP, MIDI and other object bodies are one field each.
+- Allegro 5 does not use this format; its data files are plain files or PhysicsFS archives.
+
+### Quake II MD2
+
+Specification: no separate document; the layout is defined by id Software's released Quake II source code, [qcommon/qfiles.h](https://github.com/id-Software/Quake-2/blob/master/qcommon/qfiles.h) (`dmdl_t`, `dstvert_t`, `dtriangle_t`, `daliasframe_t`, `dtrivertx_t`), with the reader in [ref_gl/gl_model.c](https://github.com/id-Software/Quake-2/blob/master/ref_gl/gl_model.c) and the GL command drawing in [ref_gl/gl_mesh.c](https://github.com/id-Software/Quake-2/blob/master/ref_gl/gl_mesh.c)
+
+Mapped structures:
+- 68-byte header: magic `IDP2`, version 8, skin width and height, frame size, counts of skins, vertices, texture coordinates, triangles, GL command words and frames, the five lump offsets and the end offset, all little-endian 32-bit
+- Skins: 64-byte NUL-padded paths
+- Texture coordinates: s and t as signed 16-bit skin pixels, with the 0-1 value (divided by the skin size)
+- Triangles: three 16-bit vertex indexes and three 16-bit texture coordinate indexes, checked against the counts
+- Frames, one group each named by the frame: scale and translate (three 32-bit floats each), 16-byte name, and every vertex as x, y, z bytes and a normal index, with the decoded position byte × scale + translate
+- GL commands: each signed count (positive triangle strip, negative triangle fan), its s, t float and vertex index triples, and the 0 terminator
+- Bytes no offset points to, and bytes after the end offset as trailing data
+
+Limits:
+- The 162-entry normal table is not part of the file, so normals are shown as indexes.
+- Skin images are separate files and are not loaded.
+- Only the first 10 000 rows of each table and 10 000 frames are mapped one by one.
+
+### Quake MDL
+
+Specification: no official document; the format is defined by id Software's released source code: [Quake `modelgen.h`](https://github.com/id-Software/Quake/blob/master/WinQuake/modelgen.h) (`mdl_t`, `stvert_t`, `dtriangle_t`, `trivertx_t`, `daliasframe_t`, `daliasgroup_t`, `daliasskingroup_t`), the loader in [`model.c`](https://github.com/id-Software/Quake/blob/master/WinQuake/model.c) (`Mod_LoadAliasModel`) and the effect flags in [`model.h`](https://github.com/id-Software/Quake/blob/master/WinQuake/model.h) (`EF_ROCKET` … `EF_TRACER3`); community write-up: David Henry, [MD2/MDL file format specifications](http://tfc.duke.free.fr/coding/mdl-specs-en.html)
+
+- 84-byte header: magic IDPO, version (marked when not 6), scale and origin (three floats each), bounding radius and eye position in Quake units, skin count, skin width and height in pixels, vertex, triangle and frame counts (negative counts marked), sync type (0 synchronized, 1 random), flags with their eight effect bits named, and the size float
+- Skins: type, then for a single skin its pixels (one palette index byte per pixel); for a skin group the image count, one end time per image in seconds and each image's pixels
+- Texture coordinates: per vertex the on-seam flag and s and t in pixels
+- Triangles: per triangle the faces-front flag and its three vertex indexes; an index outside the vertex count is marked
+- Frames: one group per frame; a single frame as its bounding box, 16-byte name and vertices; a frame group as its pose count, bounding box, end times and one group per pose; each vertex shown packed and decoded to Quake units with its normal index
+- Bytes after the last frame are mapped as trailing data
+
+Limits:
+- Texture coordinates, triangles and each frame's vertices are mapped row by row for the first 4096 rows; the rest of a table is one field.
+- Skin pixels are one field; the palette (gfx/palette.lmp) is not in the file, so colours are not shown.
+- Quake II MD2 (IDP2), Hexen II (RAPO) and Half-Life (IDST) models are other formats and are not read here.
+
+### Warcraft II PUD
+
+Specification: no official specification; Blizzard never published one and the format is community-documented. Sources used: Daniel Lemberg's [PUD file format description](http://web.archive.org/web/20191231002028/http://cade.datamax.bg/war2x/pudspec.html) (archived copy; section list, OWNR, SIDE, ERA and UNIT values) and the open-source [Wargus `pud.cpp`](https://github.com/Wargus/wargus/blob/master/pud.cpp) converter, which reads TYPE, OWNR, SIDE, ERA/ERAX, DIM and UNIT and stores gold and oil as the unit value times 2500
+
+- Sections: one group per section, named by its 4-character name, with the name and its 32-bit little-endian length; a length past the end of the file is marked
+- TYPE: the 10-byte `WAR2 MAP` text, two undocumented bytes (named Unknown) and the 32-bit ID tag that multiplayer games compare
+- VER: 17 for Warcraft II, 19 for Beyond the Dark Portal; DESC: the 32-byte NUL-padded description
+- OWNR and SIDE: one byte per player slot (players 1-8, unused 9-15, neutral), shown as controller and race
+- ERA / ERAX: the tileset (forest, winter, wasteland, swamp); DIM: width and height in tiles
+- MTXM: the tile map as one field with its tile count
+- UNIT: 8-byte records of position, type, owner and value; gold mines and oil patches show their resources (value × 2500), other units passive or active
+- Other sections (UDTA, ALOW, UGRD, SGLD, SLBR, SOIL, AIPL, SQM, OILM, REGM) are one field each; bytes that do not start with a section name are trailing data
+
+Limits:
+- The first 2 000 units are mapped one by one; the rest is one field.
+- Unit types are named only for footman, grunt, peasant, peon, gold mine, oil patch and the two start locations; others show their number.
+- Tile numbers, movement and action maps, unit stats and upgrades are not decoded.
+
+### Minecraft NBT
+
+Specification: no official document from Mojang; the format is community-documented: [NBT format on the Minecraft Wiki](https://minecraft.wiki/w/NBT_format) and Markus Persson's original [NBT specification](https://web.archive.org/web/20110723210920/http://www.minecraft.net/docs/NBT.txt) (2011), extended since with TAG_Int_Array (11) and TAG_Long_Array (12)
+
+- Root: one named tag, normally TAG_Compound (10); type byte, unsigned 16-bit big-endian name length and the name in modified UTF-8
+- Every tag as its own group, named by its path (`Data.Pos`, `Data.Inventory[0].id`); an unnamed root shows as Root
+- Scalars: Byte, Short, Int, Long, Float and Double shown as signed big-endian values
+- Strings: 16-bit length and the quoted text; arrays (Byte, Int, Long): signed 32-bit count and the first 16 values
+- Lists: element type and count, scalar elements one by one (first 256), string, list and compound elements recursively with `[i]` paths; compounds end with their TAG_End byte
+- Unknown tag types, negative counts and nesting deeper than 512 levels are marked; a file cut inside a tag is marked short; bytes after the root are trailing data
+- A file starting 1F 8B is named as gzip-compressed NBT and not decompressed; the gzip page opens it
+
+Limits:
+- Only uncompressed Java edition (big-endian) NBT is parsed: gzip and zlib files must be decompressed first, and Bedrock edition's little-endian and varint NBT are not read.
+- Region files (.mca, .mcr) are not parsed; their chunks are zlib-compressed NBT.
+- Modified UTF-8's two-byte NUL and surrogate pairs are decoded as plain UTF-8.
+
+### Heroes of Might and Magic BMP
+
+Specification: no official specification; the format is community-documented. Sources used: the [fheroes2](https://github.com/ihhub/fheroes2) open-source engine, which reads the HEROES2.AGG archive, and the [Kaitai Struct format gallery entry](https://formats.kaitai.io/heroes_of_might_and_magic_bmp/) for the Heroes of Might and Magic BMP layout
+
+Mapped structures:
+- 6-byte header: magic `0x0021` (bytes `21 00`), width and height in pixels, all little-endian 16-bit
+- Pixel data: width × height bytes, one row per field, top row first; fheroes2 reads each byte as a code: 1 is drawn white (index 11 of the game palette, KB.PAL, a separate entry in the same archive), 2 in the palette colour named by header byte 0, and every other value is transparent
+- Bytes after width × height pixels as trailing data
+
+Limits:
+- The palette is not in the file, so pixels are shown as counts of white, black and transparent codes, not colours.
+- Only the first 2 000 rows are mapped one by one; the rest is one field.
+- The file is recognised only when its size is exactly 6 + width × height bytes, because the 2-byte magic alone is too weak.
+
+### Dune II PAK
+
+Specification: no official document; Westwood Studios never published the format. Community documentation used: [ModdingWiki: PAK Format (Westwood)](https://moddingwiki.shikadi.net/wiki/PAK_Format_(Westwood)) and the reader in [OpenDUNE `src/file.c`](https://github.com/OpenDUNE/OpenDUNE/blob/master/src/file.c), a reimplementation of the Dune II engine
+
+Mapped structures:
+- File table: per entry a 32-bit little-endian offset (shown with the file size, next offset minus this one) and a NUL-terminated DOS 8.3 name; names that are not 8.3, offsets past the end of the file, before the first file or going down are marked
+- End of table: a 0 offset, or an offset equal to the archive size in writers that end the table that way
+- Files: one field per stored file, named by its entry, running to the next start or the end of the archive; bytes between the table and the first file that no entry points to
+
+Limits:
+- There is no magic number: recognition needs the first offset to equal the table length, 8.3 names and ascending offsets inside the file, with the table at most 64 KiB.
+- File contents (VOC, SHP, WSA, CPS and others) are shown as data, not parsed; entries sharing an offset are mapped once.
+
+### Heroes of Might and Magic AGG
+
+Spec: community-documented, no official specification. Sources: [fheroes2 engine source: AGG reader and name hash (agg_file.cpp)](https://github.com/ihhub/fheroes2/blob/master/src/engine/agg_file.cpp), [fheroes2 engine source: 15-byte name entry (agg_file.h)](https://github.com/ihhub/fheroes2/blob/master/src/engine/agg_file.h), [fheroes2 notes on the Heroes II and Heroes I data files](https://thaddeus002.github.io/fheroes2-WoT/infos/informations.html)
+
+Maps:
+- File count: 16-bit little-endian
+- File table: one 12-byte entry per file: 32-bit name hash, checked against the hash of its name (name read backwards, upper-cased, hash rotated left by 5 then plus a running character sum plus the character), 32-bit offset, 32-bit size; offsets or sizes outside the data area are flagged
+- File data: each file at its offset, named by its file name, stored uncompressed; bytes no entry points to are mapped as unused
+- Name table: the last count × 15 bytes, one per file in table order: a 13-byte zero-ended DOS 8.3 name and 2 bytes named Unknown (undocumented, read as padding)
+
+Limits:
+- Only the Heroes II layout is read. Heroes I HEROES.AGG uses 14-byte entries whose fields the sources describe differently, so it is not recognised.
+- Entries, files and names are mapped one by one up to 2 000 each; the rest of each part is one field.
+- The name table is trusted only when the files fit before it or every name reads; otherwise the file is reported as cut and the files run to its end.
+- Resources inside (ICN sprites, TIL tiles, palettes, 82M sounds, maps) are not parsed.
+
+### Fallout DAT
+
+Specification: none published by Interplay; the layout is community-documented: [DAT file formats (fodev.net, after Shadowbird's notes)](https://fodev.net/files/fo2/dat.html), [DAT file (The Vault, Fallout Wiki)](https://fallout.fandom.com/wiki/DAT_file)
+
+Mapped structures:
+- Header (big-endian): directory count, Unknown 1 (usually 0x0A, read as an allocation hint), Unknown 2 (0), timestamp (Unix time)
+- Directory names: length byte and name for each directory, "." for the root
+- Directory blocks: file count, Unknown 1 (usually 0x0A), Unknown 2 (0x10), timestamp, then per file: name length, name, attributes (storage mode bits: 0x10 one LZSS stream, 0x20 plain, 0x40 LZSS blocks), absolute offset (flagged when it points past the end), original size, packed size
+- File data per file in offset order, named by its path; plain text shown, bytes no entry points to named, trailing bytes after the last file
+
+Limits:
+- LZSS data is one field per file and is not decompressed.
+- Fallout 2 DAT (little-endian, zlib, file list at the end) is a different format.
+
+### Fallout 2 DAT
+
+Specification: community-documented, no official specification. Sources: [DAT file formats (fodev.net, after Shadowbird's notes)](https://fodev.net/files/fo2/dat.html), [Falltergeist DAT2 reader](https://github.com/falltergeist/falltergeist/tree/develop/src/Format/Dat) (open-source engine reimplementation), [RFC 1950: ZLIB Compressed Data Format](https://www.rfc-editor.org/rfc/rfc1950); also [DAT file format](https://falloutmods.fandom.com/wiki/DAT_file_format) (Fallout modding wiki, Fallout 2 section)
+
+Mapped structures:
+- Footer (last 8 bytes): tree size, counting the file count field, and archive size, checked against the file length; parsing starts here
+- Directory tree (tree size + 8 bytes before the end): file count, then per entry the name length, the name (backslash path), the compressed flag (0 stored, 1 zlib), unpacked size, packed size and data offset; offsets whose data runs into the tree or past the end are marked
+- File data from byte 0: stored files as one field each; zlib files as CMF and FLG bytes (method, window, level, dictionary bits; header check verified), the deflate data and the big-endian Adler-32
+- Data bytes no entry points to are mapped as unreferenced data; tree bytes no entry uses as Unknown
+
+Limits:
+- Entries are mapped one by one up to 5 000; the rest of the tree is one field.
+- Deflate data is not decompressed and the Adler-32 is not verified.
+- A file whose footer does not give its length (cut or appended to) is shown as one data field and marked short.
+
+### FTL DAT
+
+Specification: no official specification; the layout is community-documented. Sources: [Slipstream Mod Manager](https://github.com/Vhati/Slipstream-Mod-Manager) (FTLDat reader and writer for the pre-1.6.1 archives), [ftl_dat in the Kaitai Struct format gallery](https://formats.kaitai.io/ftl_dat/)
+
+- No magic number: the file is recognised by a slot count of 1 to 65 536 whose index fits the file, used offsets that point past the index, and a first entry with a printable path and data inside the file
+- Index: the little-endian 32-bit slot count, then one 32-bit offset per slot, each showing the path of the entry it points to; 0 marks an empty slot; offsets inside the index or past the end of the file are marked
+- Entries, one group per used slot: data size, path length, the path (forward slashes, no closing NUL byte) and the file data, uncompressed, with a text preview when it is printable
+- Bytes no slot points to are mapped as unreferenced; bytes after the last file as trailing data
+
+Limits:
+- The index is mapped slot by slot for the first 20 000 slots, the rest as one field; at most 20 000 entries are mapped.
+- Two slots that point at the same offset show one entry; overlapping entries are shown once, at the first offset.
+- The FTL 1.6.1 package format (magic PKG and a newline byte, with hashes and compression) is a different layout and is not parsed here.
+
+### RenderWare binary stream
+
+Specification: no public specification; Criterion's RenderWare Graphics SDK documentation was never published openly. Layout from community documentation: [RenderWare binary stream file](https://gtamods.com/wiki/RenderWare_binary_stream_file), [List of RW sections](https://gtamods.com/wiki/List_of_RW_section_IDs), [Library ID stamp](https://gtamods.com/wiki/RenderWare#Version_Numbers), [Clump](https://gtamods.com/wiki/RpClump), [Frame List](https://gtamods.com/wiki/Frame_List_(RW_Section)), [Geometry](https://gtamods.com/wiki/RpGeometry), [Material](https://gtamods.com/wiki/RpMaterial), [Atomic](https://gtamods.com/wiki/Atomic_(RW_Section)), [Texture Dictionary](https://gtamods.com/wiki/Texture_Dictionary_(RW_Section)); cross-checked against the open-source reimplementation [librw](https://github.com/aap/librw)
+
+Mapped structures:
+- Every chunk: type with its name, body size (the 12-byte header not counted), library ID with the decoded version (3.x formula, or the pre-3.1.0.1 stamp shifted by 8) and build, and its bits; sizes past the parent chunk or the end of the file are marked
+- Container chunks (Clump, Frame List, Geometry List, Geometry, Material List, Material, Texture, Atomic, Texture Dictionary, Texture Native, World, Extension and others) are walked recursively, one group per chunk
+- Structs: Clump atomic, light and camera counts; frames with rotation matrix, position, parent and matrix flags; geometry count; geometry format flags as bits, triangle, vertex and morph target counts, lighting (before 3.4), prelit colours, UV sets, triangles and morph targets with bounding sphere, positions and normals; material list indices; material colour, textured flag and lighting; atomic frame and geometry index and flags; texture dictionary count and device ID
+- String chunks as text; a chain of top-level chunks; bytes after the last chunk as trailing data
+
+Limits:
+- Plugin chunks (Bin Mesh, Skin, HAnim, Material Effects, Native Data and game-specific plugins) and Texture Native bodies are mapped as data, not decoded.
+- Native (platform-specific) geometry stops after the counts.
+- Chunks nested deeper than 32 levels are mapped as data.

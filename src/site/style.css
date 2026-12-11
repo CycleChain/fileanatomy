@@ -357,7 +357,7 @@ body:has(.ask){padding-bottom:132px}
 .tf{align-items:center}
 .tf span:first-of-type{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ti{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.2;stroke-linejoin:round;stroke-linecap:round;color:var(--mu)}
-.ti-dir{color:#d9a400}.ti-doc{color:#2f6bff}.ti-img{color:#1fa37a}.ti-aud{color:#a855f7}.ti-vid{color:#e0466b}.ti-arc{color:#c2780a}.ti-code{color:#0e9fb8}.ti-exe{color:#ff4f00}.ti-model{color:#7c6cf0}.ti-db{color:#5b7a99}
+.ti-dir{color:#d9a400}.ti-doc{color:#2f6bff}.ti-img{color:#1fa37a}.ti-aud{color:#a855f7}.ti-vid{color:#e0466b}.ti-arc{color:#c2780a}.ti-code{color:#0e9fb8}.ti-exe{color:#ff4f00}.ti-model{color:#7c6cf0}.ti-db{color:#5b7a99}.ti-game{color:#d0408c}
 .tsum{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0;padding:10px 12px;border-bottom:1px solid var(--ln);font:12px 'Geist Mono',ui-monospace,monospace;color:var(--mu)}
 .tsum span{display:inline-flex;align-items:center;gap:5px}
 

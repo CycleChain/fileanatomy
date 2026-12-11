@@ -61,11 +61,28 @@ import { faq as xwd } from './xwd';
 import { faq as dbf } from './dbf';
 import { faq as mo } from './mo';
 import { faq as tsm } from './tsm';
+import { faq as wad } from './wad';
+import { faq as quakepak } from './quakepak';
+import { faq as heapspak } from './heapspak';
+import { faq as gtvol } from './gtvol';
+import { faq as vpp } from './vpp';
+import { faq as allegro } from './allegro';
+import { faq as md2 } from './md2';
+import { faq as mdl } from './mdl';
+import { faq as pud } from './pud';
+import { faq as nbt } from './nbt';
+import { faq as homm2bmp } from './homm2bmp';
+import { faq as dune2pak } from './dune2pak';
+import { faq as agg } from './agg';
+import { faq as fallout1dat } from './fallout1dat';
+import { faq as fallout2dat } from './fallout2dat';
+import { faq as ftldat } from './ftldat';
+import { faq as rws } from './rws';
 
 export type { Faq };
 
 const ALL: Record<string, (t: T) => Faq[]> = {
-  bmp, class: cls, elf, flac, gif, gzip, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, webp, x509, zip, deb, svg, tga, dds, aac, avi, mkv, webm, avif, mov, sevenzip, rar, iso, docx, xlsx, pptx, apk, dmg, msi, obj, gltf, fbx, blend, max3ds, gr2, dicom, tiff, gbr, icc, nitf, pcx, dcx, pif, tim, wmf, xwd, dbf, mo, tsm,
+  bmp, class: cls, elf, flac, gif, gzip, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, webp, x509, zip, deb, svg, tga, dds, aac, avi, mkv, webm, avif, mov, sevenzip, rar, iso, docx, xlsx, pptx, apk, dmg, msi, obj, gltf, fbx, blend, max3ds, gr2, dicom, tiff, gbr, icc, nitf, pcx, dcx, pif, tim, wmf, xwd, dbf, mo, tsm, wad, quakepak, heapspak, gtvol, vpp, allegro, md2, mdl, pud, nbt, homm2bmp, dune2pak, agg, fallout1dat, fallout2dat, ftldat, rws,
 };
 
 /** The FAQ of a format in the translator's language; empty when it has none. */

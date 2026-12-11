@@ -387,7 +387,7 @@ interface TreeNode {
   self?: ArchiveEntry;
 }
 
-type FileKind = 'doc' | 'img' | 'aud' | 'vid' | 'arc' | 'code' | 'exe' | 'model' | 'db' | 'file';
+type FileKind = 'doc' | 'img' | 'aud' | 'vid' | 'arc' | 'code' | 'exe' | 'model' | 'db' | 'game' | 'file';
 const EXT_KIND: [FileKind, string][] = [
   ['doc', 'txt md pdf doc docx odt rtf xls xlsx ods csv ppt pptx odp epub html htm xml json yaml yml toml ini log'],
   ['img', 'png jpg jpeg gif webp bmp svg ico tga dds tif tiff exif avif heic psd dcm dicom gbr icc icm ntf nitf nsf pcx pcc dcx pif tim wmf xwd'],
@@ -398,6 +398,8 @@ const EXT_KIND: [FileKind, string][] = [
   ['exe', 'exe dll so dylib msi bin elf o a sys'],
   ['model', 'obj fbx gltf glb 3ds blend gr2 stl ply dae'],
   ['db', 'sqlite sqlite3 db dbf mo gmo tsm'],
+  // .dat and .bmp stay generic and image: most files with them are not game data
+  ['game', 'wad pak agg pud vol vpp_pc md2 mdl dff txd rws nbt schematic'],
 ];
 const KIND_OF = new Map(EXT_KIND.flatMap(([k, exts]) => exts.split(' ').map((e) => [e, k] as const)));
 const kindOfFile = (name: string): FileKind => KIND_OF.get(name.toLowerCase().split('.').pop() ?? '') ?? 'file';
@@ -414,6 +416,7 @@ const ICON: Record<FileKind | 'dir', string> = {
   exe: PAGE + 'M5.5 8.5h5v4h-5zM5.5 10h5',
   model: PAGE + 'M8 7.5l2.5 1.3v2.9L8 13l-2.5-1.3V8.8zM8 10.2v2.8M5.5 8.8L8 10.2l2.5-1.4',
   db: PAGE + 'M5.5 8c0-1 5-1 5 0v3.5c0 1-5 1-5 0zM5.5 8c0 1 5 1 5 0',
+  game: PAGE + 'M6 8.5h4a1.5 1.5 0 0 1 0 4H6a1.5 1.5 0 0 1 0-4zM6.5 9.7v1.6M5.7 10.5h1.6M9.5 10.5h.5',
   file: PAGE,
 };
 const icon = (k: FileKind | 'dir') => `<svg class="ti ti-${k}" viewBox="0 0 16 16" aria-hidden=true><path d="${ICON[k]}"/></svg>`;
@@ -438,7 +441,7 @@ export function archiveTree(entries: ArchiveEntry[], lang: Lang) {
   const kinds = new Map<FileKind, number>();
   for (const e of entries) if (!e.dir) kinds.set(kindOfFile(e.path), (kinds.get(kindOfFile(e.path)) ?? 0) + 1);
   const dirs = (n: TreeNode): number => [...n.dirs.values()].reduce((a, d) => a + 1 + dirs(d), 0);
-  const KIND_NAME: Record<FileKind, string> = { doc: t('documents', 'belge'), img: t('images', 'görsel'), aud: t('audio', 'ses'), vid: t('video', 'video'), arc: t('archives', 'arşiv'), code: t('code', 'kod'), exe: t('executables', 'çalıştırılabilir'), model: t('3D models', '3B model'), db: t('databases', 'veritabanı'), file: t('other', 'diğer') };
+  const KIND_NAME: Record<FileKind, string> = { doc: t('documents', 'belge'), img: t('images', 'görsel'), aud: t('audio', 'ses'), vid: t('video', 'video'), arc: t('archives', 'arşiv'), code: t('code', 'kod'), exe: t('executables', 'çalıştırılabilir'), model: t('3D models', '3B model'), db: t('databases', 'veritabanı'), game: t('game data files', 'oyun verisi'), file: t('other', 'diğer') };
   const summary = [[icon('dir'), dirs(root), t('folders', 'klasör')] as const, ...[...kinds].sort((a, b) => b[1] - a[1]).map(([k, n]) => [icon(k), n, KIND_NAME[k]] as const)]
     .filter(([, n]) => n > 0)
     // English singular: drop the plural s (folders, documents, images...); Turkish counts take no plural

@@ -1,0 +1,9 @@
+[
+  { "id": "sample", "file": "sample.vol", "en": "Root, two files", "tr": "Kök, iki dosya" },
+  { "id": "one", "file": "presets/one.vol", "en": "One file", "tr": "Tek dosya",
+    "note_en": "Four offsets (header, directory, one file, end of volume) and two directory entries; the file entry carries the last-entry flag 0x80.",
+    "note_tr": "Dört ofset (başlık, dizin, bir dosya, birim sonu) ve iki dizin girdisi; dosya girdisi son girdi bayrağı 0x80’i taşır." },
+  { "id": "full", "file": "presets/full.vol", "en": "Block-sized file, no root entry", "tr": "Blok boyunda dosya, kök girdisi yok",
+    "note_en": "A 2048-byte file fills its block exactly, so the low 11 bits of its offset are 0 and no padding follows it; the directory has no \".\" entry.",
+    "note_tr": "2048 byte’lık dosya bloğunu tam doldurur; ofsetinin alt 11 biti 0’dır ve ardından dolgu gelmez; dizinde \".\" girdisi yoktur." }
+]

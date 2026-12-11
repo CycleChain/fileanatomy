@@ -1,0 +1,9 @@
+[
+  { "id": "sample", "file": "sample.md2", "en": "Tetrahedron, one frame", "tr": "Dört yüzlü, tek kare" },
+  { "id": "two-frames", "file": "presets/two-frames.md2", "en": "Two frames (animation)", "tr": "İki kare (animasyon)",
+    "note_en": "The same tetrahedron with a second frame, tetra02, whose z scale is doubled and z translate is -2: the vertex bytes stay the same, only the scale and translate change, so the top corner moves from z 1 to z 2. Frame size stays 56 bytes; the file grows by one frame.",
+    "note_tr": "Aynı dört yüzlü, ikinci bir kareyle: tetra02’nin z ölçeği iki katı ve z ötelemesi -2. Köşe byte’ları aynı kalır, yalnızca ölçek ve öteleme değişir; böylece üst köşe z 1’den z 2’ye kayar. Kare boyutu 56 byte kalır; dosya bir kare büyür." },
+  { "id": "fans-no-skin", "file": "presets/fans-no-skin.md2", "en": "Triangle fans, no skin", "tr": "Üçgen yelpazeleri, kaplamasız",
+    "note_en": "No skin names (skin count 0, so the skins offset equals the texture coordinates offset) and GL commands drawn as two triangle fans: counts -5 and -3, a negative count meaning fan instead of strip.",
+    "note_tr": "Kaplama adı yok (kaplama sayısı 0, bu yüzden kaplamalar ofseti doku koordinatları ofsetine eşit) ve GL komutları iki üçgen yelpazesi olarak çizilir: -5 ve -3 sayıları; negatif sayı şerit yerine yelpaze demektir." }
+]

@@ -1,0 +1,9 @@
+[
+  { "id": "sample", "file": "sample.mdl", "en": "Tetrahedron, one frame", "tr": "Dört yüzlü, tek kare" },
+  { "id": "frame-group", "file": "presets/frame-group.mdl", "en": "Frame group", "tr": "Kare grubu",
+    "note_en": "The same tetrahedron with one frame group of two poses, grow1 and grow2, timed at 0.1 s and 0.2 s. The header asks for random sync (1) and the rotate flag (0x8).",
+    "note_tr": "Aynı dört yüzlü; 0,1 sn ve 0,2 sn zamanlı grow1 ve grow2 adlı iki pozdan oluşan bir kare grubuyla. Başlık rastgele eşzamanlama (1) ve döner bayrağını (0x8) ister." },
+  { "id": "skin-group", "file": "presets/skin-group.mdl", "en": "Skin group", "tr": "Kaplama grubu",
+    "note_en": "One skin group of two 8×8 images that the engine swaps at 0.1 s and 0.2 s, and the rocket-trail flag (0x1) set.",
+    "note_tr": "Motorun 0,1 sn ve 0,2 sn’de değiştirdiği iki 8×8 görüntüden oluşan bir kaplama grubu; roket izi bayrağı (0x1) açık." }
+]

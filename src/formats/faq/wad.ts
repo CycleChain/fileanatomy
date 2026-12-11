@@ -1,0 +1,40 @@
+import type { T } from '../../core/i18n';
+import type { Faq } from './types';
+
+export const faq = (t: T): Faq[] => [
+  {
+    q: t('What is the difference between an IWAD and a PWAD?', 'IWAD ile PWAD arasındaki fark nedir?'),
+    a: t(
+      'Only the first four bytes differ. IWAD ("internal WAD") marks the complete data file a game ships with; the engine loads it first. PWAD ("patch WAD") marks an add-on whose lumps are loaded after it and replace lumps of the same name, which is how user-made maps and mods work. Both use the same 12-byte header and the same directory.',
+      'Yalnızca ilk dört byte farklıdır. IWAD ("dahili WAD") oyunla gelen eksiksiz veri dosyasını işaretler; motor onu önce yükler. PWAD ("yama WAD") lump’ları ondan sonra yüklenen ve aynı adlı lump’ların yerine geçen bir eklentiyi işaretler; kullanıcı yapımı haritalar ve modlar böyle çalışır. İkisi de aynı 12 byte’lık başlığı ve aynı dizini kullanır.',
+    ),
+  },
+  {
+    q: t('How is a WAD file laid out?', 'Bir WAD dosyası nasıl düzenlenir?'),
+    a: t(
+      'A 12-byte header holds the identification ("IWAD" or "PWAD"), the lump count and the directory offset, both 32-bit little-endian. The lumps follow, as plain blocks with no headers of their own. The directory is a table of 16-byte entries: a 32-bit offset, a 32-bit size and an 8-byte name padded with NUL bytes. In the sample the directory starts at 0xFA, after six lumps.',
+      '12 byte’lık başlık tanımlamayı ("IWAD" ya da "PWAD"), lump sayısını ve dizin ofsetini taşır; ikisi de 32 bit little-endian’dır. Ardından kendi başlıkları olmayan düz bloklar olarak lump’lar gelir. Dizin 16 byte’lık girdilerden oluşan bir tablodur: 32 bit ofset, 32 bit boyut ve NUL byte’larıyla doldurulmuş 8 byte’lık ad. Örnekte dizin altı lump’ın ardından 0xFA’da başlar.',
+    ),
+  },
+  {
+    q: t('Why do some WAD lumps have a size of 0?', 'Bazı WAD lump’larının boyutu neden 0?'),
+    a: t(
+      'They are markers. A map starts with an empty lump named after it, such as MAP01 or E1M1, followed in a fixed order by THINGS, LINEDEFS, SIDEDEFS, VERTEXES, SEGS, SSECTORS, NODES, SECTORS, REJECT and BLOCKMAP. Pairs such as S_START and S_END or F_START and F_END enclose sprites and flats. The engine finds these groups by name and position in the directory, not by any data in the marker.',
+      'Bunlar işaretçidir. Bir harita kendi adını taşıyan boş bir lump ile başlar, örneğin MAP01 ya da E1M1; ardından sabit bir sırayla THINGS, LINEDEFS, SIDEDEFS, VERTEXES, SEGS, SSECTORS, NODES, SECTORS, REJECT ve BLOCKMAP gelir. S_START ile S_END ya da F_START ile F_END gibi çiftler sprite’ları ve flat’leri çevreler. Motor bu grupları işaretçideki bir veriyle değil, dizindeki ad ve konumla bulur.',
+    ),
+  },
+  {
+    q: t('What is in the THINGS, LINEDEFS and VERTEXES lumps?', 'THINGS, LINEDEFS ve VERTEXES lump’larında ne var?'),
+    a: t(
+      'Fixed-size records of little-endian 16-bit values. A VERTEXES record is 4 bytes: X and Y. A LINEDEFS record is 14 bytes: start and end vertex, flags, special, sector tag, right and left sidedef (0xFFFF for none). A THINGS record is 10 bytes: X, Y, angle, type number and flags whose low bits choose the skill levels. Hexen-format maps, recognised by a BEHAVIOR lump, use longer records.',
+      'Little-endian 16 bitlik değerlerden oluşan sabit boyutlu kayıtlar. Bir VERTEXES kaydı 4 byte’tır: X ve Y. Bir LINEDEFS kaydı 14 byte’tır: başlangıç ve bitiş köşesi, bayraklar, özel eylem, sektör etiketi, sağ ve sol yan tanımı (yoksa 0xFFFF). Bir THINGS kaydı 10 byte’tır: X, Y, açı, tür numarası ve alt bitleri zorluk seviyelerini seçen bayraklar. BEHAVIOR lump’ından tanınan Hexen biçimli haritalar daha uzun kayıtlar kullanır.',
+    ),
+  },
+  {
+    q: t('What does the PLAYPAL lump hold?', 'PLAYPAL lump’ı ne taşır?'),
+    a: t(
+      'Palettes of 256 colours, each colour three bytes of red, green and blue, so 768 bytes per palette. The graphics store palette indexes, not colours. A full game data file usually has 14 palettes: the normal one plus red, yellow and green tints the engine switches to for damage, item pickups and the radiation suit.',
+      'Her biri 256 renkten oluşan paletler; her renk kırmızı, yeşil ve mavi için üç byte’tır, yani palet başına 768 byte. Grafikler renk değil palet dizini saklar. Eksiksiz bir oyun veri dosyasında genellikle 14 palet bulunur: normal palet ile motorun hasar, eşya alma ve radyasyon giysisi için geçtiği kırmızı, sarı ve yeşil tonlu paletler.',
+    ),
+  },
+];

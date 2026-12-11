@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "sample.dat", "en": "DATA + 8-bit BMP", "tr": "DATA + 8 bit BMP" },
+  { "id": "packed", "file": "presets/packed.dat", "en": "LZSS-packed file (slh!)", "tr": "LZSS ile paketli dosya (slh!)",
+    "note_en": "Magic \"slh!\": the same datafile as the sample stored as one LZSS stream, so only the magic and the packed payload can be shown.",
+    "note_tr": "\"slh!\" sihirli sayısı: örnekle aynı veri dosyası tek bir LZSS akışı olarak saklanır; yalnızca sihirli sayı ve paketli yük gösterilebilir." },
+  { "id": "nested", "file": "presets/nested.dat", "en": "Nested datafile (FILE)", "tr": "İç içe veri dosyası (FILE)",
+    "note_en": "A FILE object whose data is a nested object list (an object count, no \"ALL.\" magic) holding a DATA object and a 2×2 bitmap.",
+    "note_tr": "Verisi bir DATA nesnesi ve 2×2 bitmap taşıyan iç içe bir nesne listesi (nesne sayısı, \"ALL.\" sihirli sayısı yok) olan FILE nesnesi." },
+  { "id": "props", "file": "presets/props.dat", "en": "Properties + packed object", "tr": "Özellikler + paketli nesne",
+    "note_en": "A 32-bit bitmap with alpha (depth -32) carrying NAME, ORIG and DATE properties, and a DATA object compressed on its own: its uncompressed size is stored negative.",
+    "note_tr": "NAME, ORIG ve DATE özellikleri taşıyan alfalı 32 bit bitmap (derinlik -32) ve tek başına sıkıştırılmış DATA nesnesi: sıkıştırılmamış boyutu negatif saklanır." }
+]

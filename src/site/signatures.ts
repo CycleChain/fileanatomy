@@ -28,6 +28,16 @@ export const EXTRA: [string[], string, number][] = [
   [['mo'], '\xde\x12\x04\x95', 0],
   [['mo'], '\x95\x04\x12\xde', 0],
   [['tsm'], '\x16\xd1\x16\xd1', 0],
+  [['wad'], 'IWAD', 0],
+  [['wad'], 'PWAD', 0],
+  [['quakepak'], 'PACK', 0],
+  [['heapspak'], 'PAK', 0],
+  [['gtvol'], 'GTFS\0\0\0\0', 0],
+  [['vpp'], '\xce\x0a\x89\x51\x04\0\0\0', 0],
+  [['allegro'], 'slh.ALL.', 0],
+  [['mdl'], 'IDPO\x06\0\0\0', 0],
+  [['pud'], 'WAR2 MAP', 8],
+  [['homm2bmp'], '\x21\0', 0],
 ];
 
 /** The carve table keys WebAssembly on the byte after its leading zero; the dictionary shows the real header. */
@@ -87,6 +97,17 @@ export const APART: Record<string, Text> = {
   'de-12-04-95': (t) => t('DE 12 04 95 is 0x950412DE little-endian; big-endian catalogs start 95 04 12 DE. Then come the revision (major 0 or 1), the string count and two table offsets of 28 or more.', 'DE 12 04 95, little-endian 0x950412DE’dir; big-endian kataloglar 95 04 12 DE ile başlar. Ardından revizyon (ana numarası 0 ya da 1), dize sayısı ve 28 ya da daha büyük iki tablo ofseti gelir.'),
   '95-04-12-de': (t) => t('95 04 12 DE is the gettext magic 0x950412DE big-endian, written by msgfmt on a big-endian host or with --endianness=big; every later field is big-endian too. Little-endian catalogs start DE 12 04 95.', '95 04 12 DE, gettext sihirli sayısı 0x950412DE’nin big-endian biçimidir; msgfmt bunu big-endian bir makinede ya da --endianness=big ile yazar; sonraki tüm alanlar da big-endian’dır. Little-endian kataloglar DE 12 04 95 ile başlar.'),
   '16-d1-16-d1': (t) => t('TSM files start 16 D1 16 D1 then version 01; the last 8 bytes point back at the index. WAL segments and .tombstone files lack this magic.', 'TSM dosyaları 16 D1 16 D1 ve 01 sürümüyle başlar; son 8 byte dizini gösterir. WAL parçaları ve .tombstone dosyaları bu sihirli sayıyı taşımaz.'),
+  '49-57-41-44': (t) => t('IWAD or PWAD is followed by a lump count and a directory offset; a WAD has the directory at or past byte 12 and all its 16-byte entries inside the file.', 'IWAD ya da PWAD’ı lump sayısı ve dizin ofseti izler; WAD’da dizin 12. byte’ta ya da sonrasındadır ve tüm 16 byte’lık girdileri dosyanın içindedir.'),
+  '50-57-41-44': (t) => t('IWAD or PWAD is followed by a lump count and a directory offset; a WAD has the directory at or past byte 12 and all its 16-byte entries inside the file.', 'IWAD ya da PWAD’ı lump sayısı ve dizin ofseti izler; WAD’da dizin 12. byte’ta ya da sonrasındadır ve tüm 16 byte’lık girdileri dosyanın içindedir.'),
+  '50-41-43-4b': (t) => t('Git pack files also start PACK, then a big-endian version (00 00 00 02 or 03) and an object count; a Quake PAK has a little-endian directory offset and a directory length divisible by 64 that ends inside the file.', 'Git pack dosyaları da PACK ile başlar, ardından big-endian sürüm (00 00 00 02 ya da 03) ve nesne sayısı gelir; Quake PAK’ta little-endian dizin ofseti vardır, dizin uzunluğu 64’e bölünür ve dizin dosyanın içinde biter.'),
+  '50-41-4b': (t) => t('Quake PAK starts with “PACK” (50 41 43 4B). A Heaps pak has a version byte, header and data sizes, a root entry flagged as a directory, and “DATA” as the last 4 bytes of its header.', 'Quake PAK “PACK” (50 41 43 4B) ile başlar. Heaps pak’ında bir sürüm byte’ı, başlık ve veri boyutları, dizin olarak işaretli kök girdi gelir ve başlığın son 4 byte’ı “DATA”dır.'),
+  '47-54-46-53': (t) => t('Only GTFS volumes start with “GTFS” and four zero bytes; the matcher also wants 2+ offsets, a zero reserved word and a directory past the offset table.', 'Yalnızca GTFS birimleri “GTFS” ve dört sıfır byte ile başlar; eşleştirici ayrıca 2+ ofset, sıfır ayrılmış sözcük ve ofset tablosundan sonra bir dizin arar.'),
+  'ce-0a-89-51': (t) => t('CE 0A 89 51 then version 04 00 00 00: other Volition packfiles share the magic but carry another version number and header layout.', 'CE 0A 89 51 ve ardından 04 00 00 00 sürümü: başka Volition paket dosyaları aynı sihirli sayıyı taşır ama sürüm numaraları ve başlık düzenleri farklıdır.'),
+  '73-6c-68-2e': (t) => t('“slh.” then “ALL.” at offset 4 is a stored datafile; “slh!” packs the rest with LZSS. Other DAT files (game archives, raw data) have neither magic.', '“slh.” ve 4. byte’ta “ALL.” saklanmış veri dosyasıdır; “slh!” kalanı LZSS ile paketler. Başka DAT dosyalarında (oyun arşivleri, ham veri) bu ikisi yoktur.'),
+  '49-44-50-32': (t) => t('Quake MDL starts with IDPO and Quake III MD3 with IDP3; MD2 is IDP2 followed by the 32-bit little-endian version 8 (08 00 00 00).', 'Quake MDL IDPO ile, Quake III MD3 IDP3 ile başlar; MD2 IDP2 ve ardından 32 bitlik little-endian 8 sürümüdür (08 00 00 00).'),
+  '49-44-50-4f': (t) => t('Quake II models start IDP2, Half-Life models IDST and Hexen II models RAPO; a Quake MDL starts IDPO followed by the 32-bit version 6.', 'Quake II modelleri IDP2, Half-Life modelleri IDST, Hexen II modelleri RAPO ile başlar; Quake MDL IDPO ve ardından 32 bit sürüm 6 ile başlar.'),
+  '57-41-52-32': (t) => t('A PUD starts with the section name TYPE and a short length, then WAR2 MAP at offset 8; text that merely mentions WAR2 MAP has no such header.', 'PUD, TYPE bölüm adı ve kısa bir uzunlukla başlar, ardından 8. ofsette WAR2 MAP gelir; WAR2 MAP’ten yalnızca söz eden metinde böyle bir başlık yoktur.'),
+  '21-00': (t) => t('Windows BMP starts with “BM” (42 4D). Heroes II BMP starts 21 00 and must be exactly 6 + width × height bytes long.', 'Windows BMP “BM” (42 4D) ile başlar. Heroes II BMP 21 00 ile başlar ve tam olarak 6 + genişlik × yükseklik byte olmalıdır.'),
 };
 
 /** Opening sentences for signatures the generic one would overstate. */

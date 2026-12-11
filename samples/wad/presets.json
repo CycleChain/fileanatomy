@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "sample.wad", "en": "PWAD with a one-sector map", "tr": "Tek sektörlü haritalı PWAD" },
+  { "id": "iwad-playpal", "file": "presets/iwad-playpal.wad", "en": "IWAD with PLAYPAL", "tr": "PLAYPAL’lı IWAD",
+    "note_en": "Identification IWAD and one PLAYPAL lump of 768 synthetic bytes: a single 256-colour palette whose first colour is #204060.",
+    "note_tr": "IWAD tanımlaması ve 768 yapay byte’lık tek bir PLAYPAL lump’ı: ilk rengi #204060 olan tek bir 256 renkli palet." },
+  { "id": "dir-first", "file": "presets/dir-first.wad", "en": "Directory before the lumps", "tr": "Lump’lardan önce dizin",
+    "note_en": "The same map lumps, but the directory offset is 0x0C: the directory sits right after the header and the lumps follow it.",
+    "note_tr": "Aynı harita lump’ları, ama dizin ofseti 0x0C: dizin başlığın hemen ardından gelir, lump’lar onu izler." },
+  { "id": "sprites", "file": "presets/sprites.wad", "en": "Sprite markers", "tr": "Sprite işaretçileri",
+    "note_en": "S_START and S_END, two size-0 marker lumps, around one 16-byte synthetic lump. 76 bytes.",
+    "note_tr": "16 byte’lık tek bir yapay lump’ı çevreleyen, boyutu 0 olan iki işaretçi lump: S_START ve S_END. 76 byte." }
+]

@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "sample.pak", "en": "A directory and 2 files", "tr": "Bir dizin ve 2 dosya" },
+  { "id": "aligned", "file": "presets/aligned.pak", "en": "16-byte alignment", "tr": "16 byte hizalama",
+    "note_en": "The same files written with alignment 16: two zero bytes before DATA make the header size 80, and zero padding follows each file.",
+    "note_tr": "Aynı dosyalar 16 hizalamayla yazıldı: DATA’dan önceki iki sıfır byte başlık boyutunu 80 yapar ve her dosyanın ardından sıfır dolgu gelir." },
+  { "id": "wide", "file": "presets/wide.pak", "en": "64-bit data position", "tr": "64 bit veri konumu",
+    "note_en": "tiles.bin has flag bit 1 set, so its data position is an 8-byte little-endian double instead of a 32-bit integer.",
+    "note_tr": "tiles.bin’in 1. bayrak biti açık; bu yüzden veri konumu 32 bit tamsayı yerine 8 byte’lık little-endian double’dır." },
+  { "id": "nested", "file": "presets/nested.pak", "en": "Nested and empty directories", "tr": "İç içe ve boş dizinler",
+    "note_en": "res/ui and res/text sit inside res, and the empty directory has an entry count of 0; children always follow their directory.",
+    "note_tr": "res/ui ve res/text res içinde durur, boş dizinin girdi sayısı 0’dır; alt girdiler her zaman dizinlerinin ardından gelir." }
+]

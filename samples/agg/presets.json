@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "sample.agg", "en": "Three files", "tr": "Üç dosya" },
+  { "id": "single", "file": "presets/single.agg", "en": "One file", "tr": "Tek dosya",
+    "note_en": "A count of 1: one 12-byte entry, the 12-byte HELLO.TXT right after it at 0x0E, and one 15-byte name at the end. 41 bytes.",
+    "note_tr": "Sayı 1: tek bir 12 byte’lık girdi, hemen ardından 0x0E’de 12 byte’lık HELLO.TXT ve sonda tek bir 15 byte’lık ad. 41 byte." },
+  { "id": "gap", "file": "presets/gap.agg", "en": "Empty file and unused bytes", "tr": "Boş dosya ve kullanılmayan byte’lar",
+    "note_en": "EMPTY.DAT has size 0, and NOTE.TXT starts 6 bytes after the table: no entry points to those 6 bytes.",
+    "note_tr": "EMPTY.DAT’ın boyutu 0’dır ve NOTE.TXT tablodan 6 byte sonra başlar: bu 6 byte’ı hiçbir girdi göstermez." },
+  { "id": "badhash", "file": "presets/badhash.agg", "en": "Wrong name hash", "tr": "Yanlış ad özeti",
+    "note_en": "The second entry's hash does not match TWO.TXT, so the field is flagged; the game would not find the file by its name.",
+    "note_tr": "İkinci girdinin özeti TWO.TXT ile eşleşmez, bu yüzden alan işaretlenir; oyun dosyayı adıyla bulamazdı." }
+]

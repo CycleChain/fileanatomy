@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "sample.dat", "en": "Stored + zlib files", "tr": "Saklanmış + zlib dosyalar" },
+  { "id": "stored", "file": "presets/stored.dat", "en": "Stored only", "tr": "Yalnızca saklanmış",
+    "note_en": "Two files with compressed flag 0: packed size equals unpacked size and the bytes are the files as they are.",
+    "note_tr": "Sıkıştırma bayrağı 0 olan iki dosya: paketli boyut açılmış boyuta eşittir ve byte’lar dosyaların kendisidir." },
+  { "id": "all-compressed", "file": "presets/all-compressed.dat", "en": "All zlib", "tr": "Tümü zlib",
+    "note_en": "Three files with compressed flag 1: each starts with the zlib header 78 DA and ends with its Adler-32.",
+    "note_tr": "Sıkıştırma bayrağı 1 olan üç dosya: her biri 78 DA zlib başlığıyla başlar ve Adler-32’siyle biter." },
+  { "id": "empty", "file": "presets/empty.dat", "en": "Empty archive", "tr": "Boş arşiv",
+    "note_en": "No files: a file count of 0, a tree size of 4 and an archive size of 12. 12 bytes.",
+    "note_tr": "Dosya yok: dosya sayısı 0, ağaç boyutu 4, arşiv boyutu 12. 12 byte." }
+]

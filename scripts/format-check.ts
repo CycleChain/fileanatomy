@@ -11,8 +11,8 @@ import { loadPosts } from '../src/site/blog';
 import { dictionary, entriesFor } from '../src/site/dict';
 import { pathOf, SITE } from '../src/site/paths';
 
-/** No signature dictionary entry: SVG and OBJ are text, TGA has only a sanity-checked header; gr2 has 16-byte signatures the dictionary does not list yet; PCX starts with the single byte 0A, too weak for a signature, and is told by its header fields; DBF starts with only a version byte (03, 83, 8B, 30…) and is told by its header lengths and the 0D descriptor terminator. */
-const NO_MAGIC = ['svg', 'tga', 'obj', 'gr2', 'pcx', 'dbf'];
+/** No signature dictionary entry: SVG and OBJ are text, TGA has only a sanity-checked header; gr2 has 16-byte signatures the dictionary does not list yet; PCX starts with the single byte 0A, too weak for a signature, and is told by its header fields; DBF starts with only a version byte (03, 83, 8B, 30…) and is told by its header lengths and the 0D descriptor terminator. The Dune II PAK, Heroes AGG, Fallout 1 and FTL DAT archives start with a count or an offset that varies by file, Fallout 2 DAT keeps only its length in the last 4 bytes, and RenderWare streams start with a chunk type such as 10 00 00 00: all are told by their table arithmetic. NBT starts with the single byte 0A (TAG_Compound) and a name length that varies, too weak for a signature. */
+const NO_MAGIC = ['svg', 'tga', 'obj', 'gr2', 'pcx', 'dbf', 'dune2pak', 'agg', 'fallout1dat', 'fallout2dat', 'ftldat', 'rws', 'nbt'];
 const FAQ_MIN = 4;
 const DESC = [100, 160];
 

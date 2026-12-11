@@ -1,0 +1,9 @@
+[
+  { "id": "sample", "file": "sample.vpp_pc", "en": "Two stored files", "tr": "Düz saklanan iki dosya" },
+  { "id": "compressed", "file": "presets/compressed.vpp_pc", "en": "Compressed, condensed", "tr": "Sıkıştırılmış, yoğunlaştırılmış",
+    "note_en": "Flags 0x3: the same two files packed back to back and stored as one 71-byte zlib stream; the compressed data size field holds 71 instead of 0xFFFFFFFF.",
+    "note_tr": "Bayraklar 0x3: aynı iki dosya art arda paketlenip 71 byte’lık tek bir zlib akışı olarak saklanır; sıkıştırılmış veri boyutu alanı 0xFFFFFFFF yerine 71 tutar." },
+  { "id": "three-files", "file": "presets/three-files.vpp_pc", "en": "Three files, path name", "tr": "Üç dosya, yol adı",
+    "note_en": "A third directory entry whose extension offset points at the same \"txt\" string as the first file, and a path name set in the header.",
+    "note_tr": "Uzantı ofseti ilk dosyayla aynı \"txt\" dizesine işaret eden üçüncü bir dizin girdisi ve başlıkta ayarlanmış bir yol adı." }
+]

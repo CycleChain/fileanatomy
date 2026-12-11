@@ -1,0 +1,9 @@
+[
+  { "id": "sample", "file": "sample.pak", "en": "Three files, zero terminator", "tr": "Üç dosya, sıfır sonlandırıcı" },
+  { "id": "single", "file": "presets/single.pak", "en": "One file", "tr": "Tek dosya",
+    "note_en": "A single entry for HELLO.TXT: the first offset 0x12 is the whole table (4 + 10 + 4 bytes), and the file runs to the end of the archive.",
+    "note_tr": "HELLO.TXT için tek girdi: ilk ofset 0x12 tablonun tamamıdır (4 + 10 + 4 byte) ve dosya arşivin sonuna kadar sürer." },
+  { "id": "sizeend", "file": "presets/sizeend.pak", "en": "Table ended by the file size", "tr": "Dosya boyutuyla biten tablo",
+    "note_en": "The table ends with 0x46, the archive size, instead of 0, so the last file (ZERO.BIN, 8 bytes) has an end offset like the others.",
+    "note_tr": "Tablo 0 yerine arşiv boyutu olan 0x46 ile biter; böylece son dosyanın (ZERO.BIN, 8 byte) da diğerleri gibi bir bitiş ofseti olur." }
+]

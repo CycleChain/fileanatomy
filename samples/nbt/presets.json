@@ -1,0 +1,9 @@
+[
+  { "id": "sample", "file": "sample.nbt", "en": "Level-like compound, every tag type", "tr": "Level benzeri compound, tüm etiket türleri" },
+  { "id": "nested", "file": "presets/nested.nbt", "en": "Deeply nested lists", "tr": "İç içe listeler",
+    "note_en": "A root named nest with a list of lists of lists of int lists, three levels down, and an empty list whose element type is TAG_End. List elements carry no type byte or name, so each level is only an element type and a count.",
+    "note_tr": "nest adlı bir kök; üç seviye aşağı inen, int listelerinden oluşan listelerin listelerinin listesi ve öğe türü TAG_End olan boş bir liste. Liste öğelerinin tür byte’ı ya da adı yoktur; her seviye yalnızca bir öğe türü ve sayıdır." },
+  { "id": "empty", "file": "presets/empty.nbt", "en": "Empty root compound", "tr": "Boş kök compound",
+    "note_en": "The smallest NBT file, 4 bytes: 0A for TAG_Compound, a zero name length and the TAG_End byte that closes it.",
+    "note_tr": "En küçük NBT dosyası, 4 byte: TAG_Compound için 0A, sıfır ad uzunluğu ve onu kapatan TAG_End byte’ı." }
+]

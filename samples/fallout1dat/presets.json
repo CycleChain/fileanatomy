@@ -1,0 +1,9 @@
+[
+  { "id": "sample", "file": "sample.dat", "en": "Two directories, three plain files", "tr": "İki dizin, üç düz dosya" },
+  { "id": "lzss", "file": "presets/lzss.dat", "en": "LZSS-compressed entry", "tr": "LZSS sıkıştırılmış girdi",
+    "note_en": "Attributes 0x40: the 12 stored bytes are an LZSS block (AB, then a 6-byte back-reference to ring offset 0xFEE) and a raw block 80 03 \"xyz\", unpacking to 11 bytes.",
+    "note_tr": "Öznitelikler 0x40: saklanan 12 byte bir LZSS bloğu (AB, ardından halka ofseti 0xFEE’ye 6 byte’lık geri başvuru) ve 80 03 \"xyz\" ham bloğudur; açılınca 11 byte olur." },
+  { "id": "empty", "file": "presets/empty.dat", "en": "Empty root directory", "tr": "Boş kök dizin",
+    "note_en": "One directory named \".\" with a file count of 0: a 16-byte header, a 2-byte name and a 16-byte directory block. 34 bytes.",
+    "note_tr": "Dosya sayısı 0 olan \".\" adlı tek dizin: 16 byte’lık başlık, 2 byte’lık ad ve 16 byte’lık dizin bloğu. 34 byte." }
+]

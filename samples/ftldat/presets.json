@@ -1,0 +1,9 @@
+[
+  { "id": "sample", "file": "sample.dat", "en": "Three files and an empty slot", "tr": "Üç dosya ve bir boş yuva" },
+  { "id": "full", "file": "presets/full.dat", "en": "Every slot used", "tr": "Tüm yuvalar dolu",
+    "note_en": "The same three files with no spare slot: the index holds 3 offsets and the first entry starts right after it, at 0x10.",
+    "note_tr": "Aynı üç dosya, boş yuva olmadan: dizin 3 ofset tutar ve ilk girdi hemen ardından, 0x10’da başlar." },
+  { "id": "sparse", "file": "presets/sparse.dat", "en": "Mostly empty index", "tr": "Çoğu boş dizin",
+    "note_en": "An 8-slot index with only slots 1 and 7 used, the way archives keep spare slots so files can be added without moving the data.",
+    "note_tr": "Yalnızca 1. ve 7. yuvası dolu 8 yuvalı bir dizin; arşivler veriyi taşımadan dosya eklenebilsin diye boş yuvalar bırakır." }
+]
