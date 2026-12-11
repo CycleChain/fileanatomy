@@ -43,6 +43,7 @@ import { gltf, gltfMatch } from './gltf';
 import { fbx, fbxMatch } from './fbx';
 import { blend, blendMatch } from './blend';
 import { max3ds, max3dsMatch } from './max3ds';
+import { gr2, gr2Match } from './gr2';
 
 export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security' | 'models';
 
@@ -312,6 +313,11 @@ export const FORMATS: Format[] = [
     key: 'max3ds', name: '3DS', category: 'models', match: max3dsMatch, parser: max3ds, sample: 'max3ds/sample.3ds', exts: ['3ds'], mime: 'application/x-3ds',
     summary: (t) => t('3D Studio mesh: a tree of chunks, each with its ID and length. Materials show their name and colours; objects their triangle mesh with every vertex, texture coordinate and face, face material groups and the local matrix.', '3D Studio ağı: her biri kimliği ve uzunluğuyla bloklardan oluşan bir ağaç. Malzemeler adlarını ve renklerini, nesneler de her köşe, doku koordinatı ve yüzüyle üçgen ağlarını, yüz malzeme gruplarını ve yerel matrisi gösterir.'),
     sampleNote: (t) => t('Sample: a cube object with UVs and one material (473 bytes), written byte by byte for this project.', 'Örnek: UV’leri ve bir malzemesiyle bir küp nesnesi (473 byte); bu proje için byte byte yazıldı.'),
+  },
+  {
+    key: 'gr2', name: 'Granny 3D', category: 'models', match: gr2Match, parser: gr2, sample: 'gr2/sample.gr2', exts: ['gr2'], mime: 'application/octet-stream',
+    summary: (t) => t('Granny 3D (.gr2): the 16-byte signature with its byte order and pointer size, the file header with a checked CRC-32, root type and object references and tags, every 44-byte section header, section data, and the relocation and mixed-marshalling tables of uncompressed sections.', 'Granny 3D (.gr2): bayt sırası ve işaretçi boyutuyla 16 byte’lık imza, denetlenen CRC-32’si, kök tür ve nesne başvuruları ve etiketleriyle dosya başlığı, her 44 byte’lık bölüm başlığı, bölüm verisi ve sıkıştırılmamış bölümlerin yer değiştirme ve karma dönüştürme tabloları.'),
+    sampleNote: (t) => t('Sample: a minimal little-endian 32-bit file with three uncompressed sections and one relocation (288 bytes), written byte by byte for this project from LSLib’s description of the format.', 'Örnek: üç sıkıştırılmamış bölüm ve bir yer değiştirme içeren en küçük little-endian 32 bit dosya (288 byte); bu proje için LSLib’in format tanımından byte byte yazıldı.'),
   },
 ];
 

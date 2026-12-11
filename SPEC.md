@@ -742,3 +742,16 @@ Mapped structures:
 Limits:
 - Keyframer chunks are mapped as chunks without decoding their tracks.
 - At most 50 000 chunks and 10 000 list items per chunk are mapped one by one.
+
+### Granny 3D
+
+Specification: none published by RAD Game Tools; layout from [LSLib](https://github.com/Norbyte/lslib/blob/master/LSLib/Granny/GR2/Format.cs)
+
+Mapped structures:
+- Magic block: the 16-byte signature (byte order and pointer size), headers size, header format, reserved
+- File header (version 6 or 7): version, file size, CRC-32 (checked over the bytes after the header), section header offset and count, root type and root object references, tag, extra tags, string table CRC
+- Section headers: compression, data offset and sizes, alignment, Oodle stops, relocation and marshalling offsets and counts
+- Section data; relocations (slot offset, target section and offset) and mixed-marshalling entries of uncompressed sections
+
+Limits:
+- Oodle and BitKnit sections are not decompressed, and objects are not decoded from their type descriptors.
