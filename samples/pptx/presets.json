@@ -1,0 +1,9 @@
+[
+  { "id": "sample", "file": "sample.pptx", "en": "Saved by PowerPoint", "tr": "PowerPoint ile kaydedilmiş" },
+  { "id": "minimal", "file": "presets/minimal.pptx", "en": "Minimal, one slide", "tr": "En küçük, tek slayt",
+    "note_en": "The parts a presentation cannot do without: presentation.xml, one slide master with one layout, a theme and one slide, each with its relationships part.",
+    "note_tr": "Bir sunumun vazgeçemeyeceği parçalar: presentation.xml, tek düzenli tek slayt asıl, bir tema ve tek slayt; her biri ilişki parçasıyla." },
+  { "id": "three-slides", "file": "presets/three-slides.pptx", "en": "Three slides", "tr": "Üç slayt",
+    "note_en": "Each extra slide adds a slide part, its relationships part pointing at the shared layout, a content type override and an entry in the slide list.",
+    "note_tr": "Her ek slayt bir slayt parçası, ortak düzeni gösteren ilişki parçası, bir içerik türü tanımı ve slayt listesinde bir kayıt ekler." }
+]

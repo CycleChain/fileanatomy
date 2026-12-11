@@ -283,6 +283,8 @@ export function sevenZip(b: Uint8Array, B: Builder) {
   B.add(12, 8, 'hdr', t('Next header offset', 'Sonraki başlık konumu'), hx(off), t('Counted from byte 32; the header sits at the end so the archive can be written in one pass.', '32. byte’tan sayılır; başlık sonda durur, böylece arşiv tek geçişte yazılabilir.'));
   B.add(20, 8, 'len', t('Next header size', 'Sonraki başlık boyutu'), by(size));
   const hs = 32 + off;
+  // the header is written last, so a cut archive loses it first
+  if (hs + size > b.length) B.bad(true);
   const he = Math.min(hs + size, b.length);
   const ok = hs <= b.length && size > 0;
   const nOk = !(ok && he === hs + size) || crc32(b, hs, he) === nc;

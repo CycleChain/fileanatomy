@@ -69,6 +69,7 @@ export function tar(b: Uint8Array, B: Builder) {
   let paxPath = '';
   let paxSize = -1;
   let zeros = 0;
+  let trailing = false;
   for (let k = 0; k < MAX_ENTRIES && p + 512 <= b.length; k++) {
     if (zero(p)) {
       if (zeros === 0) B.group(t('End of archive', 'Arşiv sonu'));
@@ -85,7 +86,10 @@ export function tar(b: Uint8Array, B: Builder) {
     const gnu = magic === 'ustar  \0';
     const ustar = posix || gnu;
     // past the first header, a block that is neither ustar nor checksums correctly is trailing data, not an entry
-    if (k > 0 && !ustar && stored !== actual) break;
+    if (k > 0 && !ustar && stored !== actual) {
+      trailing = true;
+      break;
+    }
     zeros = 0;
 
     const tf = String.fromCharCode(b[p + 156]!);
@@ -149,6 +153,8 @@ export function tar(b: Uint8Array, B: Builder) {
     p = d + (n > 0 ? Math.ceil(size / 512) * 512 : 0);
     if (tf === 'g') paxPath = '';
   }
+  // POSIX ends an archive with two zero blocks; without them the last entry or the end was cut off
+  if (zeros < 2 && !trailing && p + 512 > b.length) B.short(Math.min(p, b.length));
   if (zeros === 2) {
     let z = p;
     while (z + 512 <= b.length && zero(z)) z += 512;

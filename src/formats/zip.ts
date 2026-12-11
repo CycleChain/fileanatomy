@@ -2,7 +2,7 @@ import { by, crc32, hx, pad, reader } from '../core/bytes';
 import type { Int } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { seq } from '../core/model';
-import type { Builder, Spec } from '../core/model';
+import type { Bit, Builder, Spec } from '../core/model';
 
 const methods = (t: T): Record<number, string> => ({ 0: t('stored (uncompressed)', 'stored (sıkıştırmasız)'), 8: 'deflate', 9: 'deflate64', 12: 'bzip2', 14: 'LZMA', 93: 'zstd', 95: 'xz', 99: t('AES encrypted', 'AES şifreli') });
 const OS: Record<number, string> = { 0: 'MS-DOS', 3: 'Unix', 10: 'NTFS', 19: 'macOS' };
@@ -36,8 +36,47 @@ export function zip(b: Uint8Array, B: Builder) {
     const m = Number(x) >>> 16;
     return hx(x) + (m ? t(' · Unix mode ', ' · Unix izinleri ') + (m & 0o7777).toString(8) : '');
   };
+  const FL = t('General purpose flags', 'Genel amaçlı bayraklar');
+  const MB = t('Version made by', 'Oluşturan sürüm');
+  const IA = t('Internal attributes', 'İç öznitelikler');
+  const EA = t('External attributes', 'Dış öznitelikler');
+  // APPNOTE.TXT 4.4.2, 4.4.4, 4.4.14 and 4.4.15; bits not listed are unused or reserved by PKWARE
+  const BITS = new Map<string, Bit[]>([
+    [FL, [
+      { at: 0, name: t('Encrypted', 'Şifreli'), desc: t('The file data is encrypted (traditional PKWARE or AES).', 'Dosya verisi şifreli (geleneksel PKWARE ya da AES).') },
+      { at: 1, w: 2, name: t('Compression option', 'Sıkıştırma seçeneği'), desc: t('For deflate: 0 normal, 1 maximum, 2 fast, 3 super fast. For LZMA bit 1 marks an end-of-stream marker.', 'Deflate için: 0 normal, 1 en yüksek, 2 hızlı, 3 çok hızlı. LZMA’da bit 1 akış sonu işaretini gösterir.'), vals: { 0: t('normal', 'normal'), 1: t('maximum', 'en yüksek'), 2: t('fast', 'hızlı'), 3: t('super fast', 'çok hızlı') } },
+      { at: 3, name: t('Data descriptor', 'Veri tanımlayıcı'), desc: t('CRC and sizes are zero in the local header and follow the data in a data descriptor.', 'CRC ve boyutlar yerel başlıkta sıfırdır, veriden sonra bir veri tanımlayıcıda gelir.') },
+      { at: 4, name: t('Enhanced deflating', 'Geliştirilmiş deflate'), desc: t('Reserved for method 8 enhanced deflating.', 'Yöntem 8 geliştirilmiş deflate için ayrılmış.') },
+      { at: 5, name: t('Patched data', 'Yamalı veri'), desc: t('Compressed patched data (PKWARE only).', 'Sıkıştırılmış yama verisi (yalnızca PKWARE).') },
+      { at: 6, name: t('Strong encryption', 'Güçlü şifreleme'), desc: t('PKWARE strong encryption; bit 0 is set too.', 'PKWARE güçlü şifrelemesi; bit 0 da açıktır.') },
+      { at: 11, name: t('UTF-8 names', 'UTF-8 adlar'), desc: t('Language encoding flag (EFS): the name and comment are UTF-8.', 'Dil kodlama bayrağı (EFS): ad ve yorum UTF-8’dir.') },
+      { at: 13, name: t('Masked local header', 'Maskelenmiş yerel başlık'), desc: t('The central directory is encrypted and local header values are masked.', 'Merkezi dizin şifreli ve yerel başlık değerleri maskelenmiş.') },
+    ]],
+    [MB, [
+      { at: 0, w: 8, name: t('Specification version', 'Spesifikasyon sürümü'), desc: t('ZIP specification version × 10, e.g. 30 for 3.0.', 'ZIP spesifikasyon sürümü × 10, ör. 3.0 için 30.') },
+      { at: 8, w: 8, name: t('Host system', 'Ana sistem'), desc: t('System whose file attributes the external attributes hold.', 'Dış özniteliklerin hangi sistemin dosya özniteliklerini taşıdığı.'), vals: OS },
+    ]],
+    [IA, [{ at: 0, name: t('Text file', 'Metin dosyası'), desc: t('The data is apparently ASCII or text.', 'Veri görünüşe göre ASCII ya da metin.') }]],
+    [EA, [
+      { at: 0, name: t('Read-only (DOS)', 'Salt okunur (DOS)'), desc: t('MS-DOS attribute byte, low 8 bits.', 'MS-DOS öznitelik byte’ı, alt 8 bit.') },
+      { at: 1, name: t('Hidden (DOS)', 'Gizli (DOS)') },
+      { at: 2, name: t('System (DOS)', 'Sistem (DOS)') },
+      { at: 4, name: t('Directory (DOS)', 'Dizin (DOS)') },
+      { at: 5, name: t('Archive (DOS)', 'Arşiv (DOS)') },
+      { at: 16, w: 9, name: t('Unix permissions', 'Unix izinleri'), desc: t('rwx for owner, group and others, when the host is Unix.', 'Ana sistem Unix ise sahip, grup ve diğerleri için rwx.') },
+      { at: 25, w: 3, name: 'setuid / setgid / sticky', desc: t('Unix special mode bits.', 'Unix özel kip bitleri.') },
+      { at: 28, w: 4, name: t('Unix file type', 'Unix dosya türü'), desc: t('S_IFMT of st_mode.', 'st_mode’un S_IFMT kısmı.'), vals: { 4: t('directory', 'dizin'), 8: t('regular file', 'normal dosya'), 10: t('symbolic link', 'sembolik bağlantı') } },
+    ]],
+  ]);
+  // seq adds these fields, so the named bits are attached as each one is added
+  const S: Builder = { ...B, add: (o, n, k, name, val, desc) => {
+    const e = B.add(o, n, k, name, val, desc);
+    const x = BITS.get(name);
+    if (x) B.bits(x);
+    return e;
+  } };
   const COMMON: Spec = [
-    ['fl', 2, 'hdr', t('General purpose flags', 'Genel amaçlı bayraklar'), flags, t('Bit 0 encryption, bit 3 sizes after the data, bit 11 UTF-8 file name.', 'Bit 0 şifreleme, bit 3 boyutların veriden sonra gelmesi, bit 11 UTF-8 dosya adı.')],
+    ['fl', 2, 'hdr', FL, flags, t('Bit 0 encryption, bit 3 sizes after the data, bit 11 UTF-8 file name.', 'Bit 0 şifreleme, bit 3 boyutların veriden sonra gelmesi, bit 11 UTF-8 dosya adı.')],
     ['m', 2, 'hdr', t('Compression method', 'Sıkıştırma yöntemi'), method],
     ['t', 2, 'hdr', t('Modification time (DOS)', 'Değişiklik saati (DOS)'), dosTime, t('DOS format: hour 5 bits, minute 6 bits, second/2 5 bits.', 'DOS biçimi: saat 5 bit, dakika 6 bit, saniye/2 5 bit.')],
     ['d', 2, 'hdr', t('Modification date (DOS)', 'Değişiklik tarihi (DOS)'), dosDate, t('DOS format: year since 1980 7 bits, month 4 bits, day 5 bits.', 'DOS biçimi: 1980’den itibaren yıl 7 bit, ay 4 bit, gün 5 bit.')],
@@ -54,7 +93,7 @@ export function zip(b: Uint8Array, B: Builder) {
     const xl = r.u16(p + 28);
     const name = r.utf(p + 30, nl);
     B.group(t('Local file · ', 'Yerel dosya · ') + name);
-    const v = seq(r, B, p, [
+    const v = seq(r, S, p, [
       ['sig', 4, 'sig', t('Signature', 'İmza'), () => 'PK 03 04', t('Local file header (0x04034B50). “PK” are the initials of Phil Katz, who created the format.', 'Yerel dosya başlığı (0x04034B50). “PK”, formatın yaratıcısı Phil Katz’ın baş harfleri.')],
       ['ver', 2, 'hdr', t('Version needed', 'Gereken sürüm'), ver],
       ...COMMON,
@@ -64,8 +103,9 @@ export function zip(b: Uint8Array, B: Builder) {
     if (xl) q = B.add(q, xl, 'dat', t('Extra field', 'Ek alan'), by(xl), t('Tag-length records: ZIP64 sizes, Unix timestamps, NTFS times.', 'Etiket-uzunluk kayıtları: ZIP64 boyutları, Unix zaman damgaları, NTFS zamanları.'));
     const m = Number(v.m);
     let check = '';
-    const good = m !== 0 || q + cs > b.length || crc32(b, q, q + cs) === (Number(v.fl) & 8 ? crc : Number(v.crc));
-    if (m === 0 && q + cs <= b.length) check = good ? t(' · CRC valid', ' · CRC doğru') : t(' · CRC MISMATCH', ' · CRC UYUŞMUYOR');
+    // encrypted data cannot be checked against the CRC of the plain data
+    const good = m !== 0 || Number(v.fl) & 1 || q + cs > b.length || crc32(b, q, q + cs) === (Number(v.fl) & 8 ? crc : Number(v.crc));
+    if (m === 0 && !(Number(v.fl) & 1) && q + cs <= b.length) check = good ? t(' · CRC valid', ' · CRC doğru') : t(' · CRC MISMATCH', ' · CRC UYUŞMUYOR');
     q = B.add(q, cs, 'dat', t('File data', 'Dosya verisi'), by(cs) + check, m === 0
       ? t('Uncompressed content; readable as is.', 'Sıkıştırılmamış içerik; olduğu gibi okunabilir.')
       : t('Compressed content (', 'Sıkıştırılmış içerik (') + (M[m] ?? t('unknown method', 'bilinmeyen yöntem')) + ').');
@@ -106,15 +146,15 @@ export function zip(b: Uint8Array, B: Builder) {
     const xl = r.u16(p + 30);
     const cl = r.u16(p + 32);
     B.group(t('Central directory · ', 'Merkezi dizin · ') + r.utf(p + 46, nl));
-    const v = seq(r, B, p, [
+    const v = seq(r, S, p, [
       ['sig', 4, 'sig', t('Signature', 'İmza'), () => 'PK 01 02', t('Central directory entry (0x02014B50). Archivers read the file list from here.', 'Merkezi dizin kaydı (0x02014B50). Arşivleyiciler dosya listesini buradan okur.')],
-      ['mb', 2, 'hdr', t('Version made by', 'Oluşturan sürüm'), (x) => (OS[Number(x) >> 8] ?? t('system ', 'sistem ') + (Number(x) >> 8)) + ' · ' + ver(Number(x) & 255), t('High byte is the operating system, low byte the ZIP specification version.', 'Üst byte işletim sistemi, alt byte ZIP spesifikasyon sürümü.')],
+      ['mb', 2, 'hdr', MB, (x) => (OS[Number(x) >> 8] ?? t('system ', 'sistem ') + (Number(x) >> 8)) + ' · ' + ver(Number(x) & 255), t('High byte is the operating system, low byte the ZIP specification version.', 'Üst byte işletim sistemi, alt byte ZIP spesifikasyon sürümü.')],
       ['ver', 2, 'hdr', t('Version needed', 'Gereken sürüm'), ver],
       ...COMMON,
       ['cl', 2, 'len', t('Comment length', 'Yorum uzunluğu'), by],
       ['dk', 2, 'hdr', t('Disk number start', 'Başlangıç diski')],
-      ['ia', 2, 'hdr', t('Internal attributes', 'İç öznitelikler'), hx, t('Bit 0: may be a text file.', 'Bit 0: metin dosyası olabilir.')],
-      ['ea', 4, 'hdr', t('External attributes', 'Dış öznitelikler'), unixMode, t('On Unix the high 16 bits hold the file mode (permissions).', 'Unix’te üst 16 bit dosya kipi (izinler) olur.')],
+      ['ia', 2, 'hdr', IA, hx, t('Bit 0: may be a text file.', 'Bit 0: metin dosyası olabilir.')],
+      ['ea', 4, 'hdr', EA, unixMode, t('On Unix the high 16 bits hold the file mode (permissions).', 'Unix’te üst 16 bit dosya kipi (izinler) olur.')],
       ['off', 4, 'len', t('Local header offset', 'Yerel başlık ofseti'), hx, t('Distance of this file’s local header from the start of the archive.', 'Bu dosyanın yerel başlığının dosya başından uzaklığı.')],
     ]);
     let q = B.add(v._end, nl, 'str', t('File name', 'Dosya adı'), r.utf(v._end, nl));

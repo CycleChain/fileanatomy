@@ -1,0 +1,15 @@
+[
+  { "id": "sample", "file": "sample.txt.gz", "en": "Every header field", "tr": "Tüm başlık alanları" },
+  { "id": "named", "file": "presets/named.gz", "en": "Default (FNAME)", "tr": "Varsayılan (FNAME)",
+    "note_en": "What gzip writes by default: only FLG bit 3 is set, so the 10-byte header is followed by the original file name and then the DEFLATE stream; MTIME holds the file time.",
+    "note_tr": "gzip’in varsayılan çıktısı: yalnızca FLG biti 3 açık; 10 byte’lık başlığı özgün dosya adı, ardından DEFLATE akışı izler; MTIME dosya zamanını tutar." },
+  { "id": "noname", "file": "presets/noname.gz", "en": "No name (-n)", "tr": "Adsız (-n)",
+    "note_en": "gzip -n: FLG and MTIME are zero, so the DEFLATE stream starts right after the fixed 10-byte header. XFL 2 marks maximum compression.",
+    "note_tr": "gzip -n: FLG ve MTIME sıfır; DEFLATE akışı sabit 10 byte’lık başlığın hemen ardından başlar. XFL 2 en yüksek sıkıştırmayı gösterir." },
+  { "id": "stored", "file": "presets/stored.gz", "en": "Stored block (level 0)", "tr": "Sıkıştırmasız blok (seviye 0)",
+    "note_en": "Compression level 0: the DEFLATE stream is a single stored block (BTYPE 00), so the text is readable inside it and the file is larger than the input.",
+    "note_tr": "Sıkıştırma seviyesi 0: DEFLATE akışı tek bir sıkıştırmasız bloktur (BTYPE 00); metin içinde okunabilir ve dosya girdiden büyüktür." },
+  { "id": "multimember", "file": "presets/multimember.gz", "en": "Two members", "tr": "İki üye",
+    "note_en": "Two gzip files joined with cat: a second member header, DEFLATE stream and trailer follow the first trailer; gunzip outputs both texts in order.",
+    "note_tr": "cat ile birleştirilmiş iki gzip dosyası: ilk kapanıştan sonra ikinci bir üye başlığı, DEFLATE akışı ve kapanışı gelir; gunzip iki metni sırayla verir." }
+]

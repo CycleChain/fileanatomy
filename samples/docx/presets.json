@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "sample.docx", "en": "Document with theme and properties", "tr": "Temalı ve özellikli belge" },
+  { "id": "minimal", "file": "presets/minimal.docx", "en": "Minimal (3 parts)", "tr": "En küçük (3 parça)",
+    "note_en": "The fewest parts Word needs: [Content_Types].xml, the package relationships in _rels/.rels and word/document.xml, each a deflated ZIP entry.",
+    "note_tr": "Word’ün gerektirdiği en az parça: [Content_Types].xml, _rels/.rels içindeki paket ilişkileri ve word/document.xml; her biri deflate ile sıkıştırılmış bir ZIP kaydı." },
+  { "id": "stored", "file": "presets/stored.docx", "en": "Stored (no compression)", "tr": "Sıkıştırmasız",
+    "note_en": "The same three parts with compression method 0: the XML is readable in the file data of each local file entry, and the CRC-32 can be checked here.",
+    "note_tr": "Aynı üç parça, sıkıştırma yöntemi 0 ile: XML her yerel dosya kaydının verisinde okunabilir ve CRC-32 burada denetlenebilir." },
+  { "id": "comments", "file": "presets/comments.docx", "en": "With a review comment", "tr": "İnceleme yorumlu",
+    "note_en": "Adds word/comments.xml, a content type override for it and word/_rels/document.xml.rels, which links the document to its comments part.",
+    "note_tr": "word/comments.xml, onun için bir içerik türü tanımı ve belgeyi yorum parçasına bağlayan word/_rels/document.xml.rels eklenir." }
+]

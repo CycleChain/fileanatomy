@@ -2,7 +2,7 @@ import { at, by, hx, reader } from '../core/bytes';
 import type { ArchiveEntry } from '../core/archive';
 import { ENTRIES_MAX } from '../core/archive';
 import type { T } from '../core/i18n';
-import type { Builder } from '../core/model';
+import type { Bit, Builder } from '../core/model';
 
 const S = 2048;
 const MAX_VD = 64;
@@ -52,6 +52,7 @@ function volumes(b: Uint8Array) {
   const r = reader(b, true);
   const out: Volume[] = [];
   let end = 16;
+  let term = false;
   for (let s = 16; s < 16 + MAX_VD && (s + 1) * S <= b.length && at(b, s * S + 1, 'CD001'); s++) {
     end = s + 1;
     const o = s * S;
@@ -60,9 +61,9 @@ function volumes(b: Uint8Array) {
       const esc = ascii(b, o + 88, 32);
       out.push({ joliet: type === 2 && /^%\/[@CE]/.test(esc), root: r.u32(o + 156 + 2), rootLen: r.u32(o + 156 + 10) });
     }
-    if (type === 255) break;
+    if ((term = type === 255)) break;
   }
-  return { vols: out, end };
+  return { vols: out, end, term };
 }
 
 /** Walks one directory tree; visit gets each record with its path, and may map it. */
@@ -125,7 +126,18 @@ export function iso(b: Uint8Array, B: Builder) {
   const mbr = b.length >= 512 && b[510] === 0x55 && b[511] === 0xaa;
   const empty = b.subarray(0, sys).every((x) => !x);
   B.add(0, sys, 'dat', t('System area', 'Sistem alanı'), empty ? t('zeros', 'sıfırlar') : mbr ? t('MBR boot code (hybrid ISO)', 'MBR önyükleme kodu (hibrit ISO)') : by(sys), t('Sectors 0 to 15, 32 KiB the ISO 9660 standard leaves to the system: zeros, or an MBR and partition table on hybrid images that also boot from USB.', '0-15. sektörler; ISO 9660 standardının sisteme bıraktığı 32 KiB: sıfırlar ya da USB’den de önyüklenen hibrit kalıplarda MBR ve bölüm tablosu.'));
-  const { vols, end } = volumes(b);
+  const { vols, end, term } = volumes(b);
+  // the descriptor set must end with a terminator; a file cut inside it has none
+  if (!term) B.short(Math.min(end * S, b.length));
+  // ECMA-119 9.1.6; bits 5 and 6 are reserved
+  const FILE_FLAGS: Bit[] = [
+    { at: 0, name: t('Hidden', 'Gizli'), desc: t('Existence bit: the file need not be shown to the user.', 'Varlık biti: dosyanın kullanıcıya gösterilmesi gerekmez.') },
+    { at: 1, name: t('Directory', 'Dizin'), desc: t('The record describes a directory.', 'Kayıt bir dizini tanımlar.') },
+    { at: 2, name: t('Associated file', 'İlişkili dosya'), desc: t('An associated file, such as a Mac resource fork.', 'Mac kaynak çatalı gibi ilişkili bir dosya.') },
+    { at: 3, name: t('Record format', 'Kayıt biçimi'), desc: t('The extended attribute record gives the record format.', 'Kayıt biçimini genişletilmiş öznitelik kaydı verir.') },
+    { at: 4, name: t('Protection', 'Koruma'), desc: t('Owner, group and permissions are in the extended attribute record.', 'Sahip, grup ve izinler genişletilmiş öznitelik kaydındadır.') },
+    { at: 7, name: t('Multi-extent', 'Çok kapsamlı'), desc: t('Not the last record of the file: it continues in the next extent.', 'Dosyanın son kaydı değil: sonraki kapsamda devam eder.') },
+  ];
   const both = (o: number, n: number, name: string, fmt: (v: number) => unknown = (v) => v, desc = '') =>
     B.add(o, 2 * n, 'len', name, fmt(n === 4 ? r.u32(o) : r.u16(o)), desc || t('Stored twice: little-endian, then big-endian.', 'İki kez saklanır: önce little-endian, sonra big-endian.'));
   const record = (p: number, joliet: boolean) => {
@@ -138,6 +150,7 @@ export function iso(b: Uint8Array, B: Builder) {
     B.add(p + 18, 7, 'hdr', t('Recording time', 'Kayıt zamanı'), time7(b, p + 18));
     const f = b[p + 25]!;
     B.add(p + 25, 1, 'hdr', t('File flags', 'Dosya bayrakları'), hx(f) + [f & 1 ? ' hidden' : '', f & 2 ? ' directory' : '', f & 4 ? ' associated' : '', f & 0x80 ? ' multi-extent' : ''].join(''));
+    B.bits(FILE_FLAGS);
     B.add(p + 26, 2, 'hdr', t('Interleave unit and gap', 'Serpiştirme birimi ve aralığı'), `${b[p + 26]}, ${b[p + 27]}`);
     both(p + 28, 2, t('Volume sequence number', 'Birim sıra numarası'));
     B.add(p + 32, 1, 'len', t('Name length', 'Ad uzunluğu'), nl);
@@ -171,10 +184,14 @@ export function iso(b: Uint8Array, B: Builder) {
       const joliet = type === 2 && /^%\/[@CE]/.test(ascii(b, o + 88, 32));
       const str = (q: number, n: number) => (joliet ? ucs2(b, q, n) : ascii(b, q, n));
       B.add(o + 7, 1, 'hdr', t('Volume flags', 'Birim bayrakları'), b[o + 7]);
+      // ECMA-119 8.5.3: only the supplementary descriptor defines this byte; in the primary one it is unused
+      if (type === 2) B.bits([{ at: 0, name: t('Unregistered escape sequences', 'Kayıtsız kaçış dizileri'), desc: t('At least one escape sequence is not registered under ISO 2375.', 'En az bir kaçış dizisi ISO 2375’e göre kayıtlı değil.') }]);
       B.add(o + 8, 32, 'str', t('System identifier', 'Sistem tanımlayıcısı'), str(o + 8, 32));
       B.add(o + 40, 32, 'str', t('Volume identifier', 'Birim tanımlayıcısı'), str(o + 40, 32), t('The disc label shown when it is mounted.', 'Bağlandığında gösterilen disk etiketi.'));
       B.add(o + 72, 8, 'hdr', t('Unused', 'Kullanılmıyor'), '8 byte');
       both(o + 80, 4, t('Volume space size', 'Birim alanı boyutu'), (v) => t(`${v} sectors (${by(v * S)})`, `${v} sektör (${by(v * S)})`));
+      // the volume is larger than the file: the image was cut
+      if (r.u32(o + 80) * S > b.length) B.bad(true);
       B.add(o + 88, 32, 'hdr', t('Escape sequences', 'Kaçış dizileri'), joliet ? ascii(b, o + 88, 3) + ' · Joliet' : t('none', 'yok'), t('%/@, %/C or %/E mark a Joliet descriptor with UCS-2 names (levels 1 to 3).', '%/@, %/C ya da %/E, UCS-2 adlı bir Joliet tanımlayıcısını işaretler (seviye 1-3).'));
       both(o + 120, 2, t('Volume set size', 'Birim kümesi boyutu'));
       both(o + 124, 2, t('Volume sequence number', 'Birim sıra numarası'));
@@ -211,7 +228,9 @@ export function iso(b: Uint8Array, B: Builder) {
           B.add(cat * S, S, 'dat', t('Boot catalog', 'Önyükleme kataloğu'), by(S), t('Validation entry, then the default and section boot entries (platform, media type, load segment, sector count, image location).', 'Doğrulama kaydı, ardından varsayılan ve bölüm önyükleme kayıtları (platform, ortam türü, yükleme segmenti, sektör sayısı, kalıp konumu).'));
         }
       }
-      B.add(o + 71, S - 71, 'dat', t('Boot system use', 'Önyükleme sistem kullanımı'), by(S - 71));
+      // El Torito puts the catalog sector in the first 4 bytes of the boot system use area
+      const u = sysId.startsWith('EL TORITO') ? 75 : 71;
+      B.add(o + u, S - u, 'dat', t('Boot system use', 'Önyükleme sistem kullanımı'), by(S - u));
     } else B.add(o + 7, S - 7, 'dat', t('Reserved', 'Ayrılmış'), by(S - 7));
   }
 
@@ -255,6 +274,7 @@ export function iso(b: Uint8Array, B: Builder) {
         B.group(t(`File ${path}`, `Dosya ${path}`));
         const z = Math.min(o + len, b.length);
         B.add(o, z - o, 'dat', t('File data', 'Dosya verisi'), by(len) + (o + len > b.length ? t(' · TRUNCATED', ' · KESİK') : ''));
+        if (o + len > b.length) B.bad(true);
         const pad = Math.min(Math.ceil(z / S) * S, b.length);
         if (pad > z) B.add(z, pad - z, 'dat', t('Sector padding', 'Sektör dolgusu'), by(pad - z));
       },
