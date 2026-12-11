@@ -14,7 +14,7 @@ describe('PE', () => {
     expect(groups.at(-1)).toBe('Overlay');
     expect(field(m, 'e_lfanew')?.val).toBe('0xB0');
     expect(field(m, 'DOS stub program')?.val).toBe('This program needs Windows.');
-    expect(m.fields.filter((f) => f.name === 'Tool entry').map((f) => f.val)).toEqual(['product 0x104 · build 30159 · ×3', 'product 0x102 · build 30159 · ×1']);
+    expect(m.fields.filter((f) => f.name.startsWith('Tool entry')).map((f) => f.val)).toEqual(['0x104 C · build 30159 · VS 2019 16.11 (MSVC 19.29.30159)', '×3', '0x102 Linker · build 30159 · VS 2019 16.11 (MSVC 19.29.30159)', '×1']);
     expect(field(m, 'XOR key')?.val).toBe('0x537FDB94 · valid');
     expect(field(m, 'Machine')?.val).toBe('0x8664 · x64 (AMD64)');
     expect(field(m, 'NumberOfSections')?.val).toBe('3');

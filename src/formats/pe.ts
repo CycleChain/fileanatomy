@@ -3,6 +3,8 @@ import type { Int } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { seq } from '../core/model';
 import type { Bit, Builder } from '../core/model';
+import { authenticode, debugDir, dotnet, entropy, imphash, packers, richEntry } from './pe-traits';
+import type { Sec } from './pe-traits';
 
 const MACHINE: Record<number, string> = { 0: 'unknown', 0x14c: 'i386', 0x1c0: 'ARM', 0x1c4: 'ARMv7 Thumb-2', 0x200: 'IA-64', 0x5064: 'RISC-V 64', 0x6264: 'LoongArch64', 0x8664: 'x64 (AMD64)', 0xaa64: 'ARM64', 0xa641: 'ARM64EC', 0xebc: 'EFI byte code' };
 const SUBSYSTEM: Record<number, string> = { 0: 'UNKNOWN', 1: 'NATIVE', 2: 'WINDOWS_GUI', 3: 'WINDOWS_CUI', 5: 'OS2_CUI', 7: 'POSIX_CUI', 8: 'NATIVE_WINDOWS', 9: 'WINDOWS_CE_GUI', 10: 'EFI_APPLICATION', 11: 'EFI_BOOT_SERVICE_DRIVER', 12: 'EFI_RUNTIME_DRIVER', 13: 'EFI_ROM', 14: 'XBOX', 16: 'WINDOWS_BOOT_APPLICATION' };
@@ -234,14 +236,14 @@ export function pe(b: Uint8Array, B0: Builder) {
       B.group(t('Rich header', 'Rich başlığı'));
       B.add(dans, 16, 'sig', 'DanS', t('“DanS” + 3 padding words, XOR key ', '“DanS” + 3 dolgu sözcüğü, XOR anahtarı ') + hx(key), t('Start marker of the Rich header, masked with the key that follows “Rich”.', 'Rich başlığının başlangıç işareti; “Rich”ten sonraki anahtarla maskelenmiştir.'));
       const ids: [number, number][] = [];
-      for (let p = dans + 16; p + 8 <= rich; p += 8) {
-        const id = (r.u32(p) ^ key) >>> 0;
-        const count = (r.u32(p + 4) ^ key) >>> 0;
-        ids.push([id, count]);
-        B.add(p, 8, 'hdr', t('Tool entry', 'Araç kaydı'), t(`product ${hx(id >>> 16)} · build ${id & 0xffff} · ×${count}`, `ürün ${hx(id >>> 16)} · derleme ${id & 0xffff} · ×${count}`), t('Which compiler or linker version produced how many object files.', 'Hangi derleyici ya da bağlayıcı sürümünün kaç nesne dosyası ürettiği.'));
-      }
-      B.add(rich, 4, 'sig', t('“Rich” marker', '“Rich” işareti'), 'Rich', t('End marker of the Rich header, stored in clear text.', 'Rich başlığının bitiş işareti; açık metin olarak saklanır.'));
+      for (let p = dans + 16; p + 8 <= rich; p += 8) ids.push([(r.u32(p) ^ key) >>> 0, (r.u32(p + 4) ^ key) >>> 0]);
       const good = richChecksum(b, dans, ids) === key;
+      ids.forEach(([id, count], i) => {
+        const p = dans + 16 + i * 8;
+        B.add(p, 4, 'hdr', t('Tool entry · @comp.id', 'Araç kaydı · @comp.id'), richEntry(B, p, id, count, good), t('Product id (high 16 bits) and build number (low 16 bits) of a compiler, assembler or linker, XOR-masked with the key. Microsoft does not document the ids; their meanings come from public write-ups.', 'Bir derleyici, çevirici ya da bağlayıcının ürün kimliği (üst 16 bit) ve derleme numarası (alt 16 bit); anahtarla XOR maskelenmiştir. Microsoft kimlikleri belgelemez; anlamları kamuya açık incelemelerden gelir.'));
+        B.add(p + 4, 4, 'len', t('Tool entry · count', 'Araç kaydı · sayı'), '×' + count, t('How many object files this tool version produced, XOR-masked with the key.', 'Bu araç sürümünün kaç nesne dosyası ürettiği; anahtarla XOR maskelenmiştir.'));
+      });
+      B.add(rich, 4, 'sig', t('“Rich” marker', '“Rich” işareti'), 'Rich', t('End marker of the Rich header, stored in clear text.', 'Rich başlığının bitiş işareti; açık metin olarak saklanır.'));
       const ok = good ? t(' · valid', ' · doğru') : t(' · MISMATCH', ' · UYUŞMUYOR');
       B.add(rich + 4, 4, 'chk', t('XOR key', 'XOR anahtarı'), hx(key) + ok, t('Checksum over the DOS header and the entries, also used as the XOR mask.', 'DOS başlığı ve kayıtlar üzerinden hesaplanan sağlama; aynı zamanda XOR maskesi olarak kullanılır.'));
       if (!good) B.bad();
@@ -275,6 +277,7 @@ export function pe(b: Uint8Array, B0: Builder) {
 
   let A = 4;
   const dirs: [number, number][] = [];
+  let dirAt = 0;
   if (optSize >= 2 && optStart + 2 <= L) {
     // reads stop at SizeOfOptionalHeader so a short header cannot swallow the section table
     const ro = reader(b.subarray(0, optEnd), true);
@@ -329,16 +332,8 @@ export function pe(b: Uint8Array, B0: Builder) {
       ['lf', 4, 'hdr', 'LoaderFlags', hx, t('Reserved, must be 0.', 'Ayrılmış, 0 olmalı.')],
       ['ndir', 4, 'len', 'NumberOfRvaAndSizes', undefined, t('Number of data directory entries that follow.', 'Ardından gelen veri dizini kaydı sayısı.')],
     ]);
-    const names = dirNames(t);
     const ndir = Math.min(Number(o.ndir ?? 0), 16, Math.max(0, Math.floor((optEnd - o._end) / 8)));
-    if (ndir) B.group(t('Data directories', 'Veri dizinleri'));
-    for (let i = 0; i < ndir; i++) {
-      const q = o._end + i * 8;
-      if (q + 8 > L) break;
-      const isCert = i === 4;
-      B.add(q, 4, 'len', names[i] + (isCert ? t(' · file offset', ' · dosya ofseti') : ' · RVA'), hx(r.u32(q)), isCert ? t('Unlike the others this is a file offset, not an RVA: signatures are not loaded into memory.', 'Diğerlerinden farklı olarak RVA değil dosya ofsetidir: imzalar belleğe yüklenmez.') : t('Relative virtual address of the table; 0 when absent.', 'Tablonun göreli sanal adresi; yoksa 0.'));
-      B.add(q + 4, 4, 'len', names[i] + t(' · size', ' · boyut'), by(r.u32(q + 4)));
-    }
+    dirAt = o._end;
     for (let i = 0; i < ndir; i++) {
       const q = o._end + i * 8;
       if (q + 8 <= L) dirs.push([r.u32(q), r.u32(q + 4)]);
@@ -349,13 +344,18 @@ export function pe(b: Uint8Array, B0: Builder) {
   const st = optStart + optSize;
   const nsec = Math.min(Number(c.nsec ?? 0), MAX_SECTIONS);
   const secs: { name: string; va: number; vs: number; rp: number; rs: number }[] = [];
+  const all: Sec[] = [];
   const SEC = sectionDesc(t);
   for (let i = 0; i < nsec; i++) {
     const q = st + i * 40;
     if (q + 40 > L) break;
     const name = cstr(q).slice(0, 8);
+    const sa = r.u32(q + 20);
+    const sz = sa < L ? Math.min(r.u32(q + 16), L - sa) : 0;
+    const h = entropy(b, sa, sa + sz);
+    all.push({ name, hdr: q, va: r.u32(q + 12), vs: r.u32(q + 8), rp: sa, rs: sz, ch: r.u32(q + 36), h });
     B.group(t(`Section header #${i}`, `Bölüm başlığı #${i}`) + (name ? ' · ' + name : ''));
-    B.add(q, 8, 'str', 'Name', name, t('Section name, NUL-padded to 8 bytes.', 'Bölüm adı; 8 byte’a NUL ile tamamlanır.'));
+    B.add(q, 8, 'str', 'Name', name + (sz ? t(` · entropy ${h.toFixed(2)}`, ` · entropi ${h.toFixed(2)}`) : ''), t('Section name, NUL-padded to 8 bytes. The entropy of its data, in bits per byte, is shown after it: machine code is usually 5 to 6.5, compressed or encrypted data close to 8.', 'Bölüm adı; 8 byte’a NUL ile tamamlanır. Ardından verisinin byte başına bit cinsinden entropisi gösterilir: makine kodu genelde 5 ile 6,5 arası, sıkıştırılmış ya da şifrelenmiş veri 8’e yakındır.'));
     const v = seq(r, B, q + 8, [
       ['vs', 4, 'len', 'VirtualSize', by, t('Size in memory; the part past SizeOfRawData is zero-filled.', 'Bellekteki boyut; SizeOfRawData’yı aşan kısım sıfırla doldurulur.')],
       ['va', 4, 'len', 'VirtualAddress', hx, t('RVA of the section once loaded.', 'Bölümün yüklendikten sonraki RVA’sı.')],
@@ -387,6 +387,7 @@ export function pe(b: Uint8Array, B0: Builder) {
 
   // imports: descriptors, DLL names, lookup and address tables, hint/name entries
   const imp = dirs[1];
+  const imported: [string, string][] = [];
   if (imp && imp[0]) {
     let q = rva(imp[0]);
     const seen = new Set<number>();
@@ -414,8 +415,18 @@ export function pe(b: Uint8Array, B0: Builder) {
         seen.add(no);
         B.add(no, Math.min(dll.length + 1, L - no), 'str', t('DLL name', 'DLL adı'), dll);
       }
+      // the import hash lists the names in the lookup table, or in the address table when there is none
+      const listTab = ilt && rva(ilt) >= 0 ? ilt : iat;
+      let listed = false;
       for (const [tab, label] of [[ilt, t('Lookup entry (ILT)', 'Arama kaydı (ILT)')], [iat, t('Address entry (IAT)', 'Adres kaydı (IAT)')]] as [number, string][]) {
         let e = tab ? rva(tab) : -1;
+        if (!listed && tab === listTab && (listed = true)) for (let k = e; k >= 0 && k + A <= L && imported.length < MAX_THUNKS; k += A) {
+          const lo = r.u32(k);
+          const hi = A === 8 ? r.u32(k + 4) : 0;
+          if (!lo && !hi) break;
+          const hn = rva(lo & 0x7fffffff);
+          imported.push([dll, (A === 8 ? hi >>> 31 : lo >>> 31) ? 'ord' + (lo & 0xffff) : hn >= 0 && hn + 2 < L ? cstr(hn + 2) : '?']);
+        }
         if (e < 0 || seen.has(e)) continue;
         seen.add(e);
         for (; e + A <= L && thunks < MAX_THUNKS; e += A, thunks++) {
@@ -442,14 +453,35 @@ export function pe(b: Uint8Array, B0: Builder) {
       }
     }
   }
-  // shortcut: exports, resources, relocations and debug data stay inside their section field, upgrade when users ask for them
+  // shortcut: exports, resources and relocations stay inside their section field, upgrade when users ask for them
+  const clr = dirs[14];
+  if (clr && clr[0]) dotnet(b, B, r, rva(clr[0]), rva);
+  const dbg = dirs[6];
+  if (dbg && dbg[0]) debugDir(b, B, r, rva(dbg[0]), dbg[1], rva);
+  packers(b, B, all, imported.length, Math.min(...all.map((s) => s.rp).filter((x) => x > 0), L));
+
+  // data directories, mapped after the imports so the import table can show its hash
+  const names = dirNames(t);
+  if (dirs.length) B.group(t('Data directories', 'Veri dizinleri'));
+  dirs.forEach(([x, n], i) => {
+    const q = dirAt + i * 8;
+    const isCert = i === 4;
+    const hash = i === 1 && imported.length ? ' · imphash ' + imphash(imported) : '';
+    B.add(q, 4, 'len', names[i] + (isCert ? t(' · file offset', ' · dosya ofseti') : ' · RVA'), hx(x) + hash, isCert ? t('Unlike the others this is a file offset, not an RVA: signatures are not loaded into memory.', 'Diğerlerinden farklı olarak RVA değil dosya ofsetidir: imzalar belleğe yüklenmez.') : hash ? t('Relative virtual address of the table. The import hash is the MD5 of the imported “dll.function” names, lowercased, in import order, with .dll/.ocx/.sys removed and ordinals written as ord<N>; files built from the same code and import list share it.', 'Tablonun göreli sanal adresi. İçe aktarım özeti (imphash), içe aktarılan “dll.fonksiyon” adlarının küçük harfe çevrilmiş, içe aktarım sırasındaki, .dll/.ocx/.sys uzantısı atılmış ve sıra numaraları ord<N> yazılmış listesinin MD5’idir; aynı koddan ve içe aktarım listesinden derlenen dosyalarda aynıdır.') : t('Relative virtual address of the table; 0 when absent.', 'Tablonun göreli sanal adresi; yoksa 0.'));
+    B.add(q + 4, 4, 'len', names[i] + t(' · size', ' · boyut'), by(n));
+  });
 
   // certificate table (Authenticode): a file offset, outside all sections
   const cert = dirs[4];
+  // data appended after the image but before the signature is overlay too
+  let preCert: [number, number] | undefined;
   if (cert && cert[0] && cert[1]) {
+    const before = Math.max(...ends);
+    if (cert[0] > before && cert[0] <= L) preCert = [before, cert[0]];
     let q = cert[0];
     const end = Math.min(L, q + cert[1]);
-    B.group(t('Certificate table (Authenticode)', 'Sertifika tablosu (Authenticode)'));
+    const group = t('Certificate table (Authenticode)', 'Sertifika tablosu (Authenticode)');
+    B.group(group);
     for (let i = 0; i < MAX_CERTS && q + 8 <= end; i++) {
       const len = r.u32(q);
       if (len < 8) break;
@@ -458,7 +490,9 @@ export function pe(b: Uint8Array, B0: Builder) {
         ['rev', 2, 'hdr', 'wRevision', hx],
         ['type', 2, 'hdr', 'wCertificateType', (x) => hx(x) + (x === 2 ? ' · PKCS#7 SignedData' : '')],
       ]);
-      B.add(q + 8, Math.min(len, end - q) - 8, 'dat', 'bCertificate', by(len - 8), t('Signature blob, usually a DER-encoded PKCS#7 SignedData.', 'İmza verisi; çoğunlukla DER kodlu PKCS#7 SignedData.'));
+      const blobEnd = Math.min(q + len, end);
+      if (Number(r.u16(q + 6)) !== 2 || !authenticode(b, B, q + 8, blobEnd, group)) B.add(q + 8, blobEnd - q - 8, 'dat', 'bCertificate', by(len - 8), t('Signature blob, usually a DER-encoded PKCS#7 SignedData.', 'İmza verisi; çoğunlukla DER kodlu PKCS#7 SignedData.'));
+      B.group(group);
       q += Math.ceil(len / 8) * 8;
     }
     if (cert[0] < L) ends.push(end);
@@ -482,7 +516,9 @@ export function pe(b: Uint8Array, B0: Builder) {
 
   const containers = secs.map((s): Hole => [s.rp, s.rp + s.rs, t('Section data · ', 'Bölüm verisi · ') + s.name, s.name, SEC[s.name] ?? t('Section contents.', 'Bölüm içeriği.')]);
   const last = Math.min(L, Math.max(...ends));
-  if (last < L) containers.push([last, L, t('Overlay', 'Ek veri (overlay)'), t('Overlay', 'Ek veri (overlay)'), t('Bytes past the last section that the loader ignores: installer payloads, signatures, appended archives.', 'Yükleyicinin yok saydığı, son bölümden sonraki byte’lar: kurulum verisi, imzalar, eklenmiş arşivler.')]);
+  const overlay = (a: number, z: number): Hole => [a, z, t('Overlay', 'Ek veri (overlay)'), t('Overlay', 'Ek veri (overlay)'), t('Bytes past the last section that the loader ignores: installer payloads, signatures, appended archives.', 'Yükleyicinin yok saydığı, son bölümden sonraki byte’lar: kurulum verisi, imzalar, eklenmiş arşivler.')];
+  if (preCert) containers.push(overlay(...preCert));
+  if (last < L) containers.push(overlay(last, L));
   fill(b, B, spans, containers);
 }
 /** [start, end, group, name, description] */
