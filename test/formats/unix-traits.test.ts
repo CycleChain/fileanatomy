@@ -4,6 +4,7 @@ import type { Lang } from '../../src/core/i18n';
 import { builder } from '../../src/core/model';
 import type { Builder } from '../../src/core/model';
 import { elf } from '../../src/formats/elf';
+import { parse as parseFile } from '../../src/formats';
 import { macho } from '../../src/formats/macho';
 import { expectCoverage, field } from '../helpers';
 
@@ -67,6 +68,28 @@ describe('ELF traits', () => {
     const m = parse(elf, b);
     expect(m.traits[0]).toMatchObject({ kind: 'debug', name: 'Go build ID', o: 700, n: 8 });
     expect(field(m, 'Go build ID')).toBeDefined();
+  });
+
+  // upx.elf: real UPX 5.3.1 -9 output of a static x86-64 program (clang --target=x86_64-linux-gnu -ffreestanding, a 24 000-byte
+  // table and a raw exit syscall, linked with rust-lld -flavor gnu -static --build-id=none); 25 064 -> 4 208 byte
+  test('real UPX ELF: l_info and PackHeader are mapped, segment bytes are not called appended data', async () => {
+    const b = await fixture('upx.elf');
+    const m = parse(elf, b);
+    expectCoverage(m, b.length);
+    expect(m.traits.find((x) => x.kind === 'packer')).toMatchObject({ name: 'UPX', detail: '5.31', o: 236, n: 4 });
+    expect(field(m, 'UPX l_info')).toMatchObject({ o: 232, n: 12 });
+    expect(field(m, 'UPX PackHeader')).toMatchObject({ o: b.length - 36, n: 36 });
+    expect(field(m, 'LOAD #0')).toMatchObject({ o: 244 });
+    const full = parseFile(b, 'en');
+    expect((full.traits ?? []).filter((x) => x.kind === 'overlay')).toEqual([]);
+  });
+
+  test('real UPX ELF with every "UPX!" erased: the LOAD segment shape alone makes it likely packed', async () => {
+    const b = (await fixture('upx.elf')).slice();
+    for (let i = 0; i + 4 <= b.length; i++) if (text(b, i, 4) === 'UPX!') b.set([0, 0, 0, 0], i);
+    const p = parse(elf, b).traits.find((x) => x.kind === 'packer')!;
+    expect(p).toMatchObject({ name: 'Packed (likely)', o: 64 });
+    expect(p.why).toContain('28487 byte of memory for 4096 byte');
   });
 
   test('UPX: "UPX!" in l_info right after the program headers is the evidence', async () => {

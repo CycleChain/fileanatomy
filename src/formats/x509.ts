@@ -540,7 +540,7 @@ export function x509(b: Uint8Array, B: Builder) {
     if (root.ve < b.length) {
       B.group(t('Trailing data', 'Artık veri'));
       B.add(root.ve, b.length - root.ve, 'dat', t('Trailing data', 'Artık veri'), b.length - root.ve + ' byte');
-      B.trailing?.();
+      B.trailing();
     }
     return;
   }
@@ -640,7 +640,7 @@ export function x509(b: Uint8Array, B: Builder) {
 }
 
 /** A builder that records nothing: a first pass to learn the algorithms before the fields go out. */
-const dry = (t: T): Builder => ({ t, group() {}, add: (o, n) => o + n, bad() {}, bits() {}, short() {}, trait() {} });
+const dry = (t: T): Builder => ({ t, group() {}, add: (o, n) => o + n, bad() {}, bits() {}, trailing() {}, short() {}, trait() {} });
 
 /** Maps the DER certificate at [o, end) of `d` to fields at the same offsets, e.g. one inside a PKCS#7 blob of a larger file. */
 export const x509CertAt = (d: Uint8Array, B: Builder, o: number, end: number) => walkDer(d, B, (a, z) => [a, z], node(d, o, end), true);

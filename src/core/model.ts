@@ -127,7 +127,7 @@ export interface Builder {
   /** Names the bits of the field added last, a flags integer stored little-endian (`le`) or big-endian. */
   bits(spec: Bit[], le?: boolean): void;
   /** Marks the field added last as bytes past the end of the format (appended data); findings read it as the overlay. */
-  trailing?(): void;
+  trailing(): void;
   /** The file ends at `o` but the format needs more there, e.g. its end record is missing. */
   short(o: number): void;
   /** Records a finding about how the file was made; the evidence range must hold the proof. */

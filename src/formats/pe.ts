@@ -157,6 +157,7 @@ export function pe(b: Uint8Array, B0: Builder) {
     bits: (spec, le) => B0.bits(spec, le),
     short: (o) => B0.short(o),
     trait: (x) => B0.trait(x),
+    trailing: () => B0.trailing(),
     add(o, n, k, name, val, desc) {
       if (n > 0) spans.push([o, o + n]);
       return B0.add(o, n, k, name, val, desc);
@@ -525,13 +526,13 @@ export function pe(b: Uint8Array, B0: Builder) {
 
   const containers = secs.map((s): Hole => [s.rp, s.rp + s.rs, t('Section data · ', 'Bölüm verisi · ') + s.name, s.name, SEC[s.name] ?? t('Section contents.', 'Bölüm içeriği.')]);
   const last = Math.min(L, Math.max(...ends));
-  const overlay = (a: number, z: number): Hole => [a, z, t('Overlay', 'Ek veri (overlay)'), t('Overlay', 'Ek veri (overlay)'), t('Bytes past the last section that the loader ignores: installer payloads, signatures, appended archives.', 'Yükleyicinin yok saydığı, son bölümden sonraki byte’lar: kurulum verisi, imzalar, eklenmiş arşivler.')];
+  const overlay = (a: number, z: number): Hole => [a, z, t('Overlay', 'Ek veri (overlay)'), t('Overlay', 'Ek veri (overlay)'), t('Bytes past the last section that the loader ignores: installer payloads, signatures, appended archives.', 'Yükleyicinin yok saydığı, son bölümden sonraki byte’lar: kurulum verisi, imzalar, eklenmiş arşivler.'), true];
   if (preCert) containers.push(overlay(...preCert));
   if (last < L) containers.push(overlay(last, L));
   fill(b, B, spans, containers);
 }
-/** [start, end, group, name, description] */
-type Hole = [number, number, string, string, string];
+/** [start, end, group, name, description, past the end of the image (overlay)] */
+type Hole = [number, number, string, string, string, true?];
 
 /** Labels the bytes no field claimed: inside a container they take its name, elsewhere all-zero runs are padding. */
 function fill(b: Uint8Array, B: Builder, spans: [number, number][], containers: Hole[]) {
@@ -554,6 +555,7 @@ function fill(b: Uint8Array, B: Builder, spans: [number, number][], containers: 
       if (c) {
         B.group(c[2]);
         B.add(a, e - a, 'dat', c[3], by(e - a), c[4]);
+        if (c[5]) B.trailing();
       } else {
         let i = a;
         while (i < e && !b[i]) i++;

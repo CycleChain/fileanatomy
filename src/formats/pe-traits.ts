@@ -232,50 +232,58 @@ const OLD: Record<number, [string, Role]> = {
 };
 /**
  * Build numbers (the third part of the MSVC version 19.xx.build) of VS 2015 and later: [first, last, release, MSVC, unsure].
- * Checked against Microsoft's _MSC_VER / _MSC_FULL_VER list per release; unsure marks rows whose builds that list does not pin down.
+ * Checked on 2026-12-11 against Microsoft's own pages:
+ * - https://learn.microsoft.com/cpp/overview/compiler-versions (Visual Studio version per _MSC_VER, every row; minimum
+ *   _MSC_FULL_VER of VS 2019 16.8 = 192829333, 16.9 = 192829910, 16.10 = 192929917, 16.11 = 192930129)
+ * - https://learn.microsoft.com/cpp/preprocessor/predefined-macros (_MSC_FULL_VER example 19.39.33519 = VS 2022 17.9.0)
+ * The MSVC column (_MSC_VER) of every row matches that list. Microsoft pins build numbers only for 16.8 to 16.11 and
+ * 17.9.0, so those rows are certain (16.8 to 16.11 run from one published minimum to the next); every other build
+ * range comes from public build logs, not from Microsoft, and is marked unsure. A Rich entry holds only the build,
+ * not the 19.xx part, so the release can be read from it only through these ranges.
  */
 const BUILDS: [number, number, string, string, boolean?][] = [
-  [23026, 23026, 'VS 2015 14.0', '19.00'],
-  [23506, 23506, 'VS 2015 Update 1', '19.00'],
-  [23918, 23918, 'VS 2015 Update 2', '19.00'],
+  [23026, 23026, 'VS 2015 14.0', '19.00', true],
+  [23506, 23506, 'VS 2015 Update 1', '19.00', true],
+  [23918, 23918, 'VS 2015 Update 2', '19.00', true],
   [24123, 24247, 'VS 2015 Update 3', '19.00', true],
-  [25017, 25017, 'VS 2017 15.0', '19.10'],
-  [25019, 25019, 'VS 2017 15.1/15.2', '19.10'],
-  [25506, 25508, 'VS 2017 15.3', '19.11'],
-  [25542, 25547, 'VS 2017 15.4', '19.11'],
-  [25830, 25835, 'VS 2017 15.5', '19.12'],
-  [26128, 26132, 'VS 2017 15.6', '19.13'],
-  [26428, 26433, 'VS 2017 15.7', '19.14'],
-  [26726, 26732, 'VS 2017 15.8', '19.15'],
-  [27023, 27054, 'VS 2017 15.9', '19.16'],
-  [27508, 27508, 'VS 2019 16.0', '19.20'],
-  [27702, 27702, 'VS 2019 16.1', '19.21'],
-  [27905, 27905, 'VS 2019 16.2', '19.22'],
-  [28105, 28107, 'VS 2019 16.3', '19.23'],
-  [28314, 28316, 'VS 2019 16.4', '19.24'],
-  [28610, 28614, 'VS 2019 16.5', '19.25'],
-  [28805, 28806, 'VS 2019 16.6', '19.26'],
-  [29110, 29112, 'VS 2019 16.7', '19.27'],
-  [29333, 29337, 'VS 2019 16.8', '19.28'],
-  [29910, 29915, 'VS 2019 16.9', '19.28'],
-  [30037, 30040, 'VS 2019 16.10', '19.29'],
-  [30133, 30159, 'VS 2019 16.11', '19.29'],
+  [25017, 25017, 'VS 2017 15.0', '19.10', true],
+  [25019, 25019, 'VS 2017 15.1/15.2', '19.10', true],
+  [25506, 25508, 'VS 2017 15.3', '19.11', true],
+  [25542, 25547, 'VS 2017 15.4', '19.11', true],
+  [25830, 25835, 'VS 2017 15.5', '19.12', true],
+  [26128, 26132, 'VS 2017 15.6', '19.13', true],
+  [26428, 26433, 'VS 2017 15.7', '19.14', true],
+  [26726, 26732, 'VS 2017 15.8', '19.15', true],
+  [27023, 27054, 'VS 2017 15.9', '19.16', true],
+  [27508, 27508, 'VS 2019 16.0', '19.20', true],
+  [27702, 27702, 'VS 2019 16.1', '19.21', true],
+  [27905, 27905, 'VS 2019 16.2', '19.22', true],
+  [28105, 28107, 'VS 2019 16.3', '19.23', true],
+  [28314, 28316, 'VS 2019 16.4', '19.24', true],
+  [28610, 28614, 'VS 2019 16.5', '19.25', true],
+  [28805, 28806, 'VS 2019 16.6', '19.26', true],
+  [29110, 29112, 'VS 2019 16.7', '19.27', true],
+  [29333, 29909, 'VS 2019 16.8', '19.28'],
+  [29910, 29916, 'VS 2019 16.9', '19.28'],
+  [29917, 30128, 'VS 2019 16.10', '19.29'],
+  [30129, 30159, 'VS 2019 16.11', '19.29'],
   [30401, 30423, 'VS 2022 17.0 preview', '19.30', true],
-  [30705, 30709, 'VS 2022 17.0', '19.30'],
-  [31103, 31107, 'VS 2022 17.1', '19.31'],
-  [31326, 31332, 'VS 2022 17.2', '19.32'],
-  [31627, 31630, 'VS 2022 17.3', '19.33'],
-  [31933, 31948, 'VS 2022 17.4', '19.34'],
-  [32215, 32217, 'VS 2022 17.5', '19.35'],
-  [32532, 32546, 'VS 2022 17.6', '19.36'],
-  [32822, 32826, 'VS 2022 17.7', '19.37'],
-  [33130, 33145, 'VS 2022 17.8', '19.38'],
-  [33519, 33523, 'VS 2022 17.9', '19.39'],
-  [33808, 33813, 'VS 2022 17.10', '19.40'],
-  [34120, 34123, 'VS 2022 17.11', '19.41'],
-  [34433, 34438, 'VS 2022 17.12', '19.42'],
-  [34808, 34810, 'VS 2022 17.13', '19.43'],
-  [35207, 35215, 'VS 2022 17.14', '19.44'],
+  [30705, 30709, 'VS 2022 17.0', '19.30', true],
+  [31103, 31107, 'VS 2022 17.1', '19.31', true],
+  [31326, 31332, 'VS 2022 17.2', '19.32', true],
+  [31627, 31630, 'VS 2022 17.3', '19.33', true],
+  [31933, 31948, 'VS 2022 17.4', '19.34', true],
+  [32215, 32217, 'VS 2022 17.5', '19.35', true],
+  [32532, 32546, 'VS 2022 17.6', '19.36', true],
+  [32822, 32826, 'VS 2022 17.7', '19.37', true],
+  [33130, 33145, 'VS 2022 17.8', '19.38', true],
+  [33519, 33519, 'VS 2022 17.9', '19.39'],
+  [33520, 33523, 'VS 2022 17.9', '19.39', true],
+  [33808, 33813, 'VS 2022 17.10', '19.40', true],
+  [34120, 34123, 'VS 2022 17.11', '19.41', true],
+  [34433, 34438, 'VS 2022 17.12', '19.42', true],
+  [34808, 34810, 'VS 2022 17.13', '19.43', true],
+  [35207, 35215, 'VS 2022 17.14', '19.44', true],
 ];
 /** Release family when the build is not in the table: the boundaries between the first builds of each release. */
 const FAMILY: [number, string][] = [
@@ -322,7 +330,7 @@ export function richEntry(B: Builder, o: number, id: number, count: number, vali
   if (name && x.vs && (x.role === 'compiler' || x.role === 'linker') && x.tool !== 'Export' && x.tool !== 'Implib') {
     const how = x.exact
       ? t(`build ${build} is in the release table: ${x.vs}.`, `${build} derlemesi sürüm tablosunda var: ${x.vs}.`) +
-        (x.unsure ? t(' Microsoft’s published version list does not pin this build to the release, so the mapping is not certain.', ' Microsoft’un yayımladığı sürüm listesi bu derlemeyi sürüme kesin bağlamıyor; eşleme kesin değil.') : '')
+        (x.unsure ? t(' Microsoft publishes the compiler version (_MSC_VER) of each release but not this build number; the build-to-release mapping comes from public build logs, so it is likely, not certain.', ' Microsoft her sürümün derleyici sürümünü (_MSC_VER) yayımlar ama bu derleme numarasını yayımlamaz; derlemeden sürüme eşleme kamuya açık derleme kayıtlarından gelir, bu yüzden kesin değil, olası.') : '')
       : t(`build ${build} is not in the release table, so only the generation is given, from the product id range: ${x.vs}.`, `${build} derlemesi sürüm tablosunda yok; bu yüzden yalnızca ürün kimliği aralığından çıkan kuşak verilir: ${x.vs}.`);
     B.trait({
       kind: x.role,
@@ -383,6 +391,9 @@ export interface Sec {
   h: number;
 }
 
+/** Entropy, in bits per byte, above which an executable section counts as compressed or encrypted (see the calibration in packers). */
+export const HOT = 7.4;
+
 /** Packer traits: known section names, the UPX marker, and the high-entropy heuristic. */
 export function packers(b: Uint8Array, B: Builder, all: Sec[], imports: number, hdrEnd: number) {
   const { t } = B;
@@ -402,8 +413,9 @@ export function packers(b: Uint8Array, B: Builder, all: Sec[], imports: number, 
       n: 8,
     });
   }
-  // UPX writes its version string, a NUL and "UPX!" into the PE headers, right after the section table
-  const scanEnd = Math.min(b.length, hdrEnd, 0x1000) - 4;
+  // UPX writes its version string, a NUL and "UPX!" into the PE headers, right after the section table; UPX 5.3.1 output
+  // starts the marker in the last 3 bytes of the headers, so it may run into the first section's data
+  const scanEnd = Math.min(b.length - 4, hdrEnd - 1, 0xfff);
   for (let i = 0; i <= scanEnd; i++) {
     if (b[i] !== 0x55 || b[i + 1] !== 0x50 || b[i + 2] !== 0x58 || b[i + 3] !== 0x21) continue;
     let v = i - 1;
@@ -422,9 +434,16 @@ export function packers(b: Uint8Array, B: Builder, all: Sec[], imports: number, 
     });
     break;
   }
-  // heuristic: compressed or encrypted code looks random; a loader then unpacks it into space the file does not hold
+  // heuristic: compressed or encrypted code looks random; a loader then unpacks it into space the file does not hold.
+  // Calibrated on 2026-12-11 (read-only, nothing copied) on the executable sections of at least 512 byte:
+  // - 1 561 PE files of a Wine prefix (1 537 sections): entropy median 5.63, p90 6.18, p99 6.33, max 6.68;
+  //   virtual/raw size over 4 in 2 of 1 539 sections; no file over 7.0.
+  // - 1 761 Mach-O files of /usr/bin, /usr/sbin, /usr/libexec and /Applications (1 586 __TEXT,__text): median 6.13,
+  //   p90 6.54, p99 6.95, max 7.23 (SIMD-heavy video codec plug-ins); 9 over 7.0, 1 over 7.2.
+  // - real UPX 5.3.1 -9 output (test/fixtures/upx.exe): UPX1 7.70, from a table that compresses only to 70 %.
+  // 7.4 clears the densest native code seen with a margin and stays below real packed code; with a second sign required.
   const exec = all.filter((s) => s.ch & 0x20000020);
-  const hot = exec.find((s) => s.rs >= 512 && s.h > 7.2);
+  const hot = exec.find((s) => s.rs >= 512 && s.h > HOT);
   if (!hot) return;
   const stretched = exec.find((s) => s.vs > 4 * s.rs);
   const signs = [

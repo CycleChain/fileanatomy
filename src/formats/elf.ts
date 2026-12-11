@@ -224,12 +224,46 @@ export function elf(b: Uint8Array, B: Builder) {
   const upx = new Uint8Array([0x55, 0x50, 0x58, 0x21]);
   const li = phoff + Number(h.phnum) * pe + 4;
   const l = Number(h.phnum) && pe ? find(b, upx, li, li + 4) : -1;
-  const u = l >= 0 ? l : find(b, upx, Math.max(0, b.length - 64), b.length);
+  // the PackHeader is the last "UPX!" of the file; the compressed data before it may end with one too
+  let ph = -1;
+  for (let i = b.length - 4; ph < 0 && i >= Math.max(0, b.length - 64); i--) if (b[i] === 0x55 && b[i + 1] === 0x50 && b[i + 2] === 0x58 && b[i + 3] === 0x21) ph = i;
+  const u = l >= 0 ? l : ph;
   // UPX output has no section headers; anywhere else "UPX!" may be a plain string
   let loose = -1;
   if (u < 0 && !sections.length) {
     loose = find(b, upx, 0, 0x4000);
     if (loose < 0) loose = find(b, upx, Math.max(0, b.length - 0x1000), b.length);
+  }
+  // UPX's own headers: l_info is l_checksum, l_magic, l_lsize, l_version, l_format; the PackHeader runs to the end of the file
+  const taken: [number, number][] = [[0, Math.max(h._end, phoff + phnum * pe)]];
+  for (const g of segs) if ((g.type === 3 || g.type === 4) && g.fs) taken.push([g.o, g.o + g.fs]);
+  B.group(t('Packer header', 'Paketleyici başlığı'));
+  if (l >= 0 && l + 8 <= b.length) {
+    B.add(l - 4, 12, 'hdr', 'UPX l_info', 'UPX!', t('Header UPX writes right after the program headers: checksum, the “UPX!” magic, loader size, version and format.', 'UPX’in program başlıklarının hemen ardına yazdığı başlık: sağlama, “UPX!” imzası, yükleyici boyutu, sürüm ve biçim.'));
+    taken.push([l - 4, l + 8]);
+  }
+  if (ph >= 0 && (l >= 0 || !sections.length)) {
+    B.add(ph, b.length - ph, 'hdr', 'UPX PackHeader', 'UPX!', t('Trailer UPX appends to the file: sizes, checksums and the method of the compressed program.', 'UPX’in dosyanın sonuna eklediği kayıt: sıkıştırılmış programın boyutları, sağlamaları ve yöntemi.'));
+    taken.push([ph, b.length]);
+  }
+  // without section headers the LOAD segments are what the file maps: their bytes are segment data, not appended data
+  if (!sections.length) {
+    taken.sort((x, y) => x[0] - y[0]);
+    let done = 0;
+    for (const [i, g] of segs.entries()) {
+      if (g.type !== 1) continue;
+      let a = Math.max(g.o, done);
+      const z = Math.min(b.length, g.o + g.fs);
+      done = Math.max(done, z);
+      B.group(t(`Segment data · LOAD #${i}`, `Segment verisi · LOAD #${i}`));
+      const piece = (x: number, y: number) => y > x && B.add(x, y - x, 'dat', `LOAD #${i}`, by(y - x), t('Bytes of a LOAD segment, mapped into memory as they are; the file has no section headers to say what they hold.', 'Belleğe olduğu gibi eşlenen bir LOAD segmentinin byte’ları; dosyada ne taşıdıklarını söyleyecek bölüm başlığı yok.'));
+      for (const [x, y] of taken) {
+        if (y <= a || x >= z) continue;
+        piece(a, Math.min(x, z));
+        a = Math.max(a, y);
+      }
+      piece(a, z);
+    }
   }
   const id = find(b, new TextEncoder().encode('$Id: UPX '), 0, 0x10000);
   const ver = id >= 0 ? r.str(id + 9, 12).split(' ')[0] : undefined;
@@ -238,7 +272,9 @@ export function elf(b: Uint8Array, B: Builder) {
   } else if (loose >= 0) {
     trait({ kind: 'packer', name: t('UPX (likely)', 'UPX (olası)'), detail: ver, o: loose, n: 4, why: t('Likely, not proven: “UPX!” is the UPX packer’s magic and the file has no section headers, as UPX output does, but the bytes are not where UPX puts its l_info header (right after the program headers) or its PackHeader (at the end of the file).', 'Olası, kanıtlanmış değil: “UPX!” UPX paketleyicisinin imzası ve dosyada UPX çıktısındaki gibi bölüm başlığı yok, ama bu byte’lar UPX’in l_info başlığını (program başlıklarının hemen ardı) ya da PackHeader’ını (dosya sonu) koyduğu yerde değil.') });
   } else if (!sections.length && Number(h.type) !== 4) {
-    const g = segs.find((x) => x.type === 1 && x.ms > 0x10000 && x.ms > 4 * x.fs);
+    // real UPX 5.3.1 output of a 25 KB static program reserves 28 487 byte for 4 096 in the file, so 16 KB, not 64 KB;
+    // in 51 ELF files found locally (all with section headers) no LOAD segment had memsz over 16 KB and 4 × filesz
+    const g = segs.find((x) => x.type === 1 && x.ms > 0x4000 && x.ms > 4 * x.fs);
     if (g) trait({ kind: 'packer', name: t('Packed (likely)', 'Paketlenmiş (olası)'), o: g.q, n: pe, why: t(`Heuristic: there are no section headers and this LOAD segment reserves ${g.ms} byte of memory for ${g.fs} byte of file data, the shape of a stub that unpacks code at run time. Likely, not proven.`, `Sezgisel: bölüm başlığı yok ve bu LOAD segmenti ${g.fs} byte dosya verisi için ${g.ms} byte bellek ayırıyor; kodu çalışma anında açan bir yükleyicinin biçimi. Olası, kanıtlanmış değil.`) });
   }
 }

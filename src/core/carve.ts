@@ -5,7 +5,7 @@
 import { at, hx } from './bytes';
 import type { Lang, T } from './i18n';
 import { builder } from './model';
-import type { Builder, Field, Group, Model, Trait } from './model';
+import type { Builder, Field, Model, Trait } from './model';
 
 /** The registry entries carving needs (a Format from src/formats satisfies it). */
 export interface Carvable {
@@ -125,12 +125,12 @@ function mappedEnd(f: Carvable, b: Uint8Array, o: number, z: number, t: T) {
   } catch {
     return -1;
   }
-  const { fields, groups, short } = B.done(b.subarray(o, z));
+  const { fields, short } = B.done(b.subarray(o, z));
   if (short !== undefined) return -1;
   let end = 0;
   for (const x of fields) {
     if (x.bad) return -1;
-    if (x.k !== 'gap' && !trailing(x, groups)) end = x.o + x.n;
+    if (x.k !== 'gap' && !trailing(x)) end = x.o + x.n;
   }
   // a signature followed by nothing the parser understands is a chance match
   return end >= 32 ? o + end : -1;
@@ -197,13 +197,8 @@ function scan(b: Uint8Array, a: number, z: number, owners: Map<string, Carvable[
   return Math.min(i, z);
 }
 
-/**
- * The PE parser's names for its overlay group, from before parsers flagged appended data with B.trailing().
- * shortcut: matched by name until pe.ts calls B.trailing(); then delete this set.
- */
-const LEGACY = new Set(['Overlay', 'Ek veri (overlay)']);
 /** The field holds bytes past the end of its format. */
-const trailing = (x: Field, groups: Group[]) => !!x.tail || LEGACY.has(x.name) || LEGACY.has(groups[x.gi]!.name);
+const trailing = (x: Field) => !!x.tail;
 
 /** The field the byte at `o` belongs to (fields are sorted and contiguous). */
 function fieldOf(m: Model, o: number) {
@@ -238,7 +233,7 @@ export function carve(m: Model, b: Uint8Array, formats: Carvable[], lang: Lang, 
   const last = m.fields[m.fields.length - 1];
   // the trailing fields that run to the end of the file, as one region
   let first = m.fields.length;
-  while (first > 0 && trailing(m.fields[first - 1]!, m.groups)) first--;
+  while (first > 0 && trailing(m.fields[first - 1]!)) first--;
   // a parse that stopped on an error leaves its unread rest unmapped: that is not data past the structure's end
   const overlay: { o: number; n: number } | null =
     m.raw || m.err ? null : last?.k === 'gap' ? last : first < m.fields.length ? { o: m.fields[first]!.o, n: b.length - m.fields[first]!.o } : null;
@@ -262,12 +257,12 @@ export function carve(m: Model, b: Uint8Array, formats: Carvable[], lang: Lang, 
   // Regions searched: runs of unmapped, data, text and trailing fields, since a file appended or hidden there may
   // start inside a field the host parser mapped (a PDF reads the whitespace at a PNG's start as its own). Runs
   // with unmapped or trailing bytes go first, the overlay before all; past SCAN_MAX in all, the scan stops.
-  const loose = (f: Field) => f.k === 'gap' || f.k === 'dat' || f.k === 'str' || trailing(f, m.groups);
+  const loose = (f: Field) => f.k === 'gap' || f.k === 'dat' || f.k === 'str' || trailing(f);
   const runs: { o: number; n: number; odd: boolean }[] = [];
   const own = new Map<number, number>();
   for (const f of m.fields) {
     if (!loose(f)) continue;
-    const odd = f.k === 'gap' || trailing(f, m.groups);
+    const odd = f.k === 'gap' || trailing(f);
     if (!odd) own.set(f.o, f.o + f.n);
     const r = runs[runs.length - 1];
     if (r && r.o + r.n === f.o) {
@@ -300,7 +295,7 @@ export function carve(m: Model, b: Uint8Array, formats: Carvable[], lang: Lang, 
     const inOverlay = overlay && h.o >= overlay.o;
     const host = fieldOf(m, h.o)!;
     // a start inside a data or text field: the host's parser reads those bytes as its own content
-    const inField = host.k !== 'gap' && !trailing(host, m.groups);
+    const inField = host.k !== 'gap' && !trailing(host);
     out.push({
       kind: 'embedded',
       name: h.f.name,
