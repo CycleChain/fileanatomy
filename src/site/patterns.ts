@@ -150,7 +150,7 @@ export const PATTERNS: Pattern[] = [
     where: (t) => t('Rare in files; the leading zero bytes also make it easy to confuse with padding when it is not at offset 0.', 'Dosyalarda nadirdir; baştaki sıfır byte’ları, 0 ofsetinde değilken dolguyla karıştırılmasını kolaylaştırır.'),
   },
   {
-    slug: 'zero-padding', name: (t) => t('00 zero padding', '00 sıfır dolgusu'), hex: ['00'.repeat(16)], prefer: /pad|reserved|unused|system area/i, keys: ['tar', 'iso', 'pe', 'flac'], terms: ['padding', 'alignment', 'sector'],
+    slug: 'zero-padding', name: (t) => t('00 zero padding', '00 sıfır dolgusu'), hex: ['00'.repeat(16)], prefer: /pad|reserved|unused|system area/i, keys: ['tar', 'iso', 'pe', 'flac', 'dicom'], terms: ['padding', 'alignment', 'sector'],
     what: (t) => t(
       'A run of 00 bytes (00 00 00 00 …) is padding: filler that moves the next structure to an aligned offset or fills a fixed-size block. tar pads every entry to 512 bytes and a PE file pads each section to its FileAlignment with zeros.',
       'Ardışık 00 byte’ları (00 00 00 00 …) dolgudur: sonraki yapıyı hizalı bir ofsete taşıyan ya da sabit boyutlu bir bloğu dolduran boşluk. tar her kaydı 512 byte’a, PE dosyası her bölümü FileAlignment değerine sıfırlarla tamamlar.'),

@@ -1,0 +1,14 @@
+[
+  { "id": "sample", "file": "sample.xwd", "en": "8-bit PseudoColor", "tr": "8 bit PseudoColor",
+    "note_en": "ZPixmap with 1-byte pixels that index a 4-entry colour map; header, name and colour map are big-endian.",
+    "note_tr": "4 girdilik bir palete dizin tutan 1 byte’lık piksellerle ZPixmap; başlık, ad ve palet big-endian’dır." },
+  { "id": "truecolor", "file": "presets/truecolor.xwd", "en": "24-bit TrueColor", "tr": "24 bit TrueColor",
+    "note_en": "Visual class 4: depth 24 in 32-bit pixels, red/green/blue masks, no colour map stored and LSBFirst pixel bytes.",
+    "note_tr": "Görsel sınıfı 4: 32 bitlik piksellerde 24 bit derinlik, kırmızı/yeşil/mavi maskeleri, saklanan palet yok ve LSBFirst piksel byte’ları." },
+  { "id": "bitmap", "file": "presets/bitmap.xwd", "en": "1-bit XYBitmap", "tr": "1 bit XYBitmap",
+    "note_en": "Pixmap format 0: one bit per pixel, each 16-pixel line padded to 32 bits (4 bytes), with a 2-entry colour map.",
+    "note_tr": "Pixmap biçimi 0: piksel başına bir bit, her 16 piksellik satır 32 bite (4 byte) doldurulur; 2 girdilik palet var." },
+  { "id": "planes", "file": "presets/planes.xwd", "en": "XYPixmap bit planes", "tr": "XYPixmap bit düzlemleri",
+    "note_en": "Pixmap format 1 with depth 2: the pixel data is two whole bit planes, most significant first, not pixels.",
+    "note_tr": "Derinliği 2 olan pixmap biçimi 1: piksel verisi piksel değil, en anlamlısı önce gelen iki tam bit düzlemidir." }
+]

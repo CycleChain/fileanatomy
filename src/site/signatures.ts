@@ -14,6 +14,17 @@ export const EXTRA: [string[], string, number][] = [
   [['macho'], '\xfe\xed\xfa\xcf', 0],
   [['zip'], 'PK\x05\x06', 0],
   [['dmg'], 'koly', -512],
+  [['dicom'], 'DICM', 128],
+  [['tiff'], 'II*\0', 0],
+  [['tiff'], 'MM\0*', 0],
+  [['gbr'], 'GIMP', 20],
+  [['icc'], 'acsp', 36],
+  [['nitf'], 'NITF02.10', 0],
+  [['nitf'], 'NSIF01.00', 0],
+  [['pif'], 'PIF\0', 0],
+  [['tim'], '\x10\0\0\0', 0],
+  [['wmf'], '\xd7\xcd\xc6\x9a', 0],
+  [['xwd'], '\0\0\0\x07', 4],
 ];
 
 /** The carve table keys WebAssembly on the byte after its leading zero; the dictionary shows the real header. */
@@ -58,6 +69,18 @@ export const APART: Record<string, Text> = {
   '4d-4d': (t) => t('4D 4D is the 3DS main chunk ID stored little-endian; two bytes are weak, so the match also needs a version chunk (02 00) of 10 bytes or a 3D editor chunk (3D 3D) right after the 6-byte header. TIFF big-endian files start with “MM” too, followed by 00 2A.', '4D 4D, little-endian saklanan 3DS ana blok kimliğidir; iki byte zayıftır, bu yüzden eşleştirici 6 byte’lık başlığın hemen ardından 10 byte’lık bir sürüm bloğu (02 00) ya da 3B düzenleyici bloğu (3D 3D) da ister. Big-endian TIFF dosyaları da “MM” ile başlar, ardından 00 2A gelir.'),
   '50-4b-05-06': (t) => t('A ZIP file that starts with 50 4B 05 06 is an empty archive: only the 22-byte end of central directory record, with zero entries. In a normal ZIP the same record is at the end.', '50 4B 05 06 ile başlayan bir ZIP dosyası boş bir arşivdir: yalnızca sıfır kayıtlı, 22 byte’lık merkezi dizin sonu kaydı. Normal bir ZIP’te aynı kayıt sondadır.'),
   '6b-6f-6c-79': (t) => t('A DMG keeps its signature at the end: the 512-byte “koly” trailer, with version 4 and header size 512 (00 00 02 00) right after the magic. The start of the file is whatever the image holds, often a partition map or compressed chunks.', 'DMG imzasını sonda tutar: 512 byte’lık “koly” trailer’ı; sihirli sayının hemen ardından sürüm 4 ve başlık boyutu 512 (00 00 02 00) gelir. Dosyanın başı görüntünün içerdiği şeydir; çoğu zaman bir bölüm haritası ya da sıkıştırılmış bloklar.'),
+  '44-49-43-4d': (t) => t('“DICM” sits at offset 128 after the preamble, followed by 02 00 00 00, the File Meta group length tag. Bare data sets have no prefix at all.', '“DICM” önsözden sonra 128 ofsetinde durur; ardından dosya meta grup uzunluğu etiketi 02 00 00 00 gelir. Çıplak veri kümelerinde önek yoktur.'),
+  '49-49-2a-00': (t) => t('49 49 2A 00 is little-endian TIFF, 4D 4D 00 2A big-endian; BigTIFF has 2B in place of 2A. DNG and many camera raw files share this header.', '49 49 2A 00 little-endian, 4D 4D 00 2A big-endian TIFF’tir; BigTIFF’te 2A yerine 2B vardır. DNG ve birçok kamera raw dosyası bu başlığı paylaşır.'),
+  '4d-4d-00-2a': (t) => t('49 49 2A 00 is little-endian TIFF, 4D 4D 00 2A big-endian; BigTIFF has 2B in place of 2A. DNG and many camera raw files share this header.', '49 49 2A 00 little-endian, 4D 4D 00 2A big-endian TIFF’tir; BigTIFF’te 2A yerine 2B vardır. DNG ve birçok kamera raw dosyası bu başlığı paylaşır.'),
+  '47-49-4d-50': (t) => t('GIMP at offset 20 follows five big-endian 32-bit fields, version 2. GIMP patterns (.pat) share the layout with GPAT there; version 1 brushes lack magic.', '20. ofsetteki GIMP, sürümü 2 olan beş big-endian 32 bitlik alanı izler. GIMP desenleri (.pat) orada GPAT taşır; sürüm 1 fırçalarda sihirli sayı yoktur.'),
+  '61-63-73-70': (t) => t('Only ICC profiles have acsp at offset 36; byte 8 is the major version (2 or 4), and inside JPEG the same bytes follow an APP2 ICC_PROFILE header.', 'Yalnızca ICC profillerinde 36. ofsette acsp bulunur; 8. byte ana sürümdür (2 ya da 4); JPEG içinde aynı byte’lar APP2 ICC_PROFILE başlığından sonra gelir.'),
+  '4e-49-54-46': (t) => t('NITF02.10 is NITF 2.1 and NSIF01.00 its NATO twin; both carry two CLEVEL digits and BF01 next. NITF02.00 is version 2.0.', 'NITF02.10 NITF 2.1’dir, NSIF01.00 ise NATO karşılığı; ikisinde de ardından iki CLEVEL rakamı ve BF01 gelir. NITF02.00 2.0 sürümüdür.'),
+  '4e-53-49-46': (t) => t('NITF02.10 is NITF 2.1 and NSIF01.00 its NATO twin; both carry two CLEVEL digits and BF01 next. NITF02.00 is version 2.0.', 'NITF02.10 NITF 2.1’dir, NSIF01.00 ise NATO karşılığı; ikisinde de ardından iki CLEVEL rakamı ve BF01 gelir. NITF02.00 2.0 sürümüdür.'),
+  'b1-68-de-3a': (t) => t('B1 68 DE 3A, then the first page offset; the byte there is 0A, the PCX manufacturer byte. A lone PCX page starts with 0A itself.', 'B1 68 DE 3A, ardından ilk sayfa ofseti gelir; oradaki byte PCX üretici byte’ı 0A’dır. Tek bir PCX sayfası doğrudan 0A ile başlar.'),
+  '50-49-46-00': (t) => t('Windows .pif program information files share the extension but not the bytes; a real PIF image follows "PIF\\0" with a known 16-bit image type at offset 12.', 'Windows .pif program bilgi dosyaları uzantıyı paylaşır, byte’ları değil; gerçek PIF görüntüsünde "PIF\\0" ardından 12. ofsette bilinen bir görüntü türü gelir.'),
+  '10-00-00-00': (t) => t('Many binary files begin with the 32-bit value 16; a TIM also needs flags 0-4 or 8-12 and a first block length of 12 plus width × height × 2.', 'Birçok ikili dosya 32 bitlik 16 değeriyle başlar; TIM ayrıca 0-4 ya da 8-12 bayraklarını ve 12 artı genişlik × yükseklik × 2 uzunlukta ilk bloğu ister.'),
+  'd7-cd-c6-9a': (t) => t('D7 CD C6 9A is the Aldus placeable key; a real WMF has META_HEADER at offset 22: 01 00 or 02 00, then 09 00 and version 00 03 or 00 01.', 'D7 CD C6 9A Aldus yerleştirilebilir anahtarıdır; gerçek WMF’te 22 ofsetinde META_HEADER gelir: 01 00 ya da 02 00, ardından 09 00 ve 00 03 ya da 00 01 sürümü.'),
+  '00-00-00-07': (t) => t('Zeros then 07 appear in many binaries; in XWD the 4 bytes before give the header size (100 + window name) and the pixmap format at offset 8 is 0, 1 or 2.', 'Sıfırlar ve ardından 07 pek çok dosyada geçer; XWD’de önceki 4 byte başlık boyutunu (100 + pencere adı) verir, 8 ofsetindeki pixmap biçimi 0, 1 ya da 2’dir.'),
 };
 
 /** Opening sentences for signatures the generic one would overstate. */

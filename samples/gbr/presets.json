@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "sample.gbr", "en": "Version 2 greyscale", "tr": "Sürüm 2 gri tonlamalı" },
+  { "id": "rgba", "file": "presets/rgba.gbr", "en": "RGBA colour brush", "tr": "RGBA renkli fırça",
+    "note_en": "Bytes per pixel 4: a 6×6 brush whose pixels are red, green, blue and alpha, so it paints its own colours. Spacing 50 %.",
+    "note_tr": "Piksel başına 4 byte: pikselleri kırmızı, yeşil, mavi ve alfa olan 6×6 fırça; kendi renkleriyle boyar. Aralık %50." },
+  { "id": "version1", "file": "presets/version1.gbr", "en": "Version 1, no magic", "tr": "Sürüm 1, sihirli sayısız",
+    "note_en": "The old 20-byte fixed header: no \"GIMP\" magic and no spacing, so the name starts at offset 20. 94 bytes.",
+    "note_tr": "Eski 20 byte’lık sabit başlık: \"GIMP\" sihirli sayısı ve aralık yok, bu yüzden ad 20. ofsette başlar. 94 byte." },
+  { "id": "utf8-name", "file": "presets/utf8-name.gbr", "en": "UTF-8 brush name", "tr": "UTF-8 fırça adı",
+    "note_en": "A name with Turkish letters and a symbol: the header size grows by its UTF-8 byte length plus the closing zero byte.",
+    "note_tr": "Türkçe harfler ve bir sembol içeren ad: başlık boyutu adın UTF-8 byte uzunluğu ve kapanış sıfır byte’ı kadar büyür." }
+]

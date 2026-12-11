@@ -390,7 +390,7 @@ interface TreeNode {
 type FileKind = 'doc' | 'img' | 'aud' | 'vid' | 'arc' | 'code' | 'exe' | 'model' | 'file';
 const EXT_KIND: [FileKind, string][] = [
   ['doc', 'txt md pdf doc docx odt rtf xls xlsx ods csv ppt pptx odp epub html htm xml json yaml yml toml ini log'],
-  ['img', 'png jpg jpeg gif webp bmp svg ico tga dds tif tiff avif heic psd'],
+  ['img', 'png jpg jpeg gif webp bmp svg ico tga dds tif tiff exif avif heic psd dcm dicom gbr icc icm ntf nitf nsf pcx pcc dcx pif tim wmf xwd'],
   ['aud', 'mp3 wav flac ogg opus aac m4a wma'],
   ['vid', 'mp4 mkv webm avi mov m4v wmv'],
   ['arc', 'zip gz tgz tar xz bz2 zst 7z rar iso dmg deb rpm jar apk'],

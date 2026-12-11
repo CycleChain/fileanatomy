@@ -1,0 +1,9 @@
+[
+  { "id": "sample", "file": "sample.icc", "en": "v4 sRGB display", "tr": "v4 sRGB ekran" },
+  { "id": "gray-v2", "file": "presets/gray-v2.icc", "en": "v2 greyscale", "tr": "v2 gri tonlama",
+    "note_en": "Version 2.1: textDescriptionType and textType instead of mluc, a single gamma 2.2 curve in kTRC, zero padding between tags and an all-zero profile ID.",
+    "note_tr": "Sürüm 2.1: mluc yerine textDescriptionType ve textType, kTRC’de tek bir 2.2 gama eğrisi, etiketler arasında sıfır dolgu ve tümü sıfır profil kimliği." },
+  { "id": "scanner", "file": "presets/scanner.icc", "en": "v4 input with curve tables", "tr": "Eğri tablolu v4 giriş",
+    "note_en": "Device class scnr, the embedded flag set, transparency and matte attributes, relative colorimetric intent, a two-language mluc description and three 16-point curv tables.",
+    "note_tr": "Aygıt sınıfı scnr, gömülü bayrağı açık, saydam ve mat öznitelikler, göreli kolorimetrik amaç, iki dilli mluc açıklama ve 16 noktalı üç curv tablosu." }
+]

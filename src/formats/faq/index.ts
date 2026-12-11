@@ -47,11 +47,22 @@ import { faq as fbx } from './fbx';
 import { faq as blend } from './blend';
 import { faq as max3ds } from './max3ds';
 import { faq as gr2 } from './gr2';
+import { faq as dicom } from './dicom';
+import { faq as tiff } from './tiff';
+import { faq as gbr } from './gbr';
+import { faq as icc } from './icc';
+import { faq as nitf } from './nitf';
+import { faq as pcx } from './pcx';
+import { faq as dcx } from './dcx';
+import { faq as pif } from './pif';
+import { faq as tim } from './tim';
+import { faq as wmf } from './wmf';
+import { faq as xwd } from './xwd';
 
 export type { Faq };
 
 const ALL: Record<string, (t: T) => Faq[]> = {
-  bmp, class: cls, elf, flac, gif, gzip, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, webp, x509, zip, deb, svg, tga, dds, aac, avi, mkv, webm, avif, mov, sevenzip, rar, iso, docx, xlsx, pptx, apk, dmg, msi, obj, gltf, fbx, blend, max3ds, gr2,
+  bmp, class: cls, elf, flac, gif, gzip, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, webp, x509, zip, deb, svg, tga, dds, aac, avi, mkv, webm, avif, mov, sevenzip, rar, iso, docx, xlsx, pptx, apk, dmg, msi, obj, gltf, fbx, blend, max3ds, gr2, dicom, tiff, gbr, icc, nitf, pcx, dcx, pif, tim, wmf, xwd,
 };
 
 /** The FAQ of a format in the translator's language; empty when it has none. */

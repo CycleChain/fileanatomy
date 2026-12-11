@@ -46,6 +46,17 @@ import { fbx, fbxMatch } from './fbx';
 import { blend, blendMatch } from './blend';
 import { max3ds, max3dsMatch } from './max3ds';
 import { gr2, gr2Match } from './gr2';
+import { dicom, dicomMatch } from './dicom';
+import { tiff, tiffMatch } from './tiff';
+import { gbr, gbrMatch } from './gbr';
+import { icc, iccMatch } from './icc';
+import { nitf, nitfMatch } from './nitf';
+import { pcx, pcxMatch } from './pcx';
+import { dcx, dcxMatch } from './dcx';
+import { pif, pifMatch } from './pif';
+import { tim, timMatch } from './tim';
+import { wmf, wmfMatch } from './wmf';
+import { xwd, xwdMatch } from './xwd';
 
 export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security' | 'models';
 
@@ -250,6 +261,61 @@ export const FORMATS: Format[] = [
     key: 'dds', name: 'DDS', category: 'images', match: ddsMatch, parser: dds, sample: 'dds/sample.dds', exts: ['dds'], mime: 'image/vnd-ms.dds',
     summary: (t) => t('DirectDraw Surface texture: the "DDS " magic, a 124-byte header with the size, mip count and pixel format (FourCC or bit masks), an optional DX10 header with the DXGI format, then every mip level of every face and array slice.', 'DirectDraw Surface dokusu: "DDS " sihirli sayısı, boyutu, mip sayısını ve piksel biçimini (FourCC ya da bit maskeleri) taşıyan 124 byte’lık başlık, DXGI biçimli isteğe bağlı DX10 başlığı, ardından her yüzün ve dizi diliminin her mip seviyesi.'),
     sampleNote: (t) => t('Sample: a 16×16 DXT1 texture with five mip levels (312 bytes), written by ImageMagick for this project.', 'Örnek: beş mip seviyeli 16×16 DXT1 dokusu (312 byte); bu proje için ImageMagick ile yazıldı.'),
+  },
+  {
+    key: 'dicom', name: 'DICOM', category: 'images', match: dicomMatch, parser: dicom, sample: 'dicom/sample.dcm', exts: ['dcm', 'dicom'], mime: 'application/dicom',
+    summary: (t) => t('DICOM Part 10 medical image file: a 128-byte preamble, the DICM prefix, the File Meta Information group with the transfer syntax, then data elements of tag, VR, length and value, from patient and study attributes to Pixel Data.', 'DICOM Part 10 tıbbi görüntü dosyası: 128 byte’lık önsöz, DICM öneki, aktarım sözdizimini taşıyan dosya meta bilgisi grubu, ardından hasta ve çalışma özniteliklerinden Pixel Data’ya kadar etiket, VR, uzunluk ve değerden oluşan veri öğeleri.'),
+    sampleNote: (t) => t('Sample: an 8×8 8-bit greyscale Secondary Capture image in explicit VR little endian, patient name ANONYMOUS and synthetic UIDs (764 bytes), made byte by byte for this project.', 'Örnek: açık VR little endian, hasta adı ANONYMOUS ve yapay UID’li 8×8 8 bit gri tonlamalı Secondary Capture görüntüsü (764 byte); bu proje için byte byte hazırlandı.'),
+  },
+  {
+    key: 'tiff', name: 'TIFF', category: 'images', match: tiffMatch, parser: tiff, sample: 'tiff/sample.tif', exts: ['tif', 'tiff', 'exif'], mime: 'image/tiff',
+    summary: (t) => t('Tagged Image File Format, the same structure Exif metadata uses: an 8-byte header with the byte order (II or MM), the number 42 and the offset of IFD0. Each IFD lists 12-byte tag entries and the next IFD offset; strip offsets and byte counts point to the pixels.', 'Tagged Image File Format; Exif meta verisi de aynı yapıyı kullanır: byte sırasını (II ya da MM), 42 sayısını ve IFD0 ofsetini taşıyan 8 byte’lık başlık. Her IFD 12 byte’lık etiket girdilerini ve sonraki IFD ofsetini listeler; şerit ofsetleri ve byte sayıları piksellere işaret eder.'),
+    sampleNote: (t) => t('Sample: an 8×4 RGB image with Exif and GPS IFDs and one uncompressed strip (496 bytes), written by Pillow for this project.', 'Örnek: Exif ve GPS IFD’leri ve sıkıştırmasız tek bir şeridi olan 8×4 RGB görüntü (496 byte); bu proje için Pillow ile yazıldı.'),
+  },
+  {
+    key: 'gbr', name: 'GIMP brush', category: 'images', match: gbrMatch, parser: gbr, sample: 'gbr/sample.gbr', exts: ['gbr'], mime: 'image/x-gimp-gbr',
+    summary: (t) => t('GIMP brush: a big-endian header with the header size, version, width, height and bytes per pixel, the "GIMP" magic and stroke spacing in version 2, a UTF-8 brush name, then raw greyscale or RGBA pixels.', 'GIMP fırçası: başlık boyutunu, sürümü, genişliği, yüksekliği ve piksel başına byte sayısını taşıyan big-endian başlık, sürüm 2’de "GIMP" sihirli sayısı ve darbe aralığı, UTF-8 fırça adı, ardından ham gri tonlamalı ya da RGBA pikseller.'),
+    sampleNote: (t) => t('Sample: a 12×12 soft round greyscale brush named "File Anatomy round" with 25 % spacing (191 bytes), written byte by byte for this project.', 'Örnek: %25 aralıklı, "File Anatomy round" adlı 12×12 yumuşak yuvarlak gri tonlamalı fırça (191 byte); bu proje için byte byte yazıldı.'),
+  },
+  {
+    key: 'icc', name: 'ICC profile', category: 'images', match: iccMatch, parser: icc, sample: 'icc/sample.icc', exts: ['icc', 'icm'], mime: 'application/vnd.iccprofile',
+    summary: (t) => t('ICC colour profile: a 128-byte header with the profile size, version, device class, colour spaces, rendering intent, D50 illuminant and MD5 profile ID, then a tag table of signature, offset and size entries pointing to typed data elements such as mluc text, XYZ numbers and tone curves.', 'ICC renk profili: profil boyutunu, sürümü, aygıt sınıfını, renk uzaylarını, görüntü oluşturma amacını, D50 aydınlatıcısını ve MD5 profil kimliğini taşıyan 128 byte’lık başlık, ardından mluc metni, XYZ sayıları ve ton eğrileri gibi türlü veri öğelerini gösteren imza, ofset ve boyut girdilerinden oluşan etiket tablosu.'),
+    sampleNote: (t) => t('Sample: a version 4.4 sRGB display profile with ten tags, three of them sharing one parametric tone curve, and a valid MD5 profile ID, made byte by byte for this project (584 bytes).', 'Örnek: on etiketi olan, üçü tek bir parametrik ton eğrisini paylaşan ve geçerli MD5 profil kimliği taşıyan sürüm 4.4 sRGB ekran profili; bu proje için byte byte hazırlandı (584 byte).'),
+  },
+  {
+    key: 'nitf', name: 'NITF', category: 'images', match: nitfMatch, parser: nitf, sample: 'nitf/sample.ntf', exts: ['ntf', 'nitf', 'nsf'], mime: 'application/vnd.nitf',
+    summary: (t) => t('National Imagery Transmission Format 2.1 and its NATO twin NSIF 1.0: an ASCII file header of fixed-width fields with the version, complexity level, date, title and a 167-byte security block, then a table of segment lengths. Image, graphic, text and data extension segments follow, each a subheader of named ASCII fields and its data.', 'National Imagery Transmission Format 2.1 ve NATO karşılığı NSIF 1.0: sürümü, karmaşıklık düzeyini, tarihi, başlığı ve 167 byte’lık güvenlik bloğunu taşıyan sabit genişlikli alanlardan oluşan bir ASCII dosya başlığı, ardından bölüm uzunlukları tablosu. Sonra görüntü, grafik, metin ve veri uzantısı bölümleri gelir; her biri adlandırılmış ASCII alanlardan oluşan bir alt başlık ve verisidir.'),
+    sampleNote: (t) => t('Sample: an 8×8 8-bit greyscale image, uncompressed and UNCLASSIFIED, in a NITF 2.1 file with synthetic text only (907 bytes), written byte by byte for this project.', 'Örnek: yalnızca yapay metin taşıyan bir NITF 2.1 dosyasında sıkıştırmasız ve UNCLASSIFIED işaretli 8×8 boyutunda 8 bit gri görüntü (907 byte); bu proje için byte byte yazıldı.'),
+  },
+  {
+    key: 'pcx', name: 'PCX', category: 'images', match: pcxMatch, parser: pcx, sample: 'pcx/sample.pcx', exts: ['pcx', 'pcc'], mime: 'image/x-pcx',
+    summary: (t) => t('ZSoft PCX image: a 128-byte header with the version, RLE encoding, bit depth, image window, DPI, 16-colour EGA palette, plane count and bytes per line, then run-length encoded scan lines and, in 8-bit files, a 256-colour VGA palette after a 0x0C marker at the end.', 'ZSoft PCX görüntüsü: sürümü, RLE kodlamasını, bit derinliğini, görüntü penceresini, DPI’ı, 16 renkli EGA paletini, düzlem sayısını ve satır başına byte’ı taşıyan 128 byte’lık başlık, ardından run-length kodlu tarama satırları ve 8 bitlik dosyalarda sonda 0x0C işaretçisinden sonra 256 renkli VGA paleti.'),
+    sampleNote: (t) => t('Sample: a 16×8 8-bit paletted image with run and literal scan lines and the 256-colour VGA palette (993 bytes), written by Pillow for this project.', 'Örnek: tekrar ve düz tarama satırları ile 256 renkli VGA paleti olan 16×8, 8 bitlik paletli görüntü (993 byte); bu proje için Pillow ile yazıldı.'),
+  },
+  {
+    key: 'dcx', name: 'DCX', category: 'images', match: dcxMatch, parser: dcx, sample: 'dcx/sample.dcx', exts: ['dcx'], mime: 'image/x-dcx',
+    summary: (t) => t('Multi-page PCX (DCX): the 0x3ADE68B1 magic, a table of up to 1023 page offsets ended by a zero, then one complete PCX image per page, each with its 128-byte header, RLE scan lines and optional VGA palette.', 'Çok sayfalı PCX (DCX): 0x3ADE68B1 sihirli sayısı, sıfırla biten en fazla 1023 sayfa ofsetlik bir tablo, ardından her sayfa için 128 byte’lık başlığı, RLE tarama satırları ve isteğe bağlı VGA paletiyle eksiksiz bir PCX görüntüsü.'),
+    sampleNote: (t) => t('Sample: two 24-bit PCX pages, 4×2 and 3×3 pixels, behind a full 1024-slot page table (4 386 bytes), written by ImageMagick for this project.', 'Örnek: tam 1024 yuvalı sayfa tablosunun ardından 4×2 ve 3×3 piksellik iki 24 bitlik PCX sayfası (4 386 byte); bu proje için ImageMagick ile yazıldı.'),
+  },
+  {
+    key: 'pif', name: 'PIF', category: 'images', match: pifMatch, parser: pif, sample: 'pif/sample.pif', exts: ['pif'], mime: 'image/x-pif',
+    summary: (t) => t('Portable Image Format: the "PIF\\0" signature, a 12-byte file header with the file size and pixel data offset, a 16-byte information header with the image type, bits per pixel, size and compression, an optional colour table, then raw or run-length encoded pixels.', 'Portable Image Format: "PIF\\0" imzası, dosya boyutunu ve piksel verisi ofsetini taşıyan 12 byte’lık dosya başlığı, görüntü türünü, piksel başına biti, boyutu ve sıkıştırmayı taşıyan 16 byte’lık bilgi başlığı, isteğe bağlı renk tablosu, ardından ham ya da run-length kodlu pikseller.'),
+    sampleNote: (t) => t('Sample: an 8×4 indexed image with a 4-colour RGB888 table and five RLE packets (57 bytes), written byte by byte for this project.', 'Örnek: 4 renkli RGB888 tablolu ve beş RLE paketli 8×4 indeksli görüntü (57 byte); bu proje için byte byte yazıldı.'),
+  },
+  {
+    key: 'tim', name: 'PSX TIM', category: 'images', match: timMatch, parser: tim, sample: 'tim/sample.tim', exts: ['tim'], mime: 'image/x-sony-tim',
+    summary: (t) => t('PlayStation TIM texture: an 8-byte header with the 0x10 ID and the pixel mode flags, an optional CLUT block of 16-bit colours, and an image block placed at an X, Y position in the console\'s video memory.', 'PlayStation TIM dokusu: 0x10 kimliğini ve piksel modu bayraklarını taşıyan 8 byte’lık başlık, 16 bitlik renklerden oluşan isteğe bağlı bir CLUT bloğu ve konsolun video belleğinde bir X, Y konumuna yerleşen görüntü bloğu.'),
+    sampleNote: (t) => t('Sample: a 16×8 4-bit image with a 16-colour CLUT (128 bytes), written byte by byte for this project.', 'Örnek: 16 renkli CLUT’lu 16×8 boyutunda 4 bitlik görüntü (128 byte); bu proje için byte byte yazıldı.'),
+  },
+  {
+    key: 'wmf', name: 'WMF', category: 'images', match: wmfMatch, parser: wmf, sample: 'wmf/sample.wmf', exts: ['wmf'], mime: 'image/wmf',
+    summary: (t) => t('Windows Metafile: an optional 22-byte Aldus placeable header with the bounding box, units per inch and an XOR checksum, an 18-byte META_HEADER, then GDI drawing records, each a size in 16-bit words and a function number, up to META_EOF.', 'Windows Metafile: sınır kutusu, inç başına birim ve XOR sağlaması taşıyan isteğe bağlı 22 byte’lık Aldus yerleştirilebilir başlığı, 18 byte’lık META_HEADER, ardından META_EOF’a kadar her biri 16 bitlik sözcük cinsinden bir boyut ve bir işlev numarası taşıyan GDI çizim kayıtları.'),
+    sampleNote: (t) => t('Sample: a placeable metafile that draws a rectangle, an ellipse, a line and the text “File Anatomy” with one pen and one brush (216 bytes), written byte by byte for this project.', 'Örnek: bir kalem ve bir fırçayla dikdörtgen, elips, çizgi ve “File Anatomy” metnini çizen yerleştirilebilir metafile (216 byte); bu proje için byte byte yazıldı.'),
+  },
+  {
+    key: 'xwd', name: 'XWD', category: 'images', match: xwdMatch, parser: xwd, sample: 'xwd/sample.xwd', exts: ['xwd'], mime: 'image/x-xwindowdump',
+    summary: (t) => t('X Window Dump: a big-endian header of 25 32-bit fields with the pixmap format, depth, size, byte order and visual class, then the window name, 12-byte colour map entries and the pixels as scan lines or bit planes.', 'X Window Dump: pixmap biçimini, derinliği, boyutu, byte sırasını ve görsel sınıfını taşıyan 25 adet 32 bitlik alandan oluşan big-endian başlık, ardından pencere adı, 12 byte’lık palet girdileri ve tarama satırları ya da bit düzlemleri olarak pikseller.'),
+    sampleNote: (t) => t('Sample: an 8×4 8-bit PseudoColor dump of a window named "File Anatomy" with a 4-entry colour map (193 bytes), written byte by byte for this project.', 'Örnek: 4 girdilik paleti olan, "File Anatomy" adlı bir pencerenin 8×4 boyutlu 8 bit PseudoColor dökümü (193 byte); bu proje için byte byte yazıldı.'),
   },
   {
     key: 'avi', name: 'AVI', category: 'video', match: aviMatch, parser: avi, sample: 'avi/sample.avi', exts: ['avi'], mime: 'video/x-msvideo',

@@ -11,8 +11,8 @@ import { loadPosts } from '../src/site/blog';
 import { dictionary, entriesFor } from '../src/site/dict';
 import { pathOf, SITE } from '../src/site/paths';
 
-/** No signature dictionary entry: SVG and OBJ are text, TGA has only a sanity-checked header; gr2 has 16-byte signatures the dictionary does not list yet. */
-const NO_MAGIC = ['svg', 'tga', 'obj', 'gr2'];
+/** No signature dictionary entry: SVG and OBJ are text, TGA has only a sanity-checked header; gr2 has 16-byte signatures the dictionary does not list yet; PCX starts with the single byte 0A, too weak for a signature, and is told by its header fields. */
+const NO_MAGIC = ['svg', 'tga', 'obj', 'gr2', 'pcx'];
 const FAQ_MIN = 4;
 const DESC = [100, 160];
 

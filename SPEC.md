@@ -168,6 +168,186 @@ Limits:
 - At most 1 000 iloc and ipma entries are decoded.
 - The AV1 bitstream itself is not decoded.
 
+### DICOM
+
+Specification: [DICOM PS3.10 Media Storage and File Format, chapter 7](https://dicom.nema.org/medical/dicom/current/output/html/part10.html#chapter_7), [PS3.5 Data Structures and Encoding, sections 7 and A.4](https://dicom.nema.org/medical/dicom/current/output/html/part05.html#chapter_7), [PS3.6 Data Dictionary](https://dicom.nema.org/medical/dicom/current/output/html/part06.html)
+
+Mapped structures:
+- 128-byte preamble and the `DICM` prefix
+- File Meta Information (group 0002, always explicit VR little endian): group length, version, SOP class and instance UIDs, transfer syntax UID, implementation class UID and version name
+- Every data element as its own group named by tag and attribute name: tag, VR, reserved bytes, 16- or 32-bit length, value (strings trimmed, UIDs named, numbers with units, short binaries as hex)
+- Data sets in explicit VR little endian, implicit VR little endian and explicit VR big endian, chosen by the transfer syntax
+- Sequences (SQ, and UN of undefined length) with defined or undefined length: items, item delimiters and sequence delimiters, nested elements marked with `>`
+- Pixel Data (7FE0,0010) with its size from Rows, Columns and Bits Allocated; encapsulated pixel data as the Basic Offset Table and one field per compressed fragment
+
+Limits:
+- Only a curated set of common attributes is named; other tags show as unknown or private attributes, and their VR is UN in implicit VR files.
+- A deflated data set (1.2.840.10008.1.2.1.99) is one field; it is not inflated.
+- Files without the preamble and `DICM` (bare data sets) are not recognised.
+- At most 5 000 elements are mapped one by one, and sequences nested deeper than 8 levels are one field.
+
+### TIFF
+
+Specification: [TIFF Revision 6.0](https://www.itu.int/itudoc/itu-t/com16/tiff-fx/docs/tiff6.pdf), [Exif 2.32 (CIPA DC-008)](https://www.cipa.jp/std/documents/e/DC-008-Translation-2019-E.pdf), [TIFF at the Library of Congress](https://www.loc.gov/preservation/digital/formats/fdd/fdd000022.shtml)
+
+Mapped structures:
+- 8-byte header: byte order (`II` little-endian or `MM` big-endian), the number 42, IFD0 offset
+- A raw Exif blob: the `Exif\0\0` identifier, then the same TIFF structure with offsets counted from its header
+- Every IFD: entry count, each 12-byte entry as tag (named from baseline TIFF, Exif, GPS and Interoperability tables), type, count and inline value or value offset, then the next IFD offset
+- Out-of-line values (strings, rationals, arrays) with decoded values and units (px, bit, s, f-number, mm, compression and colour model names)
+- IFD chain (IFD0, IFD1, …), Exif IFD (0x8769), GPS IFD (0x8825), Interoperability IFD (0xA005) and SubIFDs (0x014A)
+- Pixel data: one field per strip (StripOffsets/StripByteCounts) or tile (TileOffsets/TileByteCounts); an IFD1 JPEG thumbnail
+- NewSubfileType bits (reduced resolution, page, transparency mask)
+- Word-alignment padding and bytes no offset points at
+
+Limits:
+- BigTIFF (43, 8-byte offsets) is not supported.
+- At most 64 IFDs, 4096 entries per IFD, 16 SubIFDs and 50 000 strips or tiles per IFD are mapped.
+- Pixel data is not decompressed, and maker notes are shown as one value.
+
+### GIMP brush
+
+Specification: [GIMP brush file format (devel-docs/gbr.txt)](https://gitlab.gnome.org/GNOME/gimp/-/blob/master/devel-docs/gbr.txt), GIMP project; [GIMP manual: Brushes](https://docs.gimp.org/en/gimp-concepts-brushes.html)
+
+Mapped structures:
+- Header, all big-endian 32-bit: header size, version, width, height, bytes per pixel (1 greyscale, 4 RGBA)
+- Version 2: `GIMP` magic at offset 20 and spacing (percent of the brush size)
+- Brush name: zero-terminated UTF-8 text up to the header size
+- Pixel data: width × height × bytes per pixel, row by row from the top, as one field
+- Bytes after the last pixel as trailing data
+
+Limits:
+- Version 1 brushes have no magic; they are recognised only when the header is consistent with the file size.
+- Animated brushes (.gih) and the 16-bit version 3 variant are not mapped.
+- Pixels are not decoded into an image.
+
+### ICC profile
+
+Specification: [ICC.1:2022, Image technology colour management, profile version 4.4](https://www.color.org/specification/ICC.1-2022-05.pdf), [ICC.1:2001-04, profile version 2.4](https://www.color.org/ICC_Minor_Revision_for_Web.pdf), [ICC specifications index](https://www.color.org/icc_specs2.xalter)
+
+Mapped structures:
+- 128-byte header: profile size, preferred CMM, version, device class, colour space, PCS, creation date, `acsp` signature, platform, flags (embedded, not independent), manufacturer, model, device attributes (transparency, matte, negative, black and white), rendering intent, PCS illuminant, creator, profile ID (MD5 checked), reserved bytes
+- Tag table: tag count and 12-byte entries (signature, offset, size); offsets past the end are flagged, entries that share one data element are noted
+- Tag data, one group per element (shared elements once, named after every tag that uses them): type signature and reserved bytes, then XYZType values, curveType (identity, gamma, sample table), parametricCurveType (function type, parameters), multiLocalizedUnicodeType (name records, UTF-16 text), version 2 textDescriptionType (ASCII, Unicode and ScriptCode parts), textType, s15Fixed16ArrayType, signatureType, dateTimeType
+- Zero padding that aligns tag data to 4 bytes, unreferenced bytes inside the profile, and appended data past the declared profile size
+
+Limits:
+- At most 1 000 tag table entries are mapped one by one; the rest are one field.
+- lut8, lut16, lutAToB, lutBToA, measurement, viewing conditions, named colour and other types are one field after their type signature.
+- The profile ID is checked for profiles up to 8 MiB.
+
+### NITF
+
+Spec: [Joint BIIF Profile JBP-2024.1 (NSG Standards Registry), the current definition of NITF 2.1](https://nsgreg.nga.mil/doc/view?i=5582), [MIL-STD-2500C, NITF version 2.1 (EverySpec copy)](https://everyspec.com/MIL-STD/MIL-STD-2000-2999/MIL-STD-2500C_2997/), [NITF Extensions compendium STDI-0002](https://nsgreg.nga.mil/doc/view?i=5584)
+
+Maps:
+- File header: profile and version (`NITF02.10` or `NSIF01.00`), complexity level, `BF01` standard type, originating station, date, title
+- The 167-byte security block (classification, system, codewords, handling, release, declassification and downgrade, authority, control number), copy numbers, encryption
+- Originator: binary background colour, name, phone
+- Segment table: file and header lengths, then for images, graphics, reserved, text, DES and RES segments the count and each subheader and data length; user-defined and extended header data
+- Image subheader: identifiers, date, target, security, source, rows, columns, pixel type, representation, category, bits per pixel, justification, coordinate system and 60-byte geolocation, comments, compression and rate, bands (representation, subcategory, filter, lookup tables), mode, blocking, display and attachment levels, location, magnification, user-defined and extended data
+- Image data as one region, summarised as columns × rows × bands × bits
+- Graphic, text, DES and RES subheaders with their fixed fields; text shown as text, other data as one region each
+- Bytes past the file length (FL) as trailing data
+
+Limits:
+- NITF 2.0 (`NITF02.00`), with its different security layout, is not recognised.
+- TREs inside user-defined and extended data are one region; they are not split into tags.
+- Image blocks, block masks and compressed streams (JPEG, JPEG 2000, VQ) are not decoded.
+
+### PCX
+
+Spec: [ZSoft PCX File Format Technical Reference Manual](https://web.archive.org/web/20100206055706/http://www.qzx.com/pc-gpe/pcx.txt), [Encyclopedia of Graphics File Formats: PCX](https://www.fileformat.info/format/pcx/egff.htm)
+
+Maps:
+- 128-byte header: manufacturer 0x0A, version (PC Paintbrush 2.5 to 3.0), encoding, bits per pixel, image window Xmin/Ymin/Xmax/Ymax (width and height derived), horizontal and vertical DPI, 16-colour EGA palette (marked used or not used at this depth), reserved byte, colour planes, bytes per line, palette info, screen size, filler
+- Image data: one field per scan line (all planes of the row) with its encoded size, decoded size and the count of RLE runs and literal bytes; runs that cross into the next line are carried over
+- Uncompressed scan lines when the encoding is 0
+- VGA palette: the 0x0C marker and 256 RGB entries in the last 769 bytes of 8-bit, one-plane files
+- Bytes between the last scan line and the palette; bytes after the image when there is no palette, as trailing data
+
+Limits:
+- PCX has a one-byte signature; files are recognised only when the header is consistent (version, encoding, depth, planes, window, bytes per line).
+- At most 2 000 scan lines are mapped one by one; the rest are one field.
+- Pixels are not decoded to colours; DCX multi-page containers are a separate format.
+
+### DCX
+
+Spec: [ZSoft PCX technical reference (DCX section, Encyclopedia of Graphics File Formats copy)](https://www.fileformat.info/format/pcx/egff.htm), [Library of Congress: PCX format description](https://www.loc.gov/preservation/digital/formats/fdd/fdd000585.shtml)
+
+Maps:
+- Magic 0x3ADE68B1, stored little-endian (B1 68 DE 3A)
+- Page table: one 32-bit offset per page in page order, the zero that ends it, and the unused zero slots when the writer reserved all 1024
+- Pages: each mapped by the PCX parser at its offset (128-byte header, RLE scan lines, VGA palette), running to the next page in file order or the end of the file
+- Bytes before the first page that no entry points to
+
+Limits:
+- At most 1023 page offsets are read; offsets past the end of the file or inside the table are flagged and skipped.
+- Pages sharing an offset are mapped once; only the last page can be cut short or carry trailing data.
+
+### PIF
+
+Specification: [PIF Format Specification](https://github.com/gfcwfzkm/PIF-Image-Format/tree/main/Specification) (PDF and spreadsheet), [PIF-Image-Format repository](https://github.com/gfcwfzkm/PIF-Image-Format) with its C decoder and Python library
+
+Mapped structures:
+- 12-byte file header: `PIF\0` signature, file size, pixel data offset
+- 16-byte information header: image type (eight 16-bit codes), bits per pixel, width, height, image size, colour table size in bytes (with the colour count for indexed types), compression (0 or `0x7DDE` RLE)
+- Colour table at `0x1C` (RGB888, RGB565 or RGB332 entries) and any unused bytes before the pixel data offset
+- Pixel data: one field when raw, one field per RLE packet (signed count byte, then one pixel or that many raw pixels)
+- Bytes after the image data as trailing data
+
+Limits:
+- At most 2 000 RLE packets are mapped one by one; the rest are one field.
+- Pixels and colour table entries are not decoded into colours.
+- The 4-byte magic is short, so the format is not carved out of other files.
+
+### PSX TIM
+
+Specification: Sony PlayStation TIM image format, as documented in [psx-spx: CDROM File Formats, TIM](https://psx-spx.consoledev.net/cdromfileformats/)
+
+Mapped structures:
+- 8-byte header: ID 0x10 (with version 0), flags (pixel mode in bits 0-2: 4-bit, 8-bit, 16-bit, 24-bit, mixed; CLUT flag in bit 3)
+- CLUT block when bit 3 is set: block length, VRAM X and Y, colours per CLUT, CLUT count, 16-bit colour entries
+- Image block: block length, VRAM X and Y, width in 16-bit units (with the pixel width for the mode), height, pixel data
+- Bytes after the image block as trailing data
+
+Limits:
+- Colours and pixels are not decoded one by one; the CLUT entries and pixels are one field each.
+- Mixed mode (4) is shown with its width in 16-bit units only.
+
+### WMF
+
+Specification: [[MS-WMF]: Windows Metafile Format](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-wmf/4813e7fd-52d0-4f42-965f-228c8b7488d2) (Microsoft Open Specifications); the placeable header is section 2.3.2.3, META_PLACEABLE
+
+Mapped structures:
+- Aldus placeable header (22 bytes, optional): key `0x9AC6CDD7`, handle, bounding box, units per inch, reserved, checksum (XOR of the first ten 16-bit words, verified)
+- META_HEADER (18 bytes): type (memory or disk), header size, version (0x0100 or 0x0300), file size in words (checked against the file), object count, largest record, members
+- Records, one group each, named by function (META_SETWINDOWORG, META_CREATEPENINDIRECT, META_RECTANGLE, ... META_EOF): size in words and function number
+- Decoded parameters: window and viewport origin and extent, MOVETO/LINETO, rectangle, ellipse, round rectangle and clip rectangles, map and background mode, colours (ColorRef), object indexes, pen style (style, end cap and join bits), pen width, brush style, polygon and polyline points, TEXTOUT text and position, STRETCHDIB raster operation, source and destination and its embedded DIB (header, colour table, pixels)
+- Bytes after META_EOF as trailing data
+
+Limits:
+- Other records keep their parameters as one field.
+- At most 5 000 records are mapped one by one; the rest up to META_EOF are one field.
+- Fonts (CREATEFONTINDIRECT), regions, palettes and ESCAPE payloads are not decoded.
+- A record size below 3 words stops the walk; the rest is one field.
+
+### XWD
+
+Specification: [X11 XWDFile.h (XWD_FILE_VERSION 7)](https://gitlab.freedesktop.org/xorg/proto/xorgproto/-/blob/master/include/X11/XWDFile.h), X.Org; [xwd(1) manual](https://www.x.org/releases/current/doc/man/man1/xwd.1.xhtml); [Xlib image formats (XImage)](https://www.x.org/releases/current/doc/libX11/libX11/libX11.html#Transferring_Images_between_Client_and_Server)
+
+Mapped structures:
+- 100-byte big-endian header of 25 32-bit fields: header size, file version (7), pixmap format, depth, width, height, x offset, byte order, bitmap unit, bit order and pad, bits per pixel, bytes per line, visual class, red/green/blue masks, bits per RGB, colour map entries, number of colours, window width, height, x, y and border width
+- Window name: header size − 100 bytes, zero-terminated
+- Colour map: number of colours × 12-byte entries (pixel value, 16-bit red, green, blue, DoRed/DoGreen/DoBlue flags, padding)
+- Pixel data: one field per scan line (ZPixmap, XYBitmap) or per bit plane (XYPixmap)
+- Bytes after the pixel data as trailing data
+
+Limits:
+- XWD has no magic text; files are recognised by version 7 at offset 4 and a header whose enumerated fields are in range. Headers written little-endian are accepted too.
+- At most 1 024 colour map entries and 2 000 scan lines or bit planes are mapped one by one; the rest are one field each.
+- X10 dumps (version 6) are not parsed; pixels are not decoded into colours.
+
 ## Audio
 
 ### WAV

@@ -1,0 +1,14 @@
+[
+  { "id": "sample", "file": "sample.wmf", "en": "Placeable + drawing records", "tr": "Yerleştirilebilir + çizim kayıtları",
+    "note_en": "A 22-byte placeable header, the 18-byte META_HEADER, then a pen, a brush, a rectangle, an ellipse, a line, a TEXTOUT and META_EOF.",
+    "note_tr": "22 byte’lık yerleştirilebilir başlık, 18 byte’lık META_HEADER, ardından bir kalem, bir fırça, dikdörtgen, elips, çizgi, TEXTOUT ve META_EOF." },
+  { "id": "plain", "file": "presets/plain.wmf", "en": "No placeable header", "tr": "Yerleştirilebilir başlıksız",
+    "note_en": "The file starts with META_HEADER itself (01 00 09 00), version 0x0100, and draws one dashed rectangle. 70 bytes.",
+    "note_tr": "Dosya doğrudan META_HEADER ile başlar (01 00 09 00), sürüm 0x0100, ve kesikli tek bir dikdörtgen çizer. 70 byte." },
+  { "id": "shapes", "file": "presets/shapes.wmf", "en": "Polygon, polyline, round rectangle", "tr": "Çokgen, çoklu çizgi, yuvarlak dikdörtgen",
+    "note_en": "META_POLYGON and META_POLYLINE carry a point count and X, Y pairs; the pen style 0x0201 sets bits for a dash and flat end caps.",
+    "note_tr": "META_POLYGON ve META_POLYLINE bir nokta sayısı ve X, Y çiftleri taşır; 0x0201 kalem stili kesikli çizgi ve düz uç bitlerini açar." },
+  { "id": "dib", "file": "presets/dib.wmf", "en": "Embedded bitmap (STRETCHDIB)", "tr": "Gömülü bit eşlem (STRETCHDIB)",
+    "note_en": "A META_STRETCHDIB record with raster operation SRCCOPY and a 2×2 24-bit DIB: a 40-byte BITMAPINFOHEADER and 16 bytes of pixel rows.",
+    "note_tr": "SRCCOPY raster işlemli bir META_STRETCHDIB kaydı ve 2×2 24 bit bir DIB: 40 byte’lık BITMAPINFOHEADER ve 16 byte piksel satırı." }
+]

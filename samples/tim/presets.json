@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "sample.tim", "en": "4-bit with a CLUT", "tr": "CLUT’lu 4 bit" },
+  { "id": "8bit", "file": "presets/8bit.tim", "en": "8-bit with a 256-colour CLUT", "tr": "256 renkli CLUT’lu 8 bit",
+    "note_en": "Flags 0x09: pixel mode 1 and the CLUT bit. The CLUT block holds 256 colours of 2 bytes; each image unit holds two 1-byte indexes.",
+    "note_tr": "Bayraklar 0x09: piksel modu 1 ve CLUT biti. CLUT bloğu 2 byte’lık 256 renk taşır; her görüntü birimi 1 byte’lık iki dizin tutar." },
+  { "id": "16bit", "file": "presets/16bit.tim", "en": "16-bit direct colour", "tr": "16 bit doğrudan renk",
+    "note_en": "Flags 0x02: no CLUT block, so the image block follows the header. Each pixel is one 16-bit colour; one has the STP bit set.",
+    "note_tr": "Bayraklar 0x02: CLUT bloğu yok, görüntü bloğu başlığın hemen ardından gelir. Her piksel 16 bitlik bir renktir; birinde STP biti açık." },
+  { "id": "24bit", "file": "presets/24bit.tim", "en": "24-bit", "tr": "24 bit",
+    "note_en": "Flags 0x03: 3 bytes per pixel, so a 4-pixel row is 6 units of 16 bits in the width field.",
+    "note_tr": "Bayraklar 0x03: piksel başına 3 byte; bu yüzden 4 piksellik bir satır genişlik alanında 16 bitlik 6 birimdir." }
+]

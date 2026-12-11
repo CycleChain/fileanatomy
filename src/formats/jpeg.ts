@@ -54,8 +54,8 @@ const markerDesc = (m: number, t: T) => {
   );
 };
 
-const TIFF_TYPES: Record<number, [string, number]> = { 1: ['BYTE', 1], 2: ['ASCII', 1], 3: ['SHORT', 2], 4: ['LONG', 4], 5: ['RATIONAL', 8], 6: ['SBYTE', 1], 7: ['UNDEFINED', 1], 8: ['SSHORT', 2], 9: ['SLONG', 4], 10: ['SRATIONAL', 8], 11: ['FLOAT', 4], 12: ['DOUBLE', 8] };
-const TAGS: Record<number, string> = {
+export const TIFF_TYPES: Record<number, [string, number]> = { 1: ['BYTE', 1], 2: ['ASCII', 1], 3: ['SHORT', 2], 4: ['LONG', 4], 5: ['RATIONAL', 8], 6: ['SBYTE', 1], 7: ['UNDEFINED', 1], 8: ['SSHORT', 2], 9: ['SLONG', 4], 10: ['SRATIONAL', 8], 11: ['FLOAT', 4], 12: ['DOUBLE', 8] };
+export const TAGS: Record<number, string> = {
   0x010e: 'ImageDescription', 0x010f: 'Make', 0x0110: 'Model', 0x0112: 'Orientation', 0x011a: 'XResolution', 0x011b: 'YResolution', 0x0128: 'ResolutionUnit',
   0x0131: 'Software', 0x0132: 'DateTime', 0x013b: 'Artist', 0x0201: 'JPEGInterchangeFormat', 0x0202: 'JPEGInterchangeFormatLength', 0x0213: 'YCbCrPositioning',
   0x8298: 'Copyright', 0x829a: 'ExposureTime', 0x829d: 'FNumber', 0x8769: 'ExifIFDPointer', 0x8825: 'GPSInfoIFDPointer', 0x8827: 'ISOSpeedRatings',
@@ -65,7 +65,7 @@ const TAGS: Record<number, string> = {
 const POINTERS: Record<number, string> = { 0x8769: 'Exif IFD', 0x8825: 'GPS IFD', 0xa005: 'Interop IFD' };
 
 /** Decodes the first few values of a TIFF entry; o..o+size is already bounds-checked. */
-function tiffValue(b: Uint8Array, R: Reader, type: number, count: number, o: number) {
+export function tiffValue(b: Uint8Array, R: Reader, type: number, count: number, o: number) {
   if (type === 2) return R.str(o, Math.min(count, 160)).replace(/\0+$/, '');
   const n = Math.min(count, 8);
   if (type === 7) {

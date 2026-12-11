@@ -1,0 +1,15 @@
+[
+  { "id": "sample", "file": "sample.pif", "en": "Indexed RGB888 + RLE", "tr": "İndeksli RGB888 + RLE" },
+  { "id": "rgb888", "file": "presets/rgb888.pif", "en": "Raw RGB888", "tr": "Ham RGB888",
+    "note_en": "Image type 0x433C, 24 bits per pixel, no compression: 4×2 pixels of 3 bytes right after the 28-byte headers.",
+    "note_tr": "Görüntü türü 0x433C, piksel başına 24 bit, sıkıştırma yok: 28 byte’lık başlıkların hemen ardından 3 byte’lık 4×2 piksel." },
+  { "id": "rgb565-rle", "file": "presets/rgb565-rle.pif", "en": "RLE RGB565", "tr": "RLE RGB565",
+    "note_en": "Image type 0xE5C5 with compression 0x7DDE: three packets, a run of 8, two raw pixels and a run of 6, each pixel 2 bytes.",
+    "note_tr": "Sıkıştırması 0x7DDE olan görüntü türü 0xE5C5: üç paket, 8’lik bir tekrar, iki ham piksel ve 6’lık bir tekrar; her piksel 2 byte." },
+  { "id": "bw", "file": "presets/bw.pif", "en": "Black and white", "tr": "Siyah beyaz",
+    "note_en": "Image type 0x7DAA at 1 bit per pixel: 16×4 pixels packed eight to a byte, least significant bit first.",
+    "note_tr": "Piksel başına 1 bitle görüntü türü 0x7DAA: 16×4 piksel, en düşük bitten başlayarak byte başına sekiz piksel." },
+  { "id": "rgb16c", "file": "presets/rgb16c.pif", "en": "16 fixed colours", "tr": "16 sabit renk",
+    "note_en": "Image type 0xB895 at 4 bits per pixel: two pixels per byte, low nibble first, from the fixed Windows/IBM palette.",
+    "note_tr": "Piksel başına 4 bitle görüntü türü 0xB895: byte başına iki piksel, önce alt dörtlü; renkler sabit Windows/IBM paletinden." }
+]

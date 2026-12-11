@@ -11,7 +11,7 @@ Built by [CycleChain](https://github.com/CycleChain). Site: [fileanatomy.com](ht
 Early preview, with hand-written parsers for 21 formats.
 
 <details>
-<summary><b>Supported formats (47)</b></summary>
+<summary><b>Supported formats (58)</b></summary>
 
 | Format | Category | What is mapped |
 |---|---|---|
@@ -25,6 +25,17 @@ Early preview, with hand-written parsers for 21 formats.
 | [TGA](SPEC.md#tga) | Images | Header, image ID, colour map, raw pixels or RLE packets, TGA 2.0 extension area and footer. |
 | [DDS](SPEC.md#dds) | Images | Header, pixel format (FourCC, masks), caps, DX10 header with DXGI format, every mip level of every face and array slice. |
 | [AVIF](SPEC.md#avif) | Images | ftyp brands, meta (pitm, iloc extents, infe items, ispe, pixi, av1C, colr, ipma), mdat with the AV1 image. |
+| [DICOM](SPEC.md#dicom) | Images | Preamble, DICM prefix, File Meta Information, every data element (tag, VR, length, value) in explicit or implicit VR, sequences with undefined lengths, Pixel Data and encapsulated fragments. |
+| [TIFF](SPEC.md#tiff) | Images | Byte order and 42, the IFD chain with named baseline, Exif and GPS tags, out-of-line values, pixel strips or tiles; raw Exif blobs too. |
+| [GIMP brush](SPEC.md#gimp-brush) | Images | Big-endian header, GIMP magic and spacing (version 2), UTF-8 brush name, greyscale or RGBA pixels, trailing data. |
+| [ICC profile](SPEC.md#icc-profile) | Images | Colour profile: 128-byte header (version, device class, colour spaces, rendering intent, MD5 profile ID), tag table, typed tag data (mluc, desc, text, XYZ, curv, para, sf32), shared elements. |
+| [NITF](SPEC.md#nitf) | Images | ASCII file header, security block, segment length table, image subheader fields, pixel data, text and DES segments. |
+| [PCX](SPEC.md#pcx) | Images | 128-byte header with EGA palette, RLE scan lines, 256-colour VGA palette at the end. |
+| [DCX](SPEC.md#dcx) | Images | Magic, page offset table ended by zero, one full PCX image per page. |
+| [PIF](SPEC.md#pif) | Images | File header, information header, optional colour table, raw pixels or RLE packets, trailing data. |
+| [PSX TIM](SPEC.md#psx-tim) | Images | Header with pixel mode flags, optional CLUT block of 16-bit colours, image block with its VRAM position and pixels. |
+| [WMF](SPEC.md#wmf) | Images | Windows Metafile: optional Aldus placeable header with a checked checksum, META_HEADER, then GDI records named by function, with pens, brushes, shapes, text and embedded DIBs decoded. |
+| [XWD](SPEC.md#xwd) | Images | Big-endian header, window name, colour map with DoRed/DoGreen/DoBlue flags, scan lines or XYPixmap bit planes, trailing data. |
 | [WAV](SPEC.md#wav) | Audio | Uncompressed audio in a RIFF container: a fmt chunk describing the samples, then a data chunk, plus optional metadata chunks. |
 | [FLAC](SPEC.md#flac) | Audio | Lossless audio: metadata blocks (STREAMINFO, tags, seek table) followed by frames, each with a CRC-8 header and a CRC-16 trailer. |
 | [MP3](SPEC.md#mp3) | Audio | MPEG audio: an ID3v2 tag with text frames, then self-contained frames, each starting with a 4-byte sync header, and an optional ID3v1 tag at the end. |

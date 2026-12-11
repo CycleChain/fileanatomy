@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "sample.dcx", "en": "Two pages, full table", "tr": "İki sayfa, tam tablo" },
+  { "id": "compact", "file": "presets/compact.dcx", "en": "Three pages, short table", "tr": "Üç sayfa, kısa tablo",
+    "note_en": "The table holds only three offsets and the ending 0, so the first page starts at byte 0x14 instead of 0x1004. Pages: one 1-bit image, then two 24-bit images stored as three 8-bit planes.",
+    "note_tr": "Tablo yalnızca üç ofset ve bitiren 0’ı tutar; bu yüzden ilk sayfa 0x1004 yerine 0x14. byte’ta başlar. Sayfalar: bir 1 bitlik görüntü, ardından üç 8 bitlik düzlem olarak saklanan iki 24 bitlik görüntü." },
+  { "id": "single", "file": "presets/single.dcx", "en": "One paletted page", "tr": "Tek paletli sayfa",
+    "note_en": "One 4×4 page with 8 bits per pixel: its PCX ends with the 0x0C marker and a 768-byte VGA palette.",
+    "note_tr": "Piksel başına 8 bitlik tek 4×4 sayfa: PCX’i 0x0C işareti ve 768 byte’lık VGA paletiyle biter." },
+  { "id": "reordered", "file": "presets/reordered.dcx", "en": "Pages out of table order", "tr": "Tablo sırası dışında sayfalar",
+    "note_en": "Page 1 offset points to 0x9C and page 2 to 0x10: the table, not the layout, gives the page order.",
+    "note_tr": "Sayfa 1 ofseti 0x9C’yi, sayfa 2 ofseti 0x10’u gösterir: sayfa sırasını yerleşim değil tablo belirler." }
+]

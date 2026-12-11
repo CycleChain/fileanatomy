@@ -72,7 +72,7 @@ export const TERMS: Term[] = [
     def: (t) => t(
       'A FourCC is a four-byte code made of printable ASCII letters that names a chunk, box or codec, such as 49 48 44 52 (“IHDR”) in PNG or 66 74 79 70 (“ftyp”) in MP4. It is cheap to compare as one 32-bit integer and still readable in a hex dump.',
       'FourCC, bir bloğu, kutuyu ya da codec’i adlandıran, yazdırılabilir ASCII harflerden oluşan dört byte’lık bir koddur; PNG’deki 49 48 44 52 (“IHDR”) ya da MP4’teki 66 74 79 70 (“ftyp”) gibi. Tek bir 32 bit tamsayı olarak ucuzca karşılaştırılır ve hex dökümünde okunabilir kalır.'),
-    uses: [{ f: /^(Chunk type|Chunk ID|Box type|FourCC|Form type|List type|Sub-chunk ID|Handler type|Block code|Stream type|Handler)$/ }],
+    uses: [{ f: /^(Chunk type|Chunk ID|Box type|FourCC|Form type|List type|Sub-chunk ID|Handler type|Block code|Stream type|Handler)$/ }, { k: 'icc', f: /^(Tag signature|Type signature|Device class|Colour space|Profile connection space)$/ }],
   },
   {
     slug: 'chunk', name: (t) => t('Chunk', 'Blok (chunk)'), also: ['block', 'segment'], see: ['fourcc', 'tlv', 'riff', 'box'],
@@ -107,7 +107,7 @@ export const TERMS: Term[] = [
     def: (t) => t(
       'TLV (type-length-value) is the pattern of writing each item as a type tag, then its length, then the value, so readers can skip what they do not understand. ASN.1 DER certificates are TLV all the way down: 30 82 03 1E opens a SEQUENCE of 0x31E bytes.',
       'TLV (tür-uzunluk-değer), her öğeyi önce bir tür etiketi, sonra uzunluğu, sonra değeri olarak yazma düzenidir; okuyucu anlamadığını atlayabilir. ASN.1 DER sertifikaları baştan sona TLV’dir: 30 82 03 1E, 0x31E byte’lık bir SEQUENCE açar.'),
-    uses: [{ k: 'x509', f: /^(Certificate|TBSCertificate|Validity|SubjectPublicKeyInfo|Extension list)$/ }, { k: 'max3ds', f: /^Chunk (ID|length)$/ }],
+    uses: [{ k: 'x509', f: /^(Certificate|TBSCertificate|Validity|SubjectPublicKeyInfo|Extension list)$/ }, { k: 'max3ds', f: /^Chunk (ID|length)$/ }, { k: 'dicom', f: /^(Tag|VR|Length|Value)$/ }],
   },
   {
     slug: 'asn1-der', name: () => 'ASN.1 DER', also: ['DER', 'ASN.1', 'BER'], see: ['tlv'],
@@ -226,7 +226,7 @@ export const TERMS: Term[] = [
     def: (t) => t(
       'An offset table is a list of positions inside the file where other structures start, so a reader can jump straight to them instead of scanning. SQLite pages hold a cell pointer array, ICO files list each image’s data offset and ZIP’s central directory gives each entry’s local header offset.',
       'Ofset tablosu, dosyanın içinde başka yapıların başladığı konumların listesidir; okuyucu taramak yerine doğrudan oraya atlayabilir. SQLite sayfaları bir hücre işaretçi dizisi taşır, ICO dosyaları her görüntünün veri ofsetini listeler ve ZIP’in merkezi dizini her kaydın yerel başlık ofsetini verir.'),
-    uses: [{ f: /^(Cell pointer array|Image data offset|Local header offset|Pixel data offset|Central directory offset|xref offset|Data offset|Sections offset)$/ }],
+    uses: [{ f: /^(Cell pointer array|Image data offset|Local header offset|Pixel data offset|Central directory offset|xref offset|Data offset|Sections offset)$/ }, { k: 'dcx', f: /^Page \d+ offset$/ }, { k: 'icc', f: /^Tag data offset$/ }],
   },
   {
     slug: 'central-directory', name: (t) => t('Central directory (ZIP)', 'Merkezi dizin (ZIP)'), also: ['EOCD', 'end of central directory'], see: ['local-file-header', 'offset-table'],
@@ -275,14 +275,14 @@ export const TERMS: Term[] = [
     def: (t) => t(
       'Exif is camera metadata stored in a JPEG APP1 segment (FF E1) that starts with 45 78 69 66 00 00 (“Exif\\0\\0”) followed by a small TIFF structure: a byte order mark (49 49 or 4D 4D), the number 42 and IFDs of tags such as camera model, date and GPS position.',
       'Exif, bir JPEG APP1 segmentinde (FF E1) saklanan kamera meta verisidir; 45 78 69 66 00 00 (“Exif\\0\\0”) ile başlar ve küçük bir TIFF yapısı izler: bir byte sırası işareti (49 49 ya da 4D 4D), 42 sayısı ve kamera modeli, tarih ve GPS konumu gibi etiketlerin IFD’leri.'),
-    uses: [{ k: 'jpeg', g: /Exif/ }],
+    uses: [{ k: 'jpeg', g: /Exif/ }, { k: 'tiff', g: /^Exif IFD$/ }],
   },
   {
     slug: 'ifd', name: (t) => t('IFD (image file directory)', 'IFD (görüntü dosyası dizini)'), also: ['TIFF IFD', 'tag directory'], see: ['exif', 'offset-table'],
     def: (t) => t(
       'An IFD is a TIFF table of 12-byte tag entries (tag ID, type, count, value or offset) followed by the offset of the next IFD, or 00 00 00 00 at the end. Exif metadata in JPEG files uses the same structure.',
       'IFD, 12 byte’lık etiket kayıtlarından (etiket kimliği, tür, sayı, değer ya da ofset) oluşan bir TIFF tablosudur; ardından sonraki IFD’nin ofseti ya da sonda 00 00 00 00 gelir. JPEG dosyalarındaki Exif meta verisi aynı yapıyı kullanır.'),
-    uses: [{ k: 'jpeg', f: /^(Entry count|Next IFD offset|IFD\d+ offset)$/ }],
+    uses: [{ k: 'jpeg', f: /^(Entry count|Next IFD offset|IFD\d+ offset)$/ }, { k: 'tiff', f: /^(Entry count|Next IFD offset|IFD\d+ offset)$/ }],
   },
   {
     slug: 'sync-word', name: (t) => t('Sync word', 'Eşzamanlama sözcüğü (sync word)'), also: ['frame sync', 'sync code'], see: ['magic-number'],

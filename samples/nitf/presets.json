@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "sample.ntf", "en": "8-bit grey image", "tr": "8 bit gri görüntü" },
+  { "id": "rgb", "file": "presets/rgb.ntf", "en": "RGB, pixel interleaved", "tr": "RGB, piksele göre iç içe",
+    "note_en": "IREP RGB with three bands (R, G, B) and IMODE P: each 4×4 pixel stores its three 8-bit values side by side.",
+    "note_tr": "Üç bantlı (R, G, B) IREP RGB ve IMODE P: 4×4 görüntünün her pikseli üç 8 bitlik değerini yan yana saklar." },
+  { "id": "text", "file": "presets/text.ntf", "en": "Image + text segment", "tr": "Görüntü + metin bölümü",
+    "note_en": "NUMT 001 adds a text segment after the image: a 282-byte TE subheader with TXTFMT STA, then the ASCII text.",
+    "note_tr": "NUMT 001 görüntüden sonra bir metin bölümü ekler: TXTFMT STA olan 282 byte’lık TE alt başlığı, ardından ASCII metin." },
+  { "id": "nsif", "file": "presets/nsif.nsf", "en": "NSIF 1.0 with geolocation and DES", "tr": "Coğrafi konumlu ve DES’li NSIF 1.0",
+    "note_en": "The NATO profile NSIF01.00: ICORDS G adds 60 bytes of corner coordinates, NICOM 1 an 80-byte comment, and a DES segment follows.",
+    "note_tr": "NATO profili NSIF01.00: ICORDS G 60 byte köşe koordinatı, NICOM 1 80 byte’lık bir yorum ekler, ardından bir DES bölümü gelir." }
+]

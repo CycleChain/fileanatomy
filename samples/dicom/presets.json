@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "sample.dcm", "en": "Explicit VR, 8-bit greyscale", "tr": "Açık VR, 8 bit gri tonlama" },
+  { "id": "implicit", "file": "presets/implicit.dcm", "en": "Implicit VR little endian", "tr": "Örtük VR little endian",
+    "note_en": "Transfer syntax 1.2.840.10008.1.2: after the explicit File Meta group, each element is a tag and a 32-bit length with no VR letters.",
+    "note_tr": "Aktarım sözdizimi 1.2.840.10008.1.2: açık VR’li dosya meta grubundan sonra her öğe VR harfleri olmadan bir etiket ve 32 bitlik uzunluktur." },
+  { "id": "sequence", "file": "presets/sequence.dcm", "en": "Sequence with undefined length", "tr": "Tanımsız uzunluklu dizi",
+    "note_en": "A Referenced Image Sequence (0008,1140) of length FFFFFFFF: one item closed by an item delimiter, one item with a defined length, then the sequence delimiter.",
+    "note_tr": "FFFFFFFF uzunluklu Referenced Image Sequence (0008,1140): öğe sınırlayıcıyla kapanan bir öğe, uzunluğu tanımlı bir öğe, ardından dizi sınırlayıcı." },
+  { "id": "16bit", "file": "presets/16bit.dcm", "en": "16-bit pixels (OW)", "tr": "16 bit pikseller (OW)",
+    "note_en": "Bits Allocated 16, Bits Stored 12, High Bit 11: a 4 × 4 image whose Pixel Data is OW, two little-endian bytes per pixel.",
+    "note_tr": "Bits Allocated 16, Bits Stored 12, High Bit 11: Pixel Data’sı OW olan, piksel başına iki little-endian byte’lık 4 × 4 görüntü." }
+]

@@ -1,0 +1,17 @@
+[
+  { "id": "sample", "file": "sample.tif", "en": "RGB with Exif and GPS IFDs", "tr": "Exif ve GPS IFD’li RGB",
+    "note_en": "Little-endian (II): IFD0 with 15 tags points to an Exif IFD, a GPS IFD and one uncompressed strip of 8×4 RGB pixels.",
+    "note_tr": "Little-endian (II): 15 etiketli IFD0 bir Exif IFD’sine, bir GPS IFD’sine ve 8×4 RGB piksellik sıkıştırmasız tek bir şeride işaret eder." },
+  { "id": "bigendian", "file": "presets/bigendian.tif", "en": "Big-endian 16-bit grey", "tr": "Big-endian 16 bit gri",
+    "note_en": "Byte order MM, so 42 is stored as 00 2A and every offset and value is big-endian; BitsPerSample is 16.",
+    "note_tr": "Byte sırası MM; 42 00 2A olarak saklanır ve her ofset ve değer big-endian’dır; BitsPerSample 16’dır." },
+  { "id": "strips", "file": "presets/strips.tif", "en": "PackBits in 4 strips", "tr": "4 şeritte PackBits",
+    "note_en": "Compression 32773 (PackBits) with RowsPerStrip 2: StripOffsets and StripByteCounts list four strips, and the IFD sits after the pixels.",
+    "note_tr": "RowsPerStrip 2 ile Compression 32773 (PackBits): StripOffsets ve StripByteCounts dört şerit listeler, IFD piksellerden sonra durur." },
+  { "id": "pages", "file": "presets/pages.tif", "en": "Two pages", "tr": "İki sayfa",
+    "note_en": "IFD0’s next-IFD offset points to IFD1, a second greyscale page with its own strip; the second IFD ends the chain with 0.",
+    "note_tr": "IFD0’ın sonraki IFD ofseti, kendi şeridi olan ikinci gri sayfa IFD1’i gösterir; ikinci IFD zinciri 0 ile bitirir." },
+  { "id": "exif", "file": "presets/blob.exif", "en": "Raw Exif blob", "tr": "Ham Exif bloğu",
+    "note_en": "What a JPEG APP1 segment carries: \"Exif\\0\\0\", then a big-endian TIFF header, IFD0 and an Exif IFD, with no pixels.",
+    "note_tr": "Bir JPEG APP1 segmentinin taşıdığı şey: \"Exif\\0\\0\", ardından big-endian TIFF başlığı, IFD0 ve bir Exif IFD’si; piksel yok." }
+]
