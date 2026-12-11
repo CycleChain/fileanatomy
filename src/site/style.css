@@ -36,6 +36,8 @@ body{background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-se
 .cnav{display:flex;gap:4px 18px;flex-wrap:wrap;padding-block:0;border-bottom:1px solid var(--ln)}
 .cnav a{display:inline-flex;align-items:center;min-height:44px;color:var(--mu);text-decoration:none;font:500 15px Geist,system-ui,sans-serif;border-bottom:2px solid transparent;margin-bottom:-1px}
 .cnav a:hover{color:var(--ink)}
+.ci{width:16px;height:16px;flex:none;margin-right:6px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}
+.cmpl{display:inline-flex;align-items:center}
 .cnav [aria-current=page]{color:var(--ink);border-color:var(--sel)}
 @media(max-width:760px){.topbar{flex-wrap:wrap}.search{order:3;flex-basis:100%;max-width:none}.tools{margin-left:auto}.lang span{display:none}.cnav{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}.cnav a{white-space:nowrap}}
 .intro{padding-top:clamp(16px,2.4vw,32px)}
