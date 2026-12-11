@@ -11,7 +11,8 @@
       <span class="darch" id="dis-arch"></span>
     </div>
     <p class="vnote">{{ t('Instructions decoded in a straight line from the entry point or a named function, never run. Decoding stops at a return, a jump out of the function, a trap or 256 instructions. Click a line to select its bytes in the hex view.', 'Giriş noktasından ya da adı olan bir fonksiyondan düz bir çizgide çözülen komutlar; kod hiç çalıştırılmaz. Çözme bir dönüşte, fonksiyondan çıkan bir atlamada, bir tuzak komutunda ya da 256 komutta durur. Bir satıra tıklayınca byte’ları hex görünümünde seçilir.') }}</p>
-    <div class="dlst" id="dis-l" aria-live="polite" cw-action="disasm#pick" cw-on-keydown="disasm#keys"></div>
+    <p class="vh" id="dis-st" role="status"></p>
+    <div class="dlst" id="dis-l" cw-action="disasm#pick" cw-on-keydown="disasm#keys"></div>
   </details>
 </section>
 @end

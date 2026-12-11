@@ -48,8 +48,118 @@ export function md5(s: string) {
   return [a0, b0, c0, d0].map((x) => Array.from({ length: 4 }, (_, i) => ((x >>> (8 * i)) & 255).toString(16).padStart(2, '0')).join('')).join('');
 }
 
-/** Import hash: md5 of "dll.function" pairs in import order, lowercased, .dll/.ocx/.sys stripped, ordinals as ord<N>. */
+/** Import hash: md5 of "dll.function" pairs in import order, lowercased, .dll/.ocx/.sys stripped. Pass ordinal imports through ordName first. */
 export const imphash = (list: [string, string][]) => md5(list.map(([dll, fn]) => dll.toLowerCase().replace(/\.(dll|ocx|sys)$/, '') + '.' + fn.toLowerCase()).join(','));
+
+/**
+ * Ordinal-to-name tables for the DLLs most often imported by ordinal, as pefile's ordlookup module holds them
+ * (pefile, Copyright (c) 2004-2024 Ero Carrera, MIT License: https://github.com/erocarrera/pefile/blob/master/LICENSE);
+ * pefile's get_imphash, and so VirusTotal's imphash, uses them. Runs of consecutive ordinals: [first ordinal, names].
+ */
+const ORD_RUNS: Record<string, [number, string][]> = {
+  'ws2_32.dll': [
+    [1, 'accept bind closesocket connect getpeername getsockname getsockopt htonl htons ioctlsocket inet_addr inet_ntoa listen ntohl ntohs recv'],
+    [17, 'recvfrom select send sendto setsockopt shutdown socket WSApSetPostRoutine FreeAddrInfoEx FreeAddrInfoExW FreeAddrInfoW GetAddrInfoExA'],
+    [29, 'GetAddrInfoExCancel GetAddrInfoExOverlappedResult GetAddrInfoExW GetAddrInfoW GetHostNameW GetNameInfoW InetNtopW InetPtonW'],
+    [37, 'ProcessSocketNotifications SetAddrInfoExA SetAddrInfoExW WPUCompleteOverlappedRequest WPUGetProviderPathEx WSAAccept WSAAddressToStringA'],
+    [44, 'WSAAddressToStringW WSAAdvertiseProvider WSACloseEvent WSAConnect WSAConnectByList WSAConnectByNameA WSAConnectByNameW gethostbyaddr'],
+    [52, 'gethostbyname getprotobyname getprotobynumber getservbyname getservbyport gethostname WSACreateEvent WSADuplicateSocketA WSADuplicateSocketW'],
+    [61, 'WSAEnumNameSpaceProvidersA WSAEnumNameSpaceProvidersExA WSAEnumNameSpaceProvidersExW WSAEnumNameSpaceProvidersW WSAEnumNetworkEvents'],
+    [66, 'WSAEnumProtocolsA WSAEnumProtocolsW WSAEventSelect WSAGetOverlappedResult WSAGetQOSByName WSAGetServiceClassInfoA WSAGetServiceClassInfoW'],
+    [73, 'WSAGetServiceClassNameByClassIdA WSAGetServiceClassNameByClassIdW WSAHtonl WSAHtons WSAInstallServiceClassA WSAInstallServiceClassW WSAIoctl'],
+    [80, 'WSAJoinLeaf WSALookupServiceBeginA WSALookupServiceBeginW WSALookupServiceEnd WSALookupServiceNextA WSALookupServiceNextW WSANSPIoctl'],
+    [87, 'WSANtohl WSANtohs WSAPoll WSAProviderCompleteAsyncCall WSAProviderConfigChange WSARecv WSARecvDisconnect WSARecvFrom WSARemoveServiceClass'],
+    [96, 'WSAResetEvent WSASend WSASendDisconnect WSASendMsg WSASendTo WSAAsyncSelect WSAAsyncGetHostByAddr WSAAsyncGetHostByName'],
+    [104, 'WSAAsyncGetProtoByNumber WSAAsyncGetProtoByName WSAAsyncGetServByPort WSAAsyncGetServByName WSACancelAsyncRequest WSASetBlockingHook'],
+    [110, 'WSAUnhookBlockingHook WSAGetLastError WSASetLastError WSACancelBlockingCall WSAIsBlocking WSAStartup WSACleanup WSASetEvent WSASetServiceA'],
+    [119, 'WSASetServiceW WSASocketA WSASocketW WSAStringToAddressA WSAStringToAddressW WSAUnadvertiseProvider WSAWaitForMultipleEvents'],
+    [126, 'WSCDeinstallProvider WSCDeinstallProvider32 WSCDeinstallProviderEx WSCEnableNSProvider WSCEnableNSProvider32 WSCEnumNameSpaceProviders32'],
+    [132, 'WSCEnumNameSpaceProvidersEx32 WSCEnumProtocols WSCEnumProtocols32 WSCEnumProtocolsEx WSCGetApplicationCategory WSCGetApplicationCategoryEx'],
+    [138, 'WSCGetProviderInfo WSCGetProviderInfo32 WSCGetProviderPath WSCGetProviderPath32 WSCInstallNameSpace WSCInstallNameSpace32'],
+    [144, 'WSCInstallNameSpaceEx WSCInstallNameSpaceEx2 WSCInstallNameSpaceEx32 WSCInstallProvider WSCInstallProvider64_32'],
+    [149, 'WSCInstallProviderAndChains64_32 WSCInstallProviderEx __WSAFDIsSet WSCSetApplicationCategory WSCSetApplicationCategoryEx WSCSetProviderInfo'],
+    [155, 'WSCSetProviderInfo32 WSCUnInstallNameSpace WSCUnInstallNameSpace32 WSCUnInstallNameSpaceEx2 WSCUpdateProvider WSCUpdateProvider32'],
+    [161, 'WSCUpdateProviderEx WSCWriteNameSpaceOrder WSCWriteNameSpaceOrder32 WSCWriteProviderOrder WSCWriteProviderOrder32 WSCWriteProviderOrderEx'],
+    [167, 'WahCloseApcHelper WahCloseHandleHelper WahCloseNotificationHandleHelper WahCloseSocketHandle WahCloseThread WahCompleteRequest'],
+    [173, 'WahCreateHandleContextTable WahCreateNotificationHandle WahCreateSocketHandle WahDestroyHandleContextTable WahDisableNonIFSHandleSupport'],
+    [178, 'WahEnableNonIFSHandleSupport WahEnumerateHandleContexts WahInsertHandleContext WahNotifyAllProcesses WahOpenApcHelper WahOpenCurrentThread'],
+    [184, 'WahOpenHandleHelper WahOpenNotificationHandleHelper WahQueueUserApc WahReferenceContextByHandle WahRemoveHandleContext'],
+    [189, 'WahWaitForNotification WahWriteLSPEvent freeaddrinfo getaddrinfo getnameinfo inet_ntop inet_pton'],
+    [500, 'WEP'],
+  ],
+  'wsock32.dll': [
+    [1, 'accept bind closesocket connect getpeername getsockname getsockopt htonl htons inet_addr inet_ntoa ioctlsocket listen ntohl ntohs recv'],
+    [17, 'recvfrom select send sendto setsockopt shutdown socket MigrateWinsockConfiguration'],
+    [51, 'gethostbyaddr gethostbyname getprotobyname getprotobynumber getservbyname getservbyport gethostname'],
+    [101, 'WSAAsyncSelect WSAAsyncGetHostByAddr WSAAsyncGetHostByName WSAAsyncGetProtoByNumber WSAAsyncGetProtoByName WSAAsyncGetServByPort'],
+    [107, 'WSAAsyncGetServByName WSACancelAsyncRequest WSASetBlockingHook WSAUnhookBlockingHook WSAGetLastError WSASetLastError WSACancelBlockingCall'],
+    [114, 'WSAIsBlocking WSAStartup WSACleanup'],
+    [151, '__WSAFDIsSet'],
+    [500, 'WEP'],
+    [1000, 'WSApSetPostRoutine'],
+    [1100, 'inet_network getnetbyname rcmd rexec rresvport sethostname dn_expand WSARecvEx s_perror GetAddressByNameA GetAddressByNameW EnumProtocolsA'],
+    [1112, 'EnumProtocolsW GetTypeByNameA GetTypeByNameW GetNameByTypeA GetNameByTypeW SetServiceA SetServiceW GetServiceA GetServiceW'],
+    [1130, 'NPLoadNameSpaces'],
+    [1140, 'TransmitFile AcceptEx GetAcceptExSockaddrs'],
+  ],
+  'oleaut32.dll': [
+    [2, 'SysAllocString SysReAllocString SysAllocStringLen SysReAllocStringLen SysFreeString SysStringLen VariantInit VariantClear VariantCopy'],
+    [11, 'VariantCopyInd VariantChangeType VariantTimeToDosDateTime DosDateTimeToVariantTime SafeArrayCreate SafeArrayDestroy SafeArrayGetDim'],
+    [18, 'SafeArrayGetElemsize SafeArrayGetUBound SafeArrayGetLBound SafeArrayLock SafeArrayUnlock SafeArrayAccessData SafeArrayUnaccessData'],
+    [25, 'SafeArrayGetElement SafeArrayPutElement SafeArrayCopy DispGetParam DispGetIDsOfNames DispInvoke CreateDispTypeInfo CreateStdDispatch'],
+    [33, 'RegisterActiveObject RevokeActiveObject GetActiveObject SafeArrayAllocDescriptor SafeArrayAllocData SafeArrayDestroyDescriptor'],
+    [39, 'SafeArrayDestroyData SafeArrayRedim SafeArrayAllocDescriptorEx SafeArrayCreateEx SafeArrayCreateVectorEx SafeArraySetRecordInfo'],
+    [45, 'SafeArrayGetRecordInfo VarParseNumFromStr VarNumFromParseNum VarI2FromUI1 VarI2FromI4 VarI2FromR4 VarI2FromR8 VarI2FromCy VarI2FromDate'],
+    [54, 'VarI2FromStr VarI2FromDisp VarI2FromBool SafeArraySetIID VarI4FromUI1 VarI4FromI2 VarI4FromR4 VarI4FromR8 VarI4FromCy VarI4FromDate'],
+    [64, 'VarI4FromStr VarI4FromDisp VarI4FromBool SafeArrayGetIID VarR4FromUI1 VarR4FromI2 VarR4FromI4 VarR4FromR8 VarR4FromCy VarR4FromDate'],
+    [74, 'VarR4FromStr VarR4FromDisp VarR4FromBool SafeArrayGetVartype VarR8FromUI1 VarR8FromI2 VarR8FromI4 VarR8FromR4 VarR8FromCy VarR8FromDate'],
+    [84, 'VarR8FromStr VarR8FromDisp VarR8FromBool VarFormat VarDateFromUI1 VarDateFromI2 VarDateFromI4 VarDateFromR4 VarDateFromR8 VarDateFromCy'],
+    [94, 'VarDateFromStr VarDateFromDisp VarDateFromBool VarFormatDateTime VarCyFromUI1 VarCyFromI2 VarCyFromI4 VarCyFromR4 VarCyFromR8 VarCyFromDate'],
+    [104, 'VarCyFromStr VarCyFromDisp VarCyFromBool VarFormatNumber VarBstrFromUI1 VarBstrFromI2 VarBstrFromI4 VarBstrFromR4 VarBstrFromR8'],
+    [113, 'VarBstrFromCy VarBstrFromDate VarBstrFromDisp VarBstrFromBool VarFormatPercent VarBoolFromUI1 VarBoolFromI2 VarBoolFromI4 VarBoolFromR4'],
+    [122, 'VarBoolFromR8 VarBoolFromDate VarBoolFromCy VarBoolFromStr VarBoolFromDisp VarFormatCurrency VarWeekdayName VarMonthName VarUI1FromI2'],
+    [131, 'VarUI1FromI4 VarUI1FromR4 VarUI1FromR8 VarUI1FromCy VarUI1FromDate VarUI1FromStr VarUI1FromDisp VarUI1FromBool VarFormatFromTokens'],
+    [140, 'VarTokenizeFormatString VarAdd VarAnd VarDiv BSTR_UserFree64 BSTR_UserMarshal64 DispCallFunc VariantChangeTypeEx SafeArrayPtrOfIndex'],
+    [149, 'SysStringByteLen SysAllocStringByteLen BSTR_UserSize64 VarEqv VarIdiv VarImp VarMod VarMul VarOr VarPow VarSub CreateTypeLib LoadTypeLib'],
+    [162, 'LoadRegTypeLib RegisterTypeLib QueryPathOfRegTypeLib LHashValOfNameSys LHashValOfNameSysA VarXor VarAbs VarFix OaBuildVersion ClearCustData'],
+    [172, 'VarInt VarNeg VarNot VarRound VarCmp VarDecAdd VarDecDiv VarDecMul CreateTypeLib2 VarDecSub VarDecAbs LoadTypeLibEx SystemTimeToVariantTime'],
+    [185, 'VariantTimeToSystemTime UnRegisterTypeLib VarDecFix VarDecInt VarDecNeg VarDecFromUI1 VarDecFromI2 VarDecFromI4 VarDecFromR4 VarDecFromR8'],
+    [195, 'VarDecFromDate VarDecFromCy VarDecFromStr VarDecFromDisp VarDecFromBool GetErrorInfo SetErrorInfo CreateErrorInfo VarDecRound VarDecCmp'],
+    [205, 'VarI2FromI1 VarI2FromUI2 VarI2FromUI4 VarI2FromDec VarI4FromI1 VarI4FromUI2 VarI4FromUI4 VarI4FromDec VarR4FromI1 VarR4FromUI2 VarR4FromUI4'],
+    [216, 'VarR4FromDec VarR8FromI1 VarR8FromUI2 VarR8FromUI4 VarR8FromDec VarDateFromI1 VarDateFromUI2 VarDateFromUI4 VarDateFromDec VarCyFromI1'],
+    [226, 'VarCyFromUI2 VarCyFromUI4 VarCyFromDec VarBstrFromI1 VarBstrFromUI2 VarBstrFromUI4 VarBstrFromDec VarBoolFromI1 VarBoolFromUI2'],
+    [235, 'VarBoolFromUI4 VarBoolFromDec VarUI1FromI1 VarUI1FromUI2 VarUI1FromUI4 VarUI1FromDec VarDecFromI1 VarDecFromUI2 VarDecFromUI4 VarI1FromUI1'],
+    [245, 'VarI1FromI2 VarI1FromI4 VarI1FromR4 VarI1FromR8 VarI1FromDate VarI1FromCy VarI1FromStr VarI1FromDisp VarI1FromBool VarI1FromUI2 VarI1FromUI4'],
+    [256, 'VarI1FromDec VarUI2FromUI1 VarUI2FromI2 VarUI2FromI4 VarUI2FromR4 VarUI2FromR8 VarUI2FromDate VarUI2FromCy VarUI2FromStr VarUI2FromDisp'],
+    [266, 'VarUI2FromBool VarUI2FromI1 VarUI2FromUI4 VarUI2FromDec VarUI4FromUI1 VarUI4FromI2 VarUI4FromI4 VarUI4FromR4 VarUI4FromR8 VarUI4FromDate'],
+    [276, 'VarUI4FromCy VarUI4FromStr VarUI4FromDisp VarUI4FromBool VarUI4FromI1 VarUI4FromUI2 VarUI4FromDec BSTR_UserSize BSTR_UserMarshal'],
+    [285, 'BSTR_UserUnmarshal BSTR_UserFree VARIANT_UserSize VARIANT_UserMarshal VARIANT_UserUnmarshal VARIANT_UserFree LPSAFEARRAY_UserSize'],
+    [292, 'LPSAFEARRAY_UserMarshal LPSAFEARRAY_UserUnmarshal LPSAFEARRAY_UserFree LPSAFEARRAY_Size LPSAFEARRAY_Marshal LPSAFEARRAY_Unmarshal'],
+    [298, 'VarDecCmpR8 VarCyAdd BSTR_UserUnmarshal64 DllCanUnloadNow DllGetClassObject VarCyMul VarCyMulI4 VarCySub VarCyAbs VarCyFix VarCyInt VarCyNeg'],
+    [310, 'VarCyRound VarCyCmp VarCyCmpR8 VarBstrCat VarBstrCmp VarR8Pow VarR4CmpR8 VarR8Round VarCat VarDateFromUdateEx DllRegisterServer'],
+    [321, 'DllUnregisterServer GetRecordInfoFromGuids GetRecordInfoFromTypeInfo LPSAFEARRAY_UserFree64 SetVarConversionLocaleSetting'],
+    [326, 'GetVarConversionLocaleSetting SetOaNoCache LPSAFEARRAY_UserMarshal64 VarCyMulI8 VarDateFromUdate VarUdateFromDate GetAltMonthNames'],
+    [333, 'VarI8FromUI1 VarI8FromI2 VarI8FromR4 VarI8FromR8 VarI8FromCy VarI8FromDate VarI8FromStr VarI8FromDisp VarI8FromBool VarI8FromI1 VarI8FromUI2'],
+    [344, 'VarI8FromUI4 VarI8FromDec VarI2FromI8 VarI2FromUI8 VarI4FromI8 VarI4FromUI8 LPSAFEARRAY_UserSize64 LPSAFEARRAY_UserUnmarshal64'],
+    [352, 'OACreateTypeLib2 SafeArrayAddRef SafeArrayReleaseData SafeArrayReleaseDescriptor SysAddRefString SysReleaseString VARIANT_UserFree64'],
+    [359, 'VARIANT_UserMarshal64 VarR4FromI8 VarR4FromUI8 VarR8FromI8 VarR8FromUI8 VarDateFromI8 VarDateFromUI8 VarCyFromI8 VarCyFromUI8 VarBstrFromI8'],
+    [369, 'VarBstrFromUI8 VarBoolFromI8 VarBoolFromUI8 VarUI1FromI8 VarUI1FromUI8 VarDecFromI8 VarDecFromUI8 VarI1FromI8 VarI1FromUI8 VarUI2FromI8'],
+    [379, 'VarUI2FromUI8 VARIANT_UserSize64 VARIANT_UserUnmarshal64'],
+    [401, 'OleLoadPictureEx OleLoadPictureFileEx'],
+    [411, 'SafeArrayCreateVector SafeArrayCopyData VectorFromBstr BstrFromVector OleIconToCursor OleCreatePropertyFrameIndirect OleCreatePropertyFrame'],
+    [418, 'OleLoadPicture OleCreatePictureIndirect OleCreateFontIndirect OleTranslateColor OleLoadPictureFile OleSavePictureFile OleLoadPicturePath'],
+    [425, 'VarUI4FromI8 VarUI4FromUI8 VarI8FromUI8 VarUI8FromI8 VarUI8FromUI1 VarUI8FromI2 VarUI8FromR4 VarUI8FromR8 VarUI8FromCy VarUI8FromDate'],
+    [435, 'VarUI8FromStr VarUI8FromDisp VarUI8FromBool VarUI8FromI1 VarUI8FromUI2 VarUI8FromUI4 VarUI8FromDec RegisterTypeLibForUser'],
+    [443, 'UnRegisterTypeLibForUser OaEnablePerUserTLibRegistration HWND_UserFree HWND_UserMarshal HWND_UserSize HWND_UserUnmarshal HWND_UserFree64'],
+    [450, 'HWND_UserMarshal64 HWND_UserSize64 HWND_UserUnmarshal64'],
+    [500, 'OACleanup'],
+  ],
+};
+const ORD_NAMES = new Map(
+  Object.entries(ORD_RUNS).map(([dll, runs]) => [dll, new Map(runs.flatMap(([o, names]) => names.split(' ').map((n, i): [number, string] => [o + i, n])))]),
+);
+/** The imphash name of an import by ordinal: the function name for ws2_32/wsock32/oleaut32 (full DLL name, any case), else ord<N>, as pefile's ordLookup. */
+export const ordName = (dll: string, ord: number) => ORD_NAMES.get(dll.toLowerCase())?.get(ord) ?? 'ord' + ord;
 
 // ---- Rich header ----
 
@@ -120,14 +230,19 @@ const OLD: Record<number, [string, Role]> = {
   0xaa: ['C', 'compiler'],
   0xab: ['C++', 'compiler'],
 };
-/** Build numbers (the third part of the MSVC version 19.xx.build) of VS 2015 and later: [first, last, release, MSVC]. */
-const BUILDS: [number, number, string, string][] = [
+/**
+ * Build numbers (the third part of the MSVC version 19.xx.build) of VS 2015 and later: [first, last, release, MSVC, unsure].
+ * Checked against Microsoft's _MSC_VER / _MSC_FULL_VER list per release; unsure marks rows whose builds that list does not pin down.
+ */
+const BUILDS: [number, number, string, string, boolean?][] = [
   [23026, 23026, 'VS 2015 14.0', '19.00'],
   [23506, 23506, 'VS 2015 Update 1', '19.00'],
   [23918, 23918, 'VS 2015 Update 2', '19.00'],
-  [24123, 24247, 'VS 2015 Update 3', '19.00'],
-  [25017, 25019, 'VS 2017 15.0', '19.10'],
+  [24123, 24247, 'VS 2015 Update 3', '19.00', true],
+  [25017, 25017, 'VS 2017 15.0', '19.10'],
+  [25019, 25019, 'VS 2017 15.1/15.2', '19.10'],
   [25506, 25508, 'VS 2017 15.3', '19.11'],
+  [25542, 25547, 'VS 2017 15.4', '19.11'],
   [25830, 25835, 'VS 2017 15.5', '19.12'],
   [26128, 26132, 'VS 2017 15.6', '19.13'],
   [26428, 26433, 'VS 2017 15.7', '19.14'],
@@ -145,8 +260,9 @@ const BUILDS: [number, number, string, string][] = [
   [29910, 29915, 'VS 2019 16.9', '19.28'],
   [30037, 30040, 'VS 2019 16.10', '19.29'],
   [30133, 30159, 'VS 2019 16.11', '19.29'],
-  [30401, 30423, 'VS 2022 17.0', '19.30'],
-  [30705, 30709, 'VS 2022 17.1', '19.31'],
+  [30401, 30423, 'VS 2022 17.0 preview', '19.30', true],
+  [30705, 30709, 'VS 2022 17.0', '19.30'],
+  [31103, 31107, 'VS 2022 17.1', '19.31'],
   [31326, 31332, 'VS 2022 17.2', '19.32'],
   [31627, 31630, 'VS 2022 17.3', '19.33'],
   [31933, 31948, 'VS 2022 17.4', '19.34'],
@@ -177,6 +293,8 @@ export interface RichTool {
   vs: string;
   /** True when the build number itself is in the table (not only the id range). */
   exact: boolean;
+  /** Set when the table row's build-to-release mapping is not confirmed by Microsoft's published list. */
+  unsure?: true;
 }
 
 /** What a Rich header @comp.id names: tool, role and Visual Studio version. */
@@ -187,7 +305,7 @@ export function richTool(prod: number, build: number): RichTool {
   if (!gen) return { tool, role, vs: '', exact: false };
   if (gen[0] !== 0xfd) return { tool, role, vs: gen[2], exact: false };
   const hit = BUILDS.find(([a, z]) => build >= a && build <= z);
-  if (hit) return { tool, role, vs: `${hit[2]} (MSVC ${hit[3]}.${build})`, exact: true };
+  if (hit) return { tool, role, vs: `${hit[2]} (MSVC ${hit[3]}.${build})`, exact: true, ...(hit[4] ? { unsure: true as const } : {}) };
   return { tool, role, vs: FAMILY.find(([z]) => build < z)![1], exact: false };
 }
 
@@ -203,12 +321,13 @@ export function richEntry(B: Builder, o: number, id: number, count: number, vali
   const name = TOOL_NAME(x.tool);
   if (name && x.vs && (x.role === 'compiler' || x.role === 'linker') && x.tool !== 'Export' && x.tool !== 'Implib') {
     const how = x.exact
-      ? t(`build ${build} is in the release table: ${x.vs}.`, `${build} derlemesi sürüm tablosunda var: ${x.vs}.`)
+      ? t(`build ${build} is in the release table: ${x.vs}.`, `${build} derlemesi sürüm tablosunda var: ${x.vs}.`) +
+        (x.unsure ? t(' Microsoft’s published version list does not pin this build to the release, so the mapping is not certain.', ' Microsoft’un yayımladığı sürüm listesi bu derlemeyi sürüme kesin bağlamıyor; eşleme kesin değil.') : '')
       : t(`build ${build} is not in the release table, so only the generation is given, from the product id range: ${x.vs}.`, `${build} derlemesi sürüm tablosunda yok; bu yüzden yalnızca ürün kimliği aralığından çıkan kuşak verilir: ${x.vs}.`);
     B.trait({
       kind: x.role,
       name,
-      detail: x.vs + ` · build ${build} · ×${count}`,
+      detail: x.vs + ' · ' + t(`build ${build}`, `derleme ${build}`) + ` · ×${count}`,
       why:
         t(
           `The Rich header, a block the Microsoft linker writes into the DOS stub, lists product ${hx(prod)} (${x.tool}) used for ${count} object(s); `,
@@ -224,7 +343,7 @@ export function richEntry(B: Builder, o: number, id: number, count: number, vali
       n: 8,
     });
   }
-  return `${hx(prod)}${x.tool ? ' ' + x.tool : ''} · build ${build}${x.vs ? ' · ' + x.vs : ''}`;
+  return `${hx(prod)}${x.tool ? ' ' + x.tool : ''} · ${t(`build ${build}`, `derleme ${build}`)}${x.vs ? ' · ' + x.vs : ''}`;
 }
 
 // ---- packers ----
@@ -260,6 +379,7 @@ export interface Sec {
   /** Raw size held by the file. */
   rs: number;
   ch: number;
+  /** Entropy in bits per byte; -1 when skipped to cap the work on overlapping sections. */
   h: number;
 }
 
@@ -315,7 +435,7 @@ export function packers(b: Uint8Array, B: Builder, all: Sec[], imports: number, 
   B.trait({
     kind: 'packer',
     name: t('Likely packed or encrypted', 'Büyük olasılıkla paketlenmiş ya da şifrelenmiş'),
-    detail: `${hot.name} · entropy ${hot.h.toFixed(2)}`,
+    detail: `${hot.name} · ${t('entropy', 'entropi')} ${hot.h.toFixed(2)}`,
     why: t(
       `Heuristic, not proof: executable section “${hot.name}” has an entropy of ${hot.h.toFixed(2)} bits per byte (machine code is usually below 7), and ${signs.join(', and ')}. Compressed or encrypted code looks like that.`,
       `Sezgisel, kanıt değil: çalıştırılabilir “${hot.name}” bölümünün entropisi byte başına ${hot.h.toFixed(2)} bit (makine kodu genelde 7’nin altındadır) ve ${signs.join(', ayrıca ')}. Sıkıştırılmış ya da şifrelenmiş kod böyle görünür.`,
@@ -563,7 +683,8 @@ function cn(b: Uint8Array, name?: Tlv) {
     for (const atv of kids(b, rdn)) {
       const [o, v] = kids(b, atv);
       if (!v) continue;
-      const s = v.id === 0x1e ? String.fromCharCode(...Array.from({ length: (v.ve - v.vs) >> 1 }, (_, i) => (b[v.vs + 2 * i]! << 8) | b[v.vs + 2 * i + 1]!)) : new TextDecoder().decode(b.subarray(v.vs, v.ve));
+      // no argument spread: a file-controlled length past ~125k chars overflows the call stack
+      const s = new TextDecoder(v.id === 0x1e ? 'utf-16be' : 'utf-8').decode(b.subarray(v.vs, v.ve));
       if (oid(b, o) === '550403') return s;
       first ||= s;
     }

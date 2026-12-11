@@ -6,16 +6,29 @@ const items = () => [...document.querySelectorAll<HTMLElement>('#plist button')]
 const cur = () => document.querySelector<HTMLButtonElement>('#presets .pcur')!;
 const list = () => document.getElementById('plist')!;
 const others = () => items().filter((x) => x.getAttribute('aria-current') !== 'true');
+const sel = () => document.querySelector<HTMLElement>('#presets .psel')!;
 
 function outside(e: Event) {
   if (!(e.target as Element).closest('#presets .psel')) close(false);
 }
 
+/** Focus moved to a control outside the picker (Tab, Shift+Tab): close the list, so it does not cover that
+ * control. No related target (a click where Safari does not focus buttons) is left to `outside`. */
+function leave(e: Event) {
+  const to = (e as FocusEvent).relatedTarget as Node | null;
+  if (to && !sel().contains(to)) close(false);
+}
+
 function open() {
-  list().hidden = false;
+  const l = list();
+  l.classList.remove('pdown');
+  l.hidden = false;
+  // to the toggle's right when it fits, else below it (see .pdown in style.css)
+  l.classList.toggle('pdown', l.getBoundingClientRect().right > document.documentElement.clientWidth);
   cur().setAttribute('aria-expanded', 'true');
   others()[0]?.focus();
   document.addEventListener('pointerdown', outside);
+  sel().addEventListener('focusout', leave);
 }
 
 function close(focus = true) {
@@ -23,6 +36,7 @@ function close(focus = true) {
   list().hidden = true;
   cur().setAttribute('aria-expanded', 'false');
   document.removeEventListener('pointerdown', outside);
+  sel().removeEventListener('focusout', leave);
   if (focus) cur().focus();
 }
 

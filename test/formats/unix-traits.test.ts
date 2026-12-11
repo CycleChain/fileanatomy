@@ -69,11 +69,74 @@ describe('ELF traits', () => {
     expect(field(m, 'Go build ID')).toBeDefined();
   });
 
-  test('UPX: the "UPX!" header is the evidence', async () => {
+  test('UPX: "UPX!" in l_info right after the program headers is the evidence', async () => {
     const b = (await fixture('clang-stripped.elf')).slice();
-    b.set([0x55, 0x50, 0x58, 0x21], 1600);
+    const d = new DataView(b.buffer);
+    const l = Number(d.getBigUint64(0x20, true)) + d.getUint16(0x38, true) * d.getUint16(0x36, true); // e_phoff + e_phnum * e_phentsize
+    b.set([0x55, 0x50, 0x58, 0x21], l + 4); // l_magic after l_checksum
     const m = parse(elf, b);
-    expect(m.traits.find((x) => x.kind === 'packer')).toMatchObject({ name: 'UPX', o: 1600, n: 4 });
+    expect(m.traits.find((x) => x.kind === 'packer')).toMatchObject({ name: 'UPX', o: l + 4, n: 4 });
+  });
+
+  test('UPX: "UPX!" in the PackHeader at the end of the file is the evidence', async () => {
+    const b = (await fixture('clang-stripped.elf')).slice();
+    b.set([0x55, 0x50, 0x58, 0x21], b.length - 36);
+    expect(parse(elf, b).traits.find((x) => x.kind === 'packer')).toMatchObject({ name: 'UPX', o: b.length - 36 });
+  });
+
+  test('UPX: "UPX!" as a string elsewhere in a file with sections is not a finding', async () => {
+    const b = (await fixture('clang-stripped.elf')).slice();
+    b.set([0x55, 0x50, 0x58, 0x21], 1600); // inside .shstrtab, like a string literal in .rodata
+    expect(parse(elf, b).traits.find((x) => x.kind === 'packer')).toBeUndefined();
+  });
+
+  test('UPX: a loose "UPX!" with no section headers is only likely', async () => {
+    const b = (await fixture('clang-stripped.elf')).slice();
+    const d = new DataView(b.buffer);
+    d.setBigUint64(0x28, 0n, true); // e_shoff
+    d.setUint16(0x3c, 0, true); // e_shnum
+    b.set([0x55, 0x50, 0x58, 0x21], 1600);
+    const p = parse(elf, b).traits.find((x) => x.kind === 'packer')!;
+    expect(p).toMatchObject({ name: 'UPX (likely)', o: 1600, n: 4 });
+    expect(p.why).toContain('Likely');
+    expect(parse(elf, b, 'tr').traits.find((x) => x.kind === 'packer')!.name).toBe('UPX (olası)');
+  });
+
+  test('compiler strings in data sections are not compiler evidence', async () => {
+    const b = (await fixture('clang-stripped.elf')).slice();
+    b.set(Uint8Array.from('GCC: (Fake) 1.2.3\0rustc version 9.9.9\0Linker: Fake LLD 99.0\0', (c) => c.charCodeAt(0)), 952); // .eh_frame
+    expect(brief(parse(elf, b)).map((x) => x[1])).toEqual(['GNU build ID', 'clang', 'LLD', 'Stripped']);
+    expect(parse(elf, b).traits.find((x) => x.name === 'LLD')).toMatchObject({ o: 1502, detail: '20.1.8' });
+  });
+
+  test('many overlapping sections are scanned once: a hostile file stays fast', () => {
+    const SZ = 4 << 20;
+    const N = 512;
+    const b = new Uint8Array(SZ).fill(0x47); // 'G' starts "GCC: (", so every byte enters the compare loop
+    const d = new DataView(b.buffer);
+    b.set([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0]);
+    b.fill(0, 8, 64);
+    d.setUint16(16, 2, true);
+    d.setUint16(18, 62, true);
+    d.setUint32(20, 1, true);
+    d.setBigUint64(40, 64n, true); // e_shoff
+    d.setUint16(52, 64, true);
+    d.setUint16(58, 64, true);
+    d.setUint16(60, N, true);
+    d.setUint16(62, 0, true); // e_shstrndx: section 0 names them all
+    const names = 64 + N * 64;
+    b.set(Uint8Array.from('\0.comment\0', (c) => c.charCodeAt(0)), names);
+    for (let i = 0; i < N; i++) {
+      const q = 64 + i * 64;
+      b.fill(0, q, q + 64);
+      d.setUint32(q, 1, true); // sh_name → ".comment"
+      d.setUint32(q + 4, i ? 1 : 3, true); // PROGBITS, section 0 the STRTAB
+      d.setBigUint64(q + 24, BigInt(i ? i : names), true);
+      d.setBigUint64(q + 32, BigInt(i ? SZ - i : 10), true);
+    }
+    const t0 = performance.now();
+    parse(elf, b);
+    expect(performance.now() - t0).toBeLessThan(1500);
   });
 
   test('no section headers and a LOAD segment far larger in memory than in the file: likely packed', async () => {
@@ -88,8 +151,10 @@ describe('ELF traits', () => {
     expectCoverage(m, b.length);
     expect(m.traits.find((x) => x.kind === 'packer')).toMatchObject({ name: 'Packed (likely)', o: q, n: 56 });
     expect(m.traits.find((x) => x.kind === 'packer')!.why).toContain('Likely');
-    // with no sections the whole file is scanned, so the toolchain strings are still found
-    expect(brief(m).map((x) => x[1])).toContain('clang');
+    // with no sections the whole file is scanned, so the toolchain strings are still found, but only as likely
+    const cc = m.traits.find((x) => x.name === 'clang')!;
+    expect(cc.detail).toBe('20.1.8 (likely)');
+    expect(cc.why).toStartWith('Likely');
   });
 
   test('Turkish gives the same fields and evidence', async () => {
@@ -157,6 +222,14 @@ describe('Mach-O traits', () => {
     const m = parse(macho, b);
     expect(brief(m).map((x) => x[1])).toEqual(['ld', 'Objective-C', 'Ad-hoc code signature']);
     expect(text(b, m.traits[1]!.o, 7)).toBe('__objc_');
+  });
+
+  test('compiler and linker strings in __const and other data sections are not producer evidence', async () => {
+    const b = (await fixture('swift.macho')).slice();
+    const put = (s: string, o: number) => b.set(Uint8Array.from(s, (c) => c.charCodeAt(0)), o);
+    put('rustc version 9.9.9 (fake)', 1824); // __const, 26 bytes
+    put('Linker: Fake LLD 99.0\0GCC: (Fake) 1.2.3\0', 1868); // __unwind_info
+    expect(brief(parse(macho, b)).map((x) => x[1])).toEqual(['ld', 'Swift', 'Ad-hoc code signature']);
   });
 
   test('truncations parse and stay covered', async () => {

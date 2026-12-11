@@ -592,7 +592,7 @@ body.drag .cslot{border-color:var(--sel)}
 .cbl .lk:hover{text-decoration-color:currentColor}
 .cbl tr.bk-same td{color:var(--mu)}
 /* Preset tabs on a format page: other samples of the format, and a form that opens two of them on the compare page */
-.pres{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding-block:0 6px}
+.pres{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding-block:0 6px}
 .plab{font-size:14px;color:var(--mu)}
 .psel{position:relative;display:flex;align-items:center}
 .pcur{display:inline-flex;align-items:center;gap:6px;padding:8px 6px 8px 10px;font:500 14px Geist,system-ui,sans-serif;color:var(--ink);background:none;border:0;border-bottom:2px solid var(--sel);cursor:pointer}
@@ -603,7 +603,11 @@ body.drag .cslot{border-color:var(--sel)}
 .plist button{padding:7px 10px;font:500 14px Geist,system-ui,sans-serif;color:var(--mu);background:none;border:0;border-radius:6px;cursor:pointer}
 .plist button:hover,.plist button:focus-visible{color:var(--ink);background:var(--bg)}
 .plist button[aria-current=true]{display:none}
-@media(max-width:700px){.pres{position:relative}.psel{position:static}.plist{left:max(4vw,16px);right:max(4vw,16px);top:auto;transform:none;margin:46px 0 0;flex-wrap:wrap;white-space:normal}}
+/* .pdown (set when the list would pass the window's right edge, e.g. narrow screens or long Turkish labels): the list
+   spans the band just below the toggle. .psel is a block then, so top:auto puts the list under the toggle's line;
+   in the flex row it would be centred on the toggle and cover it. */
+.psel:has(.pdown){position:static;display:block}
+.plist.pdown{left:max(4vw,16px);right:max(4vw,16px);top:auto;transform:none;margin:6px 0 0;flex-wrap:wrap;white-space:normal}
 @media(prefers-reduced-motion:reduce){.pch{transition:none}}
 .pcmp{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-left:auto;font-size:14px;color:var(--mu)}
 .pcmp label{display:inline-flex;align-items:center;gap:6px}

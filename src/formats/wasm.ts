@@ -30,7 +30,8 @@ const MAX_LOCAL_DECLS = 1000;
 /** Entries listed over the whole module; past this the viewer would drop fields anyway. */
 const MAX_LISTED = 200_000;
 const MAX_LISTED_TYPES = 16;
-/** Instruction fields over the whole module, well under MAX_FIELDS; bodies past it stay one field each. */
+/** Bytes of function code disassembled over the whole module; each instruction is at least one byte, so its fields
+ *  stay well under MAX_FIELDS. Charged by bytes, not fields, so a few huge br_tables cannot slip past it. Bodies past it stay one field each. */
 const MAX_INSNS = 100_000;
 
 class Stop {}
@@ -310,11 +311,11 @@ export function wasm(b: Uint8Array, B: Builder) {
           for (let k = 0; k < decls && k < MAX_LOCAL_DECLS && q < end; k++) field('hdr', t('Locals', 'Yerel değişkenler'), () => leb() + ' × ' + valtype(), t('Run-length encoded: count and value type.', 'Tekrar sayısıyla kodlanır: adet ve değer türü.'));
           // shortcut: past MAX_LOCAL_DECLS the rest of the locals and the code stay one field, upgrade if such bodies appear in practice
           if (decls > MAX_LOCAL_DECLS) rest(t('More locals and instructions', 'Diğer yerel değişkenler ve komutlar'));
-          if (q < end && end - q <= insns) insns -= wasmCode(b, q, end, B, fname);
+          if (q < end && end - q <= insns) (wasmCode(b, q, end, B, fname), (insns -= end - q));
           else
             rest(
               t('Instructions', 'Komutlar'),
-              t(`Bytecode of the function, ending with 0x0B (end). Not disassembled: the module has more code than the ${MAX_INSNS} instructions listed per file.`, `Fonksiyonun bayt kodu; 0x0B (end) ile biter. Çözülmedi: modülde dosya başına listelenen ${MAX_INSNS} komuttan fazlası var.`),
+              t(`Bytecode of the function, ending with 0x0B (end). Not disassembled: the module has more than the ${MAX_INSNS} bytes of code disassembled per file.`, `Fonksiyonun bayt kodu; 0x0B (end) ile biter. Çözülmedi: modülde dosya başına çözülen ${MAX_INSNS} byte’tan fazla kod var.`),
             );
           q = end;
           end = outer;

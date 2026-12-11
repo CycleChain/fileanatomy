@@ -3,7 +3,7 @@ import type { Int, Reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { seq } from '../core/model';
 import type { Bit, Builder, Spec, Trait } from '../core/model';
-import { find, toolchain } from './toolchain';
+import { find, goBuildInfo, markers, rustLibrary, toolchain } from './toolchain';
 
 const et = (t: T): Record<number, string> => ({ 0: 'NONE', 1: t('REL · relocatable object', 'REL · yeniden konumlanabilir nesne'), 2: t('EXEC · executable', 'EXEC · çalıştırılabilir'), 3: t('DYN · shared object or PIE', 'DYN · paylaşımlı nesne ya da PIE'), 4: t('CORE · core dump', 'CORE · bellek dökümü') });
 const EM: Record<number, string> = { 3: 'x86', 8: 'MIPS', 20: 'PowerPC', 21: 'PowerPC64', 40: 'ARM', 62: 'x86-64', 183: 'AArch64', 243: 'RISC-V', 247: 'BPF', 258: 'LoongArch' };
@@ -192,9 +192,22 @@ export function elf(b: Uint8Array, B: Builder) {
     B.add(x.o, x.n, text ? 'str' : 'dat', x.name, val, SEC[x.name] ?? (SHT[x.type] ?? t('Unknown', 'Bilinmeyen')) + t(' section.', ' türünde bölüm.'));
   }
 
-  // toolchain strings: .comment first, then the other data sections; with no section headers, the whole file
-  const data = sections.filter((x) => x.type === 1 && !/^\.(z?debug_|text)/.test(x.name)).sort((x, y) => Number(y.name === '.comment') - Number(x.name === '.comment'));
-  for (const x of sections.length ? data : [{ o: 0, n: b.length }]) toolchain(b, x.o, x.o + x.n, t).forEach(trait);
+  // toolchain strings only where tools record themselves: .go.buildinfo, then .comment, then notes and DWARF producer strings;
+  // Rust library paths in any data section
+  const where = (re: RegExp) => sections.filter((x) => re.test(x.name));
+  if (sections.length)
+    toolchain(b, t, [
+      [goBuildInfo, where(/^\.go\.buildinfo$/)],
+      [markers, where(/^\.comment$/)],
+      [markers, sections.filter((x) => x.type === 7 || /^\.(note|debug_str$)/.test(x.name))],
+      [rustLibrary, sections.filter((x) => x.type === 1 && !/^\.(z?debug_|text|comment)/.test(x.name))],
+    ]).forEach(trait);
+  else {
+    // no section headers to say where a string sits: a search of the whole file, so compiler and linker findings are only likely
+    const all = [{ o: 0, n: b.length }];
+    for (const x of toolchain(b, t, [[goBuildInfo, all], [markers, all], [rustLibrary, all]]))
+      trait(x.kind !== 'compiler' && x.kind !== 'linker' ? x : { ...x, detail: (x.detail ? x.detail + ' ' : '') + t('(likely)', '(olası)'), why: t('Likely, not proven: the file has no section headers, so this string was found by searching the whole file, not in .comment or a producer string; a program can also hold it as text. ', 'Olası, kanıtlanmış değil: dosyada bölüm başlığı yok, bu yüzden bu string .comment ya da bir üretici string’inde değil, tüm dosya taranarak bulundu; bir program bunu metin olarak da taşıyabilir. ') + x.why });
+  }
   const dwarf = sections.filter((x) => /^\.z?debug_/.test(x.name));
   if (dwarf.length) {
     const x = dwarf.find((y) => /^\.z?debug_info$/.test(y.name)) ?? dwarf[0]!;
@@ -207,13 +220,23 @@ export function elf(b: Uint8Array, B: Builder) {
     else if (Number(h.type) !== 1) trait({ kind: 'debug', name: t('Stripped', 'Ayıklanmış'), detail: t('no SHT_SYMTAB', 'SHT_SYMTAB yok'), o: shoff, n: shnum * se, why: t('No section header in this table is a SHT_SYMTAB symbol table: the local symbol names were removed (stripped). The dynamic symbols needed to load the file remain.', 'Bu tablodaki hiçbir bölüm başlığı SHT_SYMTAB sembol tablosu değil: yerel sembol adları kaldırılmış (strip). Dosyayı yüklemek için gereken dinamik semboller durur.') });
   }
 
-  // UPX writes its "UPX!" header right after the program headers and again near the end of the file
+  // UPX writes l_info (l_checksum, then l_magic "UPX!") right after the program headers, and its PackHeader ("UPX!") at the end
   const upx = new Uint8Array([0x55, 0x50, 0x58, 0x21]);
-  const u0 = find(b, upx, 0, 0x4000);
-  const u = u0 >= 0 ? u0 : find(b, upx, Math.max(0, b.length - 0x1000), b.length);
+  const li = phoff + Number(h.phnum) * pe + 4;
+  const l = Number(h.phnum) && pe ? find(b, upx, li, li + 4) : -1;
+  const u = l >= 0 ? l : find(b, upx, Math.max(0, b.length - 64), b.length);
+  // UPX output has no section headers; anywhere else "UPX!" may be a plain string
+  let loose = -1;
+  if (u < 0 && !sections.length) {
+    loose = find(b, upx, 0, 0x4000);
+    if (loose < 0) loose = find(b, upx, Math.max(0, b.length - 0x1000), b.length);
+  }
+  const id = find(b, new TextEncoder().encode('$Id: UPX '), 0, 0x10000);
+  const ver = id >= 0 ? r.str(id + 9, 12).split(' ')[0] : undefined;
   if (u >= 0) {
-    const id = find(b, new TextEncoder().encode('$Id: UPX '), 0, 0x10000);
-    trait({ kind: 'packer', name: 'UPX', detail: id >= 0 ? r.str(id + 9, 12).split(' ')[0] : undefined, o: u, n: 4, why: t('“UPX!” is the magic of the UPX packer’s header: the original program is stored compressed and unpacks itself in memory when run.', '“UPX!”, UPX paketleyicisinin başlık imzasıdır: asıl program sıkıştırılmış saklanır ve çalışınca kendini bellekte açar.') });
+    trait({ kind: 'packer', name: 'UPX', detail: ver, o: u, n: 4, why: t(`“UPX!” is the magic of the UPX packer’s ${u === l ? 'l_info header, right after the program headers' : 'PackHeader at the end of the file'}: the original program is stored compressed and unpacks itself in memory when run.`, `“UPX!”, UPX paketleyicisinin ${u === l ? 'program başlıklarının hemen ardındaki l_info başlığının' : 'dosya sonundaki PackHeader’ının'} imzasıdır: asıl program sıkıştırılmış saklanır ve çalışınca kendini bellekte açar.`) });
+  } else if (loose >= 0) {
+    trait({ kind: 'packer', name: t('UPX (likely)', 'UPX (olası)'), detail: ver, o: loose, n: 4, why: t('Likely, not proven: “UPX!” is the UPX packer’s magic and the file has no section headers, as UPX output does, but the bytes are not where UPX puts its l_info header (right after the program headers) or its PackHeader (at the end of the file).', 'Olası, kanıtlanmış değil: “UPX!” UPX paketleyicisinin imzası ve dosyada UPX çıktısındaki gibi bölüm başlığı yok, ama bu byte’lar UPX’in l_info başlığını (program başlıklarının hemen ardı) ya da PackHeader’ını (dosya sonu) koyduğu yerde değil.') });
   } else if (!sections.length && Number(h.type) !== 4) {
     const g = segs.find((x) => x.type === 1 && x.ms > 0x10000 && x.ms > 4 * x.fs);
     if (g) trait({ kind: 'packer', name: t('Packed (likely)', 'Paketlenmiş (olası)'), o: g.q, n: pe, why: t(`Heuristic: there are no section headers and this LOAD segment reserves ${g.ms} byte of memory for ${g.fs} byte of file data, the shape of a stub that unpacks code at run time. Likely, not proven.`, `Sezgisel: bölüm başlığı yok ve bu LOAD segmenti ${g.fs} byte dosya verisi için ${g.ms} byte bellek ayırıyor; kodu çalışma anında açan bir yükleyicinin biçimi. Olası, kanıtlanmış değil.`) });

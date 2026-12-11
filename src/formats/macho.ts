@@ -3,7 +3,7 @@ import type { Int, Reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { seq } from '../core/model';
 import type { Bit, Builder, Spec } from '../core/model';
-import { toolchain } from './toolchain';
+import { goBuildInfo, markers, rustLibrary, toolchain } from './toolchain';
 
 const CPU: Record<number, string> = { 7: 'x86', 0x01000007: 'x86-64', 12: 'ARM', 0x0100000c: 'ARM64', 0x0200000c: 'ARM64_32', 18: 'PowerPC', 0x01000012: 'PowerPC64' };
 const FILETYPE: Record<number, string> = { 1: 'OBJECT', 2: 'EXECUTE', 3: 'FVMLIB', 4: 'CORE', 5: 'PRELOAD', 6: 'DYLIB', 7: 'DYLINKER', 8: 'BUNDLE', 9: 'DYLIB_STUB', 10: 'DSYM', 11: 'KEXT_BUNDLE', 12: 'FILESET' };
@@ -368,7 +368,13 @@ export function macho(b: Uint8Array, B0: Builder) {
   // __objc_imageinfo alone is written by Swift too; classes, selectors or method lists are Objective-C metadata
   const objc = headers.find(([n]) => /^__objc_(classlist|catlist|protolist|selrefs|methname|classname)$/.test(n));
   if (objc) B.trait({ kind: 'language', name: 'Objective-C', o: objc[1], n: 80, why: t(`Section ${objc[0]} holds Objective-C runtime metadata (classes, selectors, method names). Swift code that subclasses Objective-C classes produces it too.`, `${objc[0]} bölümü Objective-C çalışma zamanı üst verisi taşır (sınıflar, seçiciler, metot adları). Objective-C sınıflarından türeyen Swift kodu da bunu üretir.`) });
-  for (const s of sections) if (!s.code) toolchain(b, s.o, s.o + s.n, t).forEach(B.trait);
+  // compiler strings only from DWARF producer strings (object files), Go build info from its own section, Rust paths from data;
+  // LC_BUILD_VERSION gives the linker. __cstring and __const can hold any text, so version rules do not run there.
+  toolchain(b, t, [
+    [goBuildInfo, sections.filter((s) => s.name === '__go_buildinfo')],
+    [markers, sections.filter((s) => s.name === '__debug_str')],
+    [rustLibrary, sections.filter((s) => !s.code)],
+  ]).forEach(B.trait);
 
   for (const s of sections) {
     B.group(t('Section · ', 'Bölüm · ') + s.seg + ',' + s.name);

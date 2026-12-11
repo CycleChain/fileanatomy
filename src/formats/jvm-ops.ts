@@ -152,7 +152,7 @@ export function jvmCode(b: Uint8Array, o: number, len: number, B: Builder, cp: (
   const z = o + len;
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   let fields = 0;
-  const add = (p: number, n: number, name: string, val: string, d: string) => (fields++, B.add(p, n, 'dat', name, val, d));
+  const add = (p: number, n: number, name: string, val: string, d: string, k: 'dat' | 'hdr' = 'dat') => (fields++, B.add(p, n, k, name, val, d));
   const ref = (i: number) => `#${i} ${cp(i)}`;
   let p = o;
   while (p < z) {
@@ -214,8 +214,14 @@ export function jvmCode(b: Uint8Array, o: number, len: number, B: Builder, cp: (
         name = '';
       } else if (imm) name = '';
     }
+    if (!e) {
+      // an opcode this decoder does not know is not proof of a broken file, so it is not marked bad
+      add(p, z - p, t('Not decoded from ', 'Çözülmedi, başlangıç ') + hx(op), by(z - p), t('Uses an instruction this decoder does not know (a reserved opcode such as breakpoint or impdep, or a newer addition), so the rest of the code is one field. This is not a fault in the file.', 'Bu çözücünün bilmediği bir komut kullanıyor (breakpoint ya da impdep gibi ayrılmış bir işlem kodu ya da daha yeni bir ekleme); bu yüzden kodun geri kalanı tek alan. Bu, dosyada bir hata değildir.'));
+      break;
+    }
     if (!name) {
-      add(p, 1, (e ? e[0] : hx(op)) + t(' · cannot decode', ' · çözülemedi'), 'pc ' + pc, t('Unknown opcode or operands that run past the code; decoding of this method stops here.', 'Bilinmeyen işlem kodu ya da kodun dışına taşan işlenenler; bu metodun çözümü burada durur.'));
+      // 'hdr': operands that do not fit are a bad value, not a checksum
+      add(p, 1, e[0] + t(' · cannot decode', ' · çözülemedi'), 'pc ' + pc, t('Operands that run past the code or are not valid; decoding of this method stops here.', 'Kodun dışına taşan ya da geçersiz işlenenler; bu metodun çözümü burada durur.'), 'hdr');
       B.bad();
       if (p + 1 < z) add(p + 1, z - p - 1, t('Undecoded bytecode', 'Çözülmemiş bayt kodu'), by(z - p - 1), t('The rest of the code after the instruction that could not be decoded.', 'Çözülemeyen komuttan sonra kodun geri kalanı.'));
       break;

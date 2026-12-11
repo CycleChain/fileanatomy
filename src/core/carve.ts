@@ -55,9 +55,17 @@ const MAGIC: [string, string, number][] = [
 /** A JPEG's first marker after SOI: APPn, DQT, DHT, SOF0-3 or COM. Three bytes alone are too common. */
 const jpegNext = (v: number) => (v >= 0xe0 && v <= 0xef) || v === 0xdb || v === 0xc4 || (v >= 0xc0 && v <= 0xc3) || v === 0xfe;
 
-/** Extra checks for signatures too short to trust: an MZ stub must point at a PE header. */
+/** Extra checks for signatures too short to trust: an MZ stub must point at a PE header, a header's fixed fields must hold valid values. */
 function plausible(key: string, b: Uint8Array, o: number) {
   if (key === 'jpeg') return jpegNext(b[o + 3] ?? 0);
+  // ELF: EI_CLASS and EI_DATA are 1 or 2, EI_VERSION is 1
+  if (key === 'elf') return (b[o + 4] === 1 || b[o + 4] === 2) && (b[o + 5] === 1 || b[o + 5] === 2) && b[o + 6] === 1;
+  // 64-bit little-endian Mach-O: a CPU type and at least one load command
+  if (key === 'macho') return o + 20 <= b.length && (b[o + 4]! | b[o + 5]! | b[o + 6]! | b[o + 7]!) !== 0 && (b[o + 16]! | b[o + 17]! | b[o + 18]! | b[o + 19]!) !== 0;
+  // PNG: the first chunk is IHDR, 13 bytes long
+  if (key === 'png') return at(b, o + 8, '\0\0\0\x0dIHDR');
+  // WebAssembly: a known section id with a non-zero size follows the header (no section is empty)
+  if (key === 'wasm') return (b[o + 8] ?? 99) <= 12 && !!b[o + 9];
   if (key === 'pe') {
     if (o + 0x40 > b.length) return false;
     const lfanew = b[o + 0x3c]! | (b[o + 0x3d]! << 8) | (b[o + 0x3e]! << 16) | (b[o + 0x3f]! << 24);
@@ -74,6 +82,11 @@ const FOUND_MAX = 24;
 const PARSE_MAX = 4 << 20;
 /** Overlay bytes searched for installer markers: their headers sit at the start of the appended data. */
 const MARK_MAX = 4 << 20;
+
+/** Candidates whose signature matched but that match() or the parser rejected, per file: past this, the scan stops. */
+const REJECT_MAX = 4096;
+/** Milliseconds a file's scan may take; past it, the scan stops, so no input keeps the parse worker busy. */
+const TIME_MAX = 150;
 
 /** Shannon entropy in bits per byte of b[a, z); past 4 MiB, an even sample of the bytes. */
 export function entropy(b: Uint8Array, a: number, z: number) {
@@ -101,7 +114,10 @@ interface Hit {
   exact: boolean;
 }
 
-/** Parses b[o, z) as format f; the end of its last mapped field, or -1 when the parser rejects the bytes. */
+/**
+ * Parses b[o, z) as format f; the end of its last mapped field, or -1 when the parser rejects the bytes:
+ * it throws, flags a field as wrong or says the data is cut short. Trailing-data fields do not count.
+ */
 function mappedEnd(f: Carvable, b: Uint8Array, o: number, z: number, t: T) {
   const B = builder(t);
   try {
@@ -109,36 +125,53 @@ function mappedEnd(f: Carvable, b: Uint8Array, o: number, z: number, t: T) {
   } catch {
     return -1;
   }
-  const { fields } = B.done(b.subarray(o, z));
+  const { fields, groups, short } = B.done(b.subarray(o, z));
+  if (short !== undefined) return -1;
   let end = 0;
-  for (const x of fields) if (x.k !== 'gap') end = x.o + x.n;
+  for (const x of fields) {
+    if (x.bad) return -1;
+    if (x.k !== 'gap' && !TRAILING.has(x.name) && !TRAILING.has(groups[x.gi]!.name)) end = x.o + x.n;
+  }
   // a signature followed by nothing the parser understands is a chance match
   return end >= 32 ? o + end : -1;
 }
 
-const KEYS = new Set(MAGIC.map(([k]) => k));
-/** Each distinct signature once, with where it sits. */
-const SIGS = [...new Map(MAGIC.map(([k, magic, off]) => [magic, { key: k, magic, off }])).values()];
+/** Each distinct signature once, with where it sits and the format keys that use it. */
+const SIGS = [...new Map(MAGIC.map(([k, magic, off]) => [magic, { key: k, magic, off, keys: MAGIC.filter((x) => x[1] === magic).map((x) => x[0]) }])).values()];
 /** Signatures by their first byte, so most bytes cost one table lookup. */
 const BY: (typeof SIGS)[] = Array.from({ length: 256 }, () => []);
 for (const s of SIGS) BY[s.magic.charCodeAt(0)]!.push(s);
 const WANT = new Uint8Array(256).map((_, i) => (BY[i]!.length ? 1 : 0));
 
+/** What one file's scan may still spend: rejected candidates left and the time it must stop by. */
+interface Work {
+  left: number;
+  until: number;
+}
+const spent = (w: Work) => w.left <= 0 || performance.now() > w.until;
+
+/** Per registry, the entries that own each signature, in registry order; built once, carve runs on every parse. */
+const OWNERS = new WeakMap<Carvable[], Map<string, Carvable[]>>();
+
 /** Files of known formats inside b[a, z), found by signature and confirmed by match() and the parser. */
-function scan(b: Uint8Array, a: number, z: number, formats: Carvable[], t: T, out: Hit[]) {
+function scan(b: Uint8Array, a: number, z: number, owners: Map<string, Carvable[]>, t: T, out: Hit[], w: Work) {
   for (let i = a; i < z && out.length < FOUND_MAX; i++) {
+    if (!(i & 0xffff) && spent(w)) return;
     if (!WANT[b[i]!]) continue;
     for (const s of BY[b[i]!]!) {
       const o = i - s.off;
       if (o < a || !at(b, i, s.magic) || !plausible(s.key, b, o)) continue;
       const slice = b.subarray(o, z);
-      // the registry decides which format it is (a ZIP may be a DOCX or an APK); it must be one we looked for
-      const f = formats.find((x) => x.match(slice));
-      if (!f || !KEYS.has(f.key)) continue;
+      // only the formats that own this signature are asked, in registry order (a ZIP may be a DOCX or an APK)
+      const f = owners.get(s.magic)!.find((x) => x.match(slice));
       const small = z - o <= PARSE_MAX;
-      const end = small ? mappedEnd(f, b, o, z, t) : z;
-      if (end < 0) continue;
-      out.push({ f, o, z: end, exact: small });
+      const end = !f ? -1 : small ? mappedEnd(f, b, o, z, t) : z;
+      if (end < 0) {
+        w.left--;
+        if (spent(w)) return;
+        continue;
+      }
+      out.push({ f: f!, o, z: end, exact: small });
       i = end - 1; // what is inside an embedded file belongs to it
       break;
     }
@@ -161,13 +194,17 @@ export function carve(m: Model, b: Uint8Array, formats: Carvable[], lang: Lang, 
   const exe = !!host && ['pe', 'elf', 'macho'].includes(host.key);
   const last = m.fields[m.fields.length - 1];
   const tail = m.groups[m.groups.length - 1];
-  const overlay: { o: number; n: number } | null = m.raw
-    ? null
-    : last?.k === 'gap'
-      ? last
-      : tail && TRAILING.has(tail.name) && tail.o + tail.n === b.length
-        ? tail
-        : null;
+  // a parse that stopped on an error leaves its unread rest unmapped: that is not data past the structure's end
+  const overlay: { o: number; n: number } | null =
+    m.raw || m.err
+      ? null
+      : last?.k === 'gap'
+        ? last
+        : tail && TRAILING.has(tail.name) && tail.o + tail.n === b.length
+          ? tail
+          : last && TRAILING.has(last.name)
+            ? last
+            : null;
   if (overlay) {
     const e = entropy(b, overlay.o, overlay.o + overlay.n);
     const zero = e === 0 && b[overlay.o] === 0;
@@ -190,11 +227,14 @@ export function carve(m: Model, b: Uint8Array, formats: Carvable[], lang: Lang, 
   if (overlay) gaps.unshift(overlay);
   const hits: Hit[] = [];
   let budget = SCAN_MAX;
+  let owners = OWNERS.get(formats);
+  if (!owners) OWNERS.set(formats, (owners = new Map(SIGS.map((s) => [s.magic, formats.filter((f) => s.keys.includes(f.key))]))));
+  const w: Work = { left: REJECT_MAX, until: performance.now() + TIME_MAX };
   for (const g of gaps) {
-    if (budget <= 0 || hits.length >= FOUND_MAX) break;
+    if (budget <= 0 || hits.length >= FOUND_MAX || spent(w)) break;
     const len = Math.min(g.n, budget);
     budget -= len;
-    scan(b, g.o, g.o + len, formats, t, hits);
+    scan(b, g.o, g.o + len, owners, t, hits, w);
   }
   const ARCHIVE = new Set(['zip', 'sevenzip', 'rar']);
   for (const h of hits) {

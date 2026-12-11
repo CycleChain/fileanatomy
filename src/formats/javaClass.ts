@@ -4,6 +4,7 @@ import type { T } from '../core/i18n';
 import { seq } from '../core/model';
 import type { Bit, Builder } from '../core/model';
 import { jvmCode } from './jvm-ops';
+import { floatText } from './wasm-ops';
 
 const TAG: Record<number, string> = { 1: 'Utf8', 3: 'Integer', 4: 'Float', 5: 'Long', 6: 'Double', 7: 'Class', 8: 'String', 9: 'Fieldref', 10: 'Methodref', 11: 'InterfaceMethodref', 12: 'NameAndType', 15: 'MethodHandle', 16: 'MethodType', 17: 'Dynamic', 18: 'InvokeDynamic', 19: 'Module', 20: 'Package' };
 /** Bytes after the tag byte. */
@@ -157,9 +158,9 @@ export function javaClass(b: Uint8Array, B: Builder) {
     if (tg === 17 || tg === 18) return 'bootstrap #' + u2(i, 0) + ' · ' + nat(u2(i, 2));
     if (tg === 15) return (REF_KIND[b[cpo[i]! + 1]!] || '?') + ' · ' + show2(r.u16(cpo[i]! + 2));
     if (tg === 3) return String(dv.getInt32(cpo[i]! + 1));
-    if (tg === 4) return String(dv.getFloat32(cpo[i]! + 1));
+    if (tg === 4) return floatText(dv, cpo[i]! + 1, 4, false);
     if (tg === 5) return dv.getBigInt64(cpo[i]! + 1) + 'L';
-    if (tg === 6) return String(dv.getFloat64(cpo[i]! + 1));
+    if (tg === 6) return floatText(dv, cpo[i]! + 1, 8, false);
     return '?';
   };
   // one level only: a method handle points at a member ref, never at another handle

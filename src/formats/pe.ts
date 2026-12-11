@@ -3,7 +3,7 @@ import type { Int } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { seq } from '../core/model';
 import type { Bit, Builder } from '../core/model';
-import { authenticode, debugDir, dotnet, entropy, imphash, packers, richEntry } from './pe-traits';
+import { authenticode, debugDir, dotnet, entropy, imphash, ordName, packers, richEntry } from './pe-traits';
 import type { Sec } from './pe-traits';
 
 const MACHINE: Record<number, string> = { 0: 'unknown', 0x14c: 'i386', 0x1c0: 'ARM', 0x1c4: 'ARMv7 Thumb-2', 0x200: 'IA-64', 0x5064: 'RISC-V 64', 0x6264: 'LoongArch64', 0x8664: 'x64 (AMD64)', 0xaa64: 'ARM64', 0xa641: 'ARM64EC', 0xebc: 'EFI byte code' };
@@ -114,6 +114,8 @@ const MAX_THUNKS = 20_000;
 const MAX_CERTS = 16;
 const MAX_HOLES = 4096;
 const MAX_NAME = 256;
+// pefile's MAX_IMPORT_NAME_LENGTH: imphash must read import names as far as pefile does
+const MAX_IMPORT_NAME = 512;
 
 const rol = (x: number, n: number) => (n ? (x << n) | (x >>> (32 - n)) : x) >>> 0;
 
@@ -160,9 +162,9 @@ export function pe(b: Uint8Array, B0: Builder) {
       return B0.add(o, n, k, name, val, desc);
     },
   };
-  const cstr = (o: number) => {
+  const cstr = (o: number, max = MAX_NAME) => {
     let e = o;
-    while (e < L && b[e] && e - o < MAX_NAME) e++;
+    while (e < L && b[e] && e - o < max) e++;
     return r.str(o, e - o);
   };
 
@@ -346,16 +348,23 @@ export function pe(b: Uint8Array, B0: Builder) {
   const secs: { name: string; va: number; vs: number; rp: number; rs: number }[] = [];
   const all: Sec[] = [];
   const SEC = sectionDesc(t);
+  // headers may all point at the same or overlapping bytes: cache by range and hash at most the file's length in total
+  const hs = new Map<string, number>();
+  let budget = L;
   for (let i = 0; i < nsec; i++) {
     const q = st + i * 40;
     if (q + 40 > L) break;
     const name = cstr(q).slice(0, 8);
     const sa = r.u32(q + 20);
     const sz = sa < L ? Math.min(r.u32(q + 16), L - sa) : 0;
-    const h = entropy(b, sa, sa + sz);
+    let h = hs.get(sa + ':' + sz) ?? -1;
+    if (h < 0 && sz <= budget) {
+      budget -= sz;
+      hs.set(sa + ':' + sz, (h = entropy(b, sa, sa + sz)));
+    }
     all.push({ name, hdr: q, va: r.u32(q + 12), vs: r.u32(q + 8), rp: sa, rs: sz, ch: r.u32(q + 36), h });
     B.group(t(`Section header #${i}`, `Bölüm başlığı #${i}`) + (name ? ' · ' + name : ''));
-    B.add(q, 8, 'str', 'Name', name + (sz ? t(` · entropy ${h.toFixed(2)}`, ` · entropi ${h.toFixed(2)}`) : ''), t('Section name, NUL-padded to 8 bytes. The entropy of its data, in bits per byte, is shown after it: machine code is usually 5 to 6.5, compressed or encrypted data close to 8.', 'Bölüm adı; 8 byte’a NUL ile tamamlanır. Ardından verisinin byte başına bit cinsinden entropisi gösterilir: makine kodu genelde 5 ile 6,5 arası, sıkıştırılmış ya da şifrelenmiş veri 8’e yakındır.'));
+    B.add(q, 8, 'str', 'Name', name + (!sz ? '' : h < 0 ? t(' · entropy skipped (overlapping sections)', ' · entropi atlandı (örtüşen bölümler)') : t(` · entropy ${h.toFixed(2)}`, ` · entropi ${h.toFixed(2)}`)), t('Section name, NUL-padded to 8 bytes. The entropy of its data, in bits per byte, is shown after it: machine code is usually 5 to 6.5, compressed or encrypted data close to 8.', 'Bölüm adı; 8 byte’a NUL ile tamamlanır. Ardından verisinin byte başına bit cinsinden entropisi gösterilir: makine kodu genelde 5 ile 6,5 arası, sıkıştırılmış ya da şifrelenmiş veri 8’e yakındır.'));
     const v = seq(r, B, q + 8, [
       ['vs', 4, 'len', 'VirtualSize', by, t('Size in memory; the part past SizeOfRawData is zero-filled.', 'Bellekteki boyut; SizeOfRawData’yı aşan kısım sıfırla doldurulur.')],
       ['va', 4, 'len', 'VirtualAddress', hx, t('RVA of the section once loaded.', 'Bölümün yüklendikten sonraki RVA’sı.')],
@@ -425,7 +434,7 @@ export function pe(b: Uint8Array, B0: Builder) {
           const hi = A === 8 ? r.u32(k + 4) : 0;
           if (!lo && !hi) break;
           const hn = rva(lo & 0x7fffffff);
-          imported.push([dll, (A === 8 ? hi >>> 31 : lo >>> 31) ? 'ord' + (lo & 0xffff) : hn >= 0 && hn + 2 < L ? cstr(hn + 2) : '?']);
+          imported.push([dll, (A === 8 ? hi >>> 31 : lo >>> 31) ? ordName(dll, lo & 0xffff) : hn >= 0 && hn + 2 < L ? cstr(hn + 2, MAX_IMPORT_NAME) : '?']);
         }
         if (e < 0 || seen.has(e)) continue;
         seen.add(e);
@@ -467,7 +476,7 @@ export function pe(b: Uint8Array, B0: Builder) {
     const q = dirAt + i * 8;
     const isCert = i === 4;
     const hash = i === 1 && imported.length ? ' · imphash ' + imphash(imported) : '';
-    B.add(q, 4, 'len', names[i] + (isCert ? t(' · file offset', ' · dosya ofseti') : ' · RVA'), hx(x) + hash, isCert ? t('Unlike the others this is a file offset, not an RVA: signatures are not loaded into memory.', 'Diğerlerinden farklı olarak RVA değil dosya ofsetidir: imzalar belleğe yüklenmez.') : hash ? t('Relative virtual address of the table. The import hash is the MD5 of the imported “dll.function” names, lowercased, in import order, with .dll/.ocx/.sys removed and ordinals written as ord<N>; files built from the same code and import list share it.', 'Tablonun göreli sanal adresi. İçe aktarım özeti (imphash), içe aktarılan “dll.fonksiyon” adlarının küçük harfe çevrilmiş, içe aktarım sırasındaki, .dll/.ocx/.sys uzantısı atılmış ve sıra numaraları ord<N> yazılmış listesinin MD5’idir; aynı koddan ve içe aktarım listesinden derlenen dosyalarda aynıdır.') : t('Relative virtual address of the table; 0 when absent.', 'Tablonun göreli sanal adresi; yoksa 0.'));
+    B.add(q, 4, 'len', names[i] + (isCert ? t(' · file offset', ' · dosya ofseti') : ' · RVA'), hx(x) + hash, isCert ? t('Unlike the others this is a file offset, not an RVA: signatures are not loaded into memory.', 'Diğerlerinden farklı olarak RVA değil dosya ofsetidir: imzalar belleğe yüklenmez.') : hash ? t('Relative virtual address of the table. The import hash is the MD5 of the imported “dll.function” names, lowercased, in import order, with .dll/.ocx/.sys removed; ordinals are written as ord<N>, except those of ws2_32, wsock32 and oleaut32, which are looked up as names the way pefile and VirusTotal do; files built from the same code and import list share it.', 'Tablonun göreli sanal adresi. İçe aktarım özeti (imphash), içe aktarılan “dll.fonksiyon” adlarının küçük harfe çevrilmiş, içe aktarım sırasındaki, .dll/.ocx/.sys uzantısı atılmış listesinin MD5’idir; sıra numaraları ord<N> yazılır, yalnızca ws2_32, wsock32 ve oleaut32’ninkiler pefile ve VirusTotal’daki gibi ada çevrilir; aynı koddan ve içe aktarım listesinden derlenen dosyalarda aynıdır.') : t('Relative virtual address of the table; 0 when absent.', 'Tablonun göreli sanal adresi; yoksa 0.'));
     B.add(q + 4, 4, 'len', names[i] + t(' · size', ' · boyut'), by(n));
   });
 

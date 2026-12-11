@@ -1,6 +1,7 @@
 // WebAssembly instruction decoder, written from the WebAssembly core specification (binary format, §5.4):
 // MVP, sign extension, saturating truncation and bulk memory (0xFC), reference types, typed references,
-// tail calls, SIMD and relaxed SIMD (0xFD), threads atomics (0xFE) and multi-value block types.
+// tail calls, SIMD and relaxed SIMD (0xFD), threads atomics (0xFE), multi-value block types and exception handling
+// (legacy try/catch/delegate and try_table/throw_ref). GC (0xFB) and other proposals are not decoded.
 import { by, hx } from '../core/bytes';
 import type { T } from '../core/i18n';
 import type { Builder } from '../core/model';
@@ -11,8 +12,22 @@ export const HEAP: Record<number, string> = { 0x74: 'noexn', 0x73: 'nofunc', 0x7
 export const SHORT: Record<number, string> = { 0x74: 'nullexnref', 0x73: 'nullfuncref', 0x72: 'nullexternref', 0x71: 'nullref' };
 
 /** Immediate layouts: bt block type, l label, lt label table, f function, ci type+table, ty type, sel value types,
- *  x index, m memarg, mi memory index, i32/i64/f32/f64 constants, ht heap type. */
-type Imm = '' | 'bt' | 'l' | 'lt' | 'f' | 'ci' | 'ty' | 'sel' | 'x' | 'm' | 'mi' | 'i32' | 'i64' | 'f32' | 'f64' | 'ht';
+ *  x index, m memarg, mi memory index, i32/i64/f32/f64 constants, ht heap type, tt try_table (block type + catch clauses). */
+type Imm = '' | 'bt' | 'l' | 'lt' | 'f' | 'ci' | 'ty' | 'sel' | 'x' | 'm' | 'mi' | 'i32' | 'i64' | 'f32' | 'f64' | 'ht' | 'tt';
+/** Labels and value types written into one instruction's text; the rest is counted, so one br_table cannot flood the view. */
+const MAX_LIST = 64;
+const list = (xs: string[], n: number) => xs.join(' ') + (n > xs.length ? ` … +${n - xs.length}` : '');
+
+/** A float constant as text: keeps the sign of zero and the NaN payload, which String() drops. */
+export function floatText(dv: DataView, at: number, size: 4 | 8, le: boolean): string {
+  const x = size === 4 ? dv.getFloat32(at, le) : dv.getFloat64(at, le);
+  if (Object.is(x, -0)) return '-0';
+  if (!Number.isNaN(x)) return String(x);
+  const bits = size === 4 ? BigInt(dv.getUint32(at, le)) : dv.getBigUint64(at, le);
+  const top = BigInt(size * 8 - 1);
+  const payload = bits & ((1n << (size === 4 ? 23n : 52n)) - 1n);
+  return (bits >> top ? '-' : '') + 'nan:0x' + payload.toString(16);
+}
 
 /** Names in a compact form: a token starting with "." keeps the prefix of the previous name; "-" is an unassigned code. */
 const expand = (s: string) => {
@@ -33,6 +48,11 @@ const set = (at: number, names: string, imm: Imm = '') => expand(names).forEach(
 set(0x00, 'unreachable nop');
 set(0x02, 'block loop if', 'bt');
 set(0x05, 'else');
+set(0x06, 'try', 'bt');
+set(0x07, 'catch throw', 'x');
+// rethrow and delegate name a label, but it is a handler, not a jump target, so the depth is shown as a number
+set(0x09, 'rethrow', 'x');
+set(0x0a, 'throw_ref');
 set(0x0b, 'end');
 set(0x0c, 'br br_if', 'l');
 set(0x0e, 'br_table', 'lt');
@@ -42,8 +62,11 @@ set(0x11, 'call_indirect', 'ci');
 set(0x12, 'return_call', 'f');
 set(0x13, 'return_call_indirect', 'ci');
 set(0x14, 'call_ref return_call_ref', 'ty');
+set(0x18, 'delegate', 'x');
+set(0x19, 'catch_all');
 set(0x1a, 'drop select');
 set(0x1c, 'select', 'sel');
+set(0x1f, 'try_table', 'tt');
 set(0x20, 'local.get .set .tee global.get .set table.get .set', 'x');
 set(0x28, 'i32.load i64.load f32.load f64.load i32.load8_s .load8_u .load16_s .load16_u i64.load8_s .load8_u .load16_s .load16_u .load32_s .load32_u', 'm');
 set(0x36, 'i32.store i64.store f32.store f64.store i32.store8 .store16 i64.store8 .store16 .store32', 'm');
@@ -161,6 +184,14 @@ const exact = (t: T): Record<string, string> => ({
   loop: t('Opens a loop; a branch to it jumps back to its start.', 'Bir döngü açar; ona yapılan dallanma başına geri atlar.'),
   if: t('Pops an i32 and runs the then-part when it is not zero, else the else-part.', 'Bir i32 alır; sıfır değilse then kısmını, değilse else kısmını çalıştırır.'),
   else: t('Starts the part of an if that runs when the condition was zero.', 'if’in koşul sıfır olduğunda çalışan kısmını başlatır.'),
+  try: t('Opens a try block (legacy exception handling); its catch clauses follow inside it.', 'Bir try bloğu açar (eski exception handling); catch kısımları içinde gelir.'),
+  catch: t('Starts the handler for exceptions with the given tag; their values are pushed.', 'Verilen etiketli istisnaların işleyicisini başlatır; değerleri yığına konur.'),
+  catch_all: t('Starts the handler for every other exception.', 'Diğer bütün istisnaların işleyicisini başlatır.'),
+  throw: t('Throws an exception with the given tag, popping its values.', 'Verilen etiketle, değerlerini yığından alarak bir istisna fırlatır.'),
+  rethrow: t('Throws again the exception caught by the enclosing catch at that depth.', 'O derinlikteki catch’in yakaladığı istisnayı yeniden fırlatır.'),
+  throw_ref: t('Throws the exception reference (exnref) on the stack.', 'Yığındaki istisna referansını (exnref) fırlatır.'),
+  delegate: t('Closes a try block and hands its exceptions to the handler at that depth.', 'Bir try bloğunu kapatır ve istisnalarını o derinlikteki işleyiciye devreder.'),
+  try_table: t('Opens a block whose exceptions jump to the labels of its catch clauses.', 'İstisnaları catch kısımlarının etiketlerine atlayan bir blok açar.'),
   end: t('Closes the innermost block, loop or if; the last one ends the function.', 'En içteki block, loop ya da if’i kapatır; sonuncusu fonksiyonu bitirir.'),
   br: t('Jumps to a label: the start of a loop or the end of a block.', 'Bir etikete atlar: bir döngünün başına ya da bir bloğun sonuna.'),
   br_if: t('Pops an i32 and jumps to the label when it is not zero.', 'Bir i32 alır; sıfır değilse etikete atlar.'),
@@ -278,8 +309,8 @@ const OPS: [string, string, string][] = [
 // a prefix matches only up to a non-letter, so "ne" does not catch "neg" or "nearest"
 const OPS_RE = OPS.map(([p, en, tr]) => [new RegExp('^' + p.replace('.', '\\.') + '(?![a-z])'), en, tr] as const);
 
-/** Decodes the instructions of one function body in [o, z) into one field each; returns how many fields it added. */
-export function wasmCode(b: Uint8Array, o: number, z: number, B: Builder, fname: (i: number) => string | undefined): number {
+/** Decodes the instructions of one function body in [o, z) into one field each, at most z − o + 1 fields. */
+export function wasmCode(b: Uint8Array, o: number, z: number, B: Builder, fname: (i: number) => string | undefined): void {
   const { t } = B;
   const EX = exact(t);
   const cache = new Map<string, string>();
@@ -339,7 +370,8 @@ export function wasmCode(b: Uint8Array, o: number, z: number, B: Builder, fname:
   const valtype = (c: number) => (c === 0x63 || c === 0x64 ? `(ref ${c === 0x63 ? 'null ' : ''}${heaptype()})` : (VAL[c] ?? SHORT[c] ?? (HEAP[c] ? HEAP[c] + 'ref' : null)));
   const fn = (i: number) => {
     const n = fname(i);
-    return n ? `${i} ($${n})` : String(i);
+    // a name section can hold names of any length; every call would repeat it
+    return n ? `${i} ($${n.length > 200 ? n.slice(0, 200) + '…' : n})` : String(i);
   };
   const memarg = (mn: string) => {
     let a = leb();
@@ -362,15 +394,27 @@ export function wasmCode(b: Uint8Array, o: number, z: number, B: Builder, fname:
     n: number;
     s: string;
     mn: string;
-    lab?: (Blk | null)[];
+    lab?: (Blk | null | undefined)[];
   }
   const out: Ins[] = [];
   const stack: Blk[] = [];
   let fnEnd = -1;
   let bad = -1;
+  let unknown = -1;
+  // thrown for an opcode this decoder does not know: the module may well be valid, so it is not marked bad
+  const UNKNOWN = {};
+  /** null is the function body's own label; undefined a depth with no enclosing label (invalid module). */
   const label = () => {
     const l = leb();
-    return { l, blk: l < stack.length ? stack[stack.length - 1 - l]! : null };
+    return { l, blk: l < stack.length ? stack[stack.length - 1 - l]! : l === stack.length ? null : undefined };
+  };
+  const blocktype = () => {
+    const x = Number(sleb(5));
+    if (x >= 0) return `(type ${x})`;
+    if (x === -64) return '';
+    const v = valtype(x + 128);
+    if (v === null) throw STOP;
+    return `(result ${v})`;
   };
 
   while (q < z) {
@@ -379,17 +423,17 @@ export function wasmCode(b: Uint8Array, o: number, z: number, B: Builder, fname:
     try {
       const op = u8();
       let txt = '';
-      let lab: (Blk | null)[] | undefined;
+      let lab: (Blk | null | undefined)[] | undefined;
       if (op === 0xfc) {
         const e = FC[leb()];
-        if (!e) throw STOP;
+        if (!e) throw UNKNOWN;
         mn = e[0];
         const xs: number[] = [];
         for (let i = 0; i < e[1]; i++) xs.push(leb());
         txt = xs.join(' ');
       } else if (op === 0xfd) {
         const e = FD[leb()];
-        if (!e) throw STOP;
+        if (!e) throw UNKNOWN;
         mn = e[0];
         const k = e[1];
         if (k === 'm') txt = memarg(mn);
@@ -407,25 +451,36 @@ export function wasmCode(b: Uint8Array, o: number, z: number, B: Builder, fname:
         }
       } else if (op === 0xfe) {
         const e = FE[leb()];
-        if (!e) throw STOP;
+        if (!e) throw UNKNOWN;
         mn = e;
         if (e === 'atomic.fence') {
           if (u8() !== 0) throw STOP;
         } else txt = memarg(mn);
       } else {
         const e = ONE[op];
-        if (!e) throw STOP;
+        if (!e) throw UNKNOWN;
         mn = e[0];
         switch (e[1]) {
-          case 'bt': {
-            const x = Number(sleb(5));
-            if (x >= 0) txt = `(type ${x})`;
-            else if (x !== -64) {
-              const v = valtype(x + 128);
-              if (v === null) throw STOP;
-              txt = `(result ${v})`;
-            }
+          case 'bt':
+            txt = blocktype();
             stack.push({ o: s, loop: op === 0x03, end: -1 });
+            break;
+          case 'tt': {
+            const parts = [blocktype()];
+            const n = leb();
+            if (n > z - q) throw STOP;
+            lab = [];
+            // catch labels are resolved outside the try_table, so before its own label is pushed
+            for (let i = 0; i < n; i++) {
+              const k = u8();
+              if (k > 3) throw STOP;
+              const tag = k < 2 ? leb() + ' ' : '';
+              const { l, blk } = label();
+              if (i < MAX_LIST) (parts.push(`(${['catch', 'catch_ref', 'catch_all', 'catch_all_ref'][k]} ${tag}${l})`), lab.push(blk));
+            }
+            if (n > MAX_LIST) parts.push(`… +${n - MAX_LIST}`);
+            txt = parts.filter(Boolean).join(' ');
+            stack.push({ o: s, loop: false, end: -1 });
             break;
           }
           case 'l': {
@@ -437,14 +492,13 @@ export function wasmCode(b: Uint8Array, o: number, z: number, B: Builder, fname:
           case 'lt': {
             const n = leb();
             if (n > z - q) throw STOP;
-            const ls: number[] = [];
+            const ls: string[] = [];
             lab = [];
             for (let i = 0; i <= n; i++) {
               const { l, blk } = label();
-              ls.push(l);
-              lab.push(blk);
+              if (i < MAX_LIST) (ls.push(String(l)), lab.push(blk));
             }
-            txt = ls.join(' ');
+            txt = list(ls, n + 1);
             break;
           }
           case 'f':
@@ -466,9 +520,9 @@ export function wasmCode(b: Uint8Array, o: number, z: number, B: Builder, fname:
             for (let i = 0; i < n; i++) {
               const v = valtype(u8());
               if (v === null) throw STOP;
-              vs.push(v);
+              if (i < MAX_LIST) vs.push(v);
             }
-            txt = `(result ${vs.join(' ')})`;
+            txt = `(result ${list(vs, n)})`;
             break;
           }
           case 'x':
@@ -489,10 +543,10 @@ export function wasmCode(b: Uint8Array, o: number, z: number, B: Builder, fname:
             txt = String(sleb(10));
             break;
           case 'f32':
-            txt = String(take(4).getFloat32(0, true));
+            txt = floatText(take(4), 0, 4, true);
             break;
           case 'f64':
-            txt = String(take(8).getFloat64(0, true));
+            txt = floatText(take(8), 0, 8, true);
             break;
           case 'ht':
             txt = heaptype();
@@ -502,10 +556,19 @@ export function wasmCode(b: Uint8Array, o: number, z: number, B: Builder, fname:
           const blk = stack.pop();
           if (blk) blk.end = s;
           else fnEnd = s;
+        } else if (op === 0x18) {
+          // delegate closes its try block
+          const blk = stack.pop();
+          if (!blk) throw STOP;
+          blk.end = s;
         }
       }
       out.push({ o: s, n: q - s, s: txt ? mn + ' ' + txt : mn, mn, lab });
     } catch (e) {
+      if (e === UNKNOWN) {
+        unknown = s;
+        break;
+      }
       if (e !== STOP) throw e;
       bad = s;
       out.push({ o: s, n: 1, s: (mn || hx(b[s]!)) + t(' · cannot decode', ' · çözülemedi'), mn: '' });
@@ -513,14 +576,30 @@ export function wasmCode(b: Uint8Array, o: number, z: number, B: Builder, fname:
     }
   }
 
-  const at = (k: Blk | null) => (k === null ? (fnEnd >= 0 ? hx(fnEnd) : t('function end', 'fonksiyon sonu')) : k.loop ? hx(k.o) : k.end >= 0 ? hx(k.end) : '?');
+  const at = (k: Blk | null | undefined) =>
+    k === undefined ? t('? (invalid depth)', '? (geçersiz derinlik)') : k === null ? (fnEnd >= 0 ? hx(fnEnd) : t('function end', 'fonksiyon sonu')) : k.loop ? hx(k.o) : k.end >= 0 ? hx(k.end) : '?';
   for (const x of out) {
     const name = x.lab ? `${x.s} → ${x.lab.map(at).join(', ')}` : x.s;
-    B.add(x.o, x.n, 'dat', name, hx(x.o), x.mn ? describe(x.mn) : t('Unknown opcode or an immediate that runs past the body; decoding of this body stops here.', 'Bilinmeyen işlem kodu ya da gövdenin dışına taşan bir işlenen; bu gövdenin çözümü burada durur.'));
-    if (!x.mn) B.bad();
+    if (x.mn) B.add(x.o, x.n, 'dat', name, hx(x.o), describe(x.mn));
+    else {
+      // a value the body cannot hold, not a checksum: 'hdr' makes the diagnosis say so
+      B.add(x.o, x.n, 'hdr', name, hx(x.o), t('An immediate that runs past the body or is not valid; decoding of this body stops here.', 'Gövdenin dışına taşan ya da geçersiz bir işlenen; bu gövdenin çözümü burada durur.'));
+      B.bad();
+    }
   }
   if (bad >= 0 && bad + 1 < z) B.add(bad + 1, z - bad - 1, 'dat', t('Undecoded instructions', 'Çözülmemiş komutlar'), by(z - bad - 1), t('The rest of the body after the instruction that could not be decoded.', 'Çözülemeyen komuttan sonra gövdenin geri kalanı.'));
-  return out.length + 1;
+  if (unknown >= 0)
+    B.add(
+      unknown,
+      z - unknown,
+      'dat',
+      t('Not decoded from ', 'Çözülmedi, başlangıç ') + hx(b[unknown]!),
+      by(z - unknown),
+      t(
+        'Uses an instruction this decoder does not know (GC proposal or another newer extension), so the rest of the body is one field. This is not a fault in the file.',
+        'Bu çözücünün bilmediği bir komut kullanıyor (GC önerisi ya da başka yeni bir uzantı); bu yüzden gövdenin geri kalanı tek alan. Bu, dosyada bir hata değildir.',
+      ),
+    );
 }
 
 /** Function names for display: the name section first, then import module.field, then export names. Never throws. */

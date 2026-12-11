@@ -15,9 +15,13 @@ const $ = (id: string) => document.getElementById(id)!;
 /** The file the panel was filled for and what its headers say. */
 let shown: { b: Uint8Array; code: Code | null } | null = null;
 
+/** Puts a short message in the panel and announces it (the listing itself is not a live region). */
 function note(html: string) {
   $('dis-l').innerHTML = `<p class=dnote>${html}</p>`;
+  status($('dis-l').textContent!);
 }
+
+const status = (text: string) => ($('dis-st').textContent = text);
 
 /** Fills the panel for the file now shown, listing function `fi`. */
 async function fill(fi?: number) {
@@ -54,6 +58,7 @@ async function fill(fi?: number) {
     const ins = readListing(dec(code.arch, bytes, fn.addr, MAX_INSNS), fn);
     $('dis-l').innerHTML = listingHtml(code, ins, s.b, lang());
     $('dis-l').querySelector('tbody tr')?.setAttribute('tabindex', '0');
+    status(`${sel.selectedOptions[0]?.textContent ?? fn.name}: ${t(`${ins.length} instructions.`, `${ins.length} komut.`)} ${$('dis-l').querySelector('.dnote')?.textContent ?? ''}`);
   } catch {
     note(esc(t('The disassembler could not be loaded. Check the connection and open the panel again.', 'Disassembler yüklenemedi. Bağlantıyı denetleyip paneli yeniden açın.')));
   } finally {
@@ -61,8 +66,22 @@ async function fill(fi?: number) {
   }
 }
 
+/** Refills the open panel when the viewer shows another file (a preset, a dropped file, an embedded one).
+ * The viewer rewrites #read on every load; a closed panel refills when it is opened again. */
+let watching = false;
+function watch() {
+  if (watching) return;
+  watching = true;
+  new MutationObserver(async () => {
+    if (!($('dis') as HTMLDetailsElement).open) return;
+    const s = await state().catch(() => null);
+    if (s && s.b !== shown?.b) await fill();
+  }).observe($('read'), { childList: true });
+}
+
 /** The summary was clicked: the panel loads when it opens (the handler runs after the toggle). */
 export async function open({ element }: Context) {
+  watch();
   if ((element.closest('details') as HTMLDetailsElement | null)?.open) await fill();
 }
 
@@ -96,6 +115,8 @@ export async function keys({ event, target }: Context) {
   const row = (target as Element).closest<HTMLElement>('tr[data-o]');
   const k = (event as KeyboardEvent).key;
   if (!row) return;
+  // Space would scroll the list and arrows would scroll it on top of the focus move
+  if (k === 'Enter' || k === ' ' || k === 'ArrowDown' || k === 'ArrowUp') (event as KeyboardEvent).preventDefault();
   if (k === 'Enter' || k === ' ') return choose(row);
   const next = (k === 'ArrowDown' ? row.nextElementSibling : k === 'ArrowUp' ? row.previousElementSibling : null) as HTMLElement | null;
   if (!next) return;

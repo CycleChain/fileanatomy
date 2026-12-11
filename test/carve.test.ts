@@ -114,6 +114,57 @@ describe('carve', () => {
     }
   });
 
+  test('files full of signatures the readers reject finish the scan fast', () => {
+    // each 'RIFF' is a candidate that WebP, WAV and AVI turn down; before, every one asked the whole registry
+    const rep = (p: string, n: number, skip = 1) => {
+      const u = Uint8Array.from(p, (c) => c.charCodeAt(0) & 255);
+      const b = new Uint8Array(n);
+      for (let i = skip; i < n; i += u.length) b.set(u.subarray(0, Math.min(u.length, n - i)), i);
+      return b;
+    };
+    const cases = [
+      rep('xRIFF', 32 << 20),
+      rep('GIF8', 1 << 20),
+      rep('BLENDER', 1 << 20),
+      rep('DDS |', 1 << 20),
+      // signature and header pass, so each candidate is parsed and then rejected: the work cap ends it
+      rep('OggS\0\x02\0\0\0\0\0\0\0\0', 4 << 20),
+      rep('%PDF-1.4\n', 4 << 20),
+      rep('MZ', 32 << 20),
+    ];
+    for (const b of cases) {
+      const t0 = performance.now();
+      parse(b);
+      expect([b.length, performance.now() - t0 < 300]).toEqual([b.length, true]);
+    }
+  }, 20_000);
+
+  test('a signature followed by zeros or garbage is not an embedded file', () => {
+    const sigs = ['\x89PNG\r\n\x1a\n', '\xcf\xfa\xed\xfe', '\x7fELF', "7z\xbc\xaf\x27\x1c", 'Rar!\x1a\x07', 'fLaC', '\x1a\x45\xdf\xa3', '\0asm\x01\0\0\0'];
+    for (const sig of sigs) expect([sig, kinds(cat('xx', sig, new Uint8Array(300)))]).toEqual([sig, []]);
+    expect(kinds(cat('x', '\x7fELFx'.repeat(100)))).toEqual([]);
+  });
+
+  test('a parse that stopped on an error has no overlay', async () => {
+    const b = (await load('sample.msi')).slice();
+    expect(kinds(b)).toEqual([]);
+    b[32] = 31;
+    b[33] = 142;
+    const m = parse(b);
+    expect(m.err).toContain('Parsing stopped early');
+    expect(kinds(b).filter((k) => k.startsWith('overlay'))).toEqual([]);
+  });
+
+  test('a ZIP after a DDS or a Blender file is an overlay and embedded', async () => {
+    const zip = await load('sample.zip');
+    for (const host of ['sample.dds', 'sample.blend']) {
+      const h = await load(host);
+      const ks = kinds(cat(h, zip));
+      expect([host, ks.some((k) => k.startsWith('overlay:') && k.endsWith(`+${zip.length}`))]).toEqual([host, true]);
+      expect(ks).toContain(`embedded:ZIP@${h.length}+${zip.length}`);
+    }
+  });
+
   test('entropy', () => {
     expect(entropy(new Uint8Array(100), 0, 100)).toBe(0);
     const all = Uint8Array.from({ length: 256 }, (_, i) => i);

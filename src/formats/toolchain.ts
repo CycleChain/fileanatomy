@@ -5,15 +5,16 @@
  * on purpose, and returns traits ready for `B.trait`, each pointing at the bytes that hold
  * the marker. Pure functions: no Builder, no side effects, nothing executed.
  *
- *   toolchain(b, a, z, t): Trait[]   all rules below, first hit per rule
- *   goBuildInfo(b, a, z, t): Trait[] the Go build info header ("\xff Go buildinf:")
- *   markers(b, a, z, t): Trait[]     compiler and linker version strings, Rust library paths
+ *   toolchain(b, t, groups): Trait[]  each rule on its own ranges, merged, under one byte budget per file
+ *   goBuildInfo(b, a, z, t): Trait[]  the Go build info header ("\xff Go buildinf:"), 16-byte aligned in b[a, z)
+ *   markers(b, a, z, t): Trait[]      compiler and linker version strings; run it only on producer ranges
+ *   rustLibrary(b, a, z, t): Trait[]  Rust standard library paths
  *
  * Rules, from the tools' own output formats:
  * - GCC writes "GCC: (<vendor>) <version>" into .comment.
  * - clang writes "<vendor> clang version <version>" into .comment and DWARF producer strings.
  * - LLVM's linker writes "Linker: <vendor> LLD <version>" into .comment.
- * - rustc writes "rustc version <version> (<commit> <date>)" into .comment.
+ * - rustc writes "rustc version <version> (<commit> <date>)" into .comment and its DWARF producer string.
  * - Rust's standard library is built under /rustc/<40-hex commit>/library/ and panic locations keep that path.
  * - swiftc writes "Swift version <version>" (often after "Apple ") into its producer strings.
  * - The Go linker writes a 32-byte build info header; since Go 1.18 (flag 0x2) the version
@@ -24,6 +25,8 @@ import type { Trait } from '../core/model';
 
 /** Bytes scanned per range at most, so a huge file stays responsive. */
 const MAX_SCAN = 64 << 20;
+/** Bytes all toolchain rules read per file together, however many sections point at the same bytes. */
+const BUDGET = 32 << 20;
 
 const enc = (s: string) => Uint8Array.from(s, (c) => c.charCodeAt(0));
 
@@ -60,7 +63,8 @@ const RUSTLIB = enc('/rustc/');
 const SWIFT = enc('Swift version ');
 const GO = enc('\xff Go buildinf:');
 
-/** Compiler and linker version strings and Rust standard library paths in b[a, z). */
+/** Compiler and linker version strings in b[a, z). Any program can hold these as string literals, so call it only on
+ *  the places tools record themselves: .comment, notes, the DWARF producer strings in .debug_str. */
 export function markers(b: Uint8Array, a: number, z: number, t: T): Trait[] {
   const out: Trait[] = [];
   z = Math.min(z, b.length);
@@ -89,13 +93,7 @@ export function markers(b: Uint8Array, a: number, z: number, t: T): Trait[] {
   if (i >= 0) {
     const e = runEnd(b, i, z);
     const s = latin(b, i, e);
-    out.push({ kind: 'compiler', name: 'rustc', detail: s.slice(RUSTC.length), o: i, n: e - i, why: t(`rustc writes “${s}” into the .comment section of what it compiles.`, `rustc derlediği şeyin .comment bölümüne “${s}” yazar.`) });
-  }
-  for (let j = find(b, RUSTLIB, a, z); j >= 0; j = find(b, RUSTLIB, j + 1, z)) {
-    const e = j + 7 + 40 + 9;
-    if (e > z || !/^[0-9a-f]{40}\/library\/$/.test(latin(b, j + 7, e))) continue;
-    out.push({ kind: 'language', name: 'Rust', detail: t('standard library commit ', 'standart kütüphane commit’i ') + latin(b, j + 7, j + 16), o: j, n: e - j, why: t('Rust’s standard library is built under /rustc/<commit>/library/, and panic messages keep that path; the commit names the rustc release.', 'Rust standart kütüphanesi /rustc/<commit>/library/ altında derlenir ve panik mesajları bu yolu korur; commit rustc sürümünü belirtir.') });
-    break;
+    out.push({ kind: 'compiler', name: 'rustc', detail: s.slice(RUSTC.length), o: i, n: e - i, why: t(`rustc writes “${s}” into the .comment section and the DWARF producer string of what it compiles.`, `rustc derlediği şeyin .comment bölümüne ve DWARF üretici string’ine “${s}” yazar.`) });
   }
   i = find(b, SWIFT, a, z);
   if (i >= 0) {
@@ -105,6 +103,17 @@ export function markers(b: Uint8Array, a: number, z: number, t: T): Trait[] {
     out.push({ kind: 'compiler', name: 'Swift', detail: latin(b, i + SWIFT.length, e).split(' ')[0], o: s0, n: e - s0, why: t(`swiftc writes “${s}” into the producer strings of what it compiles.`, `swiftc derlediği şeyin üretici string’lerine “${s}” yazar.`) });
   }
   return out;
+}
+
+/** Rust standard library paths (/rustc/<40-hex commit>/library/) in b[a, z): a language finding, valid in any data section. */
+export function rustLibrary(b: Uint8Array, a: number, z: number, t: T): Trait[] {
+  z = Math.min(z, b.length);
+  for (let j = find(b, RUSTLIB, a, z); j >= 0; j = find(b, RUSTLIB, j + 1, z)) {
+    const e = j + 7 + 40 + 9;
+    if (e > z || !/^[0-9a-f]{40}\/library\/$/.test(latin(b, j + 7, e))) continue;
+    return [{ kind: 'language', name: 'Rust', detail: t('standard library commit ', 'standart kütüphane commit’i ') + latin(b, j + 7, j + 16), o: j, n: e - j, why: t('Rust’s standard library is built under /rustc/<commit>/library/, and panic messages keep that path; the commit names the rustc release.', 'Rust standart kütüphanesi /rustc/<commit>/library/ altında derlenir ve panik mesajları bu yolu korur; commit rustc sürümünü belirtir.') }];
+  }
+  return [];
 }
 
 /** Reads an unsigned LEB128 varint at o; [value, next offset] or null past z. */
@@ -117,10 +126,12 @@ const uvarint = (b: Uint8Array, o: number, z: number): [number, number] | null =
   return null;
 };
 
-/** The Go build info header in b[a, z): toolchain version and main module, decoded when stored inline (Go 1.18+). */
+/** The Go build info header in b[a, z): toolchain version and main module, decoded when stored inline (Go 1.18+).
+ *  Like Go's debug/buildinfo, only a header 16-byte aligned from the start of the range counts. */
 export function goBuildInfo(b: Uint8Array, a: number, z: number, t: T): Trait[] {
   z = Math.min(z, b.length);
-  const h = find(b, GO, a, z);
+  let h = find(b, GO, a, z);
+  while (h >= 0 && (h - a) % 16) h = find(b, GO, h + 1, z);
   if (h < 0 || h + 32 > z) return [];
   const flags = b[h + 15]!;
   if (!(flags & 2))
@@ -138,5 +149,38 @@ export function goBuildInfo(b: Uint8Array, a: number, z: number, t: T): Trait[] 
   return out;
 }
 
-/** All toolchain rules over b[a, z). */
-export const toolchain = (b: Uint8Array, a: number, z: number, t: T): Trait[] => [...goBuildInfo(b, a, z, t), ...markers(b, a, z, t)];
+export type Rule = (b: Uint8Array, a: number, z: number, t: T) => Trait[];
+export type Range = { o: number; n: number };
+
+/** The ranges as sorted, disjoint [a, z) intervals inside the file, so overlapping sections are read once. */
+export function merge(ranges: Range[], len: number): [number, number][] {
+  const out: [number, number][] = [];
+  for (const { o, n } of [...ranges].sort((x, y) => x.o - y.o)) {
+    const a = Math.max(0, o);
+    const z = Math.min(len, o + n);
+    if (a >= z) continue;
+    const last = out[out.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], z);
+    else out.push([a, z]);
+  }
+  return out;
+}
+
+/** Each rule on its merged ranges, in order, all sharing one byte budget; first finding per kind and name. */
+export function toolchain(b: Uint8Array, t: T, groups: [Rule, Range[]][]): Trait[] {
+  let left = BUDGET;
+  const seen = new Set<string>();
+  const out: Trait[] = [];
+  for (const [rule, ranges] of groups)
+    for (const [a, z] of merge(ranges, b.length)) {
+      const n = Math.min(z - a, left);
+      if (n <= 0) return out;
+      left -= n;
+      for (const x of rule(b, a, a + n, t)) {
+        if (seen.has(x.kind + x.name)) continue;
+        seen.add(x.kind + x.name);
+        out.push(x);
+      }
+    }
+  return out;
+}

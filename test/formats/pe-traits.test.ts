@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Model } from '../../src/core/model';
 import { parse } from '../../src/formats';
 import { pe } from '../../src/formats/pe';
-import { entropy, imphash, md5, richTool } from '../../src/formats/pe-traits';
+import { authenticode, entropy, imphash, md5, richTool } from '../../src/formats/pe-traits';
 import { loadPresets } from '../../src/site/presets';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
@@ -13,6 +13,58 @@ const fixture = async (name: string) => new Uint8Array(await Bun.file(`test/fixt
 const ascii = (b: Uint8Array, o: number, n: number) => String.fromCharCode(...b.subarray(o, o + n));
 const traits = (m: Model, kind: string) => (m.traits ?? []).filter((x) => x.kind === kind);
 const FIXTURES = ['pe-dotnet.exe', 'pe-signed.exe', 'pe-upx-synthetic.exe'];
+
+/** A minimal PE32 with one .idata section at file 0x200 / RVA 0x1000 holding the given imports (numbers import by ordinal). */
+function mkpe(imports: [string, (string | number)[]][]) {
+  const b = new Uint8Array(0x4000);
+  const v = new DataView(b.buffer);
+  b.set([0x4d, 0x5a]);
+  v.setUint32(0x3c, 0x40, true);
+  b.set([0x50, 0x45, 0, 0], 0x40);
+  v.setUint16(0x44, 0x14c, true);
+  v.setUint16(0x46, 1, true);
+  v.setUint16(0x54, 0xe0, true);
+  v.setUint16(0x56, 0x102, true);
+  v.setUint16(0x58, 0x10b, true);
+  v.setUint32(0x58 + 92, 16, true);
+  v.setUint32(0x58 + 104, 0x1000, true); // import directory RVA
+  v.setUint32(0x58 + 108, (imports.length + 1) * 20, true);
+  b.set([0x2e, 0x69, 0x64, 0x61, 0x74, 0x61], 0x138);
+  v.setUint32(0x138 + 8, 0x3e00, true);
+  v.setUint32(0x138 + 12, 0x1000, true);
+  v.setUint32(0x138 + 16, 0x3e00, true);
+  v.setUint32(0x138 + 20, 0x200, true);
+  const off = (rva: number) => rva - 0x1000 + 0x200;
+  let next = 0x1000 + (imports.length + 1) * 20;
+  imports.forEach(([dll, fns], i) => {
+    const d = off(0x1000 + i * 20);
+    const ilt = next;
+    next += (fns.length + 1) * 4;
+    v.setUint32(d, ilt, true);
+    v.setUint32(d + 16, ilt, true);
+    v.setUint32(d + 12, next, true);
+    b.set(new TextEncoder().encode(dll), off(next));
+    next += dll.length + 2;
+    fns.forEach((fn, k) => {
+      if (typeof fn === 'number') return v.setUint32(off(ilt + k * 4), 0x80000000 | fn, true);
+      v.setUint32(off(ilt + k * 4), next, true);
+      b.set(new TextEncoder().encode(fn), off(next) + 2);
+      next += fn.length + 4;
+    });
+  });
+  return b;
+}
+/** A DER TLV with a definite length. */
+const der = (tag: number, ...parts: Uint8Array[]) => {
+  const n = parts.reduce((s, p) => s + p.length, 0);
+  const len = n < 0x80 ? [n] : [0x84, n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+  const out = new Uint8Array(1 + len.length + n);
+  out.set([tag, ...len]);
+  let o = 1 + len.length;
+  for (const p of parts) out.set(p, (o += p.length) - p.length);
+  return out;
+};
+const u8 = (...x: number[]) => Uint8Array.from(x);
 
 describe('PE traits', () => {
   test('md5, imphash and entropy helpers', () => {
@@ -130,6 +182,82 @@ describe('PE traits', () => {
       expect(tr.traits!.map((x) => [x.kind, x.o, x.n])).toEqual(en.traits!.map((x) => [x.kind, x.o, x.n]));
       for (const x of tr.traits!) expect(x.why).not.toBe(en.traits!.find((y) => y.o === x.o && y.kind === x.kind)!.why);
     }
+  });
+
+  test('imphash resolves ws2_32/wsock32/oleaut32 ordinals to names as pefile does', () => {
+    // pefile 2024.8.26 get_imphash() of this import list: 500b402d7a23ede01be017f400431ba8
+    const m = parse(mkpe([['WS2_32.dll', [115, 'connect']], ['OLEAUT32.dll', [2, 6]], ['KERNEL32.dll', ['ExitProcess']]]), 'en');
+    expect(field(m, 'Import table · RVA')?.val).toBe('0x1000 · imphash 500b402d7a23ede01be017f400431ba8');
+    // other DLLs, and an ordinal outside the table, stay ord<N>
+    const o = parse(mkpe([['foo.dll', [7]], ['wsock32.dll', [9999]]]), 'en');
+    expect(field(o, 'Import table · RVA')?.val).toBe('0x1000 · imphash ' + md5('foo.ord7,wsock32.ord9999'));
+  });
+
+  test('imphash reads import names up to 512 bytes, as pefile does', () => {
+    const long = '?' + 'A'.repeat(299);
+    const m = parse(mkpe([['MSVCP140.dll', [long]]]), 'en');
+    // pefile 2024.8.26 get_imphash(): d565073200cb714e0e3bbfd3c901cac1
+    expect(field(m, 'Import table · RVA')?.val).toBe('0x1000 · imphash d565073200cb714e0e3bbfd3c901cac1');
+    expect(field(parse(mkpe([['x.dll', ['B'.repeat(600)]]]), 'en'), 'Import table · RVA')?.val).toBe('0x1000 · imphash ' + md5('x.' + 'b'.repeat(512)));
+  });
+
+  test('Rich build table: VS 2022 17.0/17.1 and VS 2017 15.x builds map to their own release', () => {
+    expect(richTool(0x105, 30705)).toEqual({ tool: 'C++', role: 'compiler', vs: 'VS 2022 17.0 (MSVC 19.30.30705)', exact: true });
+    expect(richTool(0x105, 31104).vs).toBe('VS 2022 17.1 (MSVC 19.31.31104)');
+    expect(richTool(0x105, 25017).vs).toBe('VS 2017 15.0 (MSVC 19.10.25017)');
+    expect(richTool(0x105, 25019).vs).toBe('VS 2017 15.1/15.2 (MSVC 19.10.25019)');
+    expect(richTool(0x105, 25547).vs).toBe('VS 2017 15.4 (MSVC 19.11.25547)');
+    expect(richTool(0x105, 30401)).toMatchObject({ vs: 'VS 2022 17.0 preview (MSVC 19.30.30401)', exact: true, unsure: true });
+  });
+
+  test('Turkish: Rich entry values and trait details use “derleme” and “entropi”', async () => {
+    const m = parse(await load('hello.exe'), 'tr');
+    expect(m.fields.filter((f) => f.name.startsWith('Araç kaydı'))[0]!.val).toBe('0x104 C · derleme 30159 · VS 2019 16.11 (MSVC 19.29.30159)');
+    expect(traits(m, 'compiler')[0]!.detail).toBe('VS 2019 16.11 (MSVC 19.29.30159) · derleme 30159 · ×3');
+    const p = traits(parse(await fixture('pe-upx-synthetic.exe'), 'tr'), 'packer').find((x) => x.detail?.includes('entropi'));
+    expect(p?.detail).toMatch(/ · entropi \d\.\d\d$/);
+  });
+
+  test('a huge BMPString in the signer issuer decodes without overflowing the call stack', () => {
+    const name = 1_200_000;
+    const bmp = new Uint8Array(name * 2).fill(0x41).map((x, i) => (i & 1 ? x : 0));
+    const iss = der(0x30, der(0x31, der(0x30, der(6, u8(0x55, 4, 3)), der(0x1e, bmp))));
+    const sd = der(0x30, der(2, u8(1)), der(0x31), der(0x30, der(6, u8(0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 7, 1))), der(0x31, der(0x30, der(2, u8(1)), der(0x30, iss, der(2, u8(1))))));
+    const blob = der(0x30, der(6, u8(0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 7, 2)), der(0xa0, sd));
+    const t0 = performance.now();
+    const m = run((b, B) => void authenticode(b, B, 0, b.length, 'sig'), blob);
+    expect(performance.now() - t0).toBeLessThan(2000);
+    expect(field(m, 'issuerAndSerialNumber')?.val).toStartWith('AAAA');
+  });
+
+  test('section entropy work is capped when 96 headers cover the whole file', () => {
+    const L = 16 * 1024 * 1024;
+    const b = new Uint8Array(L);
+    for (let i = 0x2000; i < L; i++) b[i] = (i * 2654435761) >>> 24;
+    const v = new DataView(b.buffer);
+    b.set([0x4d, 0x5a]);
+    v.setUint32(0x3c, 0x40, true);
+    b.set([0x50, 0x45, 0, 0], 0x40);
+    v.setUint16(0x44, 0x14c, true);
+    v.setUint16(0x46, 96, true);
+    v.setUint16(0x54, 0xe0, true);
+    v.setUint16(0x58, 0x10b, true);
+    v.setUint32(0x58 + 92, 16, true);
+    // every header covers almost the whole file, each by a different size so a range cache alone does not help
+    for (let i = 0; i < 96; i++) {
+      const q = 0x138 + i * 40;
+      b.set([0x2e, 0x74], q);
+      v.setUint32(q + 8, L, true);
+      v.setUint32(q + 12, 0x1000, true);
+      v.setUint32(q + 16, L - i, true);
+    }
+    const t0 = performance.now();
+    const m = run(pe, b);
+    expect(performance.now() - t0).toBeLessThan(500);
+    const names = m.fields.filter((f) => f.name === 'Name' && String(f.val).startsWith('.t')).map((f) => String(f.val));
+    expect(names).toHaveLength(96);
+    expect(names[0]).toMatch(/^\.t · entropy \d\.\d\d$/);
+    expect(names.slice(1).filter((x) => x !== '.t · entropy skipped (overlapping sections)')).toEqual([]);
   });
 
   test('every trait points inside the file; damaged fixtures never throw', async () => {

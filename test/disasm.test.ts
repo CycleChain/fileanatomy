@@ -90,6 +90,27 @@ describe('code locations from the headers', () => {
     expect(c.fns.filter((f) => !f.entry).map((f) => f.name)).toEqual(['mix', 'sum']);
   });
 
+  test('an ELF object file has no entry point (e_entry 0, .text at address 0)', async () => {
+    // x86_64.o: clang --target=x86_64-linux-gnu -O1 -c f.c
+    const c = findCode(await bytesOf(DIR + 'x86_64.o'))!;
+    expect(c.fns.some((f) => f.entry)).toBe(false);
+    expect(c.fns.map((f) => f.name)).toContain('mix');
+  });
+
+  test('a Mach-O load command of size 0 with a huge ncmds ends at once', () => {
+    for (const cmd of [0, 0x19]) {
+      const b = new Uint8Array(64);
+      const v = new DataView(b.buffer);
+      v.setUint32(0, 0xfeedfacf, true);
+      v.setUint32(4, 0x01000007, true); // x86-64
+      v.setUint32(16, 0xffffffff, true); // ncmds
+      v.setUint32(32, cmd, true); // cmdsize stays 0
+      const t0 = performance.now();
+      findCode(b);
+      expect(performance.now() - t0).toBeLessThan(100);
+    }
+  });
+
   test('other files have no code to show', async () => {
     expect(findCode(await bytesOf('samples/png/' + (await Array.fromAsync(new Bun.Glob('*.png').scan('samples/png')))[0]))).toBeNull();
     expect(findCode(new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 2, 1]))).toBeNull(); // truncated header

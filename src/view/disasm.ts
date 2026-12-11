@@ -169,7 +169,8 @@ function elf(b: Uint8Array): Code | null {
     if (entry >= va && entry < va + fs) ent = { name: 'entry', addr: entry, o: off + entry - va, end: off + fs };
   }
   // a narrower end from the section that holds the entry point, when the file has section headers
-  const es = secs.find((s) => s.type !== 8 && s.flags & 2 && entry >= s.addr && entry < s.addr + s.size);
+  // e_entry 0 means no entry point (an object file), even though its .text also starts at address 0
+  const es = entry ? secs.find((s) => s.type !== 8 && s.flags & 2 && entry >= s.addr && entry < s.addr + s.size) : undefined;
   if (es) ent = { name: 'entry', addr: entry, o: es.off + entry - es.addr, end: es.off + es.size };
   const syms: (Fn & { size: number })[] = [];
   for (const st of secs) {
@@ -207,6 +208,7 @@ function macho(b: Uint8Array, w: boolean): Code | null {
   for (let i = 0, c = w ? 32 : 28; i < ncmds; i++) {
     const cmd = v.getUint32(c, true);
     const size = v.getUint32(c + 4, true);
+    if (size < 8 || c + size > b.length) break; // a command is at least 8 bytes and inside the file; cmdsize 0 would loop ncmds times
     if (cmd === 0x19 || cmd === 1) {
       segs.push({ va: u(c + 24), vs: u(w ? c + 32 : c + 28), off: u(w ? c + 40 : c + 32), fs: u(w ? c + 48 : c + 36), text: cstr(b, c + 8, 16) === '__TEXT' });
       const ns = v.getUint32(w ? c + 64 : c + 48, true);
