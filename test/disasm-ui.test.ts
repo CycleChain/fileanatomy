@@ -85,7 +85,7 @@ test('the preset list opens below the toggle when it would pass the window edge'
   // below the toggle .psel is a block, so the list's static position is under the toggle's line, not centred on it
   const css = await Bun.file('src/site/style.css').text();
   expect(css).toMatch(/\.psel:has\(\.pdown\)\{[^}]*display:block/);
-  expect(css).toMatch(/\.plist\.pdown\{[^}]*top:auto/);
+  expect(css).toMatch(/\.psel \.plist\.pdown\{[^}]*top:auto/);
 });
 
 test('the preset toggle is named by its visible choice; the listing is not a live region', async () => {

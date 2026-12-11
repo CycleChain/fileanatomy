@@ -611,16 +611,16 @@ body.drag .cslot{border-color:var(--sel)}
 .pcur{display:inline-flex;align-items:center;gap:6px;padding:8px 6px 8px 10px;font:500 14px Geist,system-ui,sans-serif;color:var(--ink);background:none;border:0;border-bottom:2px solid var(--sel);cursor:pointer}
 .pch{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
 .pcur[aria-expanded=true] .pch{transform:rotate(180deg)}
-.plist{position:absolute;left:100%;top:50%;transform:translateY(-50%);z-index:30;display:flex;gap:2px;margin-left:6px;padding:4px;white-space:nowrap;background:var(--pn);border:1px solid var(--ln);border-radius:10px;box-shadow:0 8px 24px rgb(0 0 0/.25)}
-.plist[hidden]{display:none}
-.plist button{padding:7px 10px;font:500 14px Geist,system-ui,sans-serif;color:var(--mu);background:none;border:0;border-radius:6px;cursor:pointer}
-.plist button:hover,.plist button:focus-visible{color:var(--ink);background:var(--bg)}
-.plist button[aria-current=true]{display:none}
+.psel .plist{position:absolute;left:100%;top:50%;transform:translateY(-50%);z-index:30;display:flex;gap:2px;margin-left:6px;padding:4px;white-space:nowrap;background:var(--pn);border:1px solid var(--ln);border-radius:10px;box-shadow:0 8px 24px rgb(0 0 0/.25)}
+.psel .plist[hidden]{display:none}
+.psel .plist button{padding:7px 10px;font:500 14px Geist,system-ui,sans-serif;color:var(--mu);background:none;border:0;border-radius:6px;cursor:pointer}
+.psel .plist button:hover,.psel .plist button:focus-visible{color:var(--ink);background:var(--bg)}
+.psel .plist button[aria-current=true]{display:none}
 /* .pdown (set when the list would pass the window's right edge, e.g. narrow screens or long Turkish labels): the list
    spans the band just below the toggle. .psel is a block then, so top:auto puts the list under the toggle's line;
    in the flex row it would be centred on the toggle and cover it. */
 .psel:has(.pdown){position:static;display:block}
-.plist.pdown{left:max(4vw,16px);right:max(4vw,16px);top:auto;transform:none;margin:6px 0 0;flex-wrap:wrap;white-space:normal}
+.psel .plist.pdown{left:max(4vw,16px);right:max(4vw,16px);top:auto;transform:none;margin:6px 0 0;flex-wrap:wrap;white-space:normal}
 @media(prefers-reduced-motion:reduce){.pch{transition:none}}
 .pcmp{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-left:auto;font-size:14px;color:var(--mu)}
 .pcmp label{display:inline-flex;align-items:center;gap:6px}

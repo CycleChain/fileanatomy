@@ -22,3 +22,10 @@ test('code blocks are highlighted and raw HTML (CycleWire markup) passes through
   expect(posts.some((p) => p.html.includes('cw-on-input="magic#typed"'))).toBe(true);
   for (const p of posts) expect(p.html).not.toContain('<pre><code');
 });
+
+test('preset picker rules never reach the blog post list (both use .plist)', async () => {
+  const css = await Bun.file(new URL('../src/site/style.css', import.meta.url)).text();
+  const rules = css.match(/[^{}]*\.plist[^{]*\{[^}]*position:absolute[^}]*\}/g) ?? [];
+  expect(rules.length).toBeGreaterThan(0);
+  for (const r of rules) for (const sel of r.slice(0, r.indexOf('{')).split(',')) expect(sel.trim()).toMatch(/^\.psel /);
+});
