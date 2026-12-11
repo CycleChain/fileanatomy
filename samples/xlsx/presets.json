@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "sample.xlsx", "en": "Workbook with styles and theme", "tr": "Stilli ve temalı çalışma kitabı" },
+  { "id": "minimal", "file": "presets/minimal.xlsx", "en": "Minimal, inline strings", "tr": "En küçük, satır içi dizeler",
+    "note_en": "Five parts: content types, package and workbook relationships, the workbook and one sheet whose text cells hold inline strings (t=\"inlineStr\").",
+    "note_tr": "Beş parça: içerik türleri, paket ve çalışma kitabı ilişkileri, çalışma kitabı ve metin hücreleri satır içi dize (t=\"inlineStr\") taşıyan tek sayfa." },
+  { "id": "shared-strings", "file": "presets/shared-strings.xlsx", "en": "Shared strings", "tr": "Paylaşılan dizeler",
+    "note_en": "Text cells become indexes (t=\"s\") into a new xl/sharedStrings.xml part, which the workbook relationships and content types now list.",
+    "note_tr": "Metin hücreleri, çalışma kitabı ilişkilerinin ve içerik türlerinin artık listelediği yeni xl/sharedStrings.xml parçasına dizin (t=\"s\") olur." },
+  { "id": "two-sheets", "file": "presets/two-sheets.xlsx", "en": "Two sheets", "tr": "İki sayfa",
+    "note_en": "A second worksheet part, a second relationship and sheet entry in the workbook; its cell has a formula that refers to Sheet1.",
+    "note_tr": "İkinci bir çalışma sayfası parçası, çalışma kitabında ikinci bir ilişki ve sayfa kaydı; hücresinde Sheet1’e başvuran bir formül var." }
+]
