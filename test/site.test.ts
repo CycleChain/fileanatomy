@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { LANGS } from '../src/core/i18n';
 import { CATEGORIES, FORMATS } from '../src/formats';
-import { categoryPage, formatPage, homePage, pathOf } from '../src/site/page';
+import { categoryPage, comparePage, formatPage, homePage, pathOf } from '../src/site/page';
 
 test('every format belongs to a known category and every category has a format', () => {
   for (const f of FORMATS) expect(CATEGORIES.map((c) => c.key)).toContain(f.category);
@@ -30,6 +30,20 @@ test('pages declare their language, link both languages and use relative asset p
   expect(tr).toContain('"@type":"FAQPage"');
   expect(tr).toContain('<summary>');
   expect(await formatPage('en', png, bytes)).toContain('IHDR chunk');
+});
+
+test('the compare page exists in both languages and the home page links to it', async () => {
+  for (const lang of LANGS) {
+    const html = await comparePage(lang);
+    expect(html).toContain(`<link rel="canonical" href="https://fileanatomy.com/${pathOf(lang, 'compare')}">`);
+    expect(html).toContain('hreflang="x-default"');
+    expect(html).toContain('cw-on-drop="compare#drop"');
+    expect(html).toContain('cw-action="compare#open"');
+    expect(html).not.toContain('href="/');
+    expect(await homePage(lang)).toContain('compare/"');
+  }
+  expect(await comparePage('tr')).toContain('İki dosyayı karşılaştır');
+  expect(await homePage('en')).toContain('cw-on-drop="viewer#drop"');
 });
 
 test('README and SPEC.md list every format', async () => {

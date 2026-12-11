@@ -1,6 +1,7 @@
 @component('components/layout', page)
 <section class="band intro">
   <div class="top">
+    <a class="cmpl" href="{{ link(compare.path) }}">{{ t('Compare with another file', 'Başka bir dosyayla karşılaştır') }}</a>
     @include('partials/open')
   </div>
   <div>

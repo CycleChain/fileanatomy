@@ -6,7 +6,7 @@ import { CATEGORIES, FORMATS } from '../src/formats';
 import { formatLlms, searchIndex, siteLlms } from '../src/site/llms';
 import { parse } from '../src/formats';
 import { ogImage } from '../src/site/og';
-import { blogPage, categoryPage, formatPage, homePage, ogPath, pathOf, postPage, setAssetVersion, SITE } from '../src/site/page';
+import { blogPage, categoryPage, comparePage, formatPage, homePage, ogPath, pathOf, postPage, setAssetVersion, SITE } from '../src/site/page';
 import { loadPosts } from '../src/site/blog';
 
 const OUT = 'dist';
@@ -44,6 +44,7 @@ const pages: [string, Promise<string>][] = [];
 for (const lang of LANGS) {
   pages.push([pathOf(lang), homePage(lang)]);
   pages.push([pathOf(lang, 'blog'), blogPage(lang, posts)]);
+  pages.push([pathOf(lang, 'compare'), comparePage(lang)]);
   for (const p of posts.filter((x) => x.lang === lang)) pages.push([pathOf(lang, 'blog/' + p.slug), postPage(lang, p)]);
   for (const c of CATEGORIES) pages.push([pathOf(lang, c.key), categoryPage(lang, c)]);
   for (const f of FORMATS) {
@@ -79,6 +80,7 @@ for (const lang of LANGS) {
 }
 for (const lang of LANGS) {
   const t = translator(lang);
+  ogs.push([ogPath(lang, 'compare'), ogImage({ title: t('Compare two files', 'İki dosyayı karşılaştır'), text: t('Changed fields, fields on one side only and every differing byte, in your browser.', 'Değişen alanlar, yalnızca bir tarafta olan alanlar ve farklı her byte, tarayıcınızda.'), kicker: 'File Anatomy', foot: FORMATS.slice(0, 9).map((f) => f.name).join(' · ') })]);
   ogs.push([ogPath(lang, 'blog'), ogImage({ title: 'Blog', text: t('Notes on file formats and the bytes inside them.', 'Dosya formatları ve içlerindeki byte’lar üzerine yazılar.'), kicker: 'File Anatomy', foot: posts.filter((p) => p.lang === lang).map((p) => p.title).slice(0, 3).join(' · ') })]);
   for (const p of posts.filter((x) => x.lang === lang))
     ogs.push([ogPath(lang, 'blog/' + p.slug), ogImage({ title: p.title, text: p.description, kicker: 'Blog · ' + p.date, foot: p.tags.join(' · ') })]);
@@ -89,6 +91,10 @@ for (const [path, png] of ogs) await Bun.write(`${OUT}/${path}`, await png);
 // llms.txt: the site, each category and each format in plain Markdown for language models
 for (const lang of LANGS) {
   await Bun.write(`${OUT}/${pathOf(lang)}llms.txt`, siteLlms(lang));
+  {
+    const t = translator(lang);
+    await Bun.write(`${OUT}/${pathOf(lang, 'compare')}llms.txt`, `# ${t('Compare two files', 'İki dosyayı karşılaştır')}\n\n> ${t('Open two files in the browser to list the fields whose values changed, the fields only one file has and the byte ranges that differ, with a side-by-side hex view. Nothing is uploaded.', 'İki dosyayı tarayıcıda açın: değeri değişen alanlar, yalnızca bir dosyada olan alanlar ve farklı byte aralıkları, yan yana hex görünümüyle listelenir. Hiçbir şey yüklenmez.')}\n`);
+  }
   await Bun.write(`${OUT}/${pathOf(lang)}llms-full.txt`, FORMATS.map((f) => formatLlms(lang, f)).join('\n---\n\n'));
   for (const c of CATEGORIES) {
     const t = translator(lang);
@@ -104,7 +110,7 @@ for (const lang of LANGS) {
 }
 
 // sitemap.xml with hreflang alternates, and robots.txt
-const slugs = ['', ...CATEGORIES.map((c) => c.key), ...FORMATS.map((f) => f.key), 'blog', ...[...new Set(posts.map((p) => 'blog/' + p.slug))]];
+const slugs = ['', ...CATEGORIES.map((c) => c.key), ...FORMATS.map((f) => f.key), 'compare', 'blog', ...[...new Set(posts.map((p) => 'blog/' + p.slug))]];
 const alt = (slug: string) =>
   LANGS.map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${SITE}${pathOf(l, slug)}"/>`).join('') +
   `<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}${pathOf('en', slug)}"/>`;
