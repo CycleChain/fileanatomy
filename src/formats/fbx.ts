@@ -28,6 +28,7 @@ export function fbx(b: Uint8Array, B: Builder) {
   const num = (o: number) => (wide ? Number(r.big(o)) : r.u32(o));
   let nodes = 0;
   let stopped = -1;
+  let closed = false;
 
   /** Properties of the node starting at p; returns their end. */
   const props = (p: number, n: number, z: number) => {
@@ -71,6 +72,7 @@ export function fbx(b: Uint8Array, B: Builder) {
       if (end === 0) {
         // a null record (all zero) closes a nested list
         B.add(p, head, 'hdr', t('Null record', 'Boş kayıt'), t('end of list', 'liste sonu'), t('A record of zeros that ends a list of child nodes.', 'Bir alt düğüm listesini bitiren sıfırlardan oluşan kayıt.'));
+        if (depth === 0) closed = true;
         return p + head;
       }
       if (nodes >= MAX_NODES || depth > MAX_DEPTH) {
@@ -109,6 +111,9 @@ export function fbx(b: Uint8Array, B: Builder) {
     B.add(stopped, b.length - stopped, 'dat', t('More nodes', 'Diğer düğümler'), by(b.length - stopped), t('Nodes past the first 50 000 or nested too deep are not mapped one by one.', 'İlk 50 000 düğümden sonrakiler ya da çok derindekiler tek tek eşlenmez.'));
     return;
   }
+  // the top-level list closes with a null record and the file with a footer that ends in a fixed 16-byte magic
+  if (!closed) B.short(top);
+  else if (!at(b, b.length - 16, '\xf8\x5a\x8c\x6a\xde\xf5\xd9\x7e\xec\xe9\x0c\xe3\x75\x8f\x29\x0b')) B.short(b.length);
   if (top < b.length) {
     B.group(t('Footer', 'Alt bilgi'));
     B.add(top, b.length - top, 'dat', t('Footer', 'Alt bilgi'), by(b.length - top), t('A 16-byte footer ID, padding to 16 bytes, the version again, 120 zero bytes and a fixed 16-byte magic.', '16 byte’lık alt bilgi kimliği, 16 byte’a dolgu, yeniden sürüm, 120 sıfır byte ve sabit 16 byte’lık sihirli değer.'));

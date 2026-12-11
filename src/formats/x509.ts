@@ -229,6 +229,18 @@ function integer(d: Uint8Array, n: Node) {
 
 const KEY_USAGE = ['digitalSignature', 'nonRepudiation', 'keyEncipherment', 'dataEncipherment', 'keyAgreement', 'keyCertSign', 'cRLSign', 'encipherOnly', 'decipherOnly'];
 
+const KU_DESC: [string, string][] = [
+  ['The key verifies signatures other than on certificates and CRLs (TLS handshakes, documents).', 'Anahtar sertifika ve CRL dışındaki imzaları doğrular (TLS el sıkışmaları, belgeler).'],
+  ['Also called contentCommitment: signatures meant as a commitment by the signer.', 'contentCommitment olarak da bilinir: imzalayanın taahhüdü olarak atılan imzalar.'],
+  ['The key encrypts other keys, as in RSA key transport.', 'Anahtar başka anahtarları şifreler; RSA anahtar taşımasındaki gibi.'],
+  ['The key encrypts user data directly; rarely used.', 'Anahtar kullanıcı verisini doğrudan şifreler; nadiren kullanılır.'],
+  ['The key takes part in key agreement, as with (EC)DH.', 'Anahtar (EC)DH’deki gibi anahtar anlaşmasına katılır.'],
+  ['The key verifies signatures on certificates: a CA key.', 'Anahtar sertifikalardaki imzaları doğrular: bir CA anahtarı.'],
+  ['The key verifies signatures on certificate revocation lists.', 'Anahtar sertifika iptal listelerindeki imzaları doğrular.'],
+  ['With keyAgreement: the key may only encipher during key agreement.', 'keyAgreement ile: anahtar anlaşmada yalnızca şifrelemek için kullanılabilir.'],
+  ['With keyAgreement: the key may only decipher during key agreement.', 'keyAgreement ile: anahtar anlaşmada yalnızca şifre çözmek için kullanılabilir.'],
+];
+
 /** One line for an extension's value: SAN names, key usage bits, CA flag, purposes. */
 function extValue(d: Uint8Array, name: string, oct: Node): string {
   try {
@@ -299,6 +311,17 @@ function walkDer(d: Uint8Array, B: Builder, at: Place, root: Node, isCert: boole
     if (KDF.has(name)) f.kdf = name;
   };
 
+  // DER maps bytes one to one; PEM maps them to base64 characters, whose integer means nothing bit by bit
+  const raw = at(1, 2)[0] === 1;
+  /** Key usage (RFC 5280 §4.2.1.3): named bit 0 is the most significant bit of the first content byte of the BIT STRING. */
+  const keyUsageBits = (oct: Node) => {
+    const k = oct.ve - oct.vs - 3; // OCTET STRING value: BIT STRING tag, length, unused-bits byte, then k bytes
+    if (k < 1 || k > 2 || oct.ve - oct.o > 8) return;
+    B.bits(
+      KEY_USAGE.slice(0, 8 * k).map((name, i) => ({ at: (k - 1 - (i >> 3)) * 8 + 7 - (i & 7), name, desc: KU_DESC[i] ? t(...KU_DESC[i]!) : undefined })),
+      false,
+    );
+  };
   /** Any element, named by its tag; containers are opened, OIDs resolved. */
   function walk(n: Node, depth: number, label?: string) {
     if (depth > MAX_DEPTH) throw new Error('ASN.1 nested too deep');
@@ -447,8 +470,10 @@ function walkDer(d: Uint8Array, B: Builder, at: Place, root: Node, isCert: boole
         const oct = c[c.length - 1];
         if (oct && oct.tag === 4) {
           const v = extValue(d, name, oct);
-          if (v) put(oct.o, oct.ve, 'dat', name, v);
-          else walk(oct, 2, t('Extension value', 'Uzantı değeri'));
+          if (v) {
+            put(oct.o, oct.ve, 'dat', name, v);
+            if (name === 'Key usage' && raw) keyUsageBits(oct);
+          } else walk(oct, 2, t('Extension value', 'Uzantı değeri'));
         }
       }
     }
@@ -603,6 +628,7 @@ export function x509(b: Uint8Array, B: Builder) {
     }
     B.group(grp);
     B.add(endLine, blockEnd - endLine, 'sig', t('PEM end', 'PEM sonu'), cut ? t(`${label} · END line missing`, `${label} · END satırı yok`) : label);
+    if (cut && next < 0) B.short(b.length);
   }
   if (!n) {
     const p = str.indexOf('-----BEGIN ');
