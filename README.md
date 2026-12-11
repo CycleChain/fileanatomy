@@ -11,7 +11,7 @@ Built by [CycleChain](https://github.com/CycleChain). Site: [fileanatomy.com](ht
 Early preview, with hand-written parsers for 21 formats.
 
 <details>
-<summary><b>Supported formats (45)</b></summary>
+<summary><b>Supported formats (46)</b></summary>
 
 | Format | Category | What is mapped |
 |---|---|---|
@@ -60,6 +60,7 @@ Early preview, with hand-written parsers for 21 formats.
 | [glTF](SPEC.md#gltf) | 3D models | GLB header and chunks, JSON members, BIN buffer views named by mesh attribute (POSITION, NORMAL, indices); JSON .gltf too. |
 | [FBX](SPEC.md#fbx) | 3D models | Binary FBX: header, node tree with every record, typed property and array, null records and footer. |
 | [Blender](SPEC.md#blender) | 3D models | .blend header and every file block, named by SDNA struct and ID name; DNA1 catalogue decoded. |
+| [3DS](SPEC.md#3ds) | 3D models | Chunk tree: materials and colours, objects with vertices, UVs, faces, material groups and matrix. |
 
 Details and limits per format: [SPEC.md](SPEC.md).
 

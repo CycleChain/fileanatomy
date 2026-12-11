@@ -728,3 +728,17 @@ Mapped structures:
 Limits:
 - Compressed files (zstd or gzip) are not recognised.
 - Struct fields inside blocks are not mapped one by one; at most 50 000 blocks.
+
+### 3DS
+
+Specification: none published by Autodesk; [3DS chunk reference](https://en.wikipedia.org/wiki/.3ds)
+
+Mapped structures:
+- Every chunk: ID with its name, length
+- Version and mesh version, master scale
+- Materials: name, ambient, diffuse and specular colours (24-bit and float), percentages, texture map names
+- Objects: name, triangle mesh with vertices, texture coordinates, faces with flags, face material groups, smoothing groups, local matrix
+
+Limits:
+- Keyframer chunks are mapped as chunks without decoding their tracks.
+- At most 50 000 chunks and 10 000 list items per chunk are mapped one by one.

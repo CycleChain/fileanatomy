@@ -42,6 +42,7 @@ import { obj, objMatch } from './obj';
 import { gltf, gltfMatch } from './gltf';
 import { fbx, fbxMatch } from './fbx';
 import { blend, blendMatch } from './blend';
+import { max3ds, max3dsMatch } from './max3ds';
 
 export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security' | 'models';
 
@@ -306,6 +307,11 @@ export const FORMATS: Format[] = [
     key: 'blend', name: 'Blender', category: 'models', match: blendMatch, parser: blend, sample: 'blend/sample.blend', exts: ['blend'], mime: 'application/x-blender',
     summary: (t) => t('Uncompressed .blend file: the header (old 12-byte or Blender 4.1+ 17-byte), then every file block with its code, SDNA index, old address, length and count. The DNA1 catalogue is decoded, so each block is named by its struct type, and datablocks by their ID name (OB, ME, MA...).', 'Sıkıştırılmamış .blend dosyası: başlık (eski 12 byte’lık ya da Blender 4.1+ 17 byte’lık), ardından kodu, SDNA dizini, eski adresi, uzunluğu ve sayısıyla her dosya bloğu. DNA1 kataloğu çözülür; böylece her blok yapı türüyle, veri blokları da ID adlarıyla (OB, ME, MA...) adlandırılır.'),
     sampleNote: (t) => t('Sample: a cube object, its mesh and one material written from Blender 5.2 without compression (164 413 bytes, mostly the DNA1 catalogue).', 'Örnek: bir küp nesnesi, ağı ve bir malzemesi; Blender 5.2’den sıkıştırmadan yazıldı (164 413 byte, çoğu DNA1 kataloğu).'),
+  },
+  {
+    key: 'max3ds', name: '3DS', category: 'models', match: max3dsMatch, parser: max3ds, sample: 'max3ds/sample.3ds', exts: ['3ds'], mime: 'application/x-3ds',
+    summary: (t) => t('3D Studio mesh: a tree of chunks, each with its ID and length. Materials show their name and colours; objects their triangle mesh with every vertex, texture coordinate and face, face material groups and the local matrix.', '3D Studio ağı: her biri kimliği ve uzunluğuyla bloklardan oluşan bir ağaç. Malzemeler adlarını ve renklerini, nesneler de her köşe, doku koordinatı ve yüzüyle üçgen ağlarını, yüz malzeme gruplarını ve yerel matrisi gösterir.'),
+    sampleNote: (t) => t('Sample: a cube object with UVs and one material (473 bytes), written byte by byte for this project.', 'Örnek: UV’leri ve bir malzemesiyle bir küp nesnesi (473 byte); bu proje için byte byte yazıldı.'),
   },
 ];
 
