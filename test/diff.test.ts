@@ -78,3 +78,16 @@ test('the table and hex window point at the difference', async () => {
   expect(hex.match(/class="cd cs"/g)!.length).toBe(2);
   expect(summary(diff(parse(a, 'en'), a, parse(a, 'en'), a), 'en')).toContain('identical');
 });
+
+test('the hex window lines the two sides up on the selected offsets', async () => {
+  const { hexPair } = await import('../src/view/compare');
+  const a = new Uint8Array(0x400);
+  const b = new Uint8Array(0x400).fill(0xee);
+  const field = [1, 2, 3, 4, 5, 6, 7, 8];
+  a.set(field, 0x100);
+  b.set(field, 0x205); // the same field, moved and no longer on a row boundary
+  const hex = hexPair(a, b, 0x100, 0x205, 8, 'en');
+  expect(hex.match(/class="cs"/g)!.length).toBe(16);
+  expect(hex).not.toContain('cd cs');
+  expect(hexPair(a, b, 0x13, 0x25, 1, 'tr')).toContain('class="cd cs"');
+});

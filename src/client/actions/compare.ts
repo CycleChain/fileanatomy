@@ -17,6 +17,8 @@ interface Parsed {
 const MAX_FILE = 512 * 1024 * 1024;
 const files: Record<Slot, Parsed | null> = { a: null, b: null };
 const workers: Record<Slot, Worker | null> = { a: null, b: null };
+/** Bumped by every load of a side, so a result that comes back after a newer pick is dropped. */
+const gen: Record<Slot, number> = { a: 0, b: 0 };
 let cur = -1;
 let keyed = false;
 
@@ -50,6 +52,9 @@ async function load(slot: Slot, file: File | undefined) {
   if (!file) return;
   const t = translator(lang());
   const out = $('cr-' + slot);
+  const mine = ++gen[slot];
+  workers[slot]?.terminate();
+  workers[slot] = null;
   files[slot] = null;
   $('cres').hidden = true;
   if (file.size > MAX_FILE) {
@@ -59,11 +64,12 @@ async function load(slot: Slot, file: File | undefined) {
   out.innerHTML = `<span class=note>${esc(t(`Reading ${file.name}…`, `${file.name} okunuyor…`))}</span>`;
   try {
     const p = await parseOff(slot, file);
+    if (mine !== gen[slot]) return;
     files[slot] = p;
     out.innerHTML = fileLine(p.m, file.name, p.b.length, lang());
     render();
   } catch (e) {
-    if (!workers[slot]) out.innerHTML = `<span class=warn>${esc(t('Could not read the file: ', 'Dosya okunamadı: ') + (e instanceof Error ? e.message : String(e)))}</span>`;
+    if (mine === gen[slot]) out.innerHTML = `<span class=warn>${esc(t('Could not read the file: ', 'Dosya okunamadı: ') + (e instanceof Error ? e.message : String(e)))}</span>`;
   }
 }
 

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { blockRange } from '../src/client/virtual';
-import { fieldList, hexRowCount, hexRows, hexView, listItems, listRows, LIST_MAX, windowSize } from '../src/view/render';
+import { rebase } from '../src/client/actions/viewer';
+import { fieldList, findFields, hexRowCount, hexRows, hexView, listItems, listRows, LIST_MAX, windowSize } from '../src/view/render';
 import type { Model } from '../src/core/model';
 
 test('blockRange finds the blocks overlapping a span', () => {
@@ -45,4 +46,24 @@ test('hex rows drawn in slices join to the whole window', () => {
   expect(n).toBe(Math.ceil((3000 - 16) / 16));
   expect(hexRowCount(1 << 20, 0, 16)).toBe(windowSize(16) / 16);
   expect(hexView(m, b, 16, 16, 'en')).toContain(hexRows(m, b, 16, 16, 0, 10) + hexRows(m, b, 16, 16, 10, n));
+});
+
+test('list rows carry their place in the whole list, and search reaches fields past the list', () => {
+  const m = model(400, 10);
+  const items = listItems(m);
+  const tail = listRows(m, items, 2000, 2002, 'en');
+  expect(tail).toContain('aria-rowindex=2001');
+  expect(tail).toContain('aria-rowindex=2002');
+  expect(findFields(m, 'F3999')).toEqual([3999]);
+  expect(items.includes(3999)).toBe(false);
+  expect(findFields(m, '  ')).toEqual([]);
+});
+
+test('a column change keeps the byte at the top of the view in the hex window', () => {
+  expect(rebase(0, 100, 12)).toBe(0);
+  const keep = 15_000; // inside the 16-column window from 0, past the 12-column one
+  const base = rebase(0, keep, 12);
+  expect(keep).toBeGreaterThanOrEqual(base);
+  expect(keep).toBeLessThan(base + windowSize(12));
+  expect(rebase(16 * 37, 16 * 40, 12) % 12).toBe(0);
 });

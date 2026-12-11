@@ -54,8 +54,8 @@ export function rows(d: Diff, lang: Lang) {
 
 const more = (n: number, lang: Lang) => `<tr><td colspan=6 class=note>${translator(lang)(`${num(n, lang)} more not listed`, `${num(n, lang)} tane daha listelenmedi`)}</td></tr>`;
 
-/** One side of the hex window: `ROWS` rows from `start`, bytes in [o, o+n) selected, bytes unlike the other side's at the same place marked. */
-function side(x: Uint8Array, y: Uint8Array, start: number, other: number, o: number, n: number) {
+/** One side of the hex window: `ROWS` rows from `start`, bytes in [o, o+n) selected, bytes unlike the other side's byte `delta` further on marked. */
+function side(x: Uint8Array, y: Uint8Array, start: number, delta: number, o: number, n: number) {
   let h = '';
   for (let r = start; r < start + ROWS * COLS && r < Math.max(x.length, 1); r += COLS) {
     let a = '';
@@ -64,8 +64,7 @@ function side(x: Uint8Array, y: Uint8Array, start: number, other: number, o: num
         a += '<s></s>';
         continue;
       }
-      const j = other + (i - start);
-      const cl = (x[i] !== y[j] ? 'cd' : '') + (i >= o && i < o + n ? ' cs' : '');
+      const cl = (x[i] !== y[i + delta] ? 'cd' : '') + (i >= o && i < o + n ? ' cs' : '');
       a += `<i${cl ? ` class="${cl.trim()}"` : ''}>${H2[x[i]!]}</i>`;
     }
     h += `<div class=r><span class=o>${r.toString(16).padStart(8, '0')}</span><span class=h>${a}</span></div>`;
@@ -80,5 +79,5 @@ export function hexPair(a: Uint8Array, b: Uint8Array, oa: number, ob: number, n:
   const t = translator(lang);
   const sa = startOf(oa);
   const sb = startOf(ob);
-  return `<div class=chx><h3>${t('File A', 'Dosya A')} · ${hx(oa)}</h3>${side(a, b, sa, sb, oa, n)}</div><div class=chx><h3>${t('File B', 'Dosya B')} · ${hx(ob)}</h3>${side(b, a, sb, sa, ob, n)}</div>`;
+  return `<div class=chx><h3>${t('File A', 'Dosya A')} · ${hx(oa)}</h3>${side(a, b, sa, ob - oa, oa, n)}</div><div class=chx><h3>${t('File B', 'Dosya B')} · ${hx(ob)}</h3>${side(b, a, sb, oa - ob, ob, n)}</div>`;
 }

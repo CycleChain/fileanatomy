@@ -4,7 +4,7 @@ import { esc, H2 } from '../../core/bytes';
 import type { Lang } from '../../core/i18n';
 import { translator } from '../../core/i18n';
 import type { Model } from '../../core/model';
-import { archiveTree, details, diagnosis, fieldAt, hashList, hexNav, hexRowCount, hexRows, listItems, listRows, rangeDetails, readout, ribbon, ribbonStep, ruler, windowSize } from '../../view/render';
+import { archiveTree, details, diagnosis, fieldAt, findFields, hashList, hexNav, hexRowCount, hexRows, listItems, listRows, rangeDetails, readout, ribbon, ribbonStep, ruler, windowSize } from '../../view/render';
 import { virtual } from '../virtual';
 import type { Virtual } from '../virtual';
 import { swallowClick } from '../click';
@@ -42,6 +42,8 @@ let hexV: Virtual | null = null;
 let listV: Virtual | null = null;
 /** For each field, its row in the field list (-1 past the list's cap). */
 let rowOf = new Int32Array(0);
+/** The field list's rows, from listItems. */
+let listed: number[] = [];
 
 const observed = new WeakSet<Element>();
 
@@ -197,30 +199,48 @@ function show(m: Model, b: Uint8Array, entries: ArchiveEntry[] | null, name: str
   }
 }
 
-function resize() {
-  if (!S) return;
-  const cols = colsFor($('hex'));
-  if (cols === S.cols) return;
-  S.cols = cols;
-  S.base = Math.floor(S.base / cols) * cols;
-  renderHex();
+/** The window start for `cols` columns that still holds byte `keep`, from the old start `base`. */
+export function rebase(base: number, keep: number, cols: number) {
+  base = Math.floor(base / cols) * cols;
+  return keep < base + windowSize(cols) ? base : Math.max(0, Math.floor(keep / cols) * cols - cols * 8);
 }
 
-/** The field list, drawn as virtual rows. */
+function resize() {
+  if (!S) return;
+  const hex = $('hex');
+  const cols = colsFor(hex);
+  if (cols === S.cols) return;
+  // the redraw starts from the window's top, so bring back the byte that was at the top of the view
+  const viewTop = hex.getBoundingClientRect().top;
+  const row = [...hex.querySelectorAll<HTMLElement>('.r')].find((r) => r.getBoundingClientRect().bottom > viewTop);
+  const keep = row ? parseInt(row.firstElementChild!.textContent!, 16) : S.base;
+  S.cols = cols;
+  S.base = rebase(S.base, keep, cols);
+  renderHex();
+  const cell = cellAt(keep);
+  if (cell) {
+    hex.scrollTop = cell.offsetTop;
+    hexV!.update();
+  }
+}
+
+/** The field list, drawn as virtual rows. Find-in-page cannot reach rows not drawn, so the list has its own search over every field. */
 function drawList(m: Model) {
   const l = lang();
-  const items = listItems(m);
+  const items = (listed = listItems(m));
   rowOf = new Int32Array(m.fields.length).fill(-1);
   items.forEach((f, r) => f >= 0 && (rowOf[f] = r));
   const lst = $('lst');
   lst.scrollTop = 0;
+  lst.querySelector('table')!.setAttribute('aria-rowcount', String(items.length));
+  searchBox(lst, l);
   listV = virtual({
     scroller: lst,
     box: $('tb'),
     n: items.length,
     block: 40,
     rows: (a, z) => listRows(m, items, a, z, l, S?.m === m ? S.sel : -1),
-    spacer: (px) => `<tr class=vsp style="height:${px}px"></tr>`,
+    spacer: (px) => `<tr class=vsp aria-hidden=true style="height:${px}px"></tr>`,
   });
   lst.onscroll = () => listV?.update();
   if (!observed.has(lst)) {
@@ -228,6 +248,52 @@ function drawList(m: Model) {
     new ResizeObserver(() => listV?.update()).observe(lst); // shown again after the Contents tab
   }
   if (S?.m === m && S.sel >= 0) showRow(S.sel, true);
+}
+
+/** The "Search fields" box above the list: typing jumps to the first match, Enter to the next, Shift + Enter back. */
+function searchBox(lst: HTMLElement, l: Lang) {
+  lst.querySelector('.fq')?.remove(); // a new file starts with an empty search
+  const t = translator(l);
+  lst.insertAdjacentHTML(
+    'afterbegin',
+    `<div class=fq><input type=search aria-label="${t('Search fields', 'Alanlarda ara')}" placeholder="${t('Search fields', 'Alanlarda ara')}"><output role=status></output></div>`,
+  );
+  const input = lst.querySelector<HTMLInputElement>('.fq input')!;
+  const status = lst.querySelector<HTMLOutputElement>('.fq output')!;
+  let found: number[] = [];
+  let at = 0;
+  const go = (i: number) => {
+    if (!S || !found.length) {
+      status.textContent = input.value.trim() ? t('No match', 'Eşleşme yok') : '';
+      return;
+    }
+    at = (i + found.length) % found.length;
+    select(found[at]!);
+    status.textContent = `${at + 1} / ${found.length}`;
+  };
+  input.oninput = () => {
+    found = S ? findFields(S.m, input.value) : [];
+    go(0);
+  };
+  input.onkeydown = (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    go(at + (e.shiftKey ? -1 : 1));
+  };
+}
+
+/** Moves focus from list row `r` to the field row `d` rows on (±Infinity: either end), drawing it if needed. */
+function stepRow(r: number, d: number) {
+  const last = listed.length - 1;
+  const from = Math.max(0, Math.min(last, r + d));
+  const skip = (i: number, dir: number) => {
+    while (i >= 0 && i <= last && listed[i]! < 0) i += dir;
+    return i;
+  };
+  // past a region header in the direction moved, or back from it at either end
+  let i = skip(from, Math.sign(d));
+  if (i < 0 || i > last) i = skip(from, -Math.sign(d));
+  if (i >= 0 && i <= last) listV?.reveal(i)?.focus();
 }
 
 /** Marks field `fi` in the field list, scrolling it into view if `scroll`. */
@@ -255,7 +321,7 @@ function renderHex() {
     n,
     block: 16,
     rows: (a, z) => hexRows(s.m, s.b, s.base, s.cols, a, z),
-    spacer: (px) => `<div class=vsp style="height:${px}px"></div>`,
+    spacer: (px) => `<div class=vsp aria-hidden=true style="height:${px}px"></div>`,
     before: s.base > 0 ? hexNav(-1, l) : '',
     after: s.base + n * s.cols < s.b.length ? hexNav(1, l) : '',
     drawn: (first) => remark(s.base + first * s.cols),
@@ -552,7 +618,13 @@ export async function keys({ event, target, element }: Context) {
   const key = (event as KeyboardEvent).key;
   if (element.id === 'tb') {
     const row = (target as Element).closest<HTMLElement>('tr[data-f]');
-    if (row && (key === 'Enter' || key === ' ')) select(Number(row.dataset.f), 'list');
+    if (!row) return;
+    if (key === 'Enter' || key === ' ') select(Number(row.dataset.f), 'list');
+    // arrows reach rows not drawn yet, which Tab alone cannot
+    const d = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10, Home: -Infinity, End: Infinity }[key];
+    if (!d) return;
+    event!.preventDefault();
+    stepRow(Number(row.getAttribute('aria-rowindex')) - 1, d);
     return;
   }
   const k = event as KeyboardEvent;

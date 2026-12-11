@@ -258,18 +258,28 @@ export function listItems(m: Model): number[] {
 export function listRows(m: Model, items: number[], a: number, z: number, lang: Lang, sel = -1) {
   const t = translator(lang);
   let h = '';
-  for (const i of items.slice(a, z)) {
+  for (const [r, i] of items.slice(a, z).entries()) {
+    // rows are drawn a few blocks at a time, so each says where it sits in the whole list
+    const at = ` aria-rowindex=${a + r + 1}`;
     if (i >= 0) {
       const f = m.fields[i]!;
-      h += `<tr data-f=${i} tabindex=0${i === sel ? ' class=on' : ''}><td class=n>${hx(f.o)}</td><td class=n>${f.n}</td><td><span class="dot k-${f.k}"></span>${esc(f.name)}</td><td class=v>${esc(f.val)}</td></tr>`;
+      h += `<tr data-f=${i}${at} tabindex=0${i === sel ? ' class=on' : ''}><td class=n>${hx(f.o)}</td><td class=n>${f.n}</td><td><span class="dot k-${f.k}"></span>${esc(f.name)}</td><td class=v>${esc(f.val)}</td></tr>`;
     } else if (~i === m.groups.length) {
-      h += `<tr><td colspan=4 class=note>${t(`First ${LIST_MAX} fields listed; reach the rest from the ribbon or the hex view.`, `İlk ${LIST_MAX} alan listelendi; kalanlara şerit ya da hex görünümünden ulaşın.`)}</td></tr>`;
+      h += `<tr${at}><td colspan=4 class=note>${t(`First ${LIST_MAX} fields listed; reach the rest from the ribbon or the hex view.`, `İlk ${LIST_MAX} alan listelendi; kalanlara şerit ya da hex görünümünden ulaşın.`)}</td></tr>`;
     } else {
       const g = m.groups[~i]!;
-      h += `<tr class=gh><th colspan=4>${esc(g.name)} <span>${hx(g.o)} · ${by(g.n)}</span></th></tr>`;
+      h += `<tr class=gh${at}><th colspan=4>${esc(g.name)} <span>${hx(g.o)} · ${by(g.n)}</span></th></tr>`;
     }
   }
   return h;
+}
+
+/** Fields whose name or value holds `q` (any case), over the whole model, not just the listed rows. */
+export function findFields(m: Model, q: string): number[] {
+  const s = q.trim().toLowerCase();
+  const out: number[] = [];
+  if (s) for (const [i, f] of m.fields.entries()) if (f.name.toLowerCase().includes(s) || f.val.toLowerCase().includes(s)) out.push(i);
+  return out;
 }
 
 export function fieldList(m: Model, lang: Lang, sel = -1) {
