@@ -58,7 +58,7 @@ export function sqlite(b: Uint8Array, B: Builder) {
     ['iv', 4, 'hdr', t('Incremental vacuum mode', 'Artımlı vacuum kipi'), (x) => (Number(x) ? t('on', 'açık') : t('off', 'kapalı'))],
     ['app', 4, 'hdr', t('Application ID', 'Uygulama kimliği'), hx, t('Identifies the file format built on SQLite (PRAGMA application_id).', 'SQLite üzerine kurulu dosya biçimini tanımlar (PRAGMA application_id).')],
   ]);
-  if (n < 100) return;
+  if (n < 100) return B.short(n);
   B.add(72, 20, 'hdr', t('Reserved for expansion', 'Genişleme için ayrılmış'), '20 byte', t('Must be zero.', 'Sıfır olmalıdır.'));
   const vvf = r.u32(92);
   B.add(92, 4, 'hdr', t('Version-valid-for number', 'Geçerli sürüm numarası'), vvf + (vvf === Number(h.cc) ? t(' · matches change counter', ' · değişiklik sayacıyla aynı') : t(' · stale', ' · eski')), t('Change counter value when the SQLite version below last wrote the file.', 'Aşağıdaki SQLite sürümünün dosyaya son yazdığı andaki değişiklik sayacı.'));
@@ -69,6 +69,8 @@ export function sqlite(b: Uint8Array, B: Builder) {
   const reserved = Number(h.res);
   const U = PS - reserved;
   if (U < 480) return;
+  // a partial last page, or fewer pages than the header counts (when that count is valid): the file was cut
+  if (n % PS || (vvf === Number(h.cc) && Number(h.pages) * PS > n)) B.short(n);
   // shortcut: the lock-byte page at 1 GiB is not special-cased, upgrade when such files load in the browser
   const pages = Math.ceil(n / PS);
   const role = new Uint8Array(pages + 1);
@@ -224,7 +226,16 @@ export function sqlite(b: Uint8Array, B: Builder) {
       ['frag', 1, 'len', t('Fragmented free bytes', 'Parçalı boş byte'), by, t('Free bytes in groups of 1 to 3 that are too small to be freeblocks.', 'Serbest blok olamayacak kadar küçük 1-3 byte’lık boşluklar.')],
     ];
     if (interior) spec.push(['rm', 4, 'len', t('Right-most child page', 'En sağdaki alt sayfa'), String, t('Child page with keys larger than every cell on this page.', 'Bu sayfadaki tüm hücrelerden büyük anahtarları tutan alt sayfa.')]);
-    const hd = seq(r, B, h0, spec);
+    const h1 = seq(r, B, h0, spec.slice(0, 1));
+    // the page type is a set of flags (PTF_* in SQLite's btreeInt.h)
+    if ('type' in h1)
+      B.bits([
+        { at: 0, name: 'PTF_INTKEY', desc: t('Keys are 64-bit rowids: a table b-tree.', 'Anahtarlar 64 bit rowid’dir: tablo b-tree’si.') },
+        { at: 1, name: 'PTF_ZERODATA', desc: t('Cells carry keys only, no data: an index b-tree.', 'Hücreler yalnızca anahtar taşır, veri yok: dizin b-tree’si.') },
+        { at: 2, name: 'PTF_LEAFDATA', desc: t('Data lives only on leaf pages (table b-trees).', 'Veri yalnızca yaprak sayfalarda durur (tablo b-tree’leri).') },
+        { at: 3, name: 'PTF_LEAF', desc: t('A leaf page: no child pointers.', 'Yaprak sayfa: alt sayfa işaretçisi yok.') },
+      ]);
+    const hd = { ...h1, ...seq(r, B, h1._end, spec.slice(1)) };
     let q = hd._end;
     if (q - h0 < (interior ? 12 : 8)) return;
     const schema = schemaPages.has(pg);

@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "sample.deb", "en": "gzip members", "tr": "gzip üyeler" },
+  { "id": "xz", "file": "presets/xz.deb", "en": "xz members", "tr": "xz üyeler",
+    "note_en": "control.tar.xz and data.tar.xz, the default of current dpkg-deb: the members start with the xz magic FD 37 7A 58 5A 00 instead of a gzip header.",
+    "note_tr": "Güncel dpkg-deb’in varsayılanı olan control.tar.xz ve data.tar.xz: üyeler gzip başlığı yerine FD 37 7A 58 5A 00 xz imzasıyla başlar." },
+  { "id": "zstd", "file": "presets/zstd.deb", "en": "zstd members", "tr": "zstd üyeler",
+    "note_en": "control.tar.zst and data.tar.zst as Ubuntu builds them: each member is one Zstandard frame starting with 28 B5 2F FD.",
+    "note_tr": "Ubuntu’nun ürettiği gibi control.tar.zst ve data.tar.zst: her üye 28 B5 2F FD ile başlayan tek bir Zstandard çerçevesi." },
+  { "id": "plain", "file": "presets/plain.deb", "en": "Uncompressed tar members", "tr": "Sıkıştırılmamış tar üyeler",
+    "note_en": "control.tar and data.tar are stored as is, so the 512-byte tar headers, file data, block padding and end blocks show inside the ar members.",
+    "note_tr": "control.tar ve data.tar olduğu gibi saklanır; 512 byte’lık tar başlıkları, dosya verisi, blok dolgusu ve bitiş blokları ar üyelerinin içinde görünür." }
+]

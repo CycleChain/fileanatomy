@@ -118,6 +118,11 @@ export function wasm(b: Uint8Array, B: Builder) {
   const reftype = () => field('hdr', t('Element type', 'Öğe türü'), valtype);
   const limits = () => {
     const flags = field('hdr', t('Limit flags', 'Sınır bayrakları'), u8, t('Bit 0: a maximum follows. Bit 1: shared memory. Bit 2: 64-bit addresses.', 'Bit 0: ardından üst sınır gelir. Bit 1: paylaşımlı bellek. Bit 2: 64-bit adresler.')) as number;
+    B.bits([
+      { at: 0, name: t('Has maximum', 'Üst sınır var'), desc: t('A maximum size follows the minimum.', 'Alt sınırdan sonra bir üst sınır gelir.') },
+      { at: 1, name: t('Shared', 'Paylaşımlı'), desc: t('Shared memory, usable by several threads (threads proposal).', 'Birden çok iş parçacığının kullanabildiği paylaşımlı bellek (threads önerisi).') },
+      { at: 2, name: t('64-bit index', '64 bit indeks'), desc: t('Addresses and limits are 64-bit (memory64 proposal).', 'Adresler ve sınırlar 64 bittir (memory64 önerisi).') },
+    ]);
     const w = flags & 4 ? 10 : 5;
     const o = q;
     const min = leb(w);
@@ -187,6 +192,8 @@ export function wasm(b: Uint8Array, B: Builder) {
   }
 
   let imported = 0;
+  // a function section promises a code section with the bodies; without one the module was cut
+  let bodies = false;
   let p = 8;
   let n = 0;
   for (; p < b.length && n < MAX_SECTIONS; n++) {
@@ -199,6 +206,7 @@ export function wasm(b: Uint8Array, B: Builder) {
     } catch {
       B.group(t('Truncated section', 'Kesik bölüm'));
       B.add(p, 1, 'hdr', t('Section id', 'Bölüm kimliği'), id);
+      B.short(b.length);
       break;
     }
     const s = q;
@@ -211,10 +219,13 @@ export function wasm(b: Uint8Array, B: Builder) {
       } catch {}
       q = s;
     }
+    if (id === 3 && size > 1) bodies = true;
+    if (id === 10) bodies = false;
     const [sn, sd] = SN[id] ?? [hx(id), t('Unknown section id.', 'Bilinmeyen bölüm kimliği.')];
     B.group(id === 0 ? t(`Custom section · ${custom}`, `Özel bölüm · ${custom}`) : t(`${sn} section`, `${sn} bölümü`));
     B.add(p, 1, 'hdr', t('Section id', 'Bölüm kimliği'), `${id} · ${sn}`, sd);
     B.add(p + 1, s - p - 1, 'len', t('Section size', 'Bölüm boyutu'), by(size), t('Size of the section contents in bytes (LEB128).', 'Bölüm içeriğinin byte cinsinden boyutu (LEB128).'));
+    if (s + size > b.length) B.bad(true);
     try {
       if (id === 1)
         entries(t('types', 'tür'), (i) => {
@@ -333,6 +344,7 @@ export function wasm(b: Uint8Array, B: Builder) {
     }
     p = s + size;
   }
+  if (bodies && n < MAX_SECTIONS) B.short(b.length);
   if (p < b.length && n >= MAX_SECTIONS) {
     B.group(t('More sections (not listed)', 'Diğer bölümler (listelenmedi)'));
     B.add(p, b.length - p, 'dat', t('Sections', 'Bölümler'), by(b.length - p));

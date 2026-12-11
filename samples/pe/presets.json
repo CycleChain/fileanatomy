@@ -1,0 +1,15 @@
+[
+  { "id": "sample", "file": "hello.exe", "en": "x64 console program", "tr": "x64 konsol programı" },
+  { "id": "x86", "file": "presets/x86.exe", "en": "32-bit (PE32)", "tr": "32 bit (PE32)",
+    "note_en": "Machine i386 and optional header magic 0x10B: BaseOfData appears and ImageBase and the stack and heap sizes shrink to 4 bytes. 32BIT_MACHINE and NO_SEH are set and a .reloc section is present.",
+    "note_tr": "Machine i386 ve isteğe bağlı başlık imzası 0x10B: BaseOfData görünür, ImageBase ile yığın ve heap boyutları 4 byte’a iner. 32BIT_MACHINE ve NO_SEH açık, bir .reloc bölümü var." },
+  { "id": "dll", "file": "presets/lib.dll", "en": "DLL", "tr": "DLL",
+    "note_en": "Characteristics sets the DLL bit; there is no entry point (AddressOfEntryPoint 0) and the export table sits in .rdata.",
+    "note_tr": "Characteristics’te DLL biti açık; giriş noktası yok (AddressOfEntryPoint 0) ve dışa aktarım tablosu .rdata içinde." },
+  { "id": "fixed-gui", "file": "presets/fixed-gui.exe", "en": "GUI, fixed base, no ASLR", "tr": "GUI, sabit taban, ASLR yok",
+    "note_en": "Subsystem WINDOWS_GUI and RELOCS_STRIPPED with no .reloc section; DllCharacteristics clears DYNAMIC_BASE, HIGH_ENTROPY_VA and NX_COMPAT.",
+    "note_tr": "Subsystem WINDOWS_GUI ve .reloc bölümü olmadan RELOCS_STRIPPED; DllCharacteristics’te DYNAMIC_BASE, HIGH_ENTROPY_VA ve NX_COMPAT kapalı." },
+  { "id": "arm64", "file": "presets/arm64.exe", "en": "ARM64", "tr": "ARM64",
+    "note_en": "Machine 0xAA64: the same PE32+ layout as x64, with AArch64 code in .text.",
+    "note_tr": "Machine 0xAA64: x64 ile aynı PE32+ düzeni, .text içinde AArch64 kodu." }
+]

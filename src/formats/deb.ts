@@ -76,6 +76,8 @@ export function deb(b: Uint8Array, B: Builder) {
   B.add(0, 8, 'sig', t('Signature', 'İmza'), '!<arch>\\n', t('Unix ar archive signature; a .deb is an ar archive with three members in a fixed order.', 'Unix ar arşivi imzası; .deb, sabit sırada üç üye içeren bir ar arşividir.'));
 
   const ms = members(b);
+  // every package ends with its data archive; without it the file was cut
+  if (!ms.some((m) => m.name.startsWith('data.tar'))) B.short(b.length);
   for (const m of ms) {
     const base = m.name.replace(/\.(gz|xz|zst|bz2|lzma)$/, '').replace(/\.tar$/, '');
     B.group(m.name || t('Member', 'Üye'));
@@ -110,6 +112,14 @@ function member(b: Uint8Array, B: Builder, m: Member, role: string) {
     B.add(m.d, 2, 'sig', t('gzip signature', 'gzip imzası'), '1F 8B', role);
     B.add(m.d + 2, 1, 'hdr', t('Compression method', 'Sıkıştırma yöntemi'), b[m.d + 2] === 8 ? 'DEFLATE' : hx(b[m.d + 2]!));
     B.add(m.d + 3, 1, 'hdr', t('gzip flags', 'gzip bayrakları'), hx(b[m.d + 3]!), t('Optional header fields: 1 text, 2 header CRC, 4 extra, 8 name, 16 comment.', 'İsteğe bağlı başlık alanları: 1 metin, 2 başlık CRC’si, 4 ek alan, 8 ad, 16 yorum.'));
+    // RFC 1952 FLG; bits 5 to 7 are reserved
+    B.bits([
+      { at: 0, name: 'FTEXT', desc: t('The data is probably ASCII text.', 'Veri büyük olasılıkla ASCII metindir.') },
+      { at: 1, name: 'FHCRC', desc: t('A CRC-16 of the header follows the optional fields.', 'İsteğe bağlı alanlardan sonra başlığın CRC-16’sı gelir.') },
+      { at: 2, name: 'FEXTRA', desc: t('An extra field follows the header.', 'Başlıktan sonra ek alan gelir.') },
+      { at: 3, name: 'FNAME', desc: t('A NUL-terminated original file name follows.', 'NUL ile biten özgün dosya adı gelir.') },
+      { at: 4, name: 'FCOMMENT', desc: t('A NUL-terminated comment follows.', 'NUL ile biten bir yorum gelir.') },
+    ]);
     const mt = r.u32(m.d + 4);
     B.add(m.d + 4, 4, 'hdr', t('gzip time', 'gzip zamanı'), mt ? new Date(mt * 1000).toISOString().replace('.000Z', 'Z') : t('0 · not set', '0 · ayarlanmamış'));
     B.add(m.d + 8, 2, 'hdr', t('Extra flags and OS', 'Ek bayraklar ve işletim sistemi'), hx(r.u16(m.d + 8)));
@@ -140,6 +150,8 @@ function tarMember(b: Uint8Array, B: Builder, m: Member, role: string) {
     p += 512;
     const n = Math.min(size, end - p);
     if (n > 0) B.add(p, n, 'dat', name, by(size));
+    const pad = Math.min(Math.ceil(size / 512) * 512, end - p) - n;
+    if (n === size && pad > 0) B.add(p + n, pad, 'dat', t('Block padding', 'Blok dolgusu'), by(pad), t('Zeros that fill the file data up to a 512-byte block.', 'Dosya verisini 512 byte’lık bloğa tamamlayan sıfırlar.'));
     p += Math.ceil(size / 512) * 512;
   }
   if (p < end) B.add(p, end - p, 'dat', t('tar end blocks', 'tar bitiş blokları'), by(end - p), t('Zero blocks that end a tar archive.', 'tar arşivini bitiren sıfır blokları.'));

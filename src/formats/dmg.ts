@@ -94,6 +94,10 @@ export function dmg(b: Uint8Array, B: Builder) {
   s(8, 4, 'len', t('Header size', 'Başlık boyutu'), by(r.u32(q(8))));
   const fl = r.u32(q(12));
   s(12, 4, 'hdr', t('Flags', 'Bayraklar'), hx(fl) + (fl & 1 ? ' flattened' : '') + (fl & 4 ? ' internet-enabled' : ''));
+  B.bits([
+    { at: 0, name: t('Flattened', 'Düzleştirilmiş'), desc: t('kUDIFFlagsFlattened: data and resources live in the data fork, with no resource fork.', 'kUDIFFlagsFlattened: veri ve kaynaklar veri çatalında; kaynak çatalı yok.') },
+    { at: 2, name: t('Internet-enabled', 'İnternet etkin'), desc: t('kUDIFFlagsInternetEnabled: the image is opened, copied out and trashed automatically after download.', 'kUDIFFlagsInternetEnabled: kalıp indirildikten sonra kendiliğinden açılır, içeriği kopyalanır ve çöpe atılır.') },
+  ], false);
   s(16, 8, 'hdr', t('Running data fork offset', 'Akan veri çatalı konumu'), hx(Number(r.big(q(16)))));
   s(24, 8, 'hdr', t('Data fork offset', 'Veri çatalı konumu'), hx(dfo));
   s(32, 8, 'len', t('Data fork length', 'Veri çatalı uzunluğu'), by(dfl));

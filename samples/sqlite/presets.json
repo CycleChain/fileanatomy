@@ -1,0 +1,15 @@
+[
+  { "id": "sample", "file": "sample.sqlite", "en": "Tables with a freelist", "tr": "Boş listeli tablolar" },
+  { "id": "wal", "file": "presets/wal.sqlite", "en": "WAL mode", "tr": "WAL kipi",
+    "note_en": "PRAGMA journal_mode=WAL sets the file format write and read versions to 2. The pages look the same; after a checkpoint the -wal file is empty and not needed.",
+    "note_tr": "PRAGMA journal_mode=WAL, dosya biçimi yazma ve okuma sürümlerini 2 yapar. Sayfalar aynı görünür; checkpoint sonrasında -wal dosyası boştur ve gerekmez." },
+  { "id": "autovacuum", "file": "presets/autovacuum.sqlite", "en": "Auto-vacuum (pointer map)", "tr": "Auto-vacuum (işaretçi haritası)",
+    "note_en": "PRAGMA auto_vacuum=FULL: page 2 becomes a pointer-map page and the header’s largest root b-tree page is non-zero, so SQLite can move pages and shrink the file.",
+    "note_tr": "PRAGMA auto_vacuum=FULL: 2. sayfa işaretçi haritası sayfası olur ve başlıktaki en büyük kök b-tree sayfası sıfırdan farklıdır; SQLite böylece sayfaları taşıyıp dosyayı küçültebilir." },
+  { "id": "utf16", "file": "presets/utf16.sqlite", "en": "UTF-16LE text", "tr": "UTF-16LE metin",
+    "note_en": "Text encoding 2: every TEXT value, the schema SQL included, is stored as UTF-16LE, so string columns take two bytes per character.",
+    "note_tr": "Metin kodlaması 2: şema SQL’i dahil her TEXT değeri UTF-16LE saklanır; string sütunları karakter başına iki byte kaplar." },
+  { "id": "overflow", "file": "presets/overflow.sqlite", "en": "Index and overflow pages", "tr": "Dizin ve taşma sayfaları",
+    "note_en": "An index adds an index leaf b-tree (page type 10), and a 900-byte value does not fit in a 512-byte page: its cells keep the start and chain the rest through overflow pages.",
+    "note_tr": "Bir dizin, dizin yaprak b-tree’si (sayfa türü 10) ekler; 900 byte’lık bir değer 512 byte’lık sayfaya sığmaz: hücresi başını tutar, kalanını taşma sayfaları zinciriyle bağlar." }
+]

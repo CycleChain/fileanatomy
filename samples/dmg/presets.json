@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "sample.dmg", "en": "zlib (UDZO)", "tr": "zlib (UDZO)" },
+  { "id": "bzip2", "file": "presets/udbz.dmg", "en": "bzip2 (UDBZ)", "tr": "bzip2 (UDBZ)",
+    "note_en": "The same layout of chunks, XML property list and koly trailer; each mish chunk entry has type 0x80000006 and its bytes start with the BZh bzip2 header.",
+    "note_tr": "Aynı parça, XML özellik listesi ve koly kapanışı düzeni; her mish parça kaydının türü 0x80000006 ve byte’ları BZh bzip2 başlığıyla başlar." },
+  { "id": "lzfse", "file": "presets/ulfo.dmg", "en": "LZFSE (ULFO)", "tr": "LZFSE (ULFO)",
+    "note_en": "Chunks of type 0x80000007 hold LZFSE streams: blocks tagged bvx2, bvxn or bvx- and an end mark bvx$; small chunks like these use the bvxn (LZVN) block. macOS 10.11 and later can read it.",
+    "note_tr": "0x80000007 türündeki parçalar LZFSE akışları taşır: bvx2, bvxn ya da bvx- etiketli bloklar ve bvx$ bitiş işareti; bunlar gibi küçük parçalar bvxn (LZVN) bloğu kullanır. macOS 10.11 ve sonrası okuyabilir." },
+  { "id": "lzma", "file": "presets/ulmo.dmg", "en": "LZMA (ULMO)", "tr": "LZMA (ULMO)",
+    "note_en": "Chunks of type 0x80000008 are xz streams; the smallest of the compressed variants, readable from macOS 10.15.",
+    "note_tr": "0x80000008 türündeki parçalar xz akışlarıdır; sıkıştırılmış türlerin en küçüğü, macOS 10.15’ten itibaren okunur." }
+]

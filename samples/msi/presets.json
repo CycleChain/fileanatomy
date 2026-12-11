@@ -1,0 +1,9 @@
+[
+  { "id": "sample", "file": "sample.msi", "en": "Version 3, 512-byte sectors", "tr": "Sürüm 3, 512 byte’lık sektörler" },
+  { "id": "v4", "file": "presets/v4.msi", "en": "Version 4, 4096-byte sectors", "tr": "Sürüm 4, 4096 byte’lık sektörler",
+    "note_en": "The same streams in a version 4 compound file: sector shift 12, the header padded to a whole 4096-byte sector, and the directory sector count filled in. Every structure takes one large sector.",
+    "note_tr": "Aynı akışlar sürüm 4 bileşik dosyada: sektör kaydırması 12, başlık 4096 byte’lık tam bir sektöre dolgulanır ve dizin sektörü sayısı doldurulur. Her yapı büyük bir sektör kaplar." },
+  { "id": "big-stream", "file": "presets/big-stream.msi", "en": "A stream past the mini stream cutoff", "tr": "Mini akış sınırını aşan akış",
+    "note_en": "An extra 4352-byte Readme stream is at least the 4096-byte cutoff, so it lives in a FAT chain of regular sectors, not in the mini stream; its directory entry is inserted into the root’s red-black tree.",
+    "note_tr": "4352 byte’lık ek Readme akışı 4096 byte’lık sınırdan küçük değil; bu yüzden mini akışta değil, normal sektörlerden oluşan bir FAT zincirinde durur. Dizin kaydı kökün kırmızı-siyah ağacına eklenir." }
+]

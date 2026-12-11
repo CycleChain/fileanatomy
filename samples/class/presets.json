@@ -1,0 +1,15 @@
+[
+  { "id": "sample", "file": "Anatomy.class", "en": "Class with debug info", "tr": "Hata ayıklama bilgili sınıf" },
+  { "id": "interface", "file": "presets/Shape.class", "en": "Interface", "tr": "Arayüz",
+    "note_en": "access_flags sets ACC_INTERFACE and ACC_ABSTRACT; super_class is java/lang/Object. The abstract method has no Code attribute, the default method has one.",
+    "note_tr": "access_flags’te ACC_INTERFACE ve ACC_ABSTRACT açık; super_class java/lang/Object. Soyut metodun Code özniteliği yok, varsayılan (default) metodun var." },
+  { "id": "enum", "file": "presets/Color.class", "en": "Enum", "tr": "Enum",
+    "note_en": "ACC_ENUM on the class and on its three public static final constants; the compiler adds a synthetic $VALUES array, values(), valueOf() and a static initialiser.",
+    "note_tr": "Sınıfta ve üç public static final sabitinde ACC_ENUM açık; derleyici sentetik bir $VALUES dizisi, values(), valueOf() ve statik ilklendirici ekler." },
+  { "id": "record", "file": "presets/Point.class", "en": "Record", "tr": "Record",
+    "note_en": "A final class with private final fields, accessor methods and a Record attribute; toString, hashCode and equals are bootstrapped through invokedynamic and a BootstrapMethods attribute.",
+    "note_tr": "private final alanları, erişim metotları ve Record özniteliği olan final bir sınıf; toString, hashCode ve equals invokedynamic ve BootstrapMethods özniteliğiyle kurulur." },
+  { "id": "modifiers", "file": "presets/Counter.class", "en": "Abstract class, many modifiers", "tr": "Soyut sınıf, çok sayıda niteleyici",
+    "note_en": "Compiled with -g:none. Field and method access_flags show volatile, transient, synchronized, native, varargs and abstract; native and abstract methods carry no Code.",
+    "note_tr": "-g:none ile derlenmiş. Alan ve metot access_flags’leri volatile, transient, synchronized, native, varargs ve abstract gösterir; native ve abstract metotların Code’u yok." }
+]

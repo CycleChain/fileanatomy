@@ -1,0 +1,15 @@
+[
+  { "id": "sample", "file": "exit42.elf", "en": "Static x86-64 executable", "tr": "Statik x86-64 çalıştırılabilir" },
+  { "id": "object", "file": "presets/object.o", "en": "Relocatable object (.o)", "tr": "Yeniden konumlanabilir nesne (.o)",
+    "note_en": "e_type REL from clang -c: no program headers, only sections. .rela.text holds the fixups the linker applies, .symtab and .strtab name the symbols, .bss takes no file space.",
+    "note_tr": "clang -c çıktısı, e_type REL: program başlığı yok, yalnızca bölümler var. .rela.text bağlayıcının uygulayacağı düzeltmeleri, .symtab ve .strtab sembol adlarını tutar; .bss dosyada yer kaplamaz." },
+  { "id": "shared", "file": "presets/shared.so", "en": "Shared library (.so)", "tr": "Paylaşımlı kütüphane (.so)",
+    "note_en": "e_type DYN: PHDR, three LOAD segments with different p_flags (R, RX, RW), DYNAMIC and GNU_STACK, plus .dynsym, .gnu.hash, .dynstr, .rela.dyn, .dynamic and .got for the dynamic linker.",
+    "note_tr": "e_type DYN: PHDR, farklı p_flags değerli (R, RX, RW) üç LOAD segmenti, DYNAMIC ve GNU_STACK; dinamik bağlayıcı için .dynsym, .gnu.hash, .dynstr, .rela.dyn, .dynamic ve .got." },
+  { "id": "arm-be", "file": "presets/arm-be.o", "en": "32-bit big-endian ARM object", "tr": "32 bit big-endian ARM nesnesi",
+    "note_en": "EI_CLASS 1 and EI_DATA 2: every address and offset is 4 bytes and stored big-endian. ARM adds .ARM.exidx unwind entries and .ARM.attributes; relocations are REL, not RELA.",
+    "note_tr": "EI_CLASS 1 ve EI_DATA 2: tüm adres ve ofsetler 4 byte ve big-endian. ARM, .ARM.exidx çözme kayıtlarını ve .ARM.attributes’u ekler; yeniden konumlamalar RELA değil REL." },
+  { "id": "aarch64", "file": "presets/aarch64.elf", "en": "AArch64 executable, one RWX segment", "tr": "AArch64 çalıştırılabilir, tek RWX segment",
+    "note_en": "e_machine 183 (AArch64), linked with -N: code and data share one LOAD segment whose p_flags has R, W and X set, so no page alignment padding is needed.",
+    "note_tr": "e_machine 183 (AArch64), -N ile bağlanmış: kod ve veri, p_flags’inde R, W ve X açık tek bir LOAD segmentini paylaşır; sayfa hizalama dolgusu gerekmez." }
+]
