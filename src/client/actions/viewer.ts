@@ -223,6 +223,10 @@ function drawList(m: Model) {
     spacer: (px) => `<tr class=vsp style="height:${px}px"></tr>`,
   });
   lst.onscroll = () => listV?.update();
+  if (!observed.has(lst)) {
+    observed.add(lst);
+    new ResizeObserver(() => listV?.update()).observe(lst); // shown again after the Contents tab
+  }
   if (S?.m === m && S.sel >= 0) showRow(S.sel, true);
 }
 

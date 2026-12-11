@@ -77,7 +77,8 @@ export function virtual(o: VirtualOptions): Virtual {
     top = t!;
     els = [];
     for (let e = top.nextElementSibling; e && e !== bottom; e = e.nextElementSibling) els.push(e as HTMLElement);
-    for (let b = a; b <= z; b++) {
+    // a hidden box (a tab not shown) has no layout to measure
+    for (let b = a; b <= z && sc.clientHeight; b++) {
       const start = els[(b - a) * o.block];
       const next = els[(b + 1 - a) * o.block] ?? bottom;
       if (start && next) {
@@ -85,7 +86,7 @@ export function virtual(o: VirtualOptions): Virtual {
         known[b] = 1;
       }
     }
-    if (!est) {
+    if (!est && sc.clientHeight) {
       // the first draw sets the estimate for every block not drawn yet
       est = sum(heights, a, z + 1) / (z + 1 - a) || 1;
       for (let b = 0; b < nb; b++) if (!known[b]) heights[b] = est;
@@ -100,6 +101,7 @@ export function virtual(o: VirtualOptions): Virtual {
 
   const update = () => {
     const sc = o.scroller;
+    if (!sc.clientHeight) return;
     const y = sc.getBoundingClientRect().top - (top ? top.getBoundingClientRect().top : 0);
     const margin = sc.clientHeight / 2;
     const [na, nz] = blockRange(heights, y - margin, y + sc.clientHeight + margin);
