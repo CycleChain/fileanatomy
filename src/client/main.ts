@@ -4,7 +4,7 @@ import { applyPrefs } from './prefs';
 
 // Pages are complete static HTML; each action's code loads only when someone reaches for it.
 start({
-  events: ['pointerover', 'pointerout', 'dragover', 'dragleave', 'drop'],
+  events: ['pointerover', 'pointerout', 'pointermove', 'dragover', 'dragleave', 'drop'],
   actions: {
     viewer: () => import('./actions/viewer'),
     theme: () => import('./actions/theme'),
@@ -18,6 +18,7 @@ start({
     map: () => import('./actions/map'),
     blog: () => import('./actions/blog'),
     compare: () => import('./actions/compare'),
+    viz: () => import('./actions/viz'),
   },
 });
 
@@ -36,6 +37,20 @@ if (location.hash === '#open' && document.getElementById('viewer') && 'caches' i
     await viewer.state().catch(() => null); // let the sample finish first: a parse started later cancels an earlier one
     await viewer.openFile(file);
   });
+}
+
+// a format page's pictures under the map need its sample parsed: start that when they come near
+const vizb = document.querySelector('.vizb');
+if (vizb && document.querySelector('#viewer[data-src]')) {
+  const io = new IntersectionObserver(
+    (es) => {
+      if (!es.some((e) => e.isIntersecting)) return;
+      io.disconnect();
+      void import('./actions/viewer').then((v) => v.state());
+    },
+    { rootMargin: '300px' },
+  );
+  io.observe(vizb);
 }
 
 // a post summarises itself for someone who turned the on-device AI on before (the model comes from cache)

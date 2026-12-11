@@ -41,4 +41,37 @@
     <div class="map" id="map" cw-action="viewer#pick" cw-on-pointerdown="map#pan">{{{ panels.map }}}</div>
   </div>
 </section>
+<section class="band vizb" aria-label="{{ t('File pictures', 'Dosya görselleri') }}">
+  <div class="mapw vz">
+    <div class="mbar"><h2 id="ent-h">{{ t('Entropy graph', 'Entropi grafiği') }}</h2></div>
+    <p class="vnote">{{ t('Shannon entropy in bits per byte, from the start of the file to its end. Low: headers, text, padding. High (above the 7.5 line): compressed or encrypted data.', 'Dosyanın başından sonuna, byte başına bit cinsinden Shannon entropisi. Düşük: başlıklar, metin, dolgu. Yüksek (7,5 çizgisinin üstü): sıkıştırılmış ya da şifreli veri.') }}</p>
+    <div class="vbox ebox" id="ent" tabindex="0" role="group" aria-labelledby="ent-h" aria-describedby="ent-r" cw-action="viz#pick" cw-on-pointermove="viz#hover" cw-on-pointerout="viz#out" cw-on-keydown="viz#keys"></div>
+    <p class="vread" id="ent-r" aria-live="polite"></p>
+  </div>
+  <div class="vzrow">
+    <div class="mapw vz">
+      <div class="mbar">
+        <h2 id="bmap-h">{{ t('Byte map', 'Bayt haritası') }}</h2>
+        <div class="mdir" role="group" aria-label="{{ t('Colour by', 'Renklendirme') }}">
+          <button type="button" class="pb" data-m="cls" aria-pressed="true" cw-action="viz#toggle">{{ t('Byte class', 'Bayt sınıfı') }}</button>
+          <button type="button" class="pb" data-m="ent" aria-pressed="false" cw-action="viz#toggle">{{ t('Entropy', 'Entropi') }}</button>
+        </div>
+      </div>
+      <p class="vnote">{{ t('Every byte (or block of bytes) is one pixel, laid out along a Hilbert curve so neighbouring bytes stay neighbours.', 'Her byte (ya da byte bloğu) bir piksel; komşu byte’lar komşu kalsın diye Hilbert eğrisi boyunca dizilir.') }}</p>
+      <div class="vbox bmw" id="bmap" tabindex="0" role="group" aria-labelledby="bmap-h" aria-describedby="bmap-r" cw-action="viz#pick" cw-on-pointermove="viz#hover" cw-on-pointerout="viz#out" cw-on-keydown="viz#keys"><canvas role="img" aria-label="{{ t('Byte map', 'Bayt haritası') }}" width="0" height="0"></canvas><i class="bcur" hidden></i></div>
+      <div class="leg vleg" id="bmap-leg"></div>
+      <p class="vread" id="bmap-r" aria-live="polite"></p>
+    </div>
+    <div class="mapw vz">
+      <div class="mbar">
+        <h2 id="bsz-h">{{ t('Block size distribution', 'Blok boyut dağılımı') }}</h2>
+        <div class="mdir" role="group" aria-label="{{ t('Chart', 'Grafik') }}">
+          <button type="button" class="pb" data-v="bars" aria-pressed="true" cw-action="viz#toggle">{{ t('Bars', 'Çubuklar') }}</button>
+          <button type="button" class="pb" data-v="tree" aria-pressed="false" cw-action="viz#toggle">{{ t('Treemap', 'Ağaç haritası') }}</button>
+        </div>
+      </div>
+      <div class="vbox bsz" id="bsz" role="group" aria-labelledby="bsz-h" cw-action="viz#pick"></div>
+    </div>
+  </div>
+</section>
 </div>

@@ -6,6 +6,8 @@ import { useCrc32, useInflate } from '../core/bytes';
 import type { Lang } from '../core/i18n';
 import type { Model } from '../core/model';
 import { parseFile } from '../formats';
+import { byteMap, entropySeries, graphWindow } from '../core/viz';
+import type { ByteMap } from '../core/viz';
 import { loadCore } from './wasm';
 
 export interface ParseRequest {
@@ -17,6 +19,14 @@ export interface ParseResult {
   m: Model;
   buf: ArrayBuffer;
   entries: ArchiveEntry[] | null;
+  viz: Viz;
+}
+
+/** Entropy graph (one point per `win` bytes) and byte map, computed here so the page only draws them. */
+export interface Viz {
+  ent: Float32Array;
+  win: number;
+  map: ByteMap;
 }
 
 const core = loadCore(new URL('fa_core.wasm', import.meta.url)).then((c) => {
@@ -36,8 +46,10 @@ scope.onmessage = async ({ data: { src, lang } }) => {
     const { m, b } = parseFile(file, lang);
     if (c) m.hashes = c.hashes(file);
     // archive listings inflate here too, with the WASM core and off the main thread
-    const res: ParseResult = { m, buf: b.buffer as ArrayBuffer, entries: archiveEntries(m.fmt, b) };
-    scope.postMessage(res, [res.buf]);
+    const win = graphWindow(b.length);
+    const viz: Viz = { ent: entropySeries(b, win), win, map: byteMap(b) };
+    const res: ParseResult = { m, buf: b.buffer as ArrayBuffer, entries: archiveEntries(m.fmt, b), viz };
+    scope.postMessage(res, [res.buf, viz.ent.buffer, viz.map.cls.buffer, viz.map.ent.buffer]);
   } catch (e) {
     scope.postMessage({ error: e instanceof Error ? e.message : String(e) });
   }

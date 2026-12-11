@@ -453,6 +453,54 @@ body:has(.ask){padding-bottom:132px}
 .mapw:fullscreen .map,.mapw.fs .map{height:auto;flex:1}
 .mapw.fs{position:fixed;inset:0;z-index:60;border-radius:0}
 @media(max-width:760px){.mhint{display:none}.map{height:420px}}
+.vizb{padding-top:0;padding-bottom:24px;display:grid;gap:16px}
+.vzrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.vz .mbar{justify-content:space-between}
+.vnote{margin:10px 16px 0;color:var(--mu);font-size:13px}
+.vread{margin:0;padding:8px 16px 12px;min-height:1.5em;font:13px 'Geist Mono',ui-monospace,monospace;color:var(--mu);overflow-wrap:anywhere}
+.vbox{margin:10px 16px 0}
+.vbox:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
+.esvg{display:block;width:100%;height:auto;cursor:crosshair}
+.eb1{fill:color-mix(in srgb,var(--ink) 6%,transparent)}
+.eb0{fill:transparent}
+.eb0:hover,.eb1:hover{fill:color-mix(in srgb,var(--sel) 10%,transparent)}
+.eg{stroke:var(--ln);stroke-width:1}
+.et{font:11px 'Geist Mono',ui-monospace,monospace;fill:var(--mu)}
+.e75{stroke:var(--sel);stroke-width:1;stroke-dasharray:4 4}
+.e75t{fill:var(--sel)}
+.el{fill:none;stroke:var(--hdr);stroke-width:1.5;stroke-linejoin:round;pointer-events:none}
+.ea{fill:color-mix(in srgb,var(--hdr) 14%,transparent);pointer-events:none}
+.ecur{stroke:var(--ink);stroke-width:1;pointer-events:none}
+.bmw{position:relative;width:min(100% - 32px,512px);aspect-ratio:1;margin-inline:auto;cursor:crosshair;background:repeating-linear-gradient(45deg,var(--ln) 0 1px,transparent 1px 6px);border:1px solid var(--ln)}
+.bmw canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+.bcur{position:absolute;width:max(2%,8px);aspect-ratio:1;translate:-50% -50%;border:2px solid var(--sel);border-radius:2px;pointer-events:none;box-shadow:0 0 0 1px var(--pn)}
+.vleg{padding:10px 16px 0;font-size:13px}
+.vleg .dot{box-shadow:0 0 0 1px var(--ln)}
+.eramp{display:inline-flex;align-items:center;gap:8px}
+.eramp i{width:160px;height:12px;border-radius:3px;background:linear-gradient(90deg,rgb(13 8 135),rgb(204 71 120),rgb(240 249 33))}
+.bsum{font-size:14px}
+.bsum p{margin:0 0 6px}
+.bsbar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--hdr)}
+.bsbar i{background:var(--c)}
+.bsbar i+i{flex:1}
+.bsl{list-style:none;margin:12px 0 0;padding:0;max-height:360px;overflow:auto}
+.bsr{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) 72px 56px;gap:10px;align-items:center;width:100%;min-height:32px;padding:2px 6px;border:0;border-radius:6px;background:none;color:var(--ink);font:13px Geist,system-ui,sans-serif;text-align:left;cursor:pointer}
+.bsr:hover{background:var(--bg)}
+.bsn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bsb{height:12px}
+.bsb i{display:block;height:100%;min-width:2px;border-radius:3px;background:var(--c)}
+.bsb i.k-gap,.btc.k-gap{background:repeating-linear-gradient(45deg,var(--ln) 0 2px,transparent 2px 6px)}
+.bsv{font:12px 'Geist Mono',ui-monospace,monospace;color:var(--mu);text-align:right;white-space:nowrap}
+.btm{position:relative;height:360px;margin-top:12px}
+.btc{position:absolute;overflow:hidden;padding:3px 5px;border:1px solid var(--pn);border-radius:3px;background:var(--c);color:#fff;font:12px Geist,system-ui,sans-serif;text-align:left;cursor:pointer;container-type:size}
+.btc span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px rgb(0 0 0/.35)}
+.btc.k-gap{color:var(--ink)}.btc.k-gap span{text-shadow:none}
+@container (width < 36px) or (height < 18px){.btc span{visibility:hidden}}
+.btc:hover{filter:brightness(1.12)}
+.bsz{padding-bottom:16px}
+.bsz .vnote{margin:10px 0 0}
+@media(max-width:900px){.vzrow{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.bsr{grid-template-columns:minmax(0,1fr) 64px 48px}.bsb{grid-column:1/-1;order:9}.btm{height:280px}}
 .ah .amd{font:600 13px 'Geist Mono',ui-monospace,monospace;color:var(--mu);margin-left:auto}
 .ah .amd[aria-pressed=true]{color:var(--sel);border-color:color-mix(in srgb,var(--sel) 45%,transparent)}
 #ant .a.md{white-space:normal}
