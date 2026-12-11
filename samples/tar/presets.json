@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "sample.tar", "en": "ustar: directory, file, link", "tr": "ustar: dizin, dosya, bağlantı" },
+  { "id": "prefix", "file": "presets/prefix.tar", "en": "ustar prefix (long path)", "tr": "ustar öneki (uzun yol)",
+    "note_en": "POSIX ustar splits a path over 100 bytes at a slash: the leading directories go into the 155-byte prefix field at offset 345, the rest into the name field.",
+    "note_tr": "POSIX ustar, 100 byte’ı aşan bir yolu bir eğik çizgiden böler: baştaki dizinler 345. konumdaki 155 byte’lık önek alanına, kalanı ad alanına gider." },
+  { "id": "gnu", "file": "presets/gnu.tar", "en": "GNU long name", "tr": "GNU uzun ad",
+    "note_en": "Old GNU format (magic “ustar  ”): a path over 100 bytes goes into an extra ././@LongLink entry of type L whose data is the full name, before the real entry.",
+    "note_tr": "Eski GNU biçimi (imza “ustar  ”): 100 byte’ı aşan yol, gerçek kayıttan önce verisi tam ad olan L türünde ek bir ././@LongLink kaydına konur." },
+  { "id": "pax", "file": "presets/pax.tar", "en": "PAX long name", "tr": "PAX uzun ad",
+    "note_en": "POSIX pax: the same long path is carried by a type x extended header with “length path=value” records that override the next entry’s name field.",
+    "note_tr": "POSIX pax: aynı uzun yol, sonraki kaydın ad alanını geçersiz kılan “uzunluk path=değer” kayıtlarıyla x türünde bir genişletilmiş başlıkta taşınır." }
+]
