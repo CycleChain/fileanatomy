@@ -14,6 +14,10 @@ import { archiveEntries } from '../core/archive';
 import type { Preset } from '../core/presets';
 import { loadPresets } from './presets';
 import type { Post } from './blog';
+import { dictionary, entriesFor, entriesInPost, entryPath, entryTitle, firstSentence, hexBlock, hitPath, identifyData, sectionName, SECTIONS, usedNames } from './dict';
+import type { Entry, Section } from './dict';
+import { decode, DEMO_INPUT, parseHex } from './decode';
+import { identify } from './identify';
 import { mapSvg } from '../view/map';
 import type { Model } from '../core/model';
 import { archiveTree, details, diagnosis, fieldList, hexView, legend, readout, ribbon, ruler, traitsPanel, zoomControls } from '../view/render';
@@ -117,6 +121,7 @@ function base(lang: Lang, slug: string, title: string, description: string, ogTy
     nav: CATEGORIES.map((c) => ({ name: c.name(t), path: pathOf(lang, c.key), current: c.key === slug })),
     blog: { path: pathOf(lang, 'blog'), current: slug === 'blog' || slug.startsWith('blog/') },
     compare: { path: pathOf(lang, 'compare'), current: slug === 'compare' },
+    dicts: SECTIONS.map((s) => ({ name: sectionName(s, t), path: pathOf(lang, s), current: slug === s || slug.startsWith(s + '/') })),
     seo: {
       title,
       description,
@@ -296,6 +301,7 @@ export async function formatPage(lang: Lang, f: Format, bytes: Uint8Array): Prom
     defs: (await definitions(f)).map((d) => ({ ...d, href: link('samples/' + d.file), name: d.file.split('/')[1] })),
     src: link('samples/' + f.sample),
     presets: presetTabs(f, t, await loadPresets(f.key)),
+    dl: { heading: t('In the dictionaries', 'Sözlüklerde'), groups: dictLinks(lang, t, entriesFor(await dictionary(), f)) },
     ...panels(lang, bytes, f.sample.split('/').pop(), f.sampleNote(t)),
   });
 }
@@ -340,11 +346,12 @@ export function blogPage(lang: Lang, posts: Post[]): Promise<string> {
   return edge.render('blog', { page, ...page, posts: mine.map(postCard) });
 }
 
-export function postPage(lang: Lang, p: Post): Promise<string> {
+export async function postPage(lang: Lang, p: Post): Promise<string> {
   const t = translator(lang);
   const slug = 'blog/' + p.slug;
   const url = SITE + pathOf(lang, slug);
   const formats = p.formats.map((k) => FORMATS.find((f) => f.key === k)).filter((f): f is Format => !!f);
+  const d = await dictionary();
   const page = base(lang, slug, `${p.title} · File Anatomy`, p.description, 'article', [
     ...common(lang, t),
     {
@@ -372,5 +379,145 @@ export function postPage(lang: Lang, p: Post): Promise<string> {
     page, ...page,
     post: { ...postCard(p), html: p.html, toc: p.toc, updated: p.updated !== p.date ? dateText(lang, p.updated) : '', tags: p.tags, md: pathOf(lang, slug) + 'index.md' },
     formats: formats.map((f) => card(f, lang, t)),
+    dl: { heading: t('Dictionary entries for this post', 'Bu yazıyla ilgili sözlük kayıtları'), groups: dictLinks(lang, t, Object.fromEntries(SECTIONS.map((sec) => [sec, entriesInPost(d, p.md, p.formats).filter((e) => e.section === sec)])) as Record<Section, Entry[]>) },
   });
 }
+
+// ---- Dictionaries: /magic/, /pattern/, /glossary/ ----
+
+/** Links to dictionary entries grouped by section, for format pages and posts. */
+function dictLinks(lang: Lang, t: T, groups: Record<Section, Entry[]>) {
+  return SECTIONS.filter((s) => groups[s].length).map((s) => ({
+    name: sectionName(s, t),
+    items: groups[s].map((e) => ({ name: e.name(t), code: e.section === 'glossary' ? '' : e.code.length > 23 ? e.code.slice(0, 23) + ' …' : e.code, path: entryPath(lang, e) })),
+  }));
+}
+
+const INDEX = {
+  magic: {
+    title: (t: T) => t('File signatures (magic numbers) by hex bytes · File Anatomy', 'Dosya imzaları (sihirli sayılar), hex byte’larıyla · File Anatomy'),
+    h1: (t: T) => t('File signatures (magic numbers)', 'Dosya imzaları (sihirli sayılar)'),
+    description: (t: T, n: number) => t(
+      `${n} file signatures with their bytes in hex, where they sit in the file and the formats that share them, each checked against a real sample file.`,
+      `${n} dosya imzası; hex byte’ları, dosyada nerede durdukları ve onları paylaşan formatlarla, her biri gerçek bir örnek dosyada doğrulanmış.`),
+  },
+  pattern: {
+    title: (t: T) => t('Known byte patterns and a hex identifier · File Anatomy', 'Bilinen byte desenleri ve hex tanıma aracı · File Anatomy'),
+    h1: (t: T) => t('Known byte patterns', 'Bilinen byte desenleri'),
+    description: (t: T, n: number) => t(
+      `${n} well-known byte values that are not file signatures: CAFEBABE, DEADBEEF, debug heap fills, byte order marks and padding. Paste hex or drop a file to identify it in your browser.`,
+      `Dosya imzası olmayan ${n} bilinen byte değeri: CAFEBABE, DEADBEEF, hata ayıklama heap dolguları, byte sırası işaretleri ve dolgu. Hex yapıştırın ya da bir dosya bırakın; tarayıcınızda tanınsın.`),
+  },
+  glossary: {
+    title: (t: T) => t('Binary file format glossary · File Anatomy', 'İkili dosya formatı sözlüğü · File Anatomy'),
+    h1: (t: T) => t('Binary file format glossary', 'İkili dosya formatı sözlüğü'),
+    description: (t: T, n: number) => t(
+      `${n} terms of binary file formats, from endianness and LEB128 to central directory and Rich header, with small decoders and the formats whose fields use them.`,
+      `Endianness ve LEB128’den merkezi dizine ve Rich başlığına, ikili dosya formatlarının ${n} terimi; küçük çözücüler ve onları kullanan format alanlarıyla.`),
+  },
+};
+
+/** The heading of an entry page. */
+export const entryH1 = (e: Entry, t: T) => (e.section === 'magic' ? t(`${e.name(t)} file signature`, `${e.name(t)} dosya imzası`) : e.name(t));
+
+const termNode = (e: Entry, lang: Lang, t: T) => ({
+  '@type': 'DefinedTerm',
+  '@id': SITE + entryPath(lang, e).replace(/#.*/, '') + (e.page ? '#term' : '#' + e.slug),
+  name: e.section === 'magic' ? entryH1(e, t) : e.name(t),
+  ...(e.code ? { termCode: e.code } : {}),
+  ...(e.also?.length ? { alternateName: e.also } : {}),
+  description: e.lead(t),
+  url: SITE + entryPath(lang, e),
+  inDefinedTermSet: { '@id': SITE + pathOf(lang, e.section) + '#set' },
+});
+
+const whereText = (e: Entry, t: T) => (e.off === undefined ? '' : e.off < 0 ? t(`end − ${-e.off}`, `son − ${-e.off}`) : e.off ? `${e.off} (0x${e.off.toString(16).toUpperCase()})` : '0');
+
+export async function dictIndexPage(lang: Lang, section: Section): Promise<string> {
+  const d = await dictionary();
+  const t = translator(lang);
+  const entries = d[section];
+  const info = INDEX[section];
+  const name = sectionName(section, t);
+  const url = SITE + pathOf(lang, section);
+  const description = info.description(t, entries.length);
+  const page = base(lang, section, info.title(t), description, 'website', [
+    ...common(lang, t),
+    { '@type': 'CollectionPage', '@id': url + '#page', name: info.h1(t), url, description, inLanguage: locale(lang), isPartOf: { '@id': SITE + '#website' }, mainEntity: { '@id': url + '#set' }, publisher: ORG },
+    { '@type': 'DefinedTermSet', '@id': url + '#set', name: info.h1(t), description, url, inLanguage: locale(lang), publisher: ORG, hasDefinedTerm: entries.map((e) => termNode(e, lang, t)) },
+    crumbs([['File Anatomy', SITE + pathOf(lang)], [name, url]]),
+  ], info.h1(t));
+  const rows = entries.map((e) => ({
+    id: e.slug,
+    path: e.page ? entryPath(lang, e) : '',
+    name: e.name(t),
+    code: e.code,
+    where: whereText(e, t),
+    text: section === 'magic' ? firstSentence(e.more?.(t) ?? '') : firstSentence(e.lead(t)),
+  }));
+  let tool = null;
+  if (section === 'pattern') {
+    const data = identifyData(d, lang);
+    const sample = '89 50 4E 47 0D 0A 1A 0A 00 00 00 0D 49 48 44 52';
+    tool = { json: ld(data), value: sample, hits: identify(parseHex(sample), data, false) };
+    // files dropped anywhere on this page go to the identify tool
+    Object.assign(page, { drop: 'identify#drop' });
+  }
+  return edge.render('dict', { page, ...page, section, name, h1: info.h1(t), rows, tool });
+}
+
+export async function dictEntryPage(lang: Lang, e: Entry, posts: Post[]): Promise<string> {
+  const d = await dictionary();
+  const t = translator(lang);
+  const slug = `${e.section}/${e.slug}`;
+  const url = SITE + pathOf(lang, slug);
+  const name = sectionName(e.section, t);
+  const h1 = entryH1(e, t);
+  const description = firstSentence(e.lead(t));
+  const fmt = (k: string) => FORMATS.find((f) => f.key === k)!;
+  const formats = e.keys.map(fmt);
+  const mine = posts.filter((p) => p.lang === lang && (p.md.includes(`${slug}/`) || (e.section !== 'glossary' && p.formats.some((k) => e.keys.includes(k)))));
+  const related = [
+    ...e.terms.map((s) => d.get('glossary', s)).filter((x): x is Entry => !!x && x !== e),
+    ...(e.section === 'glossary' ? [...d.magic, ...d.pattern].filter((x) => x.terms.includes(e.slug)) : []),
+  ];
+  const page = base(lang, slug, entryTitle(e, t) + ' · File Anatomy', description, 'article', [
+    ...common(lang, t),
+    termNode(e, lang, t),
+    {
+      '@type': 'WebPage', '@id': url + '#page', url, name: h1, description, inLanguage: locale(lang),
+      isPartOf: { '@id': SITE + '#website' }, mainEntity: { '@id': url + '#term' }, publisher: ORG, image: SITE + ogPath(lang, slug),
+      about: formats.slice(0, 12).map((f) => ({ '@type': 'Thing', name: f.name, url: SITE + pathOf(lang, f.key) })),
+      ...(mine.length ? { significantLink: mine.map((p) => SITE + pathOf(lang, 'blog/' + p.slug)) } : {}),
+    },
+    crumbs([['File Anatomy', SITE + pathOf(lang)], [name, SITE + pathOf(lang, e.section)], [h1, url]]),
+  ], h1);
+  const facts: [string, string][] = [];
+  if (e.code) facts.push([t('Bytes (hex)', 'Byte’lar (hex)'), e.code]);
+  if (e.ascii) facts.push(['ASCII', e.ascii]);
+  if (e.off !== undefined) facts.push([t('Offset', 'Ofset'), e.off < 0 ? t(`${-e.off} bytes before the end`, `sondan ${-e.off} byte önce`) : whereText(e, t)]);
+  if (e.section === 'magic') facts.push([t('Formats', 'Formatlar'), formats.map((f) => f.name).join(', ')]);
+  if (e.also?.length) facts.push([t('Also called', 'Diğer adları'), e.also.join(', ')]);
+  const hits = e.hits.map((h) => ({
+    ...hexBlock(d, h, lang),
+    file: h.s.path.split('/').pop(),
+    format: fmt(h.s.key).name,
+    path: hitPath(lang, h),
+    off: '0x' + h.o.toString(16).toUpperCase(),
+  }));
+  const demo = e.demo ? { kind: e.demo, value: DEMO_INPUT[e.demo].value, hex: DEMO_INPUT[e.demo].hex, out: decode(e.demo, DEMO_INPUT[e.demo].value, lang === 'tr').join('\n') } : null;
+  return edge.render('entry', {
+    page, ...page,
+    sec: { name, path: pathOf(lang, e.section) },
+    entry: { h1, lead: e.lead(t), section: e.section, md: pathOf(lang, slug) + 'llms.txt' },
+    facts,
+    demo,
+    hits,
+    more: e.more ? { title: e.section === 'magic' ? t('Telling look-alikes apart', 'Benzerlerini ayırt etmek') : t('Where it shows up', 'Nerede görülür'), text: e.more(t) } : null,
+    uses: (e.uses ?? []).map((u) => ({ name: fmt(u.key).name, path: pathOf(lang, u.key), fields: usedNames(d, u, lang).join(', '), count: u.fields.length })),
+    formats: e.section === 'glossary' ? [] : formats.map((f) => card(f, lang, t)),
+    dl: { heading: t('Related entries', 'İlgili kayıtlar'), groups: dictLinks(lang, t, Object.fromEntries(SECTIONS.map((s) => [s, related.filter((x) => x.section === s)])) as Record<Section, Entry[]>) },
+    posts: mine.map(postCard),
+  });
+}
+

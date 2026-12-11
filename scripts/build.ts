@@ -3,10 +3,11 @@
 import { cp, mkdir, rm } from 'node:fs/promises';
 import { LANGS, translator } from '../src/core/i18n';
 import { CATEGORIES, FORMATS } from '../src/formats';
-import { formatLlms, searchIndex, siteLlms } from '../src/site/llms';
+import { formatLlms, searchIndex, sectionLlms, siteLlms } from '../src/site/llms';
+import { dictionary, entryMarkdown, firstSentence, sectionName, SECTIONS } from '../src/site/dict';
 import { parse } from '../src/formats';
 import { ogImage } from '../src/site/og';
-import { blogPage, categoryPage, comparePage, formatPage, homePage, ogPath, pathOf, postPage, setAssetVersion, SITE } from '../src/site/page';
+import { blogPage, categoryPage, comparePage, dictEntryPage, dictIndexPage, entryH1, formatPage, homePage, ogPath, pathOf, postPage, setAssetVersion, SITE } from '../src/site/page';
 import { loadPosts } from '../src/site/blog';
 
 const OUT = 'dist';
@@ -47,6 +48,9 @@ await cp('samples', `${OUT}/samples`, { recursive: true });
 }
 
 const posts = await loadPosts();
+const dict = await dictionary();
+/** Dictionary pages: each section's index, and an entry page only where real sample bytes show the entry. */
+const dictSlugs = SECTIONS.flatMap((s) => [s, ...dict[s].filter((e) => e.page).map((e) => `${s}/${e.slug}`)]);
 const pages: [string, Promise<string>][] = [];
 for (const lang of LANGS) {
   pages.push([pathOf(lang), homePage(lang)]);
@@ -54,6 +58,10 @@ for (const lang of LANGS) {
   pages.push([pathOf(lang, 'compare'), comparePage(lang)]);
   for (const p of posts.filter((x) => x.lang === lang)) pages.push([pathOf(lang, 'blog/' + p.slug), postPage(lang, p)]);
   for (const c of CATEGORIES) pages.push([pathOf(lang, c.key), categoryPage(lang, c)]);
+  for (const s of SECTIONS) {
+    pages.push([pathOf(lang, s), dictIndexPage(lang, s)]);
+    for (const e of dict[s].filter((x) => x.page)) pages.push([pathOf(lang, `${s}/${e.slug}`), dictEntryPage(lang, e, posts)]);
+  }
   for (const f of FORMATS) {
     const bytes = new Uint8Array(await Bun.file(`samples/${f.sample}`).arrayBuffer());
     pages.push([pathOf(lang, f.key), formatPage(lang, f, bytes)]);
@@ -92,12 +100,28 @@ for (const lang of LANGS) {
   for (const p of posts.filter((x) => x.lang === lang))
     ogs.push([ogPath(lang, 'blog/' + p.slug), ogImage({ title: p.title, text: p.description, kicker: 'Blog · ' + p.date, foot: p.tags.join(' · ') })]);
 }
+for (const lang of LANGS) {
+  const t = translator(lang);
+  for (const s of SECTIONS) {
+    const list = dict[s];
+    ogs.push([ogPath(lang, s), ogImage({ title: sectionName(s, t), text: { magic: t(`${list.length} file signatures, each shown in a real file.`, `${list.length} dosya imzası, her biri gerçek bir dosyada.`), pattern: t(`${list.length} known byte patterns and a hex identify tool.`, `${list.length} bilinen byte deseni ve bir hex tanıma aracı.`), glossary: t(`${list.length} binary format terms with decoders and real fields.`, `${list.length} ikili format terimi; çözücüler ve gerçek alanlarla.`) }[s], kicker: 'File Anatomy', foot: list.slice(0, 6).map((e) => e.code || e.name(t)).join(' · ') })]);
+    for (const e of list.filter((x) => x.page)) {
+      const h = e.hits[0]!;
+      ogs.push([ogPath(lang, `${s}/${e.slug}`), ogImage({ title: entryH1(e, t), text: firstSentence(e.lead(t)), kicker: sectionName(s, t), foot: e.code || e.keys.slice(0, 8).map((k) => FORMATS.find((f) => f.key === k)!.name).join(' · '), model: dict.model(h.s, lang) })]);
+    }
+  }
+}
 await mkdir(`${OUT}/og`, { recursive: true });
 for (const [path, png] of ogs) await Bun.write(`${OUT}/${path}`, await png);
 
 // llms.txt: the site, each category and each format in plain Markdown for language models
 for (const lang of LANGS) {
-  await Bun.write(`${OUT}/${pathOf(lang)}llms.txt`, siteLlms(lang));
+  await Bun.write(`${OUT}/${pathOf(lang)}llms.txt`, siteLlms(lang, dict));
+  // the dictionaries: an index per section and each entry page's Markdown next to it
+  for (const s of SECTIONS) {
+    await Bun.write(`${OUT}/${pathOf(lang, s)}llms.txt`, sectionLlms(lang, dict, s));
+    for (const e of dict[s].filter((x) => x.page)) await Bun.write(`${OUT}/${pathOf(lang, `${s}/${e.slug}`)}llms.txt`, entryMarkdown(dict, e, lang, SITE));
+  }
   {
     const t = translator(lang);
     await Bun.write(`${OUT}/${pathOf(lang, 'compare')}llms.txt`, `# ${t('Compare two files', 'İki dosyayı karşılaştır')}\n\n> ${t('Open two files in the browser to list the fields whose values changed, the fields only one file has and the byte ranges that differ, with a side-by-side hex view. Nothing is uploaded.', 'İki dosyayı tarayıcıda açın: değeri değişen alanlar, yalnızca bir dosyada olan alanlar ve farklı byte aralıkları, yan yana hex görünümüyle listelenir. Hiçbir şey yüklenmez.')}\n`);
@@ -117,7 +141,7 @@ for (const lang of LANGS) {
 }
 
 // sitemap.xml with hreflang alternates, and robots.txt
-const slugs = ['', ...CATEGORIES.map((c) => c.key), ...FORMATS.map((f) => f.key), 'compare', 'blog', ...[...new Set(posts.map((p) => 'blog/' + p.slug))]];
+const slugs = ['', ...CATEGORIES.map((c) => c.key), ...FORMATS.map((f) => f.key), 'compare', 'blog', ...[...new Set(posts.map((p) => 'blog/' + p.slug))], ...dictSlugs];
 const alt = (slug: string) =>
   LANGS.map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${SITE}${pathOf(l, slug)}"/>`).join('') +
   `<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}${pathOf('en', slug)}"/>`;
@@ -133,7 +157,7 @@ await Bun.write(`${OUT}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<
 await Bun.write(`${OUT}/robots.txt`, `User-agent: *\nAllow: /\n\nSitemap: ${SITE}sitemap.xml\n`);
 
 // Search index for the header box, one per language
-for (const lang of LANGS) await Bun.write(`${OUT}/assets/search-${lang}.json`, JSON.stringify(searchIndex(lang)));
+for (const lang of LANGS) await Bun.write(`${OUT}/assets/search-${lang}.json`, JSON.stringify(searchIndex(lang, dict)));
 
 // PWA: manifest, icons and a service worker that precaches this exact build
 await cp('src/site/icons', `${OUT}/assets/icons`, { recursive: true });
@@ -161,7 +185,8 @@ const hash = new Bun.CryptoHasher('sha256');
 for (const f of files) hash.update(f).update(await Bun.file(`${OUT}/${f}`).arrayBuffer());
 // Offline needs the pages and the viewer; OG cards, text for crawlers, preset samples, the disassembler and the
 // ~6 MB WebLLM runtime are fetched (and then cached) only when asked for.
-const offline = files.filter((f) => !f.startsWith('og/') && f !== 'assets/fa_disasm.wasm' && !/\.(txt|xml)$/.test(f) && !/^samples\/[^/]+\/presets[/.]/.test(f) && Bun.file(`${OUT}/${f}`).size < 1024 * 1024);
+// dictionary entry pages are many and small: they load from the network (the section indexes stay offline)
+const offline = files.filter((f) => !f.startsWith('og/') && !/^(tr\/)?(magic|pattern|glossary)\/[^/]+\//.test(f) && f !== 'assets/fa_disasm.wasm' && !/\.(txt|xml)$/.test(f) && !/^samples\/[^/]+\/presets[/.]/.test(f) && Bun.file(`${OUT}/${f}`).size < 1024 * 1024);
 const precache = offline.map((f) => (f.endsWith('index.html') ? f.slice(0, -'index.html'.length) || './' : f));
 const sw = await Bun.build({
   entrypoints: ['src/client/sw.ts'],

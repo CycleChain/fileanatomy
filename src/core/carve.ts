@@ -22,7 +22,7 @@ export interface Carvable {
  * look. Formats with a short or no fixed signature (BMP, MP3 frames, TGA, OBJ, gzip...) are left out: in
  * compressed data they would turn up by chance.
  */
-const MAGIC: [string, string, number][] = [
+export const MAGIC: [string, string, number][] = [
   ['png', '\x89PNG\r\n\x1a\n', 0],
   ...['docx', 'xlsx', 'pptx', 'apk', 'zip'].map((k): [string, string, number] => [k, 'PK\x03\x04', 0]),
   ['elf', '\x7fELF', 0],

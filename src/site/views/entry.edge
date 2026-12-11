@@ -1,0 +1,89 @@
+@component('components/layout', page)
+<article class="band dentry">
+  <p class="crumbs"><a href="{{ link(home) }}">File Anatomy</a> / <a href="{{ link(sec.path) }}">{{ sec.name }}</a></p>
+  <h1>{{ entry.h1 }}</h1>
+  <p class="lede dlead">{{ entry.lead }}</p>
+  @if(facts.length)
+  <dl class="facts">
+    @each(f in facts)
+    <div><dt>{{ f[0] }}</dt><dd>{{ f[1] }}</dd></div>
+    @end
+  </dl>
+  @end
+  @if(demo)
+  <section class="demo" data-demo="{{ demo.kind }}" aria-labelledby="demo-h">
+    <h2 id="demo-h">{{ t('Try it', 'Deneyin') }}</h2>
+    <div class="dr">
+      <label class="lbl" for="demo-in">{{ demo.hex ? t('Bytes in hex', 'Hex olarak byte’lar') : t('Text', 'Metin') }}</label>
+      <input type="text" id="demo-in" value="{{ demo.value }}" spellcheck="false" autocomplete="off" cw-on-input="decode#run">
+    </div>
+    <output for="demo-in" aria-live="polite">{{ demo.out }}</output>
+  </section>
+  @end
+  <section class="dsec" aria-labelledby="real-h">
+    <h2 id="real-h">{{ t('In real files', 'Gerçek dosyalarda') }}</h2>
+    <p class="mu">{{ t('Bytes from the sample files on this site, read at build time. The highlighted bytes are the entry; colours show the kind of field each byte belongs to.', 'Bu sitedeki örnek dosyalardan, derleme sırasında okunan byte’lar. Vurgulu byte’lar bu kayıttır; renkler her byte’ın ait olduğu alan türünü gösterir.') }}</p>
+    @each((h, i) in hits)
+    <figure class="dfig">
+      <figcaption><a href="{{ link(h.path) }}">{{ h.file }}</a> · {{ h.format }} · {{ t('offset', 'ofset') }} {{ h.off }}</figcaption>
+      <div class="pn dhex" role="region" tabindex="0" aria-label="{{ t('Hex view of', 'Hex görünümü:') }} {{ h.file }}">{{{ h.rows }}}</div>
+      <table class="dflds">
+        <caption class="vh">{{ t('Fields in these bytes', 'Bu byte’lardaki alanlar') }} · {{ h.file }}</caption>
+        <thead><tr><th scope="col">{{ t('Offset', 'Ofset') }}</th><th scope="col">{{ t('Field', 'Alan') }}</th><th scope="col">{{ t('Value', 'Değer') }}</th></tr></thead>
+        <tbody>
+          @each(f in h.fields)
+          <tr class="{{ f.on ? 'on' : '' }}"><td class="n">{{ f.off }}</td><td><span class="dot k-{{ f.kind }}"></span>{{ f.name }}</td><td class="v">{{ f.val }}</td></tr>
+          @end
+        </tbody>
+      </table>
+    </figure>
+    @end
+  </section>
+  @if(more)
+  <section class="dsec" aria-labelledby="more-h">
+    <h2 id="more-h">{{ more.title }}</h2>
+    <p class="dtext">{{ more.text }}</p>
+  </section>
+  @end
+  @if(uses.length)
+  <section class="dsec" aria-labelledby="uses-h">
+    <h2 id="uses-h">{{ t('Formats and fields that use it', 'Kullanan formatlar ve alanlar') }}</h2>
+    <p class="mu">{{ t('Found by matching the field names this site’s parsers give each sample file.', 'Bu sitenin ayrıştırıcılarının her örnek dosyaya verdiği alan adları eşleştirilerek bulundu.') }}</p>
+    <div class="dtw" role="region" aria-labelledby="uses-h" tabindex="0">
+    <table class="dtab">
+      <thead><tr><th scope="col">{{ t('Format', 'Format') }}</th><th scope="col">{{ t('Fields', 'Alanlar') }}</th><th scope="col">{{ t('Count', 'Sayı') }}</th></tr></thead>
+      <tbody>
+        @each(u in uses)
+        <tr><th scope="row"><a href="{{ link(u.path) }}">{{ u.name }}</a></th><td>{{ u.fields }}</td><td class="n">{{ u.count }}</td></tr>
+        @end
+      </tbody>
+    </table>
+    </div>
+  </section>
+  @end
+  @if(formats.length)
+  <section class="dsec" aria-labelledby="fmt-h">
+    <h2 id="fmt-h">{{ t('Formats', 'Formatlar') }}</h2>
+    <div class="cards">
+      @each(f in formats)
+      @include('partials/card')
+      @end
+    </div>
+  </section>
+  @end
+  @if(dl.groups.length)
+  @include('partials/dictlinks')
+  @end
+  @if(posts.length)
+  <section class="dsec" aria-labelledby="posts-h">
+    <h2 id="posts-h">{{ t('On the blog', 'Blogda') }}</h2>
+    <ul class="dposts">
+      @each(p in posts)
+      <li><a href="{{ link(p.path) }}">{{ p.title }}</a> <span class="mu">· {{ p.description }}</span></li>
+      @end
+    </ul>
+  </section>
+  @end
+  <p class="mu dnote"><a href="{{ link(entry.md) }}">{{ t('This entry as Markdown (llms.txt)', 'Bu kayıt Markdown olarak (llms.txt)') }}</a></p>
+</article>
+@end

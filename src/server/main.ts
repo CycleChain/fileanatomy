@@ -118,6 +118,9 @@ const server = Bun.serve({
     const moved = OLD_SAMPLES.get(path);
     if (moved && !moved.endsWith('.ksy') && !moved.endsWith('.hexpat')) return Response.redirect('/' + moved, 301);
     if (SITE_FILES.has(path + '/index.html')) return Response.redirect(url.pathname + '/' + url.search, 301); // /png → /png/
+    // a dictionary entry without its own page (no sample shows it yet) is a row on its section's index
+    const row = /^((?:tr\/)?(?:magic|pattern|glossary)\/)([a-z0-9-]+)\/?$/.exec(path);
+    if (row && SITE_FILES.has(row[1] + 'index.html')) return Response.redirect(`/${row[1]}#${row[2]}`, 302);
     return new Response('Not found', { status: 404 });
   },
 });

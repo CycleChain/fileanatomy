@@ -1,0 +1,13 @@
+<section class="band dlinks" aria-labelledby="dl-h">
+  <h2 id="dl-h">{{ dl.heading }}</h2>
+  @each(g in dl.groups)
+  <div class="dlg">
+    <h3>{{ g.name }}</h3>
+    <ul class="chips">
+      @each(x in g.items)
+      <li><a href="{{ link(x.path) }}">{{ x.name }}{{{ x.code ? ' <code>' + x.code + '</code>' : '' }}}</a></li>
+      @end
+    </ul>
+  </div>
+  @end
+</section>

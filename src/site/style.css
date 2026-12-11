@@ -627,3 +627,50 @@ body.drag .cslot{border-color:var(--sel)}
 .pcmp select{min-height:36px;max-width:16em;padding:0 8px;font:500 14px Geist,system-ui,sans-serif;color:var(--ink);background:var(--pn);border:1px solid var(--ln);border-radius:8px}
 .pcmp .pb{display:inline-flex;align-items:center}
 @media(max-width:900px){.cslots,.cgrid{grid-template-columns:minmax(0,1fr)}.ctab{max-height:520px}.pcmp{margin-left:0}}
+/* Dictionaries: /magic/, /pattern/, /glossary/ */
+.dict{padding-bottom:48px}
+.dtw{overflow-x:auto;max-width:100%}
+.dtw:focus-visible,.dhex:focus-visible,.idt textarea:focus-visible,.demo input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.dtab{font-size:15px}
+.dtab th,.dtab td{border-bottom:1px solid var(--ln);padding:8px 10px}
+.dtab thead th{color:var(--mu);font-weight:500;font-size:14px}
+.dtab tbody th{font-weight:500;min-width:10em}
+.dtab td.v{font-size:14px;white-space:nowrap}
+.dtab td.n{text-align:right}
+.dtab tr:target{background:color-mix(in srgb,var(--sel) 16%,transparent)}
+.dnote{font-size:14px;margin:14px 0 0}
+.dentry{max-width:1180px;padding-bottom:64px}
+.dentry .crumbs{margin-top:clamp(0px,1vw,12px)}
+.dlead{font-size:19px;line-height:1.55;color:var(--ink);max-width:80ch}
+.facts{display:flex;flex-wrap:wrap;gap:10px 32px;margin:20px 0 4px}
+.facts dt{font-size:13px;color:var(--mu)}
+.facts dd{margin:2px 0 0;font:15px 'Geist Mono',ui-monospace,monospace;overflow-wrap:anywhere}
+.dsec{margin-top:36px}
+.dsec h2,.dentry .demo h2,.dlinks h2,.idt h2{font-size:22px;letter-spacing:-.01em;margin:0 0 8px}
+.dsec>p{max-width:80ch}
+.dtext{line-height:1.65}
+.dfig{margin:18px 0 26px}
+.dfig figcaption{font-size:14px;color:var(--mu);margin-bottom:6px}
+.dhex{font:14px/1.8 'Geist Mono',ui-monospace,monospace;padding:8px 0;overflow-x:auto}
+.dhex i,.dhex b,.dhex s{cursor:default}
+.dflds{margin-top:8px;font-size:14px}
+.dflds td{border-bottom:1px solid var(--ln)}
+.dflds tr.on td{font-weight:600}
+.dentry .dlinks{padding-inline:0;margin-top:36px}
+.dlinks{padding-bottom:28px}
+.dlg h3{font-size:14px;color:var(--mu);font-weight:500;margin:12px 0 8px}
+.chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.chips a{display:inline-flex;gap:8px;align-items:center;min-height:36px;padding:4px 12px;border:1px solid var(--ln);border-radius:999px;background:var(--pn);color:var(--ink);text-decoration:none;font-size:14px}
+.chips a:hover{border-color:var(--acc)}
+.chips code{font:12px 'Geist Mono',ui-monospace,monospace;color:var(--mu)}
+.dposts{padding-left:20px;line-height:1.6}
+.lbl{display:block;font-size:13px;color:var(--mu);margin-bottom:4px}
+.demo .dr .lbl{flex-basis:100%;margin:0}
+.idt{padding-top:4px}
+.idt>p{margin:0 0 10px;max-width:80ch}
+.idt textarea{display:block;width:100%;box-sizing:border-box;font:14px/1.5 'Geist Mono',ui-monospace,monospace;padding:8px 10px;border:1px solid var(--ln);border-radius:8px;background:var(--bg);color:var(--ink);margin:0 0 10px;resize:vertical}
+.idl{margin:0;padding-left:20px;font-family:inherit}
+.demo output p{margin:0 0 6px}
+@media(max-width:600px){.dhex{font-size:12px}.dtab{font-size:14px}.dtab th,.dtab td{padding:6px}.dlead{font-size:17px}}
+/* the global min-width:0 let the scrolling category bar squeeze its links on top of each other */
+@media(max-width:760px){.cnav a{flex:none}}

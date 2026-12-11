@@ -1,0 +1,69 @@
+@component('components/layout', page)
+<section class="band intro">
+  <div>
+    <p class="crumbs"><a href="{{ link(home) }}">File Anatomy</a> / {{ name }}</p>
+    <h1>{{ h1 }}</h1>
+    <p class="lede">{{ seo.description }}</p>
+  </div>
+</section>
+@if(tool)
+<section class="band idt" id="identify" aria-labelledby="idt-h">
+  <h2 id="idt-h">{{ t('Identify bytes', 'Byte’ları tanımla') }}</h2>
+  <p class="mu">{{ t('Paste hex, or choose or drop a file. Signatures and patterns are matched in your browser; nothing is uploaded.', 'Hex yapıştırın ya da bir dosya seçin veya bırakın. İmzalar ve desenler tarayıcınızda eşleştirilir; hiçbir şey yüklenmez.') }}</p>
+  <div class="demo">
+    <label class="lbl" for="idt-hex">{{ t('Bytes in hex', 'Hex olarak byte’lar') }}</label>
+    <textarea id="idt-hex" rows="3" spellcheck="false" autocomplete="off" cw-on-input="identify#typed">{{ tool.value }}</textarea>
+    <div class="dr">
+      <label class="open">{{ t('Choose a file', 'Dosya seçin') }}<input type="file" cw-on-change="identify#file"></label>
+      <span class="mu">{{ t('or drop one anywhere on this page', 'ya da bu sayfada herhangi bir yere bırakın') }}</span>
+    </div>
+    <output id="idt-out" for="idt-hex" aria-live="polite">
+      <ul class="idl">
+        @each(h in tool.hits)
+        <li><a href="{{ link(h.p) }}">{{ h.name }}</a> · {{ h.kind === 'sig' ? t('signature', 'imza') : t('pattern', 'desen') }} · {{ t('offset', 'ofset') }} {{ h.at }}</li>
+        @end
+      </ul>
+    </output>
+  </div>
+  <script type="application/json" id="idata">{{{ tool.json }}}</script>
+</section>
+@end
+<div class="band dict">
+  <div class="dtw" role="region" aria-labelledby="dt-cap" tabindex="0">
+  <table class="dtab">
+    <caption id="dt-cap" class="vh">{{ h1 }}</caption>
+    <thead><tr>
+      <th scope="col">{{ section === 'glossary' ? t('Term', 'Terim') : section === 'magic' ? t('Formats', 'Formatlar') : t('Pattern', 'Desen') }}</th>
+      @if(section !== 'glossary')
+      <th scope="col">{{ t('Bytes (hex)', 'Byte’lar (hex)') }}</th>
+      @end
+      @if(section === 'magic')
+      <th scope="col">{{ t('Offset', 'Ofset') }}</th>
+      @end
+      <th scope="col">{{ section === 'magic' ? t('Telling it apart', 'Ayırt etmek') : t('What it is', 'Nedir') }}</th>
+    </tr></thead>
+    <tbody>
+      @each(r in rows)
+      <tr id="{{ r.id }}">
+        <th scope="row">
+          @if(r.path)
+          <a href="{{ link(r.path) }}">{{ r.name }}</a>
+          @else
+          {{ r.name }}
+          @end
+        </th>
+        @if(section !== 'glossary')
+        <td class="v">{{ r.code }}</td>
+        @end
+        @if(section === 'magic')
+        <td class="v">{{ r.where }}</td>
+        @end
+        <td>{{ r.text }}</td>
+      </tr>
+      @end
+    </tbody>
+  </table>
+  </div>
+  <p class="mu dnote">{{ t('Entries with a link have a page with real bytes from a sample file; the others are listed here only, because no sample in this repository contains them yet.', 'Bağlantılı kayıtların, bir örnek dosyadan gerçek byte’lar gösteren bir sayfası vardır; diğerleri yalnızca burada listelenir, çünkü bu depodaki hiçbir örnek henüz onları içermiyor.') }} <a href="{{ link(llms) }}">llms.txt</a></p>
+</div>
+@end

@@ -1,0 +1,192 @@
+import { expect, test } from 'bun:test';
+import { LANGS, translator } from '../src/core/i18n';
+import { FORMATS } from '../src/formats';
+import { MAGIC } from '../src/core/carve';
+import { adler32, decode, parseHex, varint } from '../src/site/decode';
+import { dictionary, entryPath, entryTitle, SECTIONS, sigSlug } from '../src/site/dict';
+import type { Entry } from '../src/site/dict';
+import { identify } from '../src/site/identify';
+import { PATTERNS } from '../src/site/patterns';
+import { identifyData } from '../src/site/dict';
+import { searchIndex, sectionLlms } from '../src/site/llms';
+import { dictEntryPage, dictIndexPage, formatPage, pathOf } from '../src/site/page';
+
+const en = translator('en');
+const tr = translator('tr');
+const all = async () => {
+  const d = await dictionary();
+  return SECTIONS.flatMap((s) => d[s]);
+};
+
+test('every dictionary entry has English and Turkish text', async () => {
+  for (const e of await all()) {
+    for (const f of [e.name, e.lead, ...(e.more ? [e.more] : [])]) {
+      expect(f(en).trim().length, `${e.section}/${e.slug}`).toBeGreaterThan(0);
+      expect(f(tr).trim().length, `${e.section}/${e.slug}`).toBeGreaterThan(0);
+    }
+    // the answer comes first: a factual opening sentence
+    expect(e.lead(en)).toMatch(/^\S.{20,}?[.!?](\s|$)/);
+    if (e.section !== 'glossary') expect(e.lead(en) + e.lead(tr)).toMatch(/\b[0-9A-F]{2}(?: [0-9A-F]{2})+\b/);
+    if (e.lead(en) !== e.lead(tr)) continue;
+    throw new Error(`${e.slug}: Turkish lead is the English one`);
+  }
+});
+
+test('glossary has 30 to 60 terms and 30 or more of them are shown in real fields', async () => {
+  const d = await dictionary();
+  expect(d.glossary.length).toBeGreaterThanOrEqual(30);
+  expect(d.glossary.length).toBeLessThanOrEqual(60);
+  expect(d.glossary.filter((e) => e.page).length).toBeGreaterThanOrEqual(30);
+  for (const e of d.glossary) for (const s of e.see ?? []) expect(d.get('glossary', s), `${e.slug} → ${s}`).toBeDefined();
+  for (const e of [...d.magic, ...d.pattern]) for (const s of e.terms) expect(d.get('glossary', s), `${e.slug} → ${s}`).toBeDefined();
+});
+
+test('every signature comes from the carve table or a matcher, and its sample really has the magic at its offset', async () => {
+  const d = await dictionary();
+  for (const [k, magic] of MAGIC) {
+    const e = d.magic.find((x) => x.keys.includes(k) && (x.slug === sigSlug(magic) || x.slug === sigSlug('\0' + magic)));
+    expect(e, k).toBeDefined();
+  }
+  for (const e of d.magic) {
+    expect(e.hits.length > 0).toBe(e.page);
+    const needle = parseHex(e.code);
+    for (const h of e.hits) {
+      const o = e.off! < 0 ? h.s.bytes.length + e.off! : e.off!;
+      expect(h.o).toBe(o);
+      expect([...h.s.bytes.subarray(o, o + needle.length)]).toEqual([...needle]);
+      // and the format's own matcher accepts that sample
+      expect(FORMATS.find((f) => f.key === h.s.key)!.match(h.s.bytes), `${e.slug} in ${h.s.path}`).toBe(true);
+    }
+  }
+  // the URL slug is the first four bytes, as the spec fixes it
+  expect(d.get('magic', '89-50-4e-47')!.page).toBe(true);
+  expect(d.get('magic', '4d-5a')!.keys).toEqual(['pe']);
+});
+
+test('pattern and term pages show bytes that really are in their samples', async () => {
+  const d = await dictionary();
+  for (const e of [...d.pattern, ...d.glossary]) {
+    expect(e.hits.length > 0).toBe(e.page);
+    for (const h of e.hits) expect(h.o + h.n).toBeLessThanOrEqual(h.s.bytes.length);
+  }
+  for (const p of PATTERNS)
+    for (const h of d.get('pattern', p.slug)!.hits) {
+      const got = Buffer.from(h.s.bytes.subarray(h.o, h.o + h.n)).toString('hex');
+      expect(p.hex, `${p.slug} in ${h.s.path}`).toContain(got);
+    }
+  // a byte order mark is never claimed in the middle of binary data
+  const bom = d.get('pattern', 'utf-8-bom')!;
+  for (const h of bom.hits) expect(h.o === 0 || d.model(h.s, 'en').fields.some((f) => f.o === h.o && f.k === 'str')).toBe(true);
+  // the slugs other pages link to exist
+  for (const [s, slug] of [['pattern', 'cafebabe'], ['pattern', 'utf-8-bom'], ['pattern', 'deadbeef'], ['glossary', 'leb128'], ['glossary', 'endianness'], ['glossary', 'crc-32']] as const) expect(d.get(s, slug), slug).toBeDefined();
+});
+
+test('decoders give the textbook values', () => {
+  expect(varint(parseHex('E5 8E 26')).u).toBe(624485n);
+  expect(varint(parseHex('81 00'), true).u).toBe(128n);
+  expect(adler32(new TextEncoder().encode('Wikipedia'))).toBe(0x11e60398);
+  expect(decode('crc32', '123456789', false)[0]).toBe('CRC-32: 0xCBF43926');
+  expect(decode('leb128', '7F', false)[1]).toBe('Signed LEB128: -1');
+  expect(decode('endian', '01 02 03 04', true)).toContain('u32 LE: 67305985 (0x04030201)');
+  expect(decode('unixtime', '80 8E 0A 66', false)[1]).toBe('UTC: 2024-04-01T10:37:52Z');
+  expect(decode('dosdate', '00 50 21 58', false)).toEqual(['Date: 2024-01-01', 'Time: 10:00:00']);
+});
+
+test('the identify tool finds signatures at their offset and prefers the longer byte order mark', async () => {
+  const d = await dictionary();
+  const data = identifyData(d, 'en');
+  const png = identify(parseHex('89 50 4E 47 0D 0A 1A 0A 00 00 00 0D'), data, false);
+  expect(png[0]).toMatchObject({ kind: 'sig', at: 0, home: true, p: 'magic/89-50-4e-47/' });
+  const u32 = identify(parseHex('FF FE 00 00 41 00 00 00'), data, false).map((h) => h.name);
+  expect(u32).toContain('UTF-32 LE byte order mark');
+  expect(u32).not.toContain('UTF-16 LE byte order mark');
+  const inner = identify(parseHex('00 11 22 50 4B 03 04 14 00'), data, false).find((h) => h.kind === 'sig')!;
+  expect(inner).toMatchObject({ at: 3, home: false });
+  // a DMG trailer counts only when the bytes are a whole file
+  const dmg = d.sample('dmg').bytes;
+  expect(identify(dmg, data, true).some((h) => h.p === 'magic/6b-6f-6c-79/' && h.home)).toBe(true);
+});
+
+test('dictionary pages: unique titles, canonical, hreflang, JSON-LD that parses and links to the site nodes', async () => {
+  const d = await dictionary();
+  const titles = new Map<string, string>();
+  const pages: [string, string][] = [];
+  for (const lang of LANGS) {
+    for (const s of SECTIONS) {
+      pages.push([pathOf(lang, s), await dictIndexPage(lang, s)]);
+      for (const e of d[s].filter((x) => x.page)) pages.push([pathOf(lang, `${s}/${e.slug}`), await dictEntryPage(lang, e, [])]);
+    }
+    for (const f of FORMATS.slice(0, 6)) pages.push([pathOf(lang, f.key), await formatPage(lang, f, d.sample(f.key).bytes)]);
+  }
+  for (const [path, html] of pages) {
+    const title = /<title>([^<]*)<\/title>/.exec(html)![1]!;
+    expect(titles.get(title), `${path} repeats the title of ${titles.get(title)}`).toBeUndefined();
+    titles.set(title, path);
+    expect(html).toContain(`<link rel="canonical" href="https://fileanatomy.com/${path}">`);
+    for (const l of ['en', 'tr', 'x-default']) expect(html).toContain(`hreflang="${l}"`);
+    expect(html).not.toContain('href="/');
+    const desc = /<meta name="description" content="([^"]*)">/.exec(html)![1]!;
+    expect(desc.length).toBeGreaterThan(40);
+    const graph = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(html)![1]!)['@graph'] as Record<string, unknown>[];
+    const types = graph.map((x) => x['@type']);
+    expect(types).toContain('Organization');
+    expect(types).toContain('WebSite');
+    expect(graph.find((x) => x['@type'] === 'Organization')!['@id']).toBe('https://cyclechain.io/#organization');
+    if (/(magic|pattern|glossary)\//.test(path)) {
+      expect(types).toContain('BreadcrumbList');
+      expect(types.some((x) => x === 'DefinedTerm' || x === 'DefinedTermSet')).toBe(true);
+      // FAQPage only where a visible FAQ exists, and the dictionaries have none
+      expect(types).not.toContain('FAQPage');
+    }
+  }
+  // the identify tool and its data are on the patterns index
+  const idx = await dictIndexPage('tr', 'pattern');
+  expect(idx).toContain('id="idata"');
+  expect(idx).toContain('cw-on-drop="identify#drop"');
+  expect(JSON.parse(/<script type="application\/json" id="idata">(.*?)<\/script>/s.exec(idx)![1]!).sigs.length).toBe(d.magic.length);
+});
+
+test('format pages link to their signatures and terms, entries link back', async () => {
+  const d = await dictionary();
+  const png = FORMATS.find((f) => f.key === 'png')!;
+  const html = await formatPage('en', png, d.sample('png').bytes);
+  expect(html).toContain('href="../magic/89-50-4e-47/"');
+  expect(html).toContain('href="../glossary/crc-32/"');
+  const sig = await dictEntryPage('tr', d.get('magic', '89-50-4e-47')!, []);
+  expect(sig).toContain('href="../../../tr/png/"');
+  expect(sig).toContain('Gerçek dosyalarda');
+  const term = await dictEntryPage('en', d.get('glossary', 'leb128')!, []);
+  expect(term).toContain('data-demo="leb128"');
+  expect(term).toContain('Unsigned LEB128: 624485');
+});
+
+test('llms.txt and the search index list the dictionaries', async () => {
+  const d = await dictionary();
+  for (const lang of LANGS) {
+    const t = translator(lang);
+    for (const s of SECTIONS) {
+      const md = sectionLlms(lang, d, s);
+      for (const e of d[s]) expect(md).toContain(entryTitle(e, t));
+    }
+    const idx = searchIndex(lang, d);
+    const paths = new Set(idx.map((x) => x.p));
+    for (const e of SECTIONS.flatMap((s) => d[s]) as Entry[]) expect(paths.has(entryPath(lang, e))).toBe(true);
+    // the MCP server's search stays formats only
+    expect(searchIndex(lang).length).toBe(FORMATS.length);
+  }
+});
+
+const SITEMAP = 'dist/sitemap.xml';
+test.skipIf(!(await Bun.file(SITEMAP).exists()))('the built sitemap lists every dictionary page with hreflang pairs', async () => {
+  const xml = await Bun.file(SITEMAP).text();
+  const d = await dictionary();
+  for (const s of SECTIONS)
+    for (const e of [{ slug: '' }, ...d[s].filter((x) => x.page)])
+      for (const lang of LANGS) {
+        const loc = `https://fileanatomy.com/${pathOf(lang, e.slug ? `${s}/${e.slug}` : s)}`;
+        const row = xml.split('\n').find((l) => l.includes(`<loc>${loc}</loc>`));
+        expect(row, loc).toBeDefined();
+        expect(row).toContain('hreflang="x-default"');
+        expect(row).toContain('hreflang="tr"');
+      }
+});

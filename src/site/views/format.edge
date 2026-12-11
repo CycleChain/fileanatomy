@@ -36,6 +36,9 @@
   @end
 </section>
 @end
+@if(dl.groups.length)
+@include('partials/dictlinks')
+@end
 @if(faq.length)
 <section class="band faq" aria-labelledby="faq-h">
   <h2 id="faq-h">{{ t('Frequently asked questions', 'Sık sorulan sorular') }}</h2>

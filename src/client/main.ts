@@ -21,6 +21,8 @@ start({
     viz: () => import('./actions/viz'),
     preset: () => import('./actions/preset'),
     disasm: () => import('./actions/disasm'),
+    identify: () => import('./actions/identify'),
+    decode: () => import('./actions/decode'),
   },
 });
 
