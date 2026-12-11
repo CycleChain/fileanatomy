@@ -4,7 +4,9 @@ import { esc, H2 } from '../../core/bytes';
 import type { Lang } from '../../core/i18n';
 import { translator } from '../../core/i18n';
 import type { Model } from '../../core/model';
-import { archiveTree, details, diagnosis, fieldAt, fieldList, hashList, hexView, rangeDetails, readout, ribbon, ribbonStep, ruler, windowSize } from '../../view/render';
+import { archiveTree, details, diagnosis, fieldAt, hashList, hexNav, hexRowCount, hexRows, listItems, listRows, rangeDetails, readout, ribbon, ribbonStep, ruler, windowSize } from '../../view/render';
+import { virtual } from '../virtual';
+import type { Virtual } from '../virtual';
 import { swallowClick } from '../click';
 import type { ArchiveEntry } from '../../core/archive';
 import type { ParseRequest, ParseResult } from '../parse-worker';
@@ -33,10 +35,37 @@ let job: { worker: Worker; reject: (e: Error) => void } | null = null;
 let hexCells: HTMLCollectionOf<Element> | Element[] = [];
 let asciiCells: HTMLCollectionOf<Element> | Element[] = [];
 const marks: Record<'sel' | 'hov' | 'rng', Element[]> = { sel: [], hov: [], rng: [] };
+/** The byte of the first drawn hex cell. */
+let cellBase = 0;
+let hovered = -1;
+let hexV: Virtual | null = null;
+let listV: Virtual | null = null;
+/** For each field, its row in the field list (-1 past the list's cap). */
+let rowOf = new Int32Array(0);
 
 const observed = new WeakSet<Element>();
 
 const $ = (id: string) => document.getElementById(id)!;
+
+const later = new Map<Element, () => void>();
+let seen: IntersectionObserver | null = null;
+/** Runs `fn` once `el` comes near the viewport or is unhidden; a later call for the same element replaces it. */
+function lazy(el: Element, fn: () => void) {
+  seen ??= new IntersectionObserver(
+    (es) => {
+      for (const e of es) {
+        if (!e.isIntersecting) continue;
+        seen!.unobserve(e.target);
+        const f = later.get(e.target);
+        later.delete(e.target);
+        f?.();
+      }
+    },
+    { rootMargin: '300px' },
+  );
+  later.set(el, fn);
+  seen.observe(el);
+}
 
 /** Scrolls the viewer to the selected field (or range) and shows it in the hex view. */
 export async function showSelected() {
@@ -45,7 +74,7 @@ export async function showSelected() {
   $('viewer-wrap').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   if (s.range) {
     const [, hi] = bounds(s.range);
-    (hexCells[hi - s.base] as HTMLElement | undefined)?.scrollIntoView({ block: 'nearest' });
+    cellAt(hi)?.scrollIntoView({ block: 'nearest' });
   } else select(s.sel);
   $('hex').focus({ preventScroll: true });
 }
@@ -66,6 +95,8 @@ export function reset() {
   S = null;
   loading = null;
   hexCells = asciiCells = [];
+  hexV = listV = null;
+  later.clear();
   marks.sel = [];
   marks.hov = [];
   marks.rng = [];
@@ -133,18 +164,31 @@ function show(m: Model, b: Uint8Array, entries: ArchiveEntry[] | null, name: str
   const hex = $('hex');
   $('viewer-wrap').hidden = false;
   S = { m, b, sel: -1, base: 0, cols: colsFor(hex), range: null };
+  hovered = -1;
+  listV = null;
+  rowOf = new Int32Array(0);
   if (name !== null) $('read').innerHTML = readout(m, name, b.length, l);
   else if (m.hashes) $('read').insertAdjacentHTML('beforeend', hashList(m.hashes, l));
   $('diag').innerHTML = diagnosis(m, b, l);
   $('rib').innerHTML = ribbon(m);
   $('ruler').innerHTML = ruler(b.length, l);
   syncRibbon();
-  $('tb').innerHTML = fieldList(m, l);
-  $('arc').innerHTML = entries ? archiveTree(entries, l) : '';
+  const lst = $('lst');
+  if (lst.hidden) lazy(lst, () => drawList(m));
+  else drawList(m);
+  // the Contents tab and the map are drawn when first seen; a sample page already has its tree
+  if (name !== null) $('arc').innerHTML = '';
+  if (entries && name !== null) lazy($('arc'), () => ($('arc').innerHTML = archiveTree(entries, l)));
   $('vtabs').hidden = !entries;
   if (!entries) showTab('lst');
-  $('map').innerHTML = mapSvg(m, name ?? opened?.name ?? '', b.length, l, dirNow());
-  resetMap($('map').querySelector('svg')!);
+  const mapName = name ?? opened?.name ?? '';
+  if (name !== null) $('map').innerHTML = '';
+  lazy($('map'), () => {
+    const box = $('map');
+    box.innerHTML = mapSvg(m, mapName, b.length, l, dirNow());
+    resetMap(box.querySelector('svg')!);
+    if (S?.m === m && S.sel >= 0) box.querySelector(`.mn[data-f="${S.sel}"]:not([data-g])`)?.classList.add('on');
+  });
   renderHex();
   select(Math.min(1, m.fields.length - 1));
   if (!observed.has(hex)) {
@@ -162,10 +206,64 @@ function resize() {
   renderHex();
 }
 
+/** The field list, drawn as virtual rows. */
+function drawList(m: Model) {
+  const l = lang();
+  const items = listItems(m);
+  rowOf = new Int32Array(m.fields.length).fill(-1);
+  items.forEach((f, r) => f >= 0 && (rowOf[f] = r));
+  const lst = $('lst');
+  lst.scrollTop = 0;
+  listV = virtual({
+    scroller: lst,
+    box: $('tb'),
+    n: items.length,
+    block: 40,
+    rows: (a, z) => listRows(m, items, a, z, l, S?.m === m ? S.sel : -1),
+    spacer: (px) => `<tr class=vsp style="height:${px}px"></tr>`,
+  });
+  lst.onscroll = () => listV?.update();
+  if (S?.m === m && S.sel >= 0) showRow(S.sel, true);
+}
+
+/** Marks field `fi` in the field list, scrolling it into view if `scroll`. */
+function showRow(fi: number, scroll: boolean) {
+  const lst = $('lst');
+  lst.querySelector('tr.on')?.classList.remove('on');
+  const row = listV && rowOf[fi]! >= 0 ? listV.reveal(rowOf[fi]!) : null;
+  if (!row) return;
+  row.classList.add('on');
+  if (scroll) {
+    lst.scrollTop = row.offsetTop - lst.clientHeight / 3;
+    listV!.update();
+  }
+}
+
+/** Draws the hex window at S.base as virtual rows. */
 function renderHex() {
   const s = S!;
   const hex = $('hex');
-  hex.innerHTML = hexView(s.m, s.b, s.base, s.cols, lang());
+  const l = lang();
+  const n = hexRowCount(s.b.length, s.base, s.cols);
+  hexV = virtual({
+    scroller: hex,
+    box: hex,
+    n,
+    block: 16,
+    rows: (a, z) => hexRows(s.m, s.b, s.base, s.cols, a, z),
+    spacer: (px) => `<div class=vsp style="height:${px}px"></div>`,
+    before: s.base > 0 ? hexNav(-1, l) : '',
+    after: s.base + n * s.cols < s.b.length ? hexNav(1, l) : '',
+    drawn: (first) => remark(s.base + first * s.cols),
+  });
+  hex.onscroll = () => hexV?.update();
+}
+
+/** Puts the marks back after the hex rows were redrawn from byte `from`. */
+function remark(from: number) {
+  const s = S!;
+  const hex = $('hex');
+  cellBase = from;
   hexCells = hex.getElementsByTagName('i');
   asciiCells = hex.getElementsByTagName('b');
   marks.sel = [];
@@ -173,6 +271,15 @@ function renderHex() {
   marks.rng = [];
   if (s.range) markRange();
   else if (s.sel >= 0) mark('sel', s.sel);
+  if (hovered >= 0) mark('hov', hovered);
+}
+
+/** The hex cell of byte `i` in the current window, drawing its row if needed. */
+function cellAt(i: number) {
+  const s = S!;
+  if (!hexV || i < s.base) return undefined;
+  hexV.reveal(Math.floor((i - s.base) / s.cols));
+  return hexCells[i - cellBase] as HTMLElement | undefined;
 }
 
 function mark(cls: 'sel' | 'hov', fi: number) {
@@ -185,8 +292,8 @@ function paint(cls: 'sel' | 'hov' | 'rng', start: number, end: number) {
   for (const e of marks[cls]) e.classList.remove(cls);
   marks[cls] = [];
   if (!S || end <= start) return;
-  const a = Math.max(start, S.base) - S.base;
-  const z = Math.min(end, S.base + hexCells.length) - S.base;
+  const a = Math.max(start, cellBase) - cellBase;
+  const z = Math.min(end, cellBase + hexCells.length) - cellBase;
   for (let i = a; i < z; i++) {
     const h = hexCells[i]!;
     const c = asciiCells[i]!;
@@ -222,7 +329,7 @@ function selectRange(from: number, to: number, scroll = false) {
     mark('sel', -1);
     markRange();
   }
-  if (scroll) (hexCells[focus - s.base] as HTMLElement | undefined)?.scrollIntoView({ block: 'nearest' });
+  if (scroll) cellAt(focus)?.scrollIntoView({ block: 'nearest' });
   const [lo, hi] = bounds(s.range);
   $('det').innerHTML = rangeDetails(s.m, s.b, lo, hi, lang());
 }
@@ -244,17 +351,14 @@ function select(fi: number, from?: 'hex' | 'list') {
     renderHex();
   } else mark('sel', fi);
   if (from !== 'hex') {
-    const cell = hexCells[f.o - s.base] as HTMLElement | undefined;
-    if (cell) hex.scrollTop = cell.offsetTop - hex.clientHeight / 3;
+    const cell = cellAt(f.o);
+    if (cell) {
+      hex.scrollTop = cell.offsetTop - hex.clientHeight / 3;
+      hexV!.update();
+    }
   }
   $('det').innerHTML = details(s.m, s.b, fi, lang());
-  const lst = $('lst');
-  lst.querySelector('tr.on')?.classList.remove('on');
-  const row = lst.querySelector<HTMLElement>(`tr[data-f="${fi}"]`);
-  if (row) {
-    row.classList.add('on');
-    if (from !== 'list') lst.scrollTop = row.offsetTop - lst.clientHeight / 3;
-  }
+  showRow(fi, from !== 'list');
   const map = $('map');
   map.querySelector('.mn.on')?.classList.remove('on');
   map.querySelector(`.mn[data-f="${fi}"]:not([data-g])`)?.classList.add('on');
@@ -306,6 +410,7 @@ export async function pick({ event, target }: Context) {
     renderHex();
     const hex = $('hex');
     hex.scrollTop = step > 0 ? 0 : hex.scrollHeight;
+    hexV!.update();
     return;
   }
   const entry = t.closest<HTMLElement>('#arc [data-o]');
@@ -425,12 +530,16 @@ export async function hover({ target }: Context) {
   const i = byteIndex(target as Element);
   if (i === null) return;
   const s = await state();
-  if (s) mark('hov', fieldAt(s.m, i));
+  if (!s) return;
+  hovered = fieldAt(s.m, i);
+  mark('hov', hovered);
 }
 
 export function out({ event, element }: Context) {
   const next = (event as PointerEvent).relatedTarget as Node | null;
-  if (!next || !element.contains(next)) mark('hov', -1);
+  if (next && element.contains(next)) return;
+  hovered = -1;
+  mark('hov', -1);
 }
 
 const STEPS: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };

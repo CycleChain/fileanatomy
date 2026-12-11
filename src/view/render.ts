@@ -71,8 +71,11 @@ export const RIBBON_MAX = 400;
 /** Regions per ribbon segment. */
 export const ribbonStep = (m: Model) => Math.max(1, Math.ceil(m.groups.length / RIBBON_MAX));
 
-/** Colour strip for a segment: adjacent same-kind fields merge (regions keep their edges); past 64 parts, each of 64 slices shows its largest kind. */
-function strip(parts: { k: Kind; n: number }[], merge: boolean) {
+/** Colour slices the whole ribbon draws at most; a segment gets 8 to 64 of them. */
+const RIBBON_SLICES = 2400;
+
+/** Colour strip for a segment: adjacent same-kind fields merge (regions keep their edges); past `max` parts, each of `max` slices shows its largest kind. */
+function strip(parts: { k: Kind; n: number }[], merge: boolean, max: number) {
   const runs: { k: Kind; n: number }[] = [];
   for (const p of parts) {
     const last = runs[runs.length - 1];
@@ -80,10 +83,10 @@ function strip(parts: { k: Kind; n: number }[], merge: boolean) {
     else runs.push({ k: p.k, n: p.n });
   }
   let out = runs;
-  if (runs.length > 64) {
+  if (runs.length > max) {
     out = [];
-    const per = runs.length / 64;
-    for (let i = 0; i < 64; i++) {
+    const per = runs.length / max;
+    for (let i = 0; i < max; i++) {
       const slice = runs.slice(Math.round(i * per), Math.round((i + 1) * per));
       const top = slice.reduce((a, c) => (c.n > a.n ? c : a));
       out.push({ k: top.k, n: slice.reduce((a, c) => a + c.n, 0) });
@@ -107,6 +110,7 @@ export function ribbon(m: Model, sel = -1) {
   const pct = (x: number) => ((x / size) * 100).toFixed(5) + '%';
   let h = '';
   let min = size;
+  const slices = Math.max(8, Math.min(64, Math.floor(RIBBON_SLICES / Math.ceil(m.groups.length / step))));
   for (let s = 0; s * step < m.groups.length; s++) {
     const first = s * step;
     const end = Math.min(m.groups.length, first + step) - 1;
@@ -117,7 +121,7 @@ export function ribbon(m: Model, sel = -1) {
     const parts = [];
     if (end > first) for (let gi = first; gi <= end; gi++) parts.push({ k: dominant(m, gi), n: m.groups[gi]!.n });
     else for (const i of g.fs) parts.push(m.fields[i]!);
-    const bar = strip(parts, end === first);
+    const bar = strip(parts, end === first, slices);
     h += `<button class="seg${s === on ? ' on' : ''}" type=button data-g=${first} style="left:${pct(g.o)};width:${pct(n)}" title="${esc(name)} · ${by(n)}"><span class=lb>${esc(name)}</span><span class=bar>${bar}</span></button>`;
   }
   // data-size and data-min let the zoom control work out how far in a reader can usefully go
@@ -141,13 +145,23 @@ export function zoomControls(lang: Lang) {
 </div>`;
 }
 
-export function hexView(m: Model, b: Uint8Array, base: number, cols: number, lang: Lang, sel = -1) {
+/** Rows in the hex window that starts at `base`. */
+export const hexRowCount = (size: number, base: number, cols: number) => Math.ceil((Math.min(size, base + windowSize(cols)) - base) / cols);
+
+/** The button that pages the hex view to the previous (-1) or next (1) window. */
+export function hexNav(step: -1 | 1, lang: Lang) {
   const t = translator(lang);
+  return `<button class=nav type=button data-nav=${step}>${step < 0 ? t('Previous window', 'Önceki bölüm') : t('Next window', 'Sonraki bölüm')}</button>`;
+}
+
+/** Rows [r0, r1) of the hex window that starts at `base`. */
+export function hexRows(m: Model, b: Uint8Array, base: number, cols: number, r0: number, r1: number, sel = -1) {
   const end = Math.min(b.length, base + windowSize(cols));
   const s = sel >= 0 ? m.fields[sel]! : null;
-  let h = base > 0 ? `<button class=nav type=button data-nav=-1>${t('Previous window', 'Önceki bölüm')}</button>` : '';
-  let k = fieldAt(m, base);
-  for (let r = base; r < end; r += cols) {
+  let h = '';
+  const from = base + r0 * cols;
+  let k = fieldAt(m, from);
+  for (let r = from; r < Math.min(end, base + r1 * cols); r += cols) {
     let a = '';
     let c = '';
     for (let i = r; i < r + cols; i++) {
@@ -165,8 +179,12 @@ export function hexView(m: Model, b: Uint8Array, base: number, cols: number, lan
     }
     h += `<div class=r><span class=o>${r.toString(16).padStart(8, '0')}</span><span class=h>${a}</span><span class=a>${c}</span></div>`;
   }
-  if (end < b.length) h += `<button class=nav type=button data-nav=1>${t('Next window', 'Sonraki bölüm')}</button>`;
   return h;
+}
+
+export function hexView(m: Model, b: Uint8Array, base: number, cols: number, lang: Lang, sel = -1) {
+  const end = Math.min(b.length, base + windowSize(cols));
+  return (base > 0 ? hexNav(-1, lang) : '') + hexRows(m, b, base, cols, 0, hexRowCount(b.length, base, cols), sel) + (end < b.length ? hexNav(1, lang) : '');
 }
 
 export function details(m: Model, b: Uint8Array, sel: number, lang: Lang) {
@@ -220,23 +238,43 @@ export function rangeDetails(m: Model, b: Uint8Array, lo: number, hi: number, la
 <p class=note>${t('Shift + click or Shift + arrows to change the range, Esc to clear.', 'Aralığı Shift + tıklama ya da Shift + oklarla değiştirin, Esc ile kaldırın.')}</p>`;
 }
 
-export function fieldList(m: Model, lang: Lang, sel = -1) {
-  const t = translator(lang);
-  let h = '';
+/** The field list's rows in order: a field index, or ~gi for region gi's header (~groups.length: the "first N listed" note). */
+export function listItems(m: Model): number[] {
+  const out: number[] = [];
   let c = 0;
-  for (const g of m.groups) {
+  for (const [gi, g] of m.groups.entries()) {
     if (c >= LIST_MAX) {
-      h += `<tr><td colspan=4 class=note>${t(`First ${LIST_MAX} fields listed; reach the rest from the ribbon or the hex view.`, `İlk ${LIST_MAX} alan listelendi; kalanlara şerit ya da hex görünümünden ulaşın.`)}</td></tr>`;
+      out.push(~m.groups.length);
       break;
     }
-    h += `<tr class=gh><th colspan=4>${esc(g.name)} <span>${hx(g.o)} · ${by(g.n)}</span></th></tr>`;
-    for (const i of g.fs) {
+    out.push(~gi);
+    for (const i of g.fs) out.push(i);
+    c += g.fs.length;
+  }
+  return out;
+}
+
+/** HTML for rows [a, z) of `items` (from listItems). */
+export function listRows(m: Model, items: number[], a: number, z: number, lang: Lang, sel = -1) {
+  const t = translator(lang);
+  let h = '';
+  for (const i of items.slice(a, z)) {
+    if (i >= 0) {
       const f = m.fields[i]!;
-      c++;
       h += `<tr data-f=${i} tabindex=0${i === sel ? ' class=on' : ''}><td class=n>${hx(f.o)}</td><td class=n>${f.n}</td><td><span class="dot k-${f.k}"></span>${esc(f.name)}</td><td class=v>${esc(f.val)}</td></tr>`;
+    } else if (~i === m.groups.length) {
+      h += `<tr><td colspan=4 class=note>${t(`First ${LIST_MAX} fields listed; reach the rest from the ribbon or the hex view.`, `İlk ${LIST_MAX} alan listelendi; kalanlara şerit ya da hex görünümünden ulaşın.`)}</td></tr>`;
+    } else {
+      const g = m.groups[~i]!;
+      h += `<tr class=gh><th colspan=4>${esc(g.name)} <span>${hx(g.o)} · ${by(g.n)}</span></th></tr>`;
     }
   }
   return h;
+}
+
+export function fieldList(m: Model, lang: Lang, sel = -1) {
+  const items = listItems(m);
+  return listRows(m, items, 0, items.length, lang, sel);
 }
 
 interface TreeNode {
