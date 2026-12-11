@@ -1,16 +1,17 @@
 import { by, hx, reader } from '../core/bytes';
-import type { Builder } from '../core/model';
+import type { Bit, Builder } from '../core/model';
 
 const MAX_CHUNKS = 50_000;
 const MAX_LIST = 10_000;
 
-/** 3D Studio mesh: main chunk 4D 4D whose length is the file size, then a version or editor chunk. */
+/** 3D Studio mesh: main chunk 4D 4D, then a 10-byte version chunk or an editor chunk; the main length may pass a cut file's end. */
 export function max3dsMatch(b: Uint8Array) {
   if (b.length < 16 || b[0] !== 0x4d || b[1] !== 0x4d) return false;
   const r = reader(b, true);
   const len = r.u32(2);
   const sub = r.u16(6);
-  return len >= 16 && len <= b.length + 16 && (sub === 0x0002 || sub === 0x3d3d) && r.u32(8) >= 6;
+  const sl = r.u32(8);
+  return len >= 16 && ((sub === 0x0002 && sl === 10) || (sub === 0x3d3d && sl >= 6 && sl <= len - 6));
 }
 
 /** Chunk names; containers hold only chunks, `name` containers start with a C string. */
@@ -56,6 +57,9 @@ export function max3ds(b: Uint8Array, B: Builder) {
   const r = reader(b, true);
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const f = (o: number) => +dv.getFloat32(o, true).toFixed(4);
+  // the face flags word is the record's last 2 bytes, so its bits sit 48 up in the little-endian record (3dsfile.txt, lib3ds)
+  const edge = (at: number, e: string): Bit => ({ at, name: t(`${e} edge visible`, `${e} kenarı görünür`), desc: t(`The ${e} edge is drawn in wireframe views; 3ds Max hides edges shared inside a polygon.`, `${e} kenarı tel kafes görünümlerde çizilir; 3ds Max bir çokgenin içinde paylaşılan kenarları gizler.`) });
+  const FACE: Bit[] = [edge(48, 'CA'), edge(49, 'BC'), edge(50, 'AB')];
   let n = 0;
   let stopped = -1;
   const cstr = (p: number, z: number) => {
@@ -127,7 +131,10 @@ export function max3ds(b: Uint8Array, B: Builder) {
         const c = r.u16(d);
         B.add(d, 2, 'len', t('Face count', 'Yüz sayısı'), c);
         let q = d + 2;
-        for (let i = 0; i < Math.min(c, MAX_LIST) && q + 8 <= e; i++, q += 8) B.add(q, 8, 'dat', t(`Face ${i}`, `Yüz ${i}`), `${r.u16(q)}, ${r.u16(q + 2)}, ${r.u16(q + 4)} · ${t('flags', 'bayraklar')} ${hx(r.u16(q + 6))}`);
+        for (let i = 0; i < Math.min(c, MAX_LIST) && q + 8 <= e; i++, q += 8) {
+          B.add(q, 8, 'dat', t(`Face ${i}`, `Yüz ${i}`), `${r.u16(q)}, ${r.u16(q + 2)}, ${r.u16(q + 4)} · ${t('flags', 'bayraklar')} ${hx(r.u16(q + 6))}`);
+          B.bits(FACE);
+        }
         const end = Math.min(d + 2 + 8 * c, e);
         if (end > q) B.add(q, end - q, 'dat', t('More faces', 'Diğer yüzler'), by(end - q));
         d = Math.max(q, end);

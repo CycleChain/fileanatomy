@@ -1,0 +1,32 @@
+[
+  {
+    "id": "sample",
+    "file": "sample.3ds",
+    "en": "Cube with UVs and a material",
+    "tr": "UV ve malzemeli küp"
+  },
+  {
+    "id": "textured",
+    "file": "presets/textured.3ds",
+    "en": "Textured quad",
+    "tr": "Dokulu dörtgen",
+    "note_en": "The material gains a Texture map chunk (A200) with a percentage and a map file name (A300); the mesh carries UVs (4140).",
+    "note_tr": "Malzemeye yüzde ve harita dosya adı (A300) taşıyan bir Texture map bloğu (A200) eklenir; ağ UV’leri (4140) taşır."
+  },
+  {
+    "id": "camera-light",
+    "file": "presets/camera-light.3ds",
+    "en": "Mesh, light and camera",
+    "tr": "Ağ, ışık ve kamera",
+    "note_en": "Three Object chunks (4000): one wraps a Triangle mesh, one a Light (4600) and one a Camera (4700) with position, target, roll and lens.",
+    "note_tr": "Üç Object bloğu (4000): biri Triangle mesh, biri Light (4600), biri de konum, hedef, yuvarlanma ve mercekle Camera (4700) sarar."
+  },
+  {
+    "id": "keyframer",
+    "file": "presets/keyframer.3ds",
+    "en": "With keyframer",
+    "tr": "Anahtar kareli",
+    "note_en": "After the 3D editor chunk, a Keyframer chunk (B000) holds the frame range (B008) and an Object node (B002) naming the mesh.",
+    "note_tr": "3D editor bloğundan sonra bir Keyframer bloğu (B000) kare aralığını (B008) ve ağı adlandıran bir Object node (B002) taşır."
+  }
+]

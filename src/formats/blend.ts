@@ -130,6 +130,8 @@ export function blend(b: Uint8Array, B: Builder) {
     }
     p += bh + len;
   }
+  // every .blend closes with an ENDB block; without it the file was cut
+  if (heads.length < MAX_BLOCKS && heads[heads.length - 1]?.code !== 'ENDB') B.short(p);
   const dnaHead = heads.find((h) => h.code === 'DNA1');
   const dna = dnaHead && dnaHead.p + bh + dnaHead.len <= b.length ? sdna(b, dnaHead.p + bh, dnaHead.p + bh + dnaHead.len, le, ptr) : null;
   const seen = new Set<string>();

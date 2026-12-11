@@ -1,0 +1,32 @@
+[
+  {
+    "id": "sample",
+    "file": "sample.glb",
+    "en": "Cube with a material (GLB)",
+    "tr": "Malzemeli küp (GLB)"
+  },
+  {
+    "id": "plane",
+    "file": "presets/plane.glb",
+    "en": "Plane without material (GLB)",
+    "tr": "Malzemesiz düzlem (GLB)",
+    "note_en": "A smaller GLB: a shorter JSON chunk with no materials member, and fewer, smaller buffer views in the BIN chunk.",
+    "note_tr": "Daha küçük bir GLB: materials üyesi olmayan daha kısa bir JSON bloğu ve BIN bloğunda daha az, daha küçük arabellek görünümü."
+  },
+  {
+    "id": "embedded",
+    "file": "presets/embedded.gltf",
+    "en": "JSON .gltf with an embedded buffer",
+    "tr": "Gömülü arabellekli JSON .gltf",
+    "note_en": "No GLB header or chunks: the whole file is the JSON object, and the buffer is a base64 data URI inside buffers.",
+    "note_tr": "GLB başlığı ya da blok yok: dosyanın tamamı JSON nesnesidir ve arabellek buffers içinde base64 bir data URI’dir."
+  },
+  {
+    "id": "animated",
+    "file": "presets/animated.glb",
+    "en": "Animated (GLB)",
+    "tr": "Animasyonlu (GLB)",
+    "note_en": "Adds an animations member whose sampler reads keyframe times and translations from two more buffer views.",
+    "note_tr": "Örnekleyicisi anahtar kare zamanlarını ve ötelemeleri iki ek arabellek görünümünden okuyan bir animations üyesi ekler."
+  }
+]

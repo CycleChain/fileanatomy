@@ -1,0 +1,32 @@
+[
+  {
+    "id": "sample",
+    "file": "sample.fbx",
+    "en": "Cube with a material (FBX 7.4)",
+    "tr": "Malzemeli küp (FBX 7.4)"
+  },
+  {
+    "id": "empty",
+    "file": "presets/empty.fbx",
+    "en": "Empty object only",
+    "tr": "Yalnızca boş nesne",
+    "note_en": "The same header, settings and definitions, but Objects holds one Model of type Null and no Geometry or Material.",
+    "note_tr": "Aynı başlık, ayarlar ve tanımlar; ancak Objects yalnızca Null türünde bir Model taşır, Geometry ya da Material yok."
+  },
+  {
+    "id": "camera",
+    "file": "presets/camera.fbx",
+    "en": "Camera",
+    "tr": "Kamera",
+    "note_en": "Objects holds a NodeAttribute of type Camera with its Properties70, connected to a Model node.",
+    "note_tr": "Objects, Properties70’iyle Camera türünde bir NodeAttribute taşır ve bir Model düğümüne bağlanır."
+  },
+  {
+    "id": "v7500",
+    "file": "presets/v7500.fbx",
+    "en": "FBX 7.5, 64-bit records",
+    "tr": "FBX 7.5, 64 bit kayıtlar",
+    "note_en": "Version 7500: every node record starts with 8-byte end offset, property count and list length, and null records grow to 25 bytes.",
+    "note_tr": "7500 sürümü: her düğüm kaydı 8 byte’lık bitiş konumu, özellik sayısı ve liste uzunluğuyla başlar; boş kayıtlar 25 byte’a çıkar."
+  }
+]

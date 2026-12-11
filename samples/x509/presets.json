@@ -1,0 +1,40 @@
+[
+  {
+    "id": "sample",
+    "file": "sample.crt",
+    "en": "EC certificate (PEM)",
+    "tr": "EC sertifika (PEM)"
+  },
+  {
+    "id": "rsa",
+    "file": "presets/rsa.der",
+    "en": "RSA certificate (DER)",
+    "tr": "RSA sertifika (DER)",
+    "note_en": "Binary DER with no PEM armour, so every field is the real byte and the key usage bits can be read; the RSA key is a SEQUENCE of modulus and exponent.",
+    "note_tr": "PEM zırhı olmayan ikili DER; her alan gerçek byte’tır ve anahtar kullanımı bitleri okunabilir. RSA anahtarı modül ve üsten oluşan bir SEQUENCE’dir."
+  },
+  {
+    "id": "chain",
+    "file": "presets/chain.pem",
+    "en": "Chain: leaf and CA",
+    "tr": "Zincir: yaprak ve CA",
+    "note_en": "Two PEM blocks one after the other: a server certificate, then the CA that signed it, with CA:TRUE and keyCertSign.",
+    "note_tr": "Art arda iki PEM bloğu: bir sunucu sertifikası, ardından onu imzalayan, CA:TRUE ve keyCertSign taşıyan CA."
+  },
+  {
+    "id": "request",
+    "file": "presets/request.csr",
+    "en": "Certificate request (CSR)",
+    "tr": "Sertifika isteği (CSR)",
+    "note_en": "A PKCS#10 CERTIFICATE REQUEST: subject, public key and requested extensions in [0] attributes, signed by the requester’s own key.",
+    "note_tr": "PKCS#10 CERTIFICATE REQUEST: konu, açık anahtar ve [0] özniteliklerinde istenen uzantılar; isteyenin kendi anahtarıyla imzalı."
+  },
+  {
+    "id": "ed25519-key",
+    "file": "presets/ed25519.key",
+    "en": "Ed25519 private key",
+    "tr": "Ed25519 özel anahtar",
+    "note_en": "An unencrypted PKCS#8 PRIVATE KEY: a version, the algorithm and the 32-byte seed in a nested OCTET STRING. A throwaway key.",
+    "note_tr": "Şifresiz PKCS#8 PRIVATE KEY: sürüm, algoritma ve iç içe OCTET STRING içinde 32 byte’lık tohum. Atılacak bir anahtar."
+  }
+]

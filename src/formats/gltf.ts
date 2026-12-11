@@ -104,6 +104,8 @@ export function gltf(b: Uint8Array, B: Builder) {
   if (!at(b, 0, 'glTF')) {
     B.group('JSON');
     json(b, 0, b.length, B);
+    // the top-level object never closes: the text was cut
+    if (members(b, 0, b.length)?.close === b.length) B.short(b.length);
     return;
   }
   const r = reader(b, true);
