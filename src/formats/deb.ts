@@ -88,6 +88,7 @@ export function deb(b: Uint8Array, B: Builder) {
     const mode = num(r.str(p + 40, 8), 8);
     B.add(p + 40, 8, 'hdr', t('File mode', 'Dosya kipi'), mode >= 0 ? '0' + mode.toString(8) : r.str(p + 40, 8).trim(), t('Octal permission bits, e.g. 100644 for a regular file.', 'Sekizlik izin bitleri, örneğin normal dosya için 100644.'));
     B.add(p + 48, 10, 'len', t('Size', 'Boyut'), by(m.size) + (p + HDR + m.size > b.length ? t(' · past end of file', ' · dosya sonunu aşıyor') : ''), t('Decimal size of the member data (including a BSD long name).', 'Üye verisinin onluk boyutu (BSD uzun adı dahil).'));
+    if (p + HDR + m.size > b.length) B.bad(true);
     B.add(p + 58, 2, 'sig', t('Header end', 'Başlık sonu'), at(b, p + 58, '`\n') ? '`\\n' : hx(r.u16(p + 58)) + t(' · expected `\\n', ' · `\\n bekleniyordu'), t('Fixed bytes 60 0A that close every member header.', 'Her üye başlığını kapatan sabit 60 0A byte’ları.'));
     if (m.d > p + HDR) B.add(p + HDR, m.d - p - HDR, 'str', t('Long name', 'Uzun ad'), m.name, t('BSD long name, stored at the start of the data.', 'Verinin başında saklanan BSD uzun adı.'));
     if (m.n) member(b, B, m, role[base] ?? role[m.name] ?? '');

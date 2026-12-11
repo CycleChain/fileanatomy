@@ -611,4 +611,4 @@ export function x509(b: Uint8Array, B: Builder) {
 }
 
 /** A builder that records nothing: a first pass to learn the algorithms before the fields go out. */
-const dry = (t: T): Builder => ({ t, group() {}, add: (o, n) => o + n });
+const dry = (t: T): Builder => ({ t, group() {}, add: (o, n) => o + n, bad() {}, short() {} });

@@ -34,6 +34,10 @@ export interface Field {
   desc: string;
   /** Index into Model.groups. */
   gi: number;
+  /** The size the parser declared, when the file ends inside the field and it was clipped to n. */
+  cut?: number;
+  /** The parser found this value wrong: a checksum that does not match, a size or offset out of bounds; 'eof' when it points past the end of the file. */
+  bad?: 'eof' | 'value';
 }
 
 /** Every byte of the file belongs to exactly one field; fields are sorted and contiguous. */
@@ -42,6 +46,10 @@ export interface Model {
   err: string;
   /** No parser knows this format: the bytes are shown unmapped. */
   raw?: true;
+  /** Offset where the file ends although the format needs more (e.g. a missing end record). */
+  short?: number;
+  /** The field cap was reached; the rest of the file is unmapped on purpose. */
+  full?: boolean;
   fields: Field[];
   groups: Group[];
 }
@@ -54,6 +62,8 @@ interface Draft {
   val: string;
   desc: string;
   g: { name: string };
+  cut?: number;
+  bad?: 'eof' | 'value';
 }
 
 /** Fields kept per file. Past this, the rest of the file shows as unmapped, so huge files stay responsive. */
@@ -64,12 +74,17 @@ export interface Builder {
   t: T;
   group(name: string): void;
   add(o: number, n: number, k: Kind, name: string, val?: unknown, desc?: string): number;
+  /** Marks the field added last as wrong (failed checksum, size or offset out of bounds); `eof` when it reaches past the file end. */
+  bad(eof?: boolean): void;
+  /** The file ends at `o` but the format needs more there, e.g. its end record is missing. */
+  short(o: number): void;
 }
 
 export function builder(t: T) {
   const drafts: Draft[] = [];
   let cur = { name: '' };
   let full = false;
+  let short: number | undefined;
   const api: Builder = {
     t,
     group(name) {
@@ -85,12 +100,19 @@ export function builder(t: T) {
       drafts.push({ o, n, k, name, val: v, desc, g: cur });
       return o + n;
     },
+    bad(eof = false) {
+      const d = drafts[drafts.length - 1];
+      if (d && !full) d.bad = eof ? 'eof' : 'value';
+    },
+    short(o) {
+      short ??= o;
+    },
   };
   /** Sorts fields, drops overlaps (earliest offset wins) and fills holes with gap fields. */
-  function done(b: Uint8Array): Pick<Model, 'fields' | 'groups'> & { full: boolean } {
+  function done(b: Uint8Array): Pick<Model, 'fields' | 'groups' | 'short'> & { full: boolean } {
     const sorted = drafts
       .filter((x) => x.n > 0 && x.o >= 0 && x.o < b.length)
-      .map((x) => ({ ...x, n: Math.min(x.n, b.length - x.o) }))
+      .map((x) => (x.o + x.n > b.length ? { ...x, n: b.length - x.o, cut: x.n } : x))
       .sort((a, c) => a.o - c.o);
     const gapName = t('Unmapped region', 'Tanımsız bölge');
     const gapDesc = t(
@@ -118,9 +140,12 @@ export function builder(t: T) {
       const g = groups[gi]!;
       g.fs.push(i);
       g.n = x.o + x.n - g.o;
-      return { o: x.o, n: x.n, k: x.k, name: x.name, val: x.val, desc: x.desc, gi };
+      const f: Field = { o: x.o, n: x.n, k: x.k, name: x.name, val: x.val, desc: x.desc, gi };
+      if (x.cut) f.cut = x.cut;
+      if (x.bad) f.bad = x.bad;
+      return f;
     });
-    return { fields, groups, full };
+    return { fields, groups, full, short };
   }
   return { ...api, done };
 }

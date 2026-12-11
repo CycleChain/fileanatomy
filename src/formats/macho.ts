@@ -72,6 +72,8 @@ export function macho(b: Uint8Array, B0: Builder) {
   const B: Builder = {
     t,
     group: (n) => B0.group(n),
+    bad: (eof) => B0.bad(eof),
+    short: (o) => B0.short(o),
     add(o, n, k, name, val, desc) {
       if (n > 0) spans.push([o, o + n]);
       return B0.add(o, n, k, name, val, desc);

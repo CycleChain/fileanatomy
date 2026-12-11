@@ -113,6 +113,7 @@ export function gltf(b: Uint8Array, B: Builder) {
   B.add(4, 4, 'hdr', t('Version', 'Sürüm'), r.u32(4));
   const len = r.u32(8);
   B.add(8, 4, 'len', t('Length', 'Uzunluk'), by(len) + (len !== b.length ? t(' · file is ' + b.length, ' · dosya ' + b.length) : ''), t('Total length of the file, header and chunks included.', 'Başlık ve bloklar dahil dosyanın toplam uzunluğu.'));
+  if (len !== b.length) B.bad(len > b.length);
   let doc: Record<string, unknown> | null = null;
   let p = 12;
   for (let n = 0; p + 8 <= b.length && n < 64; n++) {

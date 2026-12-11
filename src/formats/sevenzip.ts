@@ -274,7 +274,9 @@ export function sevenZip(b: Uint8Array, B: Builder) {
   if (b.length < 32) return;
   B.add(6, 2, 'hdr', t('Format version', 'Biçim sürümü'), `${b[6]}.${b[7]}`, t('Major and minor version; 0.4 for files made by current 7-Zip.', 'Ana ve alt sürüm; güncel 7-Zip’in yaptığı dosyalarda 0.4.'));
   const sc = r.u32(8);
-  B.add(8, 4, 'chk', t('Start header CRC', 'Başlangıç başlığı CRC’si'), `${hx(sc)} · ${crc32(b, 12, 32) === sc ? t('valid', 'geçerli') : t('mismatch', 'uyuşmuyor')}`, t('CRC-32 of the next 20 bytes.', 'Sonraki 20 byte’ın CRC-32’si.'));
+  const sOk = crc32(b, 12, 32) === sc;
+  B.add(8, 4, 'chk', t('Start header CRC', 'Başlangıç başlığı CRC’si'), `${hx(sc)} · ${sOk ? t('valid', 'geçerli') : t('mismatch', 'uyuşmuyor')}`, t('CRC-32 of the next 20 bytes.', 'Sonraki 20 byte’ın CRC-32’si.'));
+  if (!sOk) B.bad();
   const off = Number(r.big(12));
   const size = Number(r.big(20));
   const nc = r.u32(28);
@@ -283,7 +285,9 @@ export function sevenZip(b: Uint8Array, B: Builder) {
   const hs = 32 + off;
   const he = Math.min(hs + size, b.length);
   const ok = hs <= b.length && size > 0;
-  B.add(28, 4, 'chk', t('Next header CRC', 'Sonraki başlık CRC’si'), `${hx(nc)}${ok && he === hs + size ? ' · ' + (crc32(b, hs, he) === nc ? t('valid', 'geçerli') : t('mismatch', 'uyuşmuyor')) : ''}`);
+  const nOk = !(ok && he === hs + size) || crc32(b, hs, he) === nc;
+  B.add(28, 4, 'chk', t('Next header CRC', 'Sonraki başlık CRC’si'), `${hx(nc)}${ok && he === hs + size ? ' · ' + (nOk ? t('valid', 'geçerli') : t('mismatch', 'uyuşmuyor')) : ''}`);
+  if (!nOk) B.bad();
   const dataEnd = ok ? Math.min(hs, b.length) : b.length;
   if (dataEnd > 32) {
     B.group(t('Packed streams', 'Paketli akışlar'));

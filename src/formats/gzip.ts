@@ -75,6 +75,7 @@ export function gzip(b: Uint8Array, B: Builder) {
       'Low 16 bits of the CRC-32 of every header byte before it. This site recomputes and compares it.',
       'Kendisinden önceki tüm başlık byte’larının CRC-32’sinin alt 16 biti. Bu site yeniden hesaplayıp karşılaştırır.',
     ));
+    if (!ok) B.bad();
     p += 2;
   }
   if (p >= b.length) return;

@@ -158,6 +158,7 @@ export function ogg(b: Uint8Array, B: Builder) {
       'CRC-32 (polynomial 0x04C11DB7, not reflected) over the whole page with this field set to zero. This site recomputes and compares it.',
       'Bu alan sıfır sayılarak tüm sayfa üzerinden hesaplanan CRC-32 (polinom 0x04C11DB7, yansıtmasız). Bu site yeniden hesaplayıp karşılaştırır.',
     ));
+    if (whole && !ok) B.bad();
     B.add(p + 26, 1, 'len', t('Page segments', 'Sayfa segmentleri'), n, t('Number of entries in the lacing table.', 'Segment tablosundaki kayıt sayısı.'));
     B.add(p + 27, n, 'len', t('Segment table', 'Segment tablosu'), by(L), t('Lacing values: packets are runs of 255s ended by a value below 255.', 'Segment değerleri: paketler, 255’ten küçük bir değerle biten 255 dizileridir.'));
     // packets: split the payload at lacing values below 255

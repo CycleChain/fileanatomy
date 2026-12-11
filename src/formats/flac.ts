@@ -296,6 +296,7 @@ export function flac(b: Uint8Array, B: Builder) {
     if (fe - 2 >= mid) {
       const c = r.u16(fe - 2);
       B.add(fe - 2, 2, 'chk', 'CRC-16', hx(c) + ok(c === fcrc), t('CRC-16 (polynomial 0x8005) of the whole frame before it. This site recomputes and compares it.', 'Kendinden önceki tüm çerçevenin CRC-16’sı (polinom 0x8005). Bu site yeniden hesaplayıp karşılaştırır.'));
+      if (c !== fcrc) B.bad();
     }
     if (fe >= b.length) {
       s = fe;

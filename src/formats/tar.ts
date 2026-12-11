@@ -109,6 +109,7 @@ export function tar(b: Uint8Array, B: Builder) {
       'Sum of all 512 header bytes, counting this field as spaces. This site recomputes and compares it.',
       '512 başlık byte’ının toplamı; bu alan boşluk sayılır. Bu site yeniden hesaplayıp karşılaştırır.',
     ));
+    if (stored !== actual) B.bad();
     f(156, 1, 'hdr', t('Type flag', 'Tür bayrağı'), JSON.stringify(tf).slice(1, -1) + ' · ' + (TY[tf] ?? t('unknown', 'bilinmiyor')));
     f(157, 100, 'str', t('Link name', 'Bağlantı adı'), cstr(p + 157, 100), t('Target of a hard or symbolic link.', 'Sabit ya da sembolik bağlantının hedefi.'));
     if (ustar) {

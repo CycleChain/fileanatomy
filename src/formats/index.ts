@@ -353,7 +353,7 @@ export function parse(b: Uint8Array, lang: Lang = 'en'): Model {
       err = t('Parsing stopped early: ', 'Ayrıştırma yarıda kaldı: ') + (e instanceof Error ? e.message : String(e));
     }
   }
-  const { fields, groups, full } = B.done(b);
+  const { fields, groups, full, short } = B.done(b);
   if (full && !err) err = t(`Only the first ${MAX_FIELDS.toLocaleString('en-US')} fields are shown; the rest is marked unmapped.`, `Yalnızca ilk ${MAX_FIELDS.toLocaleString('tr-TR')} alan gösteriliyor; kalanı tanımsız işaretlendi.`);
-  return { fmt: name === '?' ? t('Unknown', 'Tanınmadı') : name, err, fields, groups, ...(format ? {} : { raw: true as const }) };
+  return { fmt: name === '?' ? t('Unknown', 'Tanınmadı') : name, err, fields, groups, ...(format ? {} : { raw: true as const }), full, ...(short === undefined ? {} : { short }) };
 }

@@ -14,7 +14,7 @@ import { archiveEntries } from '../core/archive';
 import type { Post } from './blog';
 import { mapSvg } from '../view/map';
 import type { Model } from '../core/model';
-import { archiveTree, details, fieldList, hexView, legend, readout, ribbon, ruler, zoomControls } from '../view/render';
+import { archiveTree, details, diagnosis, fieldList, hexView, legend, readout, ribbon, ruler, zoomControls } from '../view/render';
 
 export { ogPath, pathOf, SITE };
 
@@ -153,6 +153,7 @@ function panels(lang: Lang, bytes?: Uint8Array, name = '', note = '') {
       legend: legend(lang),
       zoom: zoomControls(lang),
       readout: m && bytes ? readout(m, name, bytes.length, lang, note) : '',
+      diag: m && bytes ? diagnosis(m, bytes, lang) : '',
       hex: m && bytes ? hexView(m, bytes, 0, 16, lang, sel) : '',
       details: m && bytes ? details(m, bytes, sel, lang) : '',
       list: m ? fieldList(m, lang, sel) : '',

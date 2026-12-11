@@ -75,7 +75,9 @@ export function png(b: Uint8Array, B: Builder) {
       'CRC-32 over the type and data bytes. This site recomputes and compares it.',
       'Tür ve veri byte’ları üzerinden hesaplanan CRC-32. Bu site yeniden hesaplayıp karşılaştırır.',
     ));
+    if (!ok) B.bad();
     p = d + L + 4;
     if (type === 'IEND') break;
   }
+  if (r.str(p - 8, 4) !== 'IEND') B.short(p);
 }

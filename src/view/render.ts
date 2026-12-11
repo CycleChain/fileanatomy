@@ -6,6 +6,7 @@ import type { Lang } from '../core/i18n';
 import { KIND_ORDER, kindLabel } from '../core/model';
 import type { Kind, Model } from '../core/model';
 import { ENTRIES_MAX } from '../core/archive';
+import { diagnose } from '../core/diagnose';
 import type { ArchiveEntry } from '../core/archive';
 
 /** Bytes in one hex window: 1024 rows. */
@@ -38,6 +39,24 @@ export function readout(m: Model, name: string, size: number, lang: Lang, note =
   }${m.err ? `<span class=warn>${esc(m.err)}</span>` : ''}${
     m.raw ? `<button type=button class=nav cw-action="report#open">${t('Request this format on GitHub', 'Bu formatı GitHub’da isteyin')}</button>` : ''
   }`;
+}
+
+/** The diagnosis: a status badge and sentence, then findings that select their field. Healthy files stay one line. */
+export function diagnosis(m: Model, b: Uint8Array, lang: Lang) {
+  const t = translator(lang);
+  const d = diagnose(m, b, t);
+  const badge = { healthy: t('Healthy', 'Sağlıklı'), suspicious: t('Suspicious', 'Şüpheli'), broken: t('Broken', 'Bozuk') }[d.status];
+  const level = { error: t('Error', 'Hata'), warn: t('Warning', 'Uyarı'), info: t('Note', 'Not') };
+  const head = `<b class=dgt>${t('Diagnosis', 'Teşhis')}</b><span class="dgb dg-${d.status}">${badge}</span><span>${esc(d.summary)}</span>`;
+  if (!d.findings.length) return `<p class=dgs>${head}</p>`;
+  const items = d.findings
+    .map((x) => {
+      const body = `<span class="dgl dg-${x.level}">${level[x.level]}</span><span class=dgx>${esc(x.title)}${x.detail ? ` <small>${esc(x.detail)}</small>` : ''}</span>`;
+      return `<li>${x.f >= 0 ? `<button type=button data-f="${x.f}" title="${t('Select this field', 'Bu alanı seç')}">${body}</button>` : `<div>${body}</div>`}</li>`;
+    })
+    .join('');
+  const more = d.status === 'healthy' ? `<span class=dgn>${d.findings.length} ${t('notes', 'not')}</span>` : '';
+  return `<details${d.status === 'healthy' ? '' : ' open'}><summary class=dgs>${head}${more}</summary><ul>${items}</ul></details>`;
 }
 
 /** Most segments the ribbon draws; past this, neighbouring regions share one segment. */

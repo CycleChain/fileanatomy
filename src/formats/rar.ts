@@ -51,7 +51,9 @@ function block5(b: Uint8Array, p: number, B: Builder | null, t: T): { type: numb
     const hsize = vint(b.length);
     const hEnd = q + hsize;
     const ok = hEnd <= b.length;
-    add(p, 4, 'chk', t('Header CRC', 'Başlık CRC’si'), `${hx(crc)}${ok ? ' · ' + (crc32(b, p + 4, hEnd) === crc ? t('valid', 'geçerli') : t('mismatch', 'uyuşmuyor')) : ''}`, t('CRC-32 of the header from the size field to its end.', 'Boyut alanından sonuna kadar başlığın CRC-32’si.'));
+    const good = !ok || crc32(b, p + 4, hEnd) === crc;
+    add(p, 4, 'chk', t('Header CRC', 'Başlık CRC’si'), `${hx(crc)}${ok ? ' · ' + (good ? t('valid', 'geçerli') : t('mismatch', 'uyuşmuyor')) : ''}`, t('CRC-32 of the header from the size field to its end.', 'Boyut alanından sonuna kadar başlığın CRC-32’si.'));
+    if (!good) B?.bad();
     add(p + 4, q - p - 4, 'len', t('Header size', 'Başlık boyutu'), by(hsize), t('Size of the rest of the header, from the type field; a variable-length integer.', 'Tür alanından itibaren başlığın geri kalanının boyutu; değişken uzunluklu tamsayı.'));
     if (!ok) return null;
     const type = field(hEnd, t('Header type', 'Başlık türü'), 'sig', (v) => `${v} · ${TYPES5(t)[v] ?? '?'}`);

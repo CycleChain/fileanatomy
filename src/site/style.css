@@ -91,6 +91,20 @@ h1{font-size:clamp(32px,4vw,46px);line-height:1.05;letter-spacing:-.02em;margin:
 .read b{color:var(--ink);font-weight:500;overflow-wrap:anywhere}
 .read .note,.read .warn{font-family:Geist,system-ui,sans-serif;margin:0}
 .read .warn{color:var(--sel)}
+.diag{--ok:light-dark(#0b7a4f,#3ccf8e);--wn:light-dark(#8a5a00,#e3b341);--er:light-dark(#c03a00,#ff7a3d);font-size:14px;margin:8px 0 0;color:var(--mu)}
+.diag:empty{display:none}
+.diag .dgs{margin:0}
+.diag summary{cursor:pointer}
+.diag .dgs>span,.diag .dgt{margin-right:10px}
+.diag .dgt{color:var(--ink);font-weight:500}
+.dgb{font:12px/1 'Geist Mono',ui-monospace,monospace;padding:3px 7px;border:1px solid currentColor;border-radius:999px}
+.dg-healthy{color:var(--ok)}.dg-suspicious,.dg-warn{color:var(--wn)}.dg-broken,.dg-error{color:var(--er)}.dg-info{color:var(--mu)}
+.diag ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:2px}
+.diag li>*{display:flex;gap:10px;align-items:baseline;width:100%;padding:4px 8px;border:0;border-radius:6px;background:none;color:var(--ink);font:inherit;text-align:left}
+.diag li>button{cursor:pointer}
+.diag li>button:hover{background:var(--pn)}
+.dgl{flex:none;min-width:5.5em;font:12px 'Geist Mono',ui-monospace,monospace;text-transform:uppercase}
+.dgx small{color:var(--mu);font-size:13px;overflow-wrap:anywhere}
 .rib{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;padding:4px 0}
 .rib::-webkit-scrollbar{display:none}
 .rib.zoomed,.rib.zoomed .seg{cursor:grab}
