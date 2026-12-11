@@ -13,7 +13,9 @@ describe('3ds', () => {
     expect(m.groups.map((g) => g.name)).toEqual(['Main', '3D editor', 'Material', 'Object · FileAnatomy']);
     expect(field(m, 'RGB')?.val).toBe('255, 79, 0 · #ff4f00');
     expect(field(m, 'Vertex 7')?.val).toBe('1, 1, 1');
-    expect(field(m, 'Face 0')?.val).toBe('0, 1, 3 · flags 0x7');
+    expect(field(m, 'Face 0')?.val).toBe('0, 1, 3');
+    expect(field(m, 'Face 0')?.n).toBe(6);
+    expect(field(m, 'Face flags')?.val).toBe('0x7');
     expect(field(m, 'Material name')?.val).toBe('Orange');
   });
 

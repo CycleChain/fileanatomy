@@ -59,7 +59,8 @@ export function max3ds(b: Uint8Array, B: Builder) {
   const f = (o: number) => +dv.getFloat32(o, true).toFixed(4);
   // the face flags word is the record's last 2 bytes, so its bits sit 48 up in the little-endian record (3dsfile.txt, lib3ds)
   const edge = (at: number, e: string): Bit => ({ at, name: t(`${e} edge visible`, `${e} kenarı görünür`), desc: t(`The ${e} edge is drawn in wireframe views; 3ds Max hides edges shared inside a polygon.`, `${e} kenarı tel kafes görünümlerde çizilir; 3ds Max bir çokgenin içinde paylaşılan kenarları gizler.`) });
-  const FACE: Bit[] = [edge(48, 'CA'), edge(49, 'BC'), edge(50, 'AB')];
+  // lib3ds face flags: VIS_AC = 1, VIS_BC = 2, VIS_AB = 4
+  const FACE: Bit[] = [edge(0, 'CA'), edge(1, 'BC'), edge(2, 'AB')];
   let n = 0;
   let stopped = -1;
   const cstr = (p: number, z: number) => {
@@ -132,7 +133,8 @@ export function max3ds(b: Uint8Array, B: Builder) {
         B.add(d, 2, 'len', t('Face count', 'Yüz sayısı'), c);
         let q = d + 2;
         for (let i = 0; i < Math.min(c, MAX_LIST) && q + 8 <= e; i++, q += 8) {
-          B.add(q, 8, 'dat', t(`Face ${i}`, `Yüz ${i}`), `${r.u16(q)}, ${r.u16(q + 2)}, ${r.u16(q + 4)} · ${t('flags', 'bayraklar')} ${hx(r.u16(q + 6))}`);
+          B.add(q, 6, 'dat', t(`Face ${i}`, `Yüz ${i}`), `${r.u16(q)}, ${r.u16(q + 2)}, ${r.u16(q + 4)}`, t('Indexes of the three vertices A, B, C.', 'Üç köşenin (A, B, C) dizinleri.'));
+          B.add(q + 6, 2, 'hdr', t('Face flags', 'Yüz bayrakları'), hx(r.u16(q + 6)));
           B.bits(FACE);
         }
         const end = Math.min(d + 2 + 8 * c, e);

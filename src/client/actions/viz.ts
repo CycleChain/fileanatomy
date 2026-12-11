@@ -6,7 +6,7 @@ import type { Lang } from '../../core/i18n';
 import { locale, translator } from '../../core/i18n';
 import { d2xy, xy2d } from '../../core/viz';
 import { fieldAt } from '../../view/render';
-import { blocksHtml, byteMapLegend, CLASS_RGB, ENT, entropySvg, rampRgb } from '../../view/viz';
+import { blocksHtml, byteMapLegend, CLASS_RGB, ENT, entropySvg, pct, rampRgb } from '../../view/viz';
 import type { State } from './viewer';
 
 const lang = () => (document.documentElement.lang === 'tr' ? 'tr' : 'en') as Lang;
@@ -61,12 +61,12 @@ export function drawMap(s: State) {
   const counts = [0, 0, 0, 0, 0];
   for (let d = 0; d * block < len; d++) counts[cls[d]!]!++;
   const n = Math.max(1, Math.ceil(len / block));
-  const share = (i: number) => (lang() === 'tr' ? '%' : '') + Math.round((counts[i]! / n) * 100) + (lang() === 'tr' ? '' : '%');
+  const share = (i: number) => pct(counts[i]!, n, lang());
   cv.setAttribute(
     'aria-label',
     t(
       `Byte map along a Hilbert curve, ${side} × ${side} cells of ${block} byte${block > 1 ? 's' : ''}: ${share(0)} zero, ${share(1)} 0xFF, ${share(2)} printable ASCII, ${share(3)} control, ${share(4)} high bytes. Arrow keys move, Enter selects.`,
-      `Hilbert eğrisi boyunca bayt haritası, ${side} × ${side} hücre, hücre başına ${block} byte: ${share(0)} sıfır, ${share(1)} 0xFF, ${share(2)} yazdırılabilir ASCII, ${share(3)} kontrol, ${share(4)} yüksek byte. Ok tuşları gezer, Enter seçer.`,
+      `Hilbert eğrisi boyunca byte haritası, ${side} × ${side} hücre, hücre başına ${block} byte: ${share(0)} sıfır, ${share(1)} 0xFF, ${share(2)} yazdırılabilir ASCII, ${share(3)} kontrol, ${share(4)} yüksek byte. Ok tuşları gezer, Enter seçer.`,
     ),
   );
   const leg = $('bmap-leg');
@@ -85,14 +85,17 @@ export function drawBlocks(s: State) {
 function tell(id: string, o: number, h: number) {
   const s = S!;
   const t = translator(lang());
-  const f = s.m.fields[fieldAt(s.m, o)]!;
-  const g = s.m.groups[f.gi]!;
-  $(id + '-r')!.textContent = `${hx(o)} · ${h.toLocaleString(locale(lang()), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${t('bits per byte', 'bit/byte')} · ${f.name}${g.name && g.name !== f.name ? ' (' + g.name + ')' : ''}`;
+  const f = s.m.fields[fieldAt(s.m, o)];
+  const g = f && s.m.groups[f.gi];
+  const name = f ? ` · ${f.name}${g?.name && g.name !== f.name ? ' (' + g.name + ')' : ''}` : '';
+  $(id + '-r')!.textContent = `${hx(o)} · ${h.toLocaleString(locale(lang()), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${t('bits per byte', 'bit/byte')}${name}`;
 }
 
 function showEnt(i: number) {
   const s = S!;
   const { ent, win } = s.viz;
+  // an empty file has no point to show
+  if (!s.b.length || !ent.length) return;
   cur.ent = Math.max(0, Math.min(ent.length - 1, i));
   const svg = $('ent')!.querySelector('svg')!;
   const w = Number(svg.dataset.w);
@@ -108,6 +111,7 @@ function showEnt(i: number) {
 function showCell(d: number) {
   const s = S!;
   const { side, block, ent, ewin } = s.viz.map;
+  if (!s.b.length) return;
   const last = Math.max(0, Math.ceil(s.b.length / block) - 1);
   cur.map = Math.max(0, Math.min(last, d));
   const [x, y] = d2xy(side, cur.map);
@@ -162,7 +166,7 @@ export function out({ event, element }: Context) {
 async function choose(o: number | null, fi?: number) {
   const v = await import('./viewer');
   const s = await v.state();
-  if (!s) return;
+  if (!s?.m.fields.length) return;
   v.selectField(fi ?? fieldAt(s.m, o!));
   v.showSelected();
 }

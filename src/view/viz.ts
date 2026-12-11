@@ -11,7 +11,11 @@ export function size(n: number, lang: Lang) {
   const f = (x: number) => x.toLocaleString(locale(lang), { maximumFractionDigits: 1 });
   return n < 1024 ? n + ' B' : n < 1024 ** 2 ? f(n / 1024) + ' KB' : n < 1024 ** 3 ? f(n / 1024 ** 2) + ' MB' : f(n / 1024 ** 3) + ' GB';
 }
-const pct = (n: number, total: number, lang: Lang) => (total ? ((n / total) * 100).toLocaleString(locale(lang), { maximumFractionDigits: n / total < 0.01 ? 2 : 1 }) : '0') + '%';
+/** 29.9% in English, %29,9 in Turkish: the locale places the sign. */
+export const pct = (n: number, total: number, lang: Lang) => {
+  const x = total ? n / total : 0;
+  return x.toLocaleString(locale(lang), { style: 'percent', maximumFractionDigits: x < 0.01 ? 2 : 1 });
+};
 
 /** Plot box of the entropy graph inside its viewBox. */
 export const ENT = { top: 10, right: 12, bottom: 26, left: 34, h: 220 };

@@ -43,6 +43,9 @@ describe('bit fields', () => {
     expect(h).toContain('class="bb bp0 bx"');
     expect(h).toContain('class="bb rs"');
     expect(bitfield(f, new Uint8Array([0x10]), new Uint8Array([0x10]), 'tr')).not.toContain('değiştirildi');
+    // flips are said through one status line, not by re-reading the panel inside the live #det
+    expect(h).toContain('id=bits aria-live=off');
+    expect(h).toContain('role=status aria-live=polite');
   });
 
   test('WebP VP8X flags decode from the sample', async () => {

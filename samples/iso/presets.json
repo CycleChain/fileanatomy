@@ -4,6 +4,6 @@
     "note_en": "No Joliet: the primary volume descriptor is followed directly by the terminator, so there is one path table pair and one directory tree with upper-case 8.3 names ending in ;1.",
     "note_tr": "Joliet yok: birincil birim tanımlayıcısının hemen ardından sonlandırıcı gelir; tek yol tablosu çifti ve ;1 ile biten büyük harfli 8.3 adlı tek bir dizin ağacı vardır." },
   { "id": "eltorito", "file": "presets/eltorito.iso", "en": "Bootable (El Torito)", "tr": "Önyüklenebilir (El Torito)",
-    "note_en": "A boot record descriptor (type 0, “EL TORITO SPECIFICATION”) comes before the primary one and points at a boot catalog sector that lists a no-emulation boot image.",
-    "note_tr": "Birincilden önce bir önyükleme kaydı tanımlayıcısı (tür 0, “EL TORITO SPECIFICATION”) gelir ve öykünmesiz bir önyükleme kalıbını listeleyen önyükleme kataloğu sektörünü gösterir." }
+    "note_en": "A boot record descriptor (type 0, “EL TORITO SPECIFICATION”) sits in sector 17, right after the primary one, and points at a boot catalog sector that lists a no-emulation boot image.",
+    "note_tr": "Birincilin hemen ardından, 17. sektörde bir önyükleme kaydı tanımlayıcısı (tür 0, “EL TORITO SPECIFICATION”) durur ve öykünmesiz bir önyükleme kalıbını listeleyen önyükleme kataloğu sektörünü gösterir." }
 ]

@@ -12,7 +12,7 @@ import type { ArchiveEntry } from '../../core/archive';
 import type { ParseRequest, ParseResult, Viz } from '../parse-worker';
 import { reveal, sync as syncRibbon } from './ribbon';
 import { mapSvg } from '../../view/map';
-import { bitfield, flip } from '../../view/bits';
+import { bitfield, flip, intHex } from '../../view/bits';
 import { dirNow, reset as resetMap } from './map';
 import { clear as clearViz, drawBlocks, drawEntropy, drawMap } from './viz';
 
@@ -388,8 +388,26 @@ function drawBits(v: Uint8Array, at: number | null) {
   const orig = s.b.subarray(f.o, f.o + f.n);
   edit = v.some((x, i) => x !== orig[i]) ? v : null;
   paintEdit();
-  $('bits').outerHTML = bitfield(f, v, orig, lang());
-  if (at !== null) $('bits').querySelector<HTMLElement>(`[data-at="${at}"]`)?.focus();
+  // updated in place, not replaced: #det is a live region, and a new panel there would be read out whole
+  const old = $('bits');
+  const tpl = document.createElement('template');
+  tpl.innerHTML = bitfield(f, v, orig, lang());
+  const nu = tpl.content.firstElementChild!;
+  const fresh = nu.querySelectorAll('.bfo, [data-at]');
+  old.querySelectorAll<HTMLElement>('.bfo, [data-at]').forEach((e, i) => {
+    const n = fresh[i]!;
+    e.className = n.className;
+    e.innerHTML = n.innerHTML;
+    if (n.hasAttribute('aria-pressed')) e.setAttribute('aria-pressed', n.getAttribute('aria-pressed')!);
+  });
+  for (const sel of ['.bfh', '.bfl', '.note']) old.querySelector(sel)!.replaceWith(nu.querySelector(sel)!);
+  const t = translator(lang());
+  const hexv = '0x' + intHex(v, f.le ?? true);
+  const box = at === null ? null : old.querySelector<HTMLElement>(`[data-at="${at}"]`);
+  old.querySelector('[role=status]')!.textContent = box
+    ? t(`Bit ${at} ${box.title} ${box.getAttribute('aria-pressed') === 'true' ? 'on' : 'off'}, value ${hexv}`, `Bit ${at} ${box.title} ${box.getAttribute('aria-pressed') === 'true' ? 'açık' : 'kapalı'}, değer ${hexv}`)
+    : t(`Reset, value ${hexv}`, `Sıfırlandı, değer ${hexv}`);
+  box?.focus();
 }
 
 /** A bit box flips its bit; Reset puts the file's value back. */

@@ -1,8 +1,8 @@
 [
   { "id": "sample", "file": "sample.png", "en": "RGB + text", "tr": "RGB + metin" },
   { "id": "palette", "file": "presets/palette.png", "en": "Palette (PLTE)", "tr": "Paletli (PLTE)",
-    "note_en": "Colour type 3 sets the palette bit: a PLTE chunk with 4 RGB entries sits between IHDR and IDAT, and each pixel is a 2-bit index. 104 bytes.",
-    "note_tr": "Renk tipi 3 palet bitini açar: IHDR ile IDAT arasında 4 RGB kaydı olan bir PLTE bloğu durur, her piksel 2 bitlik bir indekstir. 104 byte." },
+    "note_en": "Colour type 3 sets the palette bit: a PLTE chunk with 4 RGB entries sits between IHDR and IDAT, and each pixel is a 2-bit index. 98 bytes.",
+    "note_tr": "Renk tipi 3 palet bitini açar: IHDR ile IDAT arasında 4 RGB kaydı olan bir PLTE bloğu durur, her piksel 2 bitlik bir indekstir. 98 byte." },
   { "id": "rgba", "file": "presets/rgba.png", "en": "RGBA", "tr": "RGBA",
     "note_en": "Colour type 6 sets the colour and alpha bits: four 8-bit samples per pixel and no palette.",
     "note_tr": "Renk tipi 6 renk ve alfa bitlerini açar: piksel başına dört 8 bitlik örnek, palet yok." },

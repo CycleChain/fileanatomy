@@ -150,10 +150,14 @@ export async function fromQuery() {
       if (!q.has(slot)) return;
       const url = sampleUrl(q.get(slot), root);
       const out = $('cr-' + slot);
+      // a file picked for this side while the sample downloads wins over the sample
+      const before = gen[slot];
       if (!url) return void (out.innerHTML = `<span class=warn>${t('Only samples from this site can be opened from a link.', 'Bağlantıdan yalnızca bu sitenin örnekleri açılabilir.')}</span>`);
       const res = await fetch(url).catch(() => null);
+      if (before !== gen[slot]) return;
       if (!res?.ok) return void (out.innerHTML = `<span class=warn>${esc(t('Could not load ', 'Yüklenemedi: ') + url.pathname)}</span>`);
-      await load(slot, new File([await res.blob()], url.pathname.split('/').pop()!));
+      const blob = await res.blob();
+      if (before === gen[slot]) await load(slot, new File([blob], url.pathname.split('/').pop()!));
     }),
   );
 }

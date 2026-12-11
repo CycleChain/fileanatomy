@@ -314,9 +314,11 @@ function walkDer(d: Uint8Array, B: Builder, at: Place, root: Node, isCert: boole
   // DER maps bytes one to one; PEM maps them to base64 characters, whose integer means nothing bit by bit
   const raw = at(1, 2)[0] === 1;
   /** Key usage (RFC 5280 §4.2.1.3): named bit 0 is the most significant bit of the first content byte of the BIT STRING. */
-  const keyUsageBits = (oct: Node) => {
+  const keyUsageBits = (oct: Node, name: string, v: string) => {
     const k = oct.ve - oct.vs - 3; // OCTET STRING value: BIT STRING tag, length, unused-bits byte, then k bytes
-    if (k < 1 || k > 2 || oct.ve - oct.o > 8) return;
+    if (k < 1 || k > 2 || oct.ve - oct.o > 8) return put(oct.o, oct.ve, 'dat', name, v);
+    put(oct.o, oct.ve - k, 'dat', name, v, t('OCTET STRING and BIT STRING tag and length, then the unused-bits count of the last byte.', 'OCTET STRING ve BIT STRING etiketi ve uzunluğu, ardından son byte’ın kullanılmayan bit sayısı.'));
+    put(oct.ve - k, oct.ve, 'dat', t('Key usage bits', 'Anahtar kullanım bitleri'), v, t('Bit 0 (digitalSignature) is the most significant bit of the first byte.', 'Bit 0 (digitalSignature) ilk byte’ın en anlamlı bitidir.'));
     B.bits(
       KEY_USAGE.slice(0, 8 * k).map((name, i) => ({ at: (k - 1 - (i >> 3)) * 8 + 7 - (i & 7), name, desc: KU_DESC[i] ? t(...KU_DESC[i]!) : undefined })),
       false,
@@ -471,8 +473,8 @@ function walkDer(d: Uint8Array, B: Builder, at: Place, root: Node, isCert: boole
         if (oct && oct.tag === 4) {
           const v = extValue(d, name, oct);
           if (v) {
-            put(oct.o, oct.ve, 'dat', name, v);
-            if (name === 'Key usage' && raw) keyUsageBits(oct);
+            if (name === 'Key usage' && raw) keyUsageBits(oct, name, v);
+            else put(oct.o, oct.ve, 'dat', name, v);
           } else walk(oct, 2, t('Extension value', 'Uzantı değeri'));
         }
       }

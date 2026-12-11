@@ -173,26 +173,27 @@ export function mp3(b: Uint8Array, B: Builder) {
     B.add(3, 2, 'hdr', t('Version', 'Sürüm'), `2.${major}.${b[4]}`, t('Major and revision number; 2.3 and 2.4 are the common ones.', 'Ana sürüm ve revizyon numarası; yaygın olanlar 2.3 ve 2.4.'));
     const fl: string[] = [];
     if (flags & 0x80) fl.push(t('unsynchronised', 'eşzamansızlaştırılmış'));
-    if (flags & 0x40) fl.push(t('extended header', 'genişletilmiş başlık'));
-    if (flags & 0x20) fl.push(t('experimental', 'deneysel'));
+    // ID3v2.2 (id3v2-00 §3.1) has no extended header: bit 6 there means the whole tag is compressed
+    const v2 = major <= 2;
+    if (flags & 0x40) fl.push(v2 ? t('compression', 'sıkıştırma') : t('extended header', 'genişletilmiş başlık'));
+    if (!v2 && flags & 0x20) fl.push(t('experimental', 'deneysel'));
     if (footer) fl.push(t('footer', 'alt bilgi'));
-    B.add(5, 1, 'hdr', t('Flags', 'Bayraklar'), hx(flags) + (fl.length ? ' · ' + fl.join(', ') : ''), t('Bit 7 unsynchronisation, bit 6 extended header, bit 5 experimental, bit 4 footer (2.4).', 'Bit 7 eşzamansızlaştırma, bit 6 genişletilmiş başlık, bit 5 deneysel, bit 4 alt bilgi (2.4).'));
+    B.add(5, 1, 'hdr', t('Flags', 'Bayraklar'), hx(flags) + (fl.length ? ' · ' + fl.join(', ') : ''), v2 ? t('Bit 7 unsynchronisation, bit 6 compression (2.2 has no extended header).', 'Bit 7 eşzamansızlaştırma, bit 6 sıkıştırma (2.2’de genişletilmiş başlık yok).') : t('Bit 7 unsynchronisation, bit 6 extended header, bit 5 experimental, bit 4 footer (2.4).', 'Bit 7 eşzamansızlaştırma, bit 6 genişletilmiş başlık, bit 5 deneysel, bit 4 alt bilgi (2.4).'));
     B.bits([
       { at: 7, name: t('Unsynchronisation', 'Eşzamansızlaştırma'), desc: t('0xFF bytes in the tag are followed by 0x00 so no false sync appears.', 'Etiketteki 0xFF byte’larından sonra 0x00 gelir; sahte eşleme oluşmaz.') },
-      { at: 6, name: t('Extended header', 'Genişletilmiş başlık') },
-      { at: 5, name: t('Experimental', 'Deneysel') },
+      v2 ? { at: 6, name: t('Compression', 'Sıkıştırma'), desc: t('The tag is compressed; ID3v2.2 defines no compression scheme, so readers skip it.', 'Etiket sıkıştırılmış; ID3v2.2 bir sıkıştırma yöntemi tanımlamaz, okuyucular etiketi atlar.') } : { at: 6, name: t('Extended header', 'Genişletilmiş başlık') },
+      ...(v2 ? [] : [{ at: 5, name: t('Experimental', 'Deneysel') }]),
       ...(major >= 4 ? [{ at: 4, name: t('Footer present', 'Alt bilgi var'), desc: t('A 10-byte footer (3DI) ends the tag.', 'Etiket 10 byte’lık bir alt bilgiyle (3DI) biter.') }] : []),
     ]);
     B.add(6, 4, 'len', t('Tag size', 'Etiket boyutu'), by(size), t('Syncsafe integer: 7 bits per byte, so the size never contains a false MPEG sync. Excludes the 10-byte header.', 'Syncsafe tamsayı: byte başına 7 bit, böylece boyut sahte bir MPEG eşlemesi içermez. 10 byte’lık başlık hariçtir.'));
     if (10 + size > b.length) B.bad(true);
     // shortcut: unsynchronised tags are mapped as stored, without undoing the 0xFF 0x00 escaping
     let q = 10;
-    if (flags & 0x40 && q + 4 <= bodyEnd) {
+    if (!v2 && flags & 0x40 && q + 4 <= bodyEnd) {
       const xs = major >= 4 ? syncsafe(b, q) : r.u32(q) + 4;
       B.group(t('Extended header', 'Genişletilmiş başlık'));
       q = B.add(q, Math.max(4, Math.min(xs, bodyEnd - q)), 'hdr', t('Extended header', 'Genişletilmiş başlık'), by(xs), t('Optional CRC and tag restrictions.', 'İsteğe bağlı CRC ve etiket kısıtlamaları.'));
     }
-    const v2 = major <= 2;
     const hl = v2 ? 6 : 10;
     for (let k = 0; k < MAX_TAG_FRAMES && q + hl <= bodyEnd; k++) {
       const id = r.str(q, v2 ? 3 : 4);

@@ -69,12 +69,14 @@ export function bitfield(f: Field, v: Uint8Array, orig: Uint8Array, lang: Lang) 
       return `<li class=bp${i % 6}><i></i><b>${esc(p.name)}</b><span class=bfn>${t('bit', 'bit')} ${range(p)}</span><code>${val}</code>${p.desc ? `<small>${esc(p.desc)}</small>` : ''}</li>`;
     })
     .join('');
-  return `<section class=bf id=bits aria-label="${t('Bit field', 'Bit alanı')}" cw-action="viewer#bit" cw-on-keydown="viewer#bitKey">
+  // aria-live=off: flips update the panel in place and say one line through the status below, not the whole panel
+  return `<section class=bf id=bits aria-live=off aria-label="${t('Bit field', 'Bit alanı')}" cw-action="viewer#bit" cw-on-keydown="viewer#bitKey">
 <div class=bfh><b>${t('Bit field', 'Bit alanı')}</b><output class=bfv>0x${hex} · ${BigInt('0x' + hex)}</output>${
     changed ? `<span class=bfm>${t('modified', 'değiştirildi')}</span><button type=button class=cp data-reset>${t('Reset', 'Sıfırla')}</button>` : ''
   }</div>
 <div class=bfg role=group aria-label="${t('Bits, most significant on the left; press one to flip it', 'Bitler, en anlamlısı solda; çevirmek için birine basın')}">${rows}</div>
 <ul class=bfl>${list}</ul>
+<p class=vh role=status aria-live=polite></p>
 <p class=note>${changed ? t('Preview only: the file is unchanged. Esc resets.', 'Yalnızca önizleme: dosya değişmedi. Esc sıfırlar.') : t('Flip a bit to preview the value; the file is not changed.', 'Değeri önizlemek için bir biti çevirin; dosya değişmez.')}</p>
 </section>`;
 }

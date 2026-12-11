@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { blockSizes, byteClass, byteMap, Cls, d2xy, entropySeries, graphWindow, mapLayout, squarify, xy2d } from '../src/core/viz';
 import { parse } from '../src/formats';
+import { pct } from '../src/view/viz';
 import { load } from './helpers';
 
 test('entropy: one repeated value is 0 bits, all 256 values equally often is 8', () => {
@@ -87,4 +88,12 @@ test('block sizes: largest first, the rest in one bucket, data bytes counted', a
   expect(capped.other!.count).toBe(m.groups.length - 2);
   expect(capped.top[0]!.n + capped.top[1]!.n + capped.other!.n).toBe(b.length);
   expect(m.groups[capped.top[0]!.gi]!.fs[0]).toBe(capped.top[0]!.f);
+});
+
+test('percents follow the locale: 29.9% in English, %29,9 in Turkish', () => {
+  expect(pct(299, 1000, 'en')).toBe('29.9%');
+  expect(pct(299, 1000, 'tr')).toBe('%29,9');
+  expect(pct(18, 100, 'tr')).toBe('%18');
+  expect(pct(1, 1000, 'en')).toBe('0.1%');
+  expect(pct(0, 0, 'en')).toBe('0%');
 });

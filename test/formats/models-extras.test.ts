@@ -34,17 +34,23 @@ describe('models family: presets, bit fields, truncation', () => {
 
   test('3DS face records name their edge visibility bits', async () => {
     const b = await load('max3ds/sample.3ds');
-    const f = parse(b, 'en').fields.find((x) => x.name === 'Face 0')!;
-    expect(f.bits!.map((x) => x.at)).toEqual([48, 49, 50]);
+    const fs = parse(b, 'en').fields;
+    const face = fs.find((x) => x.name === 'Face 0')!;
+    const f = fs.find((x) => x.name === 'Face flags')!;
+    expect(face.n).toBe(6);
+    expect(face.bits).toBeUndefined();
+    expect(f.o).toBe(face.o + 6);
+    expect(f.n).toBe(2);
+    expect(f.bits!.map((x) => x.at)).toEqual([0, 1, 2]);
     expect(f.le).toBe(true);
-    expect((value(b, f.o, f.n, true) >> 48n) & 7n).toBe(7n); // all three edges visible
+    expect(value(b, f.o, f.n, true) & 7n).toBe(7n); // all three edges visible
   });
 
   test('X.509 key usage bits on a DER certificate, none on PEM characters', async () => {
     const b = await load('x509/presets/rsa.der');
-    const f = parse(b, 'en').fields.find((x) => x.name === 'Key usage' && x.k === 'dat')!;
+    const f = parse(b, 'en').fields.find((x) => x.name === 'Key usage bits')!;
     expect(f.val).toBe('digitalSignature, keyEncipherment');
-    expect(f.le).toBe(false);
+    expect(f.n).toBe(1); // one content byte, so no byte order
     const v = value(b, f.o, f.n, false);
     const on = f.bits!.filter((x) => (v >> BigInt(x.at)) & 1n).map((x) => x.name);
     expect(on).toEqual(['digitalSignature', 'keyEncipherment']);
