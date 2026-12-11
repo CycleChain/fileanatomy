@@ -699,3 +699,18 @@ Mapped structures:
 
 Limits:
 - Accessor values are not decoded; external and base64 buffers of a .gltf are not read.
+
+### FBX
+
+Specification: none published; [Blender's description of the binary format](https://code.blender.org/2013/08/fbx-binary-file-format-specification/)
+
+Mapped structures:
+- Header: magic, the 1A 00 bytes, version
+- Node records: end offset, property count, property list length, name length, name (32-bit fields before 7500, 64-bit from 7500)
+- Properties: Y, C, I, F, D, L values; S strings (name::class joins shown); R raw data; f, d, l, i, b arrays with count, encoding and compressed length
+- Child lists and their null records; top-level nodes and their children as regions
+- Footer
+
+Limits:
+- ASCII FBX is not recognised; zlib arrays are not inflated.
+- At most 50 000 nodes, 10 000 properties per node and 32 levels are mapped.

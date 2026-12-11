@@ -11,7 +11,7 @@ Built by [CycleChain](https://github.com/CycleChain). Site: [fileanatomy.com](ht
 Early preview, with hand-written parsers for 21 formats.
 
 <details>
-<summary><b>Supported formats (43)</b></summary>
+<summary><b>Supported formats (44)</b></summary>
 
 | Format | Category | What is mapped |
 |---|---|---|
@@ -58,6 +58,7 @@ Early preview, with hand-written parsers for 21 formats.
 | [X.509 / PEM](SPEC.md#x509--pem) | Certificates & keys | X.509 certificates, CSRs and keys in PEM or DER: every ASN.1 element mapped back to its base64 characters, with the key type and size, curve, signature algorithm and private-key encryption (PBES2 or legacy DEK-Info) named. |
 | [OBJ](SPEC.md#obj) | 3D models | Text model: vertices, texture coordinates, normals and faces numbered line by line, objects, groups and materials. |
 | [glTF](SPEC.md#gltf) | 3D models | GLB header and chunks, JSON members, BIN buffer views named by mesh attribute (POSITION, NORMAL, indices); JSON .gltf too. |
+| [FBX](SPEC.md#fbx) | 3D models | Binary FBX: header, node tree with every record, typed property and array, null records and footer. |
 
 Details and limits per format: [SPEC.md](SPEC.md).
 
