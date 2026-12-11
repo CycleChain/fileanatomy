@@ -557,6 +557,19 @@ Mapped structures:
 Limits:
 - Binary XML, DEX and the signer structures inside each pair are not decoded.
 
+### DMG
+
+Specification: [UDIF format notes](https://newosxbook.com/DMG.html)
+
+Mapped structures:
+- Data fork: every chunk of every blkx table, with its compression (zlib, bzip2, LZFSE, LZMA, ADC, raw) and the sectors it expands to, grouped by partition
+- XML property list, with the number of chunks and partitions
+- koly trailer: version, flags, data and resource fork offsets and lengths, segment fields, data and master checksums, XML offset and length, image variant, sector count
+
+Limits:
+- Chunks are not decompressed, so the file system inside is not listed.
+- At most 20 000 chunks are mapped; without a readable property list the data fork is one field.
+
 ## Documents
 
 ### PDF

@@ -11,7 +11,7 @@ Built by [CycleChain](https://github.com/CycleChain). Site: [fileanatomy.com](ht
 Early preview, with hand-written parsers for 21 formats.
 
 <details>
-<summary><b>Supported formats (39)</b></summary>
+<summary><b>Supported formats (40)</b></summary>
 
 | Format | Category | What is mapped |
 |---|---|---|
@@ -48,6 +48,7 @@ Early preview, with hand-written parsers for 21 formats.
 | [Java class](SPEC.md#java-class) | Executables | Java class file: magic, version (mapped to the Java release), every constant pool entry with resolved references, class flags, this/super class and interfaces, each field and method with its access flags and descriptor, and attributes such as Code, ConstantValue, LineNumberTable and SourceFile. |
 | [Debian package](SPEC.md#debian-package-deb) | Executables | ar archive members with their 60-byte headers, debian-binary, control and data tars with their compression named. |
 | [APK](SPEC.md#apk) | Executables | Android package: ZIP records with manifest, DEX and resources named, APK Signing Block pairs (v2, v3, padding); contents tree. |
+| [DMG](SPEC.md#dmg) | Executables | Apple disk image: compressed chunks per partition and sector range, XML property list, koly trailer with checksums. |
 | [PDF](SPEC.md#pdf) | Documents | PDF document: header and binary marker, indirect objects with dictionaries and streams, cross-reference table entries checked against object offsets, trailer, startxref and %%EOF. |
 | [DOCX](SPEC.md#docx) | Documents | Word package: ZIP records with each part named (document.xml, styles, relationships, properties); contents tree. |
 | [XLSX](SPEC.md#xlsx) | Documents | Excel package: ZIP records with workbook, worksheets, shared strings and styles named; contents tree. |

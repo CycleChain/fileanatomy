@@ -36,6 +36,7 @@ import { sevenZip, sevenZipMatch } from './sevenzip';
 import { rar, rarMatch } from './rar';
 import { iso, isoMatch } from './iso';
 import { apk, apkMatch, docx, docxMatch, pptx, pptxMatch, xlsx, xlsxMatch } from './ooxml';
+import { dmg, dmgMatch } from './dmg';
 
 export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security';
 
@@ -269,6 +270,11 @@ export const FORMATS: Format[] = [
     key: 'iso', name: 'ISO 9660', category: 'archives', match: isoMatch, parser: iso, sample: 'iso/sample.iso', exts: ['iso'], mime: 'application/x-iso9660-image',
     summary: (t) => t('ISO 9660 disc image: 2048-byte sectors. A 32 KiB system area, volume descriptors from sector 16 (primary, Joliet, El Torito boot record, terminator), L and M path tables, directory records with Rock Ridge entries, and file data on sector boundaries.', 'ISO 9660 disk kalıbı: 2048 byte’lık sektörler. 32 KiB sistem alanı, 16. sektörden itibaren birim tanımlayıcıları (birincil, Joliet, El Torito önyükleme kaydı, sonlandırıcı), L ve M yol tabloları, Rock Ridge kayıtlı dizin kayıtları ve sektör sınırlarında dosya verisi.'),
     sampleNote: (t) => t('Sample: a DOCS folder with NOTES.MD and HELLO.TXT, with Joliet and Rock Ridge (29 sectors, 59 392 bytes), made with hdiutil makehybrid for this project.', 'Örnek: NOTES.MD içeren bir DOCS klasörü ve HELLO.TXT; Joliet ve Rock Ridge ile (29 sektör, 59 392 byte); bu proje için hdiutil makehybrid ile yapıldı.'),
+  },
+  {
+    key: 'dmg', name: 'DMG', category: 'executables', match: dmgMatch, parser: dmg, sample: 'dmg/sample.dmg', exts: ['dmg'], mime: 'application/x-apple-diskimage',
+    summary: (t) => t('Apple disk image (UDIF): the data fork of compressed chunks (zlib, bzip2, LZFSE, LZMA, raw), each mapped to the partition and sectors it expands to, the XML property list with the blkx chunk tables, and the 512-byte koly trailer with offsets, checksums and the sector count.', 'Apple disk kalıbı (UDIF): her biri açıldığı bölüme ve sektörlere eşlenen sıkıştırılmış parçalardan (zlib, bzip2, LZFSE, LZMA, ham) oluşan veri çatalı, blkx parça tablolarını taşıyan XML özellik listesi ve konumları, sağlamaları ve sektör sayısını taşıyan 512 byte’lık koly kapanışı.'),
+    sampleNote: (t) => t('Sample: a 10 MB FAT12 volume with hello.txt, compressed as UDZO (4 900 bytes), made with hdiutil for this project.', 'Örnek: hello.txt içeren 10 MB’lık FAT12 birimi, UDZO olarak sıkıştırıldı (4 900 byte); bu proje için hdiutil ile yapıldı.'),
   },
 ];
 
