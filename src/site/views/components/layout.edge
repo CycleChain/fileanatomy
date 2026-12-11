@@ -7,6 +7,12 @@
 <meta name="description" content="{{ seo.description }}">
 <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
 <link rel="canonical" href="{{ seo.url }}">
+@if(seo.prev)
+<link rel="prev" href="{{ seo.prev }}">
+@end
+@if(seo.next)
+<link rel="next" href="{{ seo.next }}">
+@end
 @each(alt in seo.alternates)
 <link rel="alternate" hreflang="{{ alt.lang }}" href="{{ alt.url }}">
 @end

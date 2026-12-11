@@ -342,21 +342,37 @@ const BLOG_NAME = (t: T) => t('File Anatomy blog', 'File Anatomy blogu');
 const dateText = (lang: Lang, d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString(locale(lang), { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
 const postCard = (p: Post) => ({ og: ogPath(p.lang, 'blog/' + p.slug), title: p.title, description: p.description, path: pathOf(p.lang, 'blog/' + p.slug), date: p.date, dateText: dateText(p.lang, p.date), minutes: Math.max(1, Math.round(p.words / 220)) });
 
-export function blogPage(lang: Lang, posts: Post[]): Promise<string> {
+/** Posts per blog index page; page 1 is /blog/, page n is /blog/page/n/. */
+export const BLOG_PER_PAGE = 12;
+export const blogPages = (lang: Lang, posts: Post[]) => Math.max(1, Math.ceil(posts.filter((p) => p.lang === lang).length / BLOG_PER_PAGE));
+const blogSlug = (n: number) => (n === 1 ? 'blog' : `blog/page/${n}`);
+
+export function blogPage(lang: Lang, posts: Post[], n = 1): Promise<string> {
   const t = translator(lang);
-  const mine = posts.filter((p) => p.lang === lang);
-  const title = t('Blog · File Anatomy', 'Blog · File Anatomy');
-  const description = t('Notes on file formats: how files identify themselves, how containers are laid out, and what the bytes of real files say.', 'Dosya formatları üzerine yazılar: dosyalar kendini nasıl tanıtır, kapsayıcılar nasıl dizilir, gerçek dosyaların byte’ları ne söyler.');
-  const url = SITE + pathOf(lang, 'blog');
-  const page = base(lang, 'blog', title, description, 'website', [
+  const all = posts.filter((p) => p.lang === lang);
+  const last = blogPages(lang, posts);
+  const mine = all.slice((n - 1) * BLOG_PER_PAGE, n * BLOG_PER_PAGE);
+  const of = n > 1 ? t(` · Page ${n}`, ` · Sayfa ${n}`) : '';
+  const title = `Blog${of} · File Anatomy`;
+  const description = t('Notes on file formats: how files identify themselves, how containers are laid out, and what the bytes of real files say.', 'Dosya formatları üzerine yazılar: dosyalar kendini nasıl tanıtır, kapsayıcılar nasıl dizilir, gerçek dosyaların byte’ları ne söyler.')
+    + (n > 1 ? t(` Page ${n} of ${last}.`, ` Sayfa ${n}/${last}.`) : '');
+  const slug = blogSlug(n);
+  const url = SITE + pathOf(lang, slug);
+  const blogUrl = SITE + pathOf(lang, 'blog');
+  const page = base(lang, slug, title, description, 'website', [
     ...common(lang, t),
     {
-      '@type': 'Blog', '@id': url + '#blog', name: BLOG_NAME(t), url, description, inLanguage: locale(lang), publisher: ORG, isPartOf: { '@id': SITE + '#website' },
+      '@type': 'Blog', '@id': blogUrl + '#blog', name: BLOG_NAME(t), url: blogUrl, description, inLanguage: locale(lang), publisher: ORG, isPartOf: { '@id': SITE + '#website' },
       blogPost: mine.map((p) => ({ '@id': SITE + pathOf(lang, 'blog/' + p.slug) + '#post' })),
     },
-    crumbs([['File Anatomy', SITE + pathOf(lang)], ['Blog', url]]),
+    crumbs([['File Anatomy', SITE + pathOf(lang)], ['Blog', blogUrl], ...(n > 1 ? [[t(`Page ${n}`, `Sayfa ${n}`), url] as [string, string]] : [])]),
   ], BLOG_NAME(t));
-  return edge.render('blog', { page, ...page, posts: mine.map(postCard) });
+  // later pages share the blog's OG card
+  page.seo.image = SITE + ogPath(lang, 'blog');
+  const at = (i: number) => (i < 1 || i > last ? undefined : pathOf(lang, blogSlug(i)));
+  const seo = { ...page.seo, prev: at(n - 1) && SITE + at(n - 1), next: at(n + 1) && SITE + at(n + 1) };
+  const pager = last > 1 ? { prev: at(n - 1), next: at(n + 1), pages: Array.from({ length: last }, (_, i) => ({ n: i + 1, path: at(i + 1)!, current: i + 1 === n })) } : undefined;
+  return edge.render('blog', { page: { ...page, seo }, ...page, seo, posts: mine.map(postCard), pager, num: n });
 }
 
 export async function postPage(lang: Lang, p: Post): Promise<string> {

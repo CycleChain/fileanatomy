@@ -427,6 +427,12 @@ body:has(.ask){padding-bottom:132px}
 .hblog svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .hblog[aria-current=page]{border-color:var(--acc)}
 .posts{padding-bottom:56px}
+.h1n{color:var(--mu);font-weight:inherit}
+.pager{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:28px;font:14px 'Geist Mono',ui-monospace,monospace}
+.pg{min-width:40px;height:40px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--ln);border-radius:10px;background:var(--pn);color:var(--ink);text-decoration:none}
+a.pg:hover{border-color:var(--mu)}
+a.pg:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.pg[aria-current]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .pview{display:flex;gap:6px}
 .pview .pb{width:36px;padding:0;display:grid;place-items:center}
 .pview svg,.mdir svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}

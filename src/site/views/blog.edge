@@ -2,13 +2,21 @@
 <section class="band intro">
   <div>
     <div class="top">
+      @if(num > 1)
+      <p class="crumbs"><a href="{{ link(home) }}">File Anatomy</a> / <a href="{{ link(blog.path) }}">Blog</a> / {{ t('Page', 'Sayfa') }} {{ num }}</p>
+      @else
       <p class="crumbs"><a href="{{ link(home) }}">File Anatomy</a> / Blog</p>
+      @end
       <div class="pview acts" role="group" aria-label="{{ t('Layout', 'Görünüm') }}">
         <button type="button" class="pb" data-v="grid" aria-pressed="true" cw-action="blog#view" aria-label="{{ t('Grid', 'Izgara') }}" title="{{ t('Grid', 'Izgara') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg></button>
         <button type="button" class="pb" data-v="list" aria-pressed="false" cw-action="blog#view" aria-label="{{ t('List', 'Liste') }}" title="{{ t('List', 'Liste') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><rect x="3.5" y="4.5" width="3" height="3" rx=".5"/><rect x="3.5" y="10.5" width="3" height="3" rx=".5"/><rect x="3.5" y="16.5" width="3" height="3" rx=".5"/></svg></button>
       </div>
     </div>
+    @if(num > 1)
+    <h1>Blog <span class="h1n">· {{ t('Page', 'Sayfa') }} {{ num }}</span></h1>
+    @else
     <h1>Blog</h1>
+    @end
     <p class="lede">{{ seo.description }}</p>
   </div>
 </section>
@@ -25,5 +33,22 @@
     </article>
     @end
   </div>
+  @if(pager)
+  <nav class="pager" aria-label="{{ t('Blog pages', 'Blog sayfaları') }}">
+    @if(pager.prev)
+    <a class="pg" rel="prev" href="{{ link(pager.prev) }}">← {{ t('Newer', 'Daha yeni') }}</a>
+    @end
+    @each(p in pager.pages)
+    @if(p.current)
+    <span class="pg" aria-current="page">{{ p.n }}</span>
+    @else
+    <a class="pg" href="{{ link(p.path) }}" aria-label="{{ t('Page', 'Sayfa') }} {{ p.n }}">{{ p.n }}</a>
+    @end
+    @end
+    @if(pager.next)
+    <a class="pg" rel="next" href="{{ link(pager.next) }}">{{ t('Older', 'Daha eski') }} →</a>
+    @end
+  </nav>
+  @end
 </div>
 @end

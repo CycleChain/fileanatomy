@@ -7,7 +7,7 @@ import { formatLlms, searchIndex, sectionLlms, siteLlms } from '../src/site/llms
 import { dictionary, entryMarkdown, firstSentence, sectionName, SECTIONS } from '../src/site/dict';
 import { parse } from '../src/formats';
 import { ogImage } from '../src/site/og';
-import { blogPage, categoryPage, comparePage, dictEntryPage, dictIndexPage, entryH1, formatPage, homePage, ogPath, pathOf, postPage, setAssetVersion, SITE } from '../src/site/page';
+import { blogPage, blogPages, categoryPage, comparePage, dictEntryPage, dictIndexPage, entryH1, formatPage, homePage, ogPath, pathOf, postPage, setAssetVersion, SITE } from '../src/site/page';
 import { loadPosts } from '../src/site/blog';
 
 const OUT = 'dist';
@@ -54,7 +54,7 @@ const dictSlugs = SECTIONS.flatMap((s) => [s, ...dict[s].filter((e) => e.page).m
 const pages: [string, Promise<string>][] = [];
 for (const lang of LANGS) {
   pages.push([pathOf(lang), homePage(lang)]);
-  pages.push([pathOf(lang, 'blog'), blogPage(lang, posts)]);
+  for (let n = 1; n <= blogPages(lang, posts); n++) pages.push([pathOf(lang, n === 1 ? 'blog' : `blog/page/${n}`), blogPage(lang, posts, n)]);
   pages.push([pathOf(lang, 'compare'), comparePage(lang)]);
   for (const p of posts.filter((x) => x.lang === lang)) pages.push([pathOf(lang, 'blog/' + p.slug), postPage(lang, p)]);
   for (const c of CATEGORIES) pages.push([pathOf(lang, c.key), categoryPage(lang, c)]);
@@ -141,7 +141,7 @@ for (const lang of LANGS) {
 }
 
 // sitemap.xml with hreflang alternates, and robots.txt
-const slugs = ['', ...CATEGORIES.map((c) => c.key), ...FORMATS.map((f) => f.key), 'compare', 'blog', ...[...new Set(posts.map((p) => 'blog/' + p.slug))], ...dictSlugs];
+const slugs = ['', ...CATEGORIES.map((c) => c.key), ...FORMATS.map((f) => f.key), 'compare', 'blog', ...Array.from({ length: blogPages('en', posts) - 1 }, (_, i) => `blog/page/${i + 2}`), ...[...new Set(posts.map((p) => 'blog/' + p.slug))], ...dictSlugs];
 const alt = (slug: string) =>
   LANGS.map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${SITE}${pathOf(l, slug)}"/>`).join('') +
   `<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}${pathOf('en', slug)}"/>`;
