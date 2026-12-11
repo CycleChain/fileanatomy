@@ -6,7 +6,7 @@ import { clip } from '../src/site/dict';
 import { context, gaps } from '../scripts/format-check';
 
 // Formats no post covers yet. The list only shrinks: a new format ships with its own post.
-const NO_POST = ['xlsx', 'pptx', 'apk', 'aac', 'x509', 'dmg', 'msi', 'fbx', 'max3ds', 'gr2'];
+const NO_POST: string[] = [];
 
 const built = existsSync('dist/index.html');
 
