@@ -1,4 +1,5 @@
 import { afterAll, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { deflateSync, gzipSync, zlibSync } from 'fflate';
 import { archiveEntries } from '../src/core/archive';
 import { crc32js, inflateJs, useInflate } from '../src/core/bytes';
@@ -6,7 +7,7 @@ import { coreFrom } from '../src/client/wasm';
 import { parseFile } from '../src/formats';
 import { gzip } from '../src/formats/gzip';
 import { readout } from '../src/view/render';
-import { field, load, run } from './helpers';
+import { expectGzipMembers, field, load, run } from './helpers';
 
 const WASM = 'wasm/target/wasm32-unknown-unknown/release/fa_core.wasm';
 const core = coreFrom((await WebAssembly.instantiate(await Bun.file(WASM).arrayBuffer())).instance);
@@ -31,7 +32,7 @@ test('Rust/WASM CRC-32 matches the JS reference, across chunk boundaries', () =>
 
 test('whole-file hashes match Bun’s own, across chunk boundaries', () => {
   for (const data of [new Uint8Array(0), new TextEncoder().encode('abc'), big()]) {
-    const h = core.hashes(data);
+    const h = core.hashes(data)!;
     expect(h.sha256).toBe(new Bun.CryptoHasher('sha256').update(data).digest('hex'));
     expect(h.sha1).toBe(new Bun.CryptoHasher('sha1').update(data).digest('hex'));
     expect(h.md5).toBe(new Bun.CryptoHasher('md5').update(data).digest('hex'));
@@ -68,6 +69,17 @@ test('with the WASM inflater, gzip trailers are checked and a .tar.gz is listed'
   expect(archiveEntries('gzip', gzipSync(tar))!.map((e) => e.path)).toEqual(['a.txt']);
 });
 
+test('with the WASM inflater, gzip members, padding and damage are told apart', async () => {
+  useInflate(core.inflate);
+  await expectGzipMembers(await load('sample.txt.gz'));
+  expect(core.inflate(new Uint8Array([0xff, 0xff, 0xff]), 0, 3, 'deflate')).toMatchObject({ end: false, err: true });
+  const d = deflateSync(new Uint8Array(1000));
+  expect(core.inflate(d, 0, d.length - 1, 'deflate')).toMatchObject({ end: false, err: false });
+  const tail = new Uint8Array([...d, 1, 2, 3]);
+  expect(core.inflate(tail, 0, tail.length, 'deflate')).toMatchObject({ end: true, used: d.length });
+  expect(inflateJs(tail, 0, tail.length, 'deflate')).toMatchObject({ end: true, used: d.length });
+});
+
 test('a zstd-compressed .blend is decompressed and its inner file parsed', async () => {
   useInflate(core.inflate);
   const z = new Uint8Array(await Bun.file('test/fixtures/sample.blend.zst').arrayBuffer());
@@ -89,10 +101,40 @@ test('a zstd-compressed .blend is decompressed and its inner file parsed', async
   expect(parseFile(z).b).toBe(z);
 });
 
+test('a zstd stream cut inside its frame checksum returns instead of spinning', () => {
+  // in a child process, so a hang fails the test on the timeout instead of freezing the runner
+  const script = `
+    import { coreFrom } from './src/client/wasm';
+    const core = coreFrom((await WebAssembly.instantiate(await Bun.file('${WASM}').arrayBuffer())).instance);
+    const z = new Uint8Array(await Bun.file('test/fixtures/sample.blend.zst').arrayBuffer());
+    const r = [1, 2, 3, 4].map((k) => [core.inflate(z, 0, z.length - k, 'zstd', 16)!.end, core.inflate(z, 0, z.length - k, 'zstd')!.end]);
+    console.log(JSON.stringify(r));`;
+  const p = Bun.spawnSync({ cmd: [process.execPath, '-e', script], timeout: 20_000 });
+  expect(p.exitCode).toBe(0);
+  expect(JSON.parse(p.stdout.toString())).toEqual([[false, false], [false, false], [false, false], [false, false]]);
+});
+
+test('after a trap the core is dropped and the JS path takes over', () => {
+  const real = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(WASM)));
+  const ex = { ...(real.exports as Record<string, unknown>) };
+  let calls = 0;
+  ex.dec_output = () => {
+    calls++;
+    throw new WebAssembly.RuntimeError('unreachable');
+  };
+  const c = coreFrom({ exports: ex } as unknown as WebAssembly.Instance);
+  const d = deflateSync(new TextEncoder().encode('hello hello hello'));
+  for (let i = 0; i < 2; i++) expect(new TextDecoder().decode(c.inflate(d, 0, d.length, 'deflate')!.out)).toBe('hello hello hello');
+  expect(calls).toBe(1);
+  expect(c.inflate(d, 0, d.length, 'zstd')).toBeNull();
+  expect(c.hashes(new Uint8Array(3))).toBeUndefined();
+  expect(c.crc32(new TextEncoder().encode('123456789'), 0, 9)).toBe(0xcbf43926);
+});
+
 test('the readout lists the hashes in both languages', async () => {
   const b = await load('sample.txt.gz');
   const { m } = parseFile(b);
-  m.hashes = core.hashes(b);
+  m.hashes = core.hashes(b)!;
   const en = readout(m, 'a.gz', b.length, 'en');
   expect(en).toContain(`<dt>SHA-256</dt><dd>${m.hashes.sha256}</dd>`);
   expect(en).toContain('aria-label="Hashes of the whole file"');

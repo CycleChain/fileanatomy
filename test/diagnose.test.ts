@@ -15,7 +15,7 @@ describe('diagnose', () => {
     }
   });
 
-  for (const name of ['sample.png', 'sample.zip', 'sample.mp4', 'tone.wav', 'sample.glb', 'sample.gr2'])
+  for (const name of ['sample.png', 'sample.zip', 'sample.mp4', 'tone.wav', 'sample.glb', 'sample.gr2', 'tone.flac', 'hello.exe', 'sample.txt.gz', 'sample.ico', 'sample.blend'])
     test(`a truncated ${name} is broken and says so`, async () => {
       const b = await load(name);
       for (const frac of [0.3, 0.6, 0.9]) {
@@ -25,6 +25,58 @@ describe('diagnose', () => {
         expect(d.summary).toContain('truncated');
       }
     });
+
+  test('truncation is found in more formats, and never in a whole sample', async () => {
+    const samples = [...new Set(FORMATS.map((f) => f.sample))];
+    let found = 0;
+    for (const s of samples) {
+      const b = await load(s);
+      expect({ s, status: check(b).status }).toEqual({ s, status: 'healthy' });
+      if ([0.3, 0.6, 0.9].every((frac) => check(b.subarray(0, Math.floor(b.length * frac))).findings.some((x) => x.why === 'cut'))) found++;
+    }
+    // 11 before the clipped-field check and the gzip, FLAC and PE fixes
+    expect(found).toBeGreaterThanOrEqual(16);
+  });
+
+  test('a last field clipped at the end of the file short of its stated size is truncation', () => {
+    const b = new Uint8Array(10);
+    const m = run((_, B) => {
+      B.add(0, 4, 'hdr', 'Header');
+      B.add(4, 6, 'dat', 'Bitmap', '1024 byte');
+    }, b);
+    const d = diagnose(m, b, t);
+    expect([d.status, d.findings[0]!.why, d.findings[0]!.detail, d.findings[0]!.f]).toEqual(['broken', 'cut', '1024 bytes declared, 6 present', 1]);
+    expect(diagnose(m, b, translator('tr')).findings[0]!.title).toBe('Dosya Bitmap içinde bitiyor');
+    // a size field stating another structure's size is not the field's own size
+    const len = run((_, B) => void B.add(0, 10, 'len', 'Size', '1024 byte'), b);
+    expect(diagnose(len, b, t).status).toBe('healthy');
+  });
+
+  test('a FLAC cut at a frame boundary or inside a frame is truncation, not a checksum failure', async () => {
+    const b = await load('tone.flac');
+    const crc = parse(b).fields.find((f) => f.name === 'CRC-16')!;
+    for (const n of [crc.o + 2, 811]) {
+      const d = check(b.subarray(0, n));
+      expect([n, d.status, d.summary]).toEqual([n, 'broken', 'The file looks truncated: it ends before its structure does.']);
+    }
+  });
+
+  test('the missing end of the format selects the last field, not the first', () => {
+    const b = new Uint8Array(10);
+    const m = run((_, B) => {
+      B.add(0, 4, 'sig', 'Magic');
+      B.add(4, 6, 'dat', 'Body');
+      B.short(10);
+    }, b);
+    expect(diagnose({ ...m, short: 10 }, b, t).findings[0]).toMatchObject({ why: 'cut', f: 1 });
+  });
+
+  test('past the field cap the summary does not claim the file is complete', () => {
+    const b = new Uint8Array(10);
+    const m = { ...run((_, B) => void B.add(0, 10, 'dat', 'Body'), b), full: true };
+    expect(diagnose(m, b, t).summary).toBe('No problems in the first 200,000 fields; the rest of the file was not checked.');
+    expect(diagnose(m, b, translator('tr')).summary).toBe('İlk 200.000 alanda sorun yok; dosyanın kalanı denetlenmedi.');
+  });
 
   test('a flipped byte inside a PNG chunk fails its CRC', async () => {
     const b = (await load('sample.png')).slice();

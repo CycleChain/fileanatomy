@@ -111,6 +111,10 @@ pub extern "C" fn crc32_update(crc: u32, len: usize) -> u32 {
 #[cfg(not(test))]
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! {
+    // a trap reaches JavaScript as an exception; a loop would hang the parse worker
+    #[cfg(target_arch = "wasm32")]
+    core::arch::wasm32::unreachable();
+    #[cfg(not(target_arch = "wasm32"))]
     loop {}
 }
 

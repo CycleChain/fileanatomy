@@ -1,4 +1,5 @@
 import type { T } from './i18n';
+import { MAX_FIELDS } from './model';
 import type { Field, Model } from './model';
 
 export type Level = 'error' | 'warn' | 'info';
@@ -28,6 +29,9 @@ const BIG_GAP = 256;
 
 const RANK: Record<Level, number> = { error: 0, warn: 1, info: 2 };
 
+/** The size a field's value states ("1024 byte", "16×16, 128 byte"); parsers often clip a cut field and keep it there. */
+const stated = (f: Field) => Number(/^(?:\d+×\d+, )?(\d+) byte/.exec(f.val)?.[1] ?? 0);
+
 const zeros = (b: Uint8Array, f: Field) => {
   for (let i = f.o; i < f.o + f.n; i++) if (b[i]) return false;
   return true;
@@ -44,7 +48,9 @@ export function diagnose(m: Model, b: Uint8Array, t: T): Diagnosis {
   const last = m.fields.length - 1;
   if (m.short !== undefined) {
     const o = m.short;
-    out.push({ level: 'error', why: 'cut', title: t('The file ends before the format does', 'Dosya, format bitmeden sona eriyor'), detail: t(`More structure was expected at offset ${o}, such as its closing record.`, `${o} konumunda kapanış kaydı gibi başka bir yapı bekleniyordu.`), f: Math.max(0, m.fields.findIndex((f) => f.o + f.n > o)), o });
+    // at or past the end of the file no field covers o, so the last one is selected
+    const i = m.fields.findIndex((f) => f.o + f.n > o);
+    out.push({ level: 'error', why: 'cut', title: t('The file ends before the format does', 'Dosya, format bitmeden sona eriyor'), detail: t(`More structure was expected at offset ${o}, such as its closing record.`, `${o} konumunda kapanış kaydı gibi başka bir yapı bekleniyordu.`), f: i < 0 ? last : i, o });
   }
   m.fields.forEach((f, i) => {
     const name = f.name + where(f);
@@ -72,6 +78,10 @@ export function diagnose(m: Model, b: Uint8Array, t: T): Diagnosis {
       out.push({ level: big ? 'warn' : 'info', why: 'gap', title: blank ? t('Zero padding', 'Sıfır dolgusu') : t('Unmapped region', 'Tanımsız bölge'), detail: t(`${f.n} bytes at offset ${f.o}`, `${f.o} konumunda ${f.n} byte`), f: i, o: f.o });
     }
   });
+  // a last field that stops at the end of the file short of the size it states was cut, even when the parser clipped it quietly
+  const end = m.fields[last];
+  if (end && !m.raw && !out.some((x) => x.why === 'cut') && end.k !== 'len' && end.k !== 'chk' && end.k !== 'sig' && end.o + end.n === b.length && stated(end) > end.n)
+    out.push({ level: 'error', why: 'cut', title: t(`File ends inside ${end.name + where(end)}`, `Dosya ${end.name + where(end)} içinde bitiyor`), detail: t(`${stated(end)} bytes declared, ${end.n} present`, `${stated(end)} byte bildirilmiş, ${end.n} byte var`), f: last, o: end.o });
   const findings = cap(out, t).sort((a, c) => RANK[a.level] - RANK[c.level] || a.o - c.o);
   const errors = findings.filter((x) => x.level === 'error').length;
   const warns = findings.filter((x) => x.level === 'warn').length;
@@ -80,7 +90,9 @@ export function diagnose(m: Model, b: Uint8Array, t: T): Diagnosis {
     status === 'healthy'
       ? m.raw
         ? t('Unknown format: nothing to check.', 'Bilinmeyen format: denetlenecek bir şey yok.')
-        : t('The structure is complete and its checks pass.', 'Yapı eksiksiz ve denetimleri geçiyor.')
+        : m.full
+          ? t(`No problems in the first ${MAX_FIELDS.toLocaleString('en-US')} fields; the rest of the file was not checked.`, `İlk ${MAX_FIELDS.toLocaleString('tr-TR')} alanda sorun yok; dosyanın kalanı denetlenmedi.`)
+          : t('The structure is complete and its checks pass.', 'Yapı eksiksiz ve denetimleri geçiyor.')
       : status === 'suspicious'
         ? t(`Opens, but ${warns} thing${warns > 1 ? 's look' : ' looks'} off.`, `Açılıyor ama ${warns} şey tuhaf görünüyor.`)
         : findings.some((x) => x.why === 'cut')

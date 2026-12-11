@@ -66,8 +66,12 @@ export const useCrc32 = (fn: Crc32) => {
 };
 
 export type Codec = 'deflate' | 'zlib' | 'zstd';
-/** Decompressed bytes of b[a..z), at most `cap`; `end` is false when the stream is corrupt, cut short or over the cap. Null when the codec is not available. */
-export type Inflate = (b: Uint8Array, a: number, z: number, codec: Codec, cap?: number) => { out: Uint8Array; end: boolean } | null;
+/**
+ * Decompressed bytes of b[a..z), at most `cap`; `end` is false when the stream is corrupt, cut short or over the cap,
+ * `err` true when it is corrupt (not merely cut short), `used` how many input bytes the stream took (its length once it ended).
+ * Null when the codec is not available.
+ */
+export type Inflate = (b: Uint8Array, a: number, z: number, codec: Codec, cap?: number) => { out: Uint8Array; end: boolean; err: boolean; used: number } | null;
 
 /** Most bytes one stream is inflated to, so a decompression bomb cannot exhaust memory. */
 export const INFLATE_MAX = 64 << 20;
@@ -90,23 +94,32 @@ export const inflateJs: Inflate = (b, a, z, codec, cap = INFLATE_MAX) => {
   const parts: Uint8Array[] = [];
   let n = 0;
   let end = false;
+  let err = false;
+  let fed = 0;
   const s = new (codec === 'zlib' ? Unzlib : InflateStream)((c) => {
     if (n < cap) parts.push(c);
     n += c.length;
   });
+  // fflate 0.7.5 internals: s.s.f with no s.s.l is a finished final block, s.p the unread input, s.s.p its bit offset
+  const st = s as unknown as { p: Uint8Array; s: { f?: number; l?: unknown; p?: number } };
   try {
     for (let p = a; n < cap; p += 1 << 16) {
       const last = p + (1 << 16) >= z;
-      s.push(b.subarray(p, Math.min(z, p + (1 << 16))), last);
-      if (last) {
+      const c = b.subarray(p, Math.min(z, p + (1 << 16)));
+      fed += c.length;
+      s.push(c, last);
+      // a DEFLATE stream can end before z, with a gzip trailer or the next member after it
+      if (last || (codec === 'deflate' && st.s.f && !st.s.l)) {
         end = true;
         break;
       }
     }
-  } catch {
-    // corrupt or truncated: keep what inflated so far
+  } catch (e) {
+    // code 0 is "unexpected EOF": the input ran out, anything else is corrupt data
+    err = (e as { code?: number }).code !== 0;
   }
-  return { out: concat(parts, Math.min(n, cap)), end: end && n <= cap };
+  const used = end && codec === 'deflate' ? fed - st.p.length + (st.s.p ? 1 : 0) : fed;
+  return { out: concat(parts, Math.min(n, cap)), end: end && n <= cap, err, used };
 };
 
 let inflateImpl: Inflate = inflateJs;

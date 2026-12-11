@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { gzip } from '../../src/formats/gzip';
-import { expectCoverage, field, load, mutations, run } from '../helpers';
+import { expectCoverage, expectGzipMembers, field, load, mutations, run } from '../helpers';
 
 describe('gzip', () => {
   test('sample: header with all optional fields, stream and trailer', async () => {
@@ -52,6 +52,10 @@ describe('gzip', () => {
     expect(tr.groups[0]!.name).toBe('Üye başlığı');
     expect(field(tr, 'Özgün dosya adı (FNAME)')?.val).toBe('anatomy.txt');
     expect(field(tr, 'Başlık CRC-16 (FHCRC)')?.val).toEndWith('doğru');
+  });
+
+  test('members, zero padding and damage are told apart with the fflate inflater', async () => {
+    await expectGzipMembers(await load('sample.txt.gz'));
   });
 
   test('every truncation stays covered', async () => {

@@ -125,6 +125,8 @@ export function flac(b: Uint8Array, B: Builder) {
   let streamRate = 0;
   let streamBits = 0;
   let maxFrame = 0;
+  let minFrame = 0;
+  let total = 0;
   let p = 4;
   for (let k = 0; k < MAX_BLOCKS && p + 4 <= b.length; k++) {
     const h = b[p]!;
@@ -145,13 +147,14 @@ export function flac(b: Uint8Array, B: Builder) {
       ]);
       const f24 = (o: number) => (b[o]! << 16) | (b[o + 1]! << 8) | b[o + 2]!;
       maxFrame = f24(d + 7);
+      minFrame = f24(d + 4);
       B.add(d + 4, 3, 'len', t('Minimum frame size', 'En küçük çerçeve boyutu'), by(f24(d + 4)), t('0 means unknown.', '0 bilinmiyor demektir.'));
       B.add(d + 7, 3, 'len', t('Maximum frame size', 'En büyük çerçeve boyutu'), by(maxFrame), t('0 means unknown.', '0 bilinmiyor demektir.'));
       const x = d + 10;
       streamRate = (b[x]! << 12) | (b[x + 1]! << 4) | (b[x + 2]! >> 4);
       const ch = ((b[x + 2]! >> 1) & 7) + 1;
       streamBits = (((b[x + 2]! & 1) << 4) | (b[x + 3]! >> 4)) + 1;
-      const total = (b[x + 3]! & 15) * 2 ** 32 + r.u32(x + 4);
+      total = (b[x + 3]! & 15) * 2 ** 32 + r.u32(x + 4);
       const secs = streamRate ? ` · ${(total / streamRate).toFixed(3)} s` : '';
       B.add(x, 8, 'hdr', t('Stream properties', 'Akış özellikleri'), `${streamRate} Hz · ${ch} ${t('ch', 'kanal')} · ${streamBits} bit · ${total} ${t('samples', 'örnek')}${secs}`, t('Bit-packed: 20 bits sample rate, 3 bits channels − 1, 5 bits bits per sample − 1, 36 bits total samples per channel (0 = unknown).', 'Bit düzeyinde paketli: 20 bit örnekleme hızı, 3 bit kanal − 1, 5 bit örnek başına bit − 1, 36 bit kanal başına toplam örnek (0 = bilinmiyor).'));
       const md5 = Array.from(b.subarray(d + 18, d + 34), (c) => c.toString(16).padStart(2, '0')).join('');
@@ -221,6 +224,7 @@ export function flac(b: Uint8Array, B: Builder) {
     p = d + n;
     if (last) break;
   }
+  if (p > b.length) B.short(b.length);
 
   // Frames: the next frame starts where a valid header (CRC-8) follows bytes whose CRC-16 matches.
   const scan = maxFrame ? maxFrame + 64 : MAX_FRAME_SCAN;
@@ -236,6 +240,7 @@ export function flac(b: Uint8Array, B: Builder) {
     h = head(b, s);
   }
   let i = 0;
+  let seen = 0;
   // CRC-16 search can rescan bytes after false syncs; once this budget is spent, the first valid header wins
   let budget = 4 * b.length + MAX_FRAME_SCAN;
   for (; h && i < MAX_FRAMES; i++) {
@@ -293,11 +298,13 @@ export function flac(b: Uint8Array, B: Builder) {
     if (extra > 0) B.add(s + 4 + h.numLen, extra, 'hdr', t('Explicit block size / rate', 'Açık blok boyutu / hız'), extra + ' byte', t('Block size − 1 and/or sample rate stored outside the code table.', 'Kod tablosunun dışında saklanan blok boyutu − 1 ve/veya örnekleme hızı.'));
     B.add(s + h.n - 1, 1, 'chk', 'CRC-8', hx(b[s + h.n - 1]!) + t(' · valid', ' · doğru'), t('CRC-8 (polynomial 0x07) of the frame header. This site recomputes it to find frames.', 'Çerçeve başlığının CRC-8’i (polinom 0x07). Bu site çerçeveleri bulmak için yeniden hesaplar.'));
     if (fe - 2 > mid) B.add(mid, fe - 2 - mid, 'dat', t('Subframes', 'Alt çerçeveler'), by(fe - 2 - mid), t('One subframe per channel: constant, verbatim, fixed or LPC prediction plus Rice-coded residual.', 'Kanal başına bir alt çerçeve: sabit, olduğu gibi, sabit ya da LPC tahmini ile Rice kodlu artık.'));
-    if (fe - 2 >= mid) {
-      const c = r.u16(fe - 2);
-      B.add(fe - 2, 2, 'chk', 'CRC-16', hx(c) + ok(c === fcrc), t('CRC-16 (polynomial 0x8005) of the whole frame before it. This site recomputes and compares it.', 'Kendinden önceki tüm çerçevenin CRC-16’sı (polinom 0x8005). Bu site yeniden hesaplayıp karşılaştırır.'));
-      if (c !== fcrc) B.bad();
-    }
+    seen += h.bs;
+    // the last frame is cut when STREAMINFO promises more samples or it is smaller than any frame
+    const cut = fe >= b.length && (seen < total || fe - s < minFrame);
+    const c = fe - 2 >= mid ? r.u16(fe - 2) : fcrc;
+    if (fe - 2 >= mid) B.add(fe - 2, 2, 'chk', 'CRC-16', hx(c) + ok(c === fcrc), t('CRC-16 (polynomial 0x8005) of the whole frame before it. This site recomputes and compares it.', 'Kendinden önceki tüm çerçevenin CRC-16’sı (polinom 0x8005). Bu site yeniden hesaplayıp karşılaştırır.'));
+    if (c !== fcrc) B.bad(cut);
+    else if (cut) B.short(b.length);
     if (fe >= b.length) {
       s = fe;
       break;

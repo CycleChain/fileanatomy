@@ -48,7 +48,8 @@ export function zip(b: Uint8Array, B: Builder) {
     ['xl', 2, 'len', t('Extra field length', 'Ek alan uzunluğu'), by],
   ];
 
-  const local = (p: number, cs: number): number => {
+  /** `cs` and `crc` come from the central directory: with a data descriptor (bit 3) the local header holds zeros. */
+  const local = (p: number, cs: number, crc: number): number => {
     const nl = r.u16(p + 26);
     const xl = r.u16(p + 28);
     const name = r.utf(p + 30, nl);
@@ -63,7 +64,7 @@ export function zip(b: Uint8Array, B: Builder) {
     if (xl) q = B.add(q, xl, 'dat', t('Extra field', 'Ek alan'), by(xl), t('Tag-length records: ZIP64 sizes, Unix timestamps, NTFS times.', 'Etiket-uzunluk kayıtları: ZIP64 boyutları, Unix zaman damgaları, NTFS zamanları.'));
     const m = Number(v.m);
     let check = '';
-    const good = m !== 0 || q + cs > b.length || crc32(b, q, q + cs) === Number(v.crc);
+    const good = m !== 0 || q + cs > b.length || crc32(b, q, q + cs) === (Number(v.fl) & 8 ? crc : Number(v.crc));
     if (m === 0 && q + cs <= b.length) check = good ? t(' · CRC valid', ' · CRC doğru') : t(' · CRC MISMATCH', ' · CRC UYUŞMUYOR');
     q = B.add(q, cs, 'dat', t('File data', 'Dosya verisi'), by(cs) + check, m === 0
       ? t('Uncompressed content; readable as is.', 'Sıkıştırılmamış içerik; olduğu gibi okunabilir.')
@@ -87,15 +88,20 @@ export function zip(b: Uint8Array, B: Builder) {
   if (e < 0) {
     // shortcut: no EOCD means a truncated or streamed ZIP; walk local headers in order instead
     let p = 0;
-    for (let k = 0; k < MAX_ENTRIES && p + 30 <= b.length && r.u32(p) === 0x04034b50; k++) p = local(p, r.u32(p + 18));
+    for (let k = 0; k < MAX_ENTRIES && p + 30 <= b.length && r.u32(p) === 0x04034b50; k++) p = local(p, r.u32(p + 18), r.u32(p + 14));
     B.short(Math.min(p, b.length));
     return;
   }
 
-  // shortcut: ZIP64 records (0xFFFFFFFF sizes and offsets) are not followed yet
-  const locals: [number, number][] = [];
-  let p = r.u32(e + 16);
-  for (let k = 0; k < r.u16(e + 10) && k < MAX_ENTRIES && p + 46 <= b.length && r.u32(p) === 0x02014b50; k++) {
+  // ZIP64: a locator just before the EOCD points at a record with the 64-bit count and directory offset
+  const l = e - 20;
+  const z64 = l >= 0 && r.u32(l) === 0x07064b50 ? Number(r.big(l + 8)) : -1;
+  const has64 = z64 >= 0 && z64 + 56 <= l && r.u32(z64) === 0x06064b50;
+  const count = has64 && r.u16(e + 10) === 0xffff ? Number(r.big(z64 + 32)) : r.u16(e + 10);
+  // shortcut: ZIP64 extra fields (0xFFFFFFFF sizes and offsets in an entry) are not followed yet
+  const locals: [number, number, number][] = [];
+  let p = has64 && r.u32(e + 16) === 0xffffffff ? Number(r.big(z64 + 48)) : r.u32(e + 16);
+  for (let k = 0; k < count && k < MAX_ENTRIES && p + 46 <= b.length && r.u32(p) === 0x02014b50; k++) {
     const nl = r.u16(p + 28);
     const xl = r.u16(p + 30);
     const cl = r.u16(p + 32);
@@ -114,8 +120,33 @@ export function zip(b: Uint8Array, B: Builder) {
     let q = B.add(v._end, nl, 'str', t('File name', 'Dosya adı'), r.utf(v._end, nl));
     if (xl) q = B.add(q, xl, 'dat', t('Extra field', 'Ek alan'), by(xl));
     if (cl) q = B.add(q, cl, 'str', t('File comment', 'Dosya yorumu'), r.utf(q, cl));
-    locals.push([Number(v.off), Number(v.cs)]);
+    locals.push([Number(v.off), Number(v.cs), Number(v.crc)]);
     p = q;
+  }
+
+  if (has64) {
+    B.group(t('ZIP64 end of central directory', 'ZIP64 merkezi dizin sonu'));
+    const w = seq(r, B, z64, [
+      ['sig', 4, 'sig', t('Signature', 'İmza'), () => 'PK 06 06', t('ZIP64 end of central directory record (0x06064B50), for archives past the 16-bit and 32-bit limits or written to a stream.', 'ZIP64 merkezi dizin sonu kaydı (0x06064B50); 16 ve 32 bit sınırlarını aşan ya da bir akışa yazılan arşivler için.')],
+      ['sz', 8, 'len', t('Record size', 'Kayıt boyutu'), by, t('Size of the rest of this record, without the first 12 bytes.', 'Bu kaydın ilk 12 byte dışındaki boyutu.')],
+      ['mb', 2, 'hdr', t('Version made by', 'Oluşturan sürüm'), (x) => ver(Number(x) & 255)],
+      ['ver', 2, 'hdr', t('Version needed', 'Gereken sürüm'), ver],
+      ['dn', 4, 'hdr', t('Disk number', 'Disk numarası')],
+      ['cd', 4, 'hdr', t('Disk where the directory starts', 'Dizinin başladığı disk')],
+      ['n1', 8, 'hdr', t('Entries on this disk', 'Bu diskteki kayıt sayısı')],
+      ['n', 8, 'hdr', t('Total entries', 'Toplam kayıt sayısı')],
+      ['cs', 8, 'len', t('Central directory size', 'Merkezi dizin boyutu'), by],
+      ['co', 8, 'len', t('Central directory offset', 'Merkezi dizin ofseti'), hx],
+    ]);
+    const ext = Math.min(Number(w.sz) + 12, l - z64) - 56;
+    if (ext > 0) B.add(w._end, ext, 'dat', t('Extensible data', 'Genişletilebilir veri'), by(ext));
+    B.group(t('ZIP64 end of central directory locator', 'ZIP64 merkezi dizin sonu bulucusu'));
+    seq(r, B, l, [
+      ['sig', 4, 'sig', t('Signature', 'İmza'), () => 'PK 06 07', t('ZIP64 locator (0x07064B50): where the ZIP64 record is.', 'ZIP64 bulucusu (0x07064B50): ZIP64 kaydının yeri.')],
+      ['dk', 4, 'hdr', t('Disk with the ZIP64 record', 'ZIP64 kaydının diski')],
+      ['o', 8, 'len', t('ZIP64 record offset', 'ZIP64 kaydı ofseti'), hx],
+      ['nd', 4, 'hdr', t('Total disks', 'Toplam disk sayısı')],
+    ]);
   }
 
   B.group(t('End of central directory (EOCD)', 'Merkezi dizin sonu (EOCD)'));
@@ -132,5 +163,5 @@ export function zip(b: Uint8Array, B: Builder) {
   const cl = Number(v.cl);
   if (cl) B.add(v._end, cl, 'str', t('Archive comment', 'Arşiv yorumu'), r.utf(v._end, cl));
 
-  for (const [o, cs] of locals) if (o + 30 <= b.length && r.u32(o) === 0x04034b50) local(o, cs);
+  for (const [o, cs, crc] of locals) if (o + 30 <= b.length && r.u32(o) === 0x04034b50) local(o, cs, crc);
 }

@@ -1,4 +1,4 @@
-import { concat, INFLATE_MAX } from '../core/bytes';
+import { concat, crc32js, INFLATE_MAX, inflateJs } from '../core/bytes';
 import type { Codec, Crc32, Inflate } from '../core/bytes';
 import type { Hashes } from '../core/model';
 
@@ -15,12 +15,14 @@ interface CoreExports {
   dec_input(len: number): void;
   dec_output(last: number): number;
   dec_status(): number;
+  dec_used(): number;
   dec_free(): void;
 }
 
 export interface Core {
   crc32: Crc32;
-  hashes: (b: Uint8Array) => Hashes;
+  /** Undefined once the module has trapped. */
+  hashes: (b: Uint8Array) => Hashes | undefined;
   inflate: Inflate;
 }
 
@@ -44,28 +46,46 @@ export function coreFrom(instance: WebAssembly.Instance): Core {
       if (each(n, o + n >= z) === false || o + n >= z) return;
     }
   };
+  let dead = false;
+  // a trap (a Rust panic, out of memory) can leave the allocator broken, so the module is dropped and the JS path takes over
+  const guard =
+    <A extends unknown[], R>(fn: (...a: A) => R, fallback: (...a: A) => R) =>
+    (...a: A): R => {
+      if (dead) return fallback(...a);
+      try {
+        return fn(...a);
+      } catch (e) {
+        if (!(e instanceof WebAssembly.RuntimeError)) throw e;
+        dead = true;
+        return fallback(...a);
+      }
+    };
   return {
-    crc32: (b, a, z) => {
+    crc32: guard<Parameters<Crc32>, number>((b, a, z) => {
       let c = 0;
       if (a < z) feed(b, a, z, (n) => void (c = ex.crc32_update(c, n) >>> 0));
       return c;
-    },
-    hashes: (b) => {
+    }, crc32js),
+    hashes: guard<[Uint8Array], Hashes | undefined>((b) => {
       ex.hash_init();
       feed(b, 0, b.length, (n) => ex.hash_update(n));
       const d = new Uint8Array(ex.memory.buffer, ptr, ex.hash_final());
       return { sha256: hex(d.subarray(0, 32)), sha1: hex(d.subarray(32, 52)), md5: hex(d.subarray(52, 68)), crc32: hex(d.subarray(68, 72)) };
-    },
-    inflate: (b, a, z, codec, cap = INFLATE_MAX) => {
+    }, () => undefined),
+    inflate: guard<Parameters<Inflate>, ReturnType<Inflate>>((b, a, z, codec, cap = INFLATE_MAX) => {
       ex.dec_init(CODEC[codec]);
       const parts: Uint8Array[] = [];
       let total = 0;
       let end = false;
+      let err = false;
       feed(b, a, z, (n, last) => {
         ex.dec_input(n);
         for (;;) {
           const w = ex.dec_output(last ? 1 : 0);
-          if (w < 0) return false;
+          if (w < 0) {
+            err = true;
+            return false;
+          }
           if (w) parts.push(new Uint8Array(ex.memory.buffer, outPtr, w).slice());
           total += w;
           const st = ex.dec_status();
@@ -74,9 +94,10 @@ export function coreFrom(instance: WebAssembly.Instance): Core {
           if (st !== MORE_OUTPUT) return;
         }
       });
+      const used = ex.dec_used();
       ex.dec_free();
-      return { out: concat(parts, Math.min(total, cap)), end: end && total <= cap };
-    },
+      return { out: concat(parts, Math.min(total, cap)), end: end && total <= cap, err, used };
+    }, inflateJs),
   };
 }
 

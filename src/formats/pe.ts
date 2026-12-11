@@ -307,6 +307,8 @@ export function pe(b: Uint8Array, B0: Builder) {
     const rp = Number(v.rp);
     const rs = Number(v.rs);
     // shortcut: long names (“/123” into the COFF string table) are shown as-is, upgrade when object files are supported
+    // section data that the file does not hold in full: it was cut
+    if (rs && rp + rs > L) B.short(L);
     if (rs && rp < L) {
       secs.push({ name: name || '#' + i, va: Number(v.va), vs: Number(v.vs), rp, rs: Math.min(rs, L - rp) });
       ends.push(rp + Math.min(rs, L - rp));

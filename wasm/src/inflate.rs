@@ -32,6 +32,8 @@ pub struct Decoder {
     codec: Codec,
     pending: Vec<u8>,
     pos: usize,
+    /// Input bytes queued so far, so `used` can say where the stream ended.
+    fed: usize,
     status: u32,
 }
 
@@ -43,13 +45,19 @@ impl Decoder {
             ZSTD => Codec::Zstd { dec: FrameDecoder::new(), skip: 0 },
             _ => return None,
         };
-        Some(Decoder { codec, pending: Vec::new(), pos: 0, status: NEED_INPUT })
+        Some(Decoder { codec, pending: Vec::new(), pos: 0, fed: 0, status: NEED_INPUT })
     }
 
     pub fn input(&mut self, data: &[u8]) {
         self.pending.drain(..self.pos);
         self.pos = 0;
         self.pending.extend_from_slice(data);
+        self.fed += data.len();
+    }
+
+    /// Input bytes the decoder has taken; once the stream is done, the offset just past its end.
+    pub fn used(&self) -> usize {
+        self.fed - (self.pending.len() - self.pos)
     }
 
     pub fn status(&self) -> u32 {
@@ -115,14 +123,20 @@ fn zstd(dec: &mut FrameDecoder, skip: &mut usize, src: &[u8], pos: &mut usize, o
             continue;
         }
         // with fewer than 4 bytes waiting, decode_from_to may claim a split checksum it never read, so only drain
+        let before = *pos;
         let (r, w) = if (left < 4 && !last) || dec.can_collect() >= out.len() - n {
             (0, dec.read(&mut out[n..]).map_err(|_| ())?)
         } else {
             dec.decode_from_to(&src[*pos..block_limit(src, *pos)], &mut out[n..]).map_err(|_| ())?
         };
-        *pos = (*pos + r).min(src.len());
         n += w;
-        if r == 0 && w == 0 && !(dec.is_finished() && dec.can_collect() == 0) {
+        // a cut checksum: the decoder claims bytes that are not there, so the frame cannot end
+        if r > left {
+            *pos = src.len();
+            return Ok((n, NEED_INPUT));
+        }
+        *pos += r;
+        if *pos == before && w == 0 && !(dec.is_finished() && dec.can_collect() == 0) {
             return Ok((n, NEED_INPUT));
         }
     }
@@ -173,6 +187,12 @@ pub extern "C" fn dec_output(last: u32) -> i32 {
         Some(d) => d.output(crate::output(), last != 0).map_or(-1, |n| n as i32),
         None => -1,
     }
+}
+
+/// Input bytes the stream has taken; after it ends, its length.
+#[no_mangle]
+pub extern "C" fn dec_used() -> usize {
+    state().as_ref().map_or(0, |d| d.used())
 }
 
 /// 0 needs input, 1 has more output, 2 the stream ended.
@@ -285,6 +305,30 @@ mod tests {
             Codec::Zstd { dec, .. } => dec.can_collect(),
             Codec::Deflate(_) => 0,
         }
+    }
+
+    #[test]
+    fn zstd_cut_inside_the_checksum_returns() {
+        let z = include_bytes!("../../test/fixtures/sample.blend.zst");
+        for cut in 1..=4 {
+            for chunk in [1 << 20, 7] {
+                let r = run(ZSTD, &z[..z.len() - cut], chunk, 1 << 20);
+                assert!(!r.map_or(false, |(_, end)| end), "cut {cut} chunk {chunk}");
+            }
+        }
+        assert!(run(ZSTD, z, 1 << 20, 1 << 20).unwrap().1);
+    }
+
+    #[test]
+    fn deflate_reports_where_the_stream_ended() {
+        let c = miniz_oxide::deflate::compress_to_vec(&data(), 6);
+        let mut src = c.clone();
+        src.extend_from_slice(b"trailer!");
+        let mut d = Decoder::new(RAW).unwrap();
+        let mut out = vec![0u8; 1 << 20];
+        d.input(&src);
+        while d.output(&mut out, true).unwrap() > 0 && d.status() == MORE_OUTPUT {}
+        assert_eq!((d.status(), d.used()), (DONE, c.len()));
     }
 
     #[test]

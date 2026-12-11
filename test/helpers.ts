@@ -1,4 +1,7 @@
 import { expect } from 'bun:test';
+import { gzipSync } from 'fflate';
+import { diagnose } from '../src/core/diagnose';
+import { gzip } from '../src/formats/gzip';
 import { translator } from '../src/core/i18n';
 import type { Lang } from '../src/core/i18n';
 import { builder } from '../src/core/model';
@@ -17,8 +20,8 @@ export const field = (m: Model, name: string) => m.fields.find((f) => f.name ===
 export function run(parser: (b: Uint8Array, B: Builder) => void, b: Uint8Array, lang: Lang = 'en'): Model {
   const B = builder(translator(lang));
   parser(b, B);
-  const { fields, groups } = B.done(b);
-  return { fmt: '', err: '', fields, groups };
+  const { fields, groups, short } = B.done(b);
+  return { fmt: '', err: '', fields, groups, ...(short === undefined ? {} : { short }) };
 }
 
 /** The invariant the viewer relies on: sorted, contiguous, non-empty fields covering every byte. */
@@ -41,5 +44,40 @@ export function* mutations(b: Uint8Array, count: number) {
     const c = b.slice();
     for (let k = 0; k < 1 + (i % 4); k++) c[next() % c.length] = next() & 255;
     yield c;
+  }
+}
+
+const cat = (...a: Uint8Array[]) => {
+  const out = new Uint8Array(a.reduce((n, x) => n + x.length, 0));
+  a.reduce((o, x) => (out.set(x, o), o + x.length), 0);
+  return out;
+};
+
+/** gzip members, padding, damage and truncation, run with whichever inflater is in use; `sample` is sample.txt.gz. */
+export async function expectGzipMembers(sample: Uint8Array) {
+  const check = (b: Uint8Array) => diagnose(run(gzip, b), b, translator('en'));
+  const trailers = (b: Uint8Array) => run(gzip, b).fields.filter((f) => f.name === 'CRC-32' || f.name.startsWith('Uncompressed size')).map((f) => f.val);
+  const a = gzipSync(new TextEncoder().encode('a'.repeat(100)));
+  const two = cat(a, gzipSync(new TextEncoder().encode('b'.repeat(50))));
+  expect(trailers(two)).toEqual(['0xAF707A64 · valid', '100 byte · valid', '0xCEDABEB5 · valid', '50 byte · valid']);
+  expect(run(gzip, two).groups.map((g) => g.name)).toContain('Member trailer 2');
+  expect(check(two).status).toBe('healthy');
+  expectCoverage(run(gzip, two), two.length);
+  // dd or tape padding after the member is zeros, not a broken trailer
+  const padded = cat(a, new Uint8Array(512));
+  expect(trailers(padded)).toEqual(['0xAF707A64 · valid', '100 byte · valid']);
+  const d = check(padded);
+  expect([d.status, d.findings.map((f) => f.title)]).toEqual(['healthy', ['Zero padding']]);
+  // a corrupt stream is damage, not truncation
+  const bad = sample.slice();
+  bad[59] ^= 0xff;
+  const c = check(bad);
+  expect(c.status).toBe('broken');
+  expect(c.findings.filter((f) => f.why === 'cut')).toEqual([]);
+  expect(c.summary).not.toContain('truncated');
+  // a cut stream, a cut trailer and a cut header are truncation
+  for (const n of [5, 40, 62, sample.length - 4, sample.length - 8]) {
+    const cut = check(sample.subarray(0, n));
+    expect({ n, status: cut.status, cut: cut.findings.some((f) => f.why === 'cut') }).toEqual({ n, status: 'broken', cut: true });
   }
 }
