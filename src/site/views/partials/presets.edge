@@ -1,9 +1,12 @@
 <section class="band pres" id="presets">
   <span class="plab" aria-hidden="true">{{ t('Presets', 'Hazır örnekler') }}</span>
-  <div class="tabs ptabs" role="tablist" aria-label="{{ t('Presets: variants of this format', 'Hazır örnekler: bu formatın çeşitleri') }}" cw-action="preset#pick" cw-on-keydown="preset#keys">
-    @each((p, i) in presets)
-    <button type="button" role="tab" aria-selected="{{ i === 0 ? 'true' : 'false' }}" tabindex="{{ i === 0 ? 0 : -1 }}" aria-controls="viewer" data-id="{{ p.id }}" data-src="{{ link(p.src) }}" data-name="{{ p.name }}" data-note="{{ p.note }}" title="{{ p.note }}">{{ p.label }}</button>
-    @end
+  <div class="psel" cw-on-keydown="preset#keys">
+    <button type="button" class="pcur" aria-expanded="false" aria-controls="plist" cw-action="preset#toggle" aria-label="{{ t('Presets: variants of this format', 'Hazır örnekler: bu formatın çeşitleri') }}"><span class="pcl">{{ presets[0].label }}</span><svg class="pch" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    <div class="plist" id="plist" role="group" aria-label="{{ t('Other variants', 'Diğer çeşitler') }}" hidden cw-action="preset#pick">
+      @each((p, i) in presets)
+      <button type="button" aria-current="{{ i === 0 ? 'true' : 'false' }}" aria-controls="viewer" data-id="{{ p.id }}" data-src="{{ link(p.src) }}" data-name="{{ p.name }}" data-note="{{ p.note }}" title="{{ p.note }}">{{ p.label }}</button>
+      @end
+    </div>
   </div>
   <form class="pcmp" action="{{ link(compare.path) }}" method="get" aria-label="{{ t('Compare two variants side by side', 'İki çeşidi yan yana karşılaştır') }}">
     @each(s in ['a', 'b'])

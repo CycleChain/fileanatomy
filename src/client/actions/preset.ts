@@ -1,45 +1,71 @@
-// Preset tabs on a format page: each loads another sample of the format into the viewer.
+// Preset picker on a format page: the chosen sample shows, the others open to its right; each loads another sample of the format into the viewer.
 import type { Context } from 'cyclewire';
 import { openUrl } from './viewer';
 
-const tabs = () => [...document.querySelectorAll<HTMLElement>('#presets [role=tab]')];
+const items = () => [...document.querySelectorAll<HTMLElement>('#plist button')];
+const cur = () => document.querySelector<HTMLButtonElement>('#presets .pcur')!;
+const list = () => document.getElementById('plist')!;
+const others = () => items().filter((x) => x.getAttribute('aria-current') !== 'true');
 
-/** Marks `tab` chosen, loads its sample and puts ?preset=<id> in the address (none for the page's own sample). */
-async function choose(tab: HTMLElement) {
-  const all = tabs();
-  for (const x of all) {
-    const on = x === tab;
-    x.setAttribute('aria-selected', String(on));
-    x.tabIndex = on ? 0 : -1;
-  }
+function outside(e: Event) {
+  if (!(e.target as Element).closest('#presets .psel')) close(false);
+}
+
+function open() {
+  list().hidden = false;
+  cur().setAttribute('aria-expanded', 'true');
+  others()[0]?.focus();
+  document.addEventListener('pointerdown', outside);
+}
+
+function close(focus = true) {
+  if (list().hidden) return;
+  list().hidden = true;
+  cur().setAttribute('aria-expanded', 'false');
+  document.removeEventListener('pointerdown', outside);
+  if (focus) cur().focus();
+}
+
+/** Marks `item` chosen, loads its sample and puts ?preset=<id> in the address (none for the page's own sample). */
+async function choose(item: HTMLElement) {
+  const all = items();
+  for (const x of all) x.setAttribute('aria-current', String(x === item));
+  cur().querySelector('.pcl')!.textContent = item.textContent;
   const url = new URL(location.href);
-  if (tab === all[0]) url.searchParams.delete('preset');
-  else url.searchParams.set('preset', tab.dataset.id!);
+  if (item === all[0]) url.searchParams.delete('preset');
+  else url.searchParams.set('preset', item.dataset.id!);
   history.replaceState(history.state, '', url);
-  await openUrl(new URL(tab.dataset.src!, location.href).href, tab.dataset.name!, tab.dataset.note!);
+  await openUrl(new URL(item.dataset.src!, location.href).href, item.dataset.name!, item.dataset.note!);
+}
+
+export function toggle() {
+  if (list().hidden) open();
+  else close();
 }
 
 export async function pick({ target }: Context) {
-  const tab = (target as Element).closest<HTMLElement>('[role=tab]');
-  if (tab && tab.getAttribute('aria-selected') !== 'true') await choose(tab);
+  const item = (target as Element).closest<HTMLElement>('#plist button');
+  if (!item) return;
+  close();
+  await choose(item);
 }
 
-/** Arrow keys, Home and End move between tabs and load the one reached. */
-export async function keys({ event, target }: Context) {
+/** Esc closes; arrows, Home and End move between the open variants. */
+export function keys({ event, target }: Context) {
   const e = event as KeyboardEvent;
-  const all = tabs();
+  if (e.key === 'Escape') return close();
+  if (list().hidden) return;
+  const all = others();
   const i = all.indexOf(target as HTMLElement);
-  const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: all.length - 1 }[e.key];
+  const to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: all.length - 1 }[e.key];
   if (i < 0 || to === undefined) return;
   e.preventDefault();
-  const tab = all[(to + all.length) % all.length]!;
-  tab.focus();
-  await choose(tab);
+  all[(to + all.length) % all.length]!.focus();
 }
 
 /** On load: the preset a shared link names. */
 export async function fromUrl() {
   const id = new URLSearchParams(location.search).get('preset');
-  const tab = tabs().find((x) => x.dataset.id === id);
-  if (tab && tab !== tabs()[0]) await choose(tab);
+  const item = items().find((x) => x.dataset.id === id);
+  if (item && item !== items()[0]) await choose(item);
 }
