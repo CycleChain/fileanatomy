@@ -440,13 +440,13 @@ export function wasmCode(b: Uint8Array, o: number, z: number, B: Builder, fname:
   };
   const memarg = (mn: string) => {
     let a = leb();
-    let mem = '';
+    const parts: string[] = [];
     // bit 6 of the alignment field announces an explicit memory index (multi-memory)
-    if (a & 0x40) (mem = leb() + ' '), (a &= ~0x40);
+    if (a & 0x40) parts.push(String(leb())), (a &= ~0x40);
     const off = uleb64();
-    const parts = off ? ['offset=' + off] : [];
+    if (off) parts.push('offset=' + off);
     if (2 ** a !== natural(mn)) parts.push('align=' + 2 ** a);
-    return mem + parts.join(' ');
+    return parts.join(' ');
   };
 
   interface Blk {

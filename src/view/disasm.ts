@@ -308,5 +308,5 @@ export function listingHtml(c: Code, ins: Insn[], b: Uint8Array, lang: Lang) {
     ? t('No bytes to decode here.', 'Burada çözülecek byte yok.')
     : (stops[lastI.flow] ??
       (ins.length >= MAX_INSNS ? t(`Stopped after ${MAX_INSNS} instructions.`, `${MAX_INSNS} komuttan sonra durdu.`) : t('Stopped at the end of the function’s bytes.', 'Fonksiyonun byte’larının sonunda durdu.')));
-  return `<table class=dtab><thead><tr><th scope=col>${t('Address', 'Adres')}</th><th scope=col>${t('Bytes', 'Byte’lar')}</th><th scope=col colspan=2>${t('Instruction', 'Komut')}</th></tr></thead><tbody>${rows.join('')}</tbody></table><p class=dnote>${esc(why)}</p>`;
+  return `<table class=dtab><caption class=vh>${t('Instructions. Arrow keys move between lines, Enter or Space selects a line\u2019s bytes in the hex view.', 'Komutlar. Ok tuşları satırlar arasında gezer, Enter ya da Boşluk satırın byte\u2019larını hex görünümünde seçer.')}</caption><thead><tr><th scope=col>${t('Address', 'Adres')}</th><th scope=col>${t('Bytes', 'Byte’lar')}</th><th scope=col colspan=2>${t('Instruction', 'Komut')}</th></tr></thead><tbody>${rows.join('')}</tbody></table><p class=dnote>${esc(why)}</p>`;
 }

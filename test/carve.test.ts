@@ -212,7 +212,32 @@ describe('carve', () => {
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ kind: 'embedded', name: 'PNG', o: 104, n: png.length });
     expect(found[0]!.why).toContain('inside the Host field "Payload"');
+    expect(found[0]!.why).toContain('likely not the field');
   });
+
+  test('a PNG icon inside an executable section is its own resource, not a hidden file', async () => {
+    const png = await load('sample.png');
+    // a PE whose .rsrc, mapped as one data field, holds a PNG icon 0xA0 bytes in (as RT_ICON leaves do)
+    const b = cat(new Uint8Array(64), noise(0xa0), png, noise(50, 3));
+    const B = builder(t);
+    B.add(0, 64, 'hdr', 'Header');
+    B.add(64, b.length - 64, 'dat', '.rsrc');
+    expect(carve({ fmt: 'PE / EXE', err: '', ...B.done(b) }, b, FORMATS, 'en', t)).toEqual([]);
+  });
+
+  test('a signature past its offset beyond a short data field does not loop the scan', () => {
+    // 'ustar' sits 257 bytes past the start of a 32-byte data field: the field ends before the signature
+    const b = new Uint8Array(4096);
+    b.set([...'ustar'].map((c) => c.charCodeAt(0)), 64 + 257);
+    const B = builder(t);
+    B.add(0, 64, 'hdr', 'Header');
+    B.add(64, 32, 'dat', 'Padding');
+    B.add(96, b.length - 96, 'dat', 'Rest');
+    const m = { fmt: 'Host', err: '', ...B.done(b) };
+    const t0 = performance.now();
+    carve(m, b, FORMATS, 'en', t);
+    expect(performance.now() - t0).toBeLessThan(2000);
+  }, 5_000);
 
   test('a scan stopped by its work cap says how far it got; a full scan goes on', () => {
     // every 'RIFF' is a candidate WebP, WAV and AVI turn down, so the cap on rejections is reached

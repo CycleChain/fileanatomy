@@ -10,7 +10,7 @@
   </div>
   <form class="pcmp" action="{{ link(compare.path) }}" method="get" aria-label="{{ t('Compare two variants side by side', 'İki çeşidi yan yana karşılaştır') }}">
     @each(s in ['a', 'b'])
-    <label>{{ s.toUpperCase() }}
+    <label><span class="vh">{{ t('File', 'Dosya') }} </span>{{ s.toUpperCase() }}
       <select name="{{ s }}">
         @each((p, i) in presets)
         <option value="{{ p.src }}" {{ i === (s === 'a' ? 0 : 1) ? 'selected' : '' }}>{{ p.label }}</option>

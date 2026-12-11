@@ -75,6 +75,16 @@ describe('wasm', () => {
     expect(field(m, '#0 Export name')?.val).toBe('g');
   });
 
+  test('regression: a multi-memory memarg without offset or align has no stray spaces', () => {
+    // i32.load memidx 1; v128.load8_lane memidx 1 lane 0; module with 2 memories
+    const code = [0x00, 0x41, 0x00, 0x28, 0x42, 0x01, 0x00, 0x1a, 0x41, 0x00, 0xfd, 0x0c, ...Array(16).fill(0), 0xfd, 0x54, 0x40, 0x01, 0x00, 0x00, 0x1a, 0x0b];
+    const sec = (id: number, c: number[]) => [id, c.length, ...c];
+    const b = new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, ...sec(1, [1, 0x60, 0, 0]), ...sec(3, [1, 0]), ...sec(5, [2, 0, 1, 0, 1]), ...sec(10, [1, code.length, ...code])]);
+    const names = run(wasm, b).fields.map((f) => f.name);
+    expect(names).toContain('i32.load 1');
+    expect(names).toContain('v128.load8_lane 1 0');
+  });
+
   test('regression: long signatures, section and subsection caps keep the rest mapped', () => {
     // a type with 20 parameters still finds its result
     const t = run(wasm, mod([1, 1, 0x60, 20, ...Array(20).fill(0x7f), 1, 0x7e]));

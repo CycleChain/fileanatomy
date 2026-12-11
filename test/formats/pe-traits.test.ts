@@ -176,7 +176,7 @@ describe('PE traits', () => {
     expect(traits(m, 'overlay')).toEqual([]);
   });
 
-  test('packed threshold: unpacked code in the repo stays below it, real UPX output above it', async () => {
+  test('packed threshold: unpacked code in the repo stays below it, high-entropy UPX output above it', async () => {
     // the distribution behind HOT (Wine PE max 6.68, system Mach-O max 7.23) is in pe-traits.ts; this checks the repo's own files
     const execEntropy = (b: Uint8Array) => {
       const v = new DataView(b.buffer, b.byteOffset);
@@ -192,6 +192,23 @@ describe('PE traits', () => {
     const [upx] = execEntropy(await fixture('upx.exe'));
     expect(upx).toBeGreaterThan(HOT);
     expect(upx).toBeCloseTo(7.7, 1);
+  });
+
+  test('real UPX output of a well-compressing program is below the threshold, and still found by its names and marker', async () => {
+    // upx-low.exe: UPX 5.3.1 -9 of a 24 000-byte table masked to one bit (clang + rust-lld, /subsystem:console)
+    const b = await fixture('upx-low.exe');
+    const m = parse(b, 'en');
+    expectCoverage(m, b.length);
+    const v = new DataView(b.buffer);
+    const pe = v.getUint32(0x3c, true);
+    const q = pe + 24 + v.getUint16(pe + 20, true) + 40; // UPX1, the second section
+    expect(ascii(b, q, 4)).toBe('UPX1');
+    const h = entropy(b, v.getUint32(q + 20, true), v.getUint32(q + 20, true) + v.getUint32(q + 16, true));
+    expect(h).toBeLessThan(7);
+    expect(traits(m, 'packer').map((x) => [x.name, x.detail])).toEqual([
+      ['UPX', undefined],
+      ['UPX', '5.31'],
+    ]);
   });
 
   test('LLVM linker output has no Rich header, so no compiler or linker finding comes from one', async () => {
@@ -215,19 +232,24 @@ describe('PE traits', () => {
 
   const iscc = Bun.which('iscc');
   test.skipIf(!iscc)('real Inno Setup installer, built now with iscc (skipped when iscc is not on PATH)', async () => {
-    const dir = (await import('node:fs')).mkdtempSync((await import('node:os')).tmpdir() + '/fa-inno-');
-    const win = (x: string) => 'Z:' + x.replaceAll('/', '\\');
-    await Bun.write(`${dir}/s.iss`, `[Setup]\nAppName=Sample\nAppVersion=1.0\nDefaultDirName={autopf}\\Sample\nOutputDir=${win(dir)}\nOutputBaseFilename=inno\nPrivilegesRequired=lowest\n`);
-    const r = Bun.spawnSync([iscc!, '/Q', win(`${dir}/s.iss`)]);
-    expect(r.exitCode).toBe(0);
-    const b = new Uint8Array(await Bun.file(`${dir}/inno.exe`).arrayBuffer());
-    const m = parse(b, 'en');
-    expectCoverage(m, b.length);
-    const [i] = traits(m, 'installer');
-    expect(i!.name).toBe('Inno Setup');
-    expect(ascii(b, i!.o, 23)).toBe('Inno Setup Setup Data (');
-    expect(i!.detail).toMatch(/^\d+\.\d+\.\d+/);
-    (await import('node:fs')).rmSync(dir, { recursive: true });
+    const fs = await import('node:fs');
+    const dir = fs.mkdtempSync((await import('node:os')).tmpdir() + '/fa-inno-');
+    try {
+      // a native Windows iscc takes the path as it is; elsewhere iscc runs under Wine, whose Z: drive is the Unix root
+      const win = (x: string) => (process.platform === 'win32' ? x : 'Z:' + x.replaceAll('/', '\\'));
+      await Bun.write(`${dir}/s.iss`, `[Setup]\nAppName=Sample\nAppVersion=1.0\nDefaultDirName={autopf}\\Sample\nOutputDir=${win(dir)}\nOutputBaseFilename=inno\nPrivilegesRequired=lowest\n`);
+      const r = Bun.spawnSync([iscc!, '/Q', win(`${dir}/s.iss`)]);
+      expect(r.exitCode).toBe(0);
+      const b = new Uint8Array(await Bun.file(`${dir}/inno.exe`).arrayBuffer());
+      const m = parse(b, 'en');
+      expectCoverage(m, b.length);
+      const [i] = traits(m, 'installer');
+      expect(i!.name).toBe('Inno Setup');
+      expect(ascii(b, i!.o, 23)).toBe('Inno Setup Setup Data (');
+      expect(i!.detail).toMatch(/^\d+\.\d+\.\d+/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   }, 120_000);
 
   test('no packer, .NET or signature traits on the plain presets', async () => {

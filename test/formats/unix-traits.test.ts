@@ -180,6 +180,18 @@ describe('ELF traits', () => {
     expect(cc.why).toStartWith('Likely');
   });
 
+  test('no section headers and a large .bss in a data segment past the headers: not packed', async () => {
+    // an sstripped static binary: the RW LOAD (.data + .bss) starts at 0x4a8 and reserves 32 KB for 0x118 byte
+    const b = (await fixture('clang-stripped.elf')).slice();
+    const d = new DataView(b.buffer);
+    d.setBigUint64(0x28, 0n, true); // e_shoff
+    d.setUint16(0x3c, 0, true); // e_shnum
+    const q = 0x40 + 4 * 56; // the third PT_LOAD
+    expect([d.getUint32(q, true), Number(d.getBigUint64(q + 8, true))]).toEqual([1, 0x4a8]);
+    d.setBigUint64(q + 40, 0x800cn, true); // p_memsz
+    expect(parse(elf, b).traits.find((x) => x.kind === 'packer')).toBeUndefined();
+  });
+
   test('Turkish gives the same fields and evidence', async () => {
     const b = await fixture('clang-debug.elf');
     const en = parse(elf, b);

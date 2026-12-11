@@ -56,6 +56,15 @@ describe('avi', () => {
     expect(field(m, 'More chunks')?.n).toBe(1000 * 10);
   });
 
+  test('an appended RIFF file that is not an AVIX form is trailing data, not more AVI chunks', async () => {
+    const avib = await load('avi/sample.avi');
+    const wav = await load('wav/tone.wav');
+    const m = run(avi, cat(avib, wav));
+    expectCoverage(m, avib.length + wav.length);
+    expect(field(m, 'Trailing data')).toMatchObject({ o: avib.length, n: wav.length, tail: true });
+    expect(m.groups.some((g) => g.name.startsWith('RIFF WAVE'))).toBe(false);
+  });
+
   test('matcher: RIFF AVI only', async () => {
     expect(aviMatch(enc('RIFF\0\0\0\0WAVE'))).toBe(false);
     for (const f of FORMATS) if (f.key !== 'avi') expect(aviMatch(await load(f.sample))).toBe(false);

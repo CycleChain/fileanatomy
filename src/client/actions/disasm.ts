@@ -79,9 +79,11 @@ function watch() {
   }).observe($('read'), { childList: true });
 }
 
-/** The summary was clicked: the panel loads when it opens (the handler runs after the toggle). */
+/** The summary was clicked: the panel loads when it opens. */
 export async function open({ element }: Context) {
   watch();
+  // a real click or Enter runs this before the details element toggles (a scripted click() runs it after): wait a task
+  await new Promise((r) => setTimeout(r));
   if ((element.closest('details') as HTMLDetailsElement | null)?.open) await fill();
 }
 

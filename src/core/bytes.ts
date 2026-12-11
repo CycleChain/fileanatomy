@@ -126,7 +126,8 @@ function inflateRaw(b: Uint8Array, a: number, z: number, cap: number) {
   let pos = a;
   let buf = 0;
   let cnt = 0;
-  let out = new Uint8Array(Math.min(cap, Math.max(1024, (z - a) * 4)));
+  // z may be the end of the whole file (one member of many): start small and let room() double it
+  let out = new Uint8Array(Math.min(cap, 1 << 12));
   let n = 0;
   const bits = (k: number) => {
     while (cnt < k) {
@@ -240,7 +241,8 @@ function inflateRaw(b: Uint8Array, a: number, z: number, cap: number) {
     else if (e !== OVER && e !== EOF) throw e;
   }
   // the partial last byte belongs to the stream; whole bytes are never held in the bit buffer
-  return { out: out.subarray(0, n), end, err, used: end ? pos - a : z - a };
+  // a right-sized copy when most of the buffer is unused, so callers that keep many results do not keep the slack
+  return { out: n < out.length >> 1 ? out.slice(0, n) : out.subarray(0, n), end, err, used: end ? pos - a : z - a };
 }
 
 /** Plain JS fallback for DEFLATE and zlib; zstd needs the WASM core. */

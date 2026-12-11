@@ -215,7 +215,7 @@ export function ribbon(m: Model, sel = -1) {
     if (end > first) for (let gi = first; gi <= end; gi++) parts.push({ k: dominant(m, gi), n: m.groups[gi]!.n });
     else for (const i of g.fs) parts.push(m.fields[i]!);
     const bar = strip(parts, end === first, slices);
-    h += `<button class="seg${s === on ? ' on' : ''}" type=button data-g=${first} style="left:${pct(g.o)};width:${pct(n)}" title="${esc(name)} · ${by(n)}"><span class=lb>${esc(name)}</span><span class=bar>${bar}</span></button>`;
+    h += `<button class="seg${s === on ? ' on' : ''}" type=button data-g=${first} style="left:${pct(g.o)};width:${pct(n)}" title="${esc(name)} · ${by(n)}"${s === on ? ' aria-current=true' : ''}><span class=lb>${esc(name)}</span><span class=bar>${bar}</span></button>`;
   }
   // data-size and data-min let the zoom control work out how far in a reader can usefully go
   return `<div class=rt data-size=${size} data-min=${Math.max(1, min)}>${h}</div>`;
@@ -356,7 +356,7 @@ export function listRows(m: Model, items: number[], a: number, z: number, lang: 
     const at = ` aria-rowindex=${a + r + 1}`;
     if (i >= 0) {
       const f = m.fields[i]!;
-      h += `<tr data-f=${i}${at} tabindex=0${i === sel ? ' class=on' : ''}><td class=n>${hx(f.o)}</td><td class=n>${f.n}</td><td><span class="dot k-${f.k}"></span>${esc(f.name)}</td><td class=v>${esc(f.val)}</td></tr>`;
+      h += `<tr data-f=${i}${at} tabindex=0${i === sel ? ' class=on aria-current=true' : ''}><td class=n>${hx(f.o)}</td><td class=n>${f.n}</td><td><span class="dot k-${f.k}"></span>${esc(f.name)}</td><td class=v>${esc(f.val)}</td></tr>`;
     } else if (~i === m.groups.length) {
       h += `<tr${at}><td colspan=4 class=note>${t(`First ${LIST_MAX} fields listed; reach the rest from the ribbon or the hex view.`, `İlk ${LIST_MAX} alan listelendi; kalanlara şerit ya da hex görünümünden ulaşın.`)}</td></tr>`;
     } else {

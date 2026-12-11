@@ -341,10 +341,13 @@ function stepRow(r: number, d: number) {
 /** Marks field `fi` in the field list, scrolling it into view if `scroll`. */
 function showRow(fi: number, scroll: boolean) {
   const lst = $('lst');
-  lst.querySelector('tr.on')?.classList.remove('on');
+  const was = lst.querySelector('tr.on');
+  was?.classList.remove('on');
+  was?.removeAttribute('aria-current');
   const row = listV && rowOf[fi]! >= 0 ? listV.reveal(rowOf[fi]!) : null;
   if (!row) return;
   row.classList.add('on');
+  row.setAttribute('aria-current', 'true');
   if (scroll) {
     lst.scrollTop = row.offsetTop - lst.clientHeight / 3;
     listV!.update();
@@ -555,9 +558,12 @@ function select(fi: number, from?: 'hex' | 'list') {
   map.querySelector('.mn.on')?.classList.remove('on');
   map.querySelector(`.mn[data-f="${fi}"]:not([data-g])`)?.classList.add('on');
   const rib = $('rib');
-  rib.querySelector('.seg.on')?.classList.remove('on');
+  const old = rib.querySelector('.seg.on');
+  old?.classList.remove('on');
+  old?.removeAttribute('aria-current');
   const seg = rib.firstElementChild?.children[Math.floor(f.gi / ribbonStep(s.m))];
   seg?.classList.add('on');
+  seg?.setAttribute('aria-current', 'true');
   reveal(seg);
 }
 
@@ -592,6 +598,30 @@ function drawTraits(m: Model, run?: ScanProgress) {
   el.hidden = !el.innerHTML;
 }
 
+/**
+ * Says how a full scan ended through a status line of its own next to #traits: the panel is redrawn whole, and a
+ * live region inserted with its text already in it is often not read out, so this one exists before it speaks.
+ */
+export function scanSay(end: 'start' | 'done' | 'cancel' | 'error', found = 0) {
+  let p = document.getElementById('traits-say');
+  if (!p) {
+    p = document.createElement('p');
+    p.id = 'traits-say';
+    p.className = 'vh';
+    p.setAttribute('role', 'status');
+    $('traits').after(p);
+  }
+  const t = translator(lang());
+  p.textContent =
+    end === 'start'
+      ? ''
+      : end === 'done'
+        ? t(`Full scan finished: every byte was searched. Findings: ${found}.`, `Tam tarama bitti: tüm byte’lar arandı. Bulgu: ${found}.`)
+        : end === 'cancel'
+          ? t('Full scan cancelled.', 'Tam tarama iptal edildi.')
+          : t('Full scan failed.', 'Tam tarama başarısız oldu.');
+}
+
 function stopScan() {
   scanner?.terminate();
   scanner = null;
@@ -602,10 +632,12 @@ function scanAll(s: State) {
   stopScan();
   const w = (scanner = new Worker(new URL('parse-worker.js', import.meta.url), { type: 'module' }));
   drawTraits(s.m, { done: 0, total: s.m.scan?.total ?? s.b.length });
+  scanSay('start');
   $('traits').querySelector<HTMLElement>('[data-scan-stop]')?.focus();
   const finish = (run?: ScanProgress) => {
     stopScan();
     drawTraits(s.m, run);
+    scanSay(run ? 'done' : 'error', s.m.traits?.length ?? 0);
     // keyboard focus was on the Cancel button, which is gone: move it to the panel
     const h = $('traits').querySelector<HTMLElement>('#traits-h');
     if (h) {
@@ -815,6 +847,7 @@ export async function pick({ event, target }: Context) {
   if (t.closest('#traits [data-scan-stop]')) {
     stopScan();
     drawTraits(s.m);
+    scanSay('cancel');
     return $('traits').querySelector<HTMLElement>('[data-scan]')?.focus();
   }
   const str = t.closest<HTMLElement>('#str tr[data-so]');

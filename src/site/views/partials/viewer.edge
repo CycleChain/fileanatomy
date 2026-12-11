@@ -1,6 +1,6 @@
 <div id="viewer-wrap" {{{ m ? '' : 'hidden' }}}>
 <section class="band" style="padding-top:4px">
-  <div class="rib" id="rib" aria-label="{{ t('File structure', 'Dosya yapısı') }}" cw-action="viewer#pick" cw-on-pointerdown="ribbon#pan">{{{ panels.ribbon }}}</div>
+  <div class="rib" id="rib" role="group" aria-label="{{ t('File structure', 'Dosya yapısı') }}" cw-action="viewer#pick" cw-on-pointerdown="ribbon#pan">{{{ panels.ribbon }}}</div>
   <div class="ruler" id="ruler">{{{ panels.ruler }}}</div>
   <div class="legrow"><div class="leg">{{{ panels.legend }}}</div>{{{ panels.zoom }}}</div>
   <p class="read" id="read">{{{ panels.readout }}}</p>
@@ -18,8 +18,8 @@
         <button type="button" role="tab" id="tab-arc" aria-controls="arc" aria-selected="false" cw-action="code#tab" {{{ panels.tree ? '' : 'hidden' }}}>{{ t('Contents', 'İçerik') }}</button>
         <button type="button" role="tab" id="tab-str" aria-controls="str" aria-selected="false" cw-action="viewer#strTab">{{ t('Strings', 'Metinler') }}</button>
       </div>
-      <div class="pn lst" id="lst" role="tabpanel"><table><tbody id="tb" cw-action="viewer#pick" cw-on-keydown="viewer#keys">{{{ panels.list }}}</tbody></table></div>
-      <div class="pn lst arc" id="arc" role="tabpanel" hidden cw-action="viewer#pick">{{{ panels.tree }}}</div>
+      <div class="pn lst" id="lst" role="tabpanel" aria-labelledby="tab-lst"><table aria-label="{{ t('Fields', 'Alanlar') }}"><tbody id="tb" cw-action="viewer#pick" cw-on-keydown="viewer#keys">{{{ panels.list }}}</tbody></table></div>
+      <div class="pn lst arc" id="arc" role="tabpanel" aria-labelledby="tab-arc" hidden cw-action="viewer#pick">{{{ panels.tree }}}</div>
       <div class="pn lst str" id="str" role="tabpanel" aria-labelledby="tab-str" hidden cw-action="viewer#pick" cw-on-keydown="viewer#strKeys">
         <div class="fq"><input type="search" aria-label="{{ t('Filter strings', 'Metinleri süz') }}" placeholder="{{ t('Filter strings', 'Metinleri süz') }}"><output role="status"></output></div>
         <p class="tnote mu">{{ t('Runs of at least 6 readable characters, ASCII (A) or UTF-16LE (U16). Select one to see its bytes.', 'En az 6 okunabilir karakterlik diziler, ASCII (A) ya da UTF-16LE (U16). Byte’larını görmek için birini seçin.') }}</p>

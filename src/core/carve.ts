@@ -175,7 +175,8 @@ function scan(b: Uint8Array, a: number, z: number, owners: Map<string, Carvable[
       const o = i - s.off;
       if (o < a || !at(b, i, s.magic) || !plausible(s.key, b, o)) continue;
       const e = own.get(o);
-      if (e !== undefined) {
+      // skip only forward: a field no longer than the signature's offset ends before i, and is no file start
+      if (e !== undefined && e - 1 > i) {
         i = e - 1;
         break;
       }
@@ -190,7 +191,7 @@ function scan(b: Uint8Array, a: number, z: number, owners: Map<string, Carvable[
         continue;
       }
       out.push({ f: f!, o, z: end, exact: small });
-      i = end - 1; // what is inside an embedded file belongs to it
+      i = Math.max(i, end - 1); // what is inside an embedded file belongs to it; never step back
       break;
     }
   }
@@ -257,7 +258,9 @@ export function carve(m: Model, b: Uint8Array, formats: Carvable[], lang: Lang, 
   // Regions searched: runs of unmapped, data, text and trailing fields, since a file appended or hidden there may
   // start inside a field the host parser mapped (a PDF reads the whitespace at a PNG's start as its own). Runs
   // with unmapped or trailing bytes go first, the overlay before all; past SCAN_MAX in all, the scan stops.
-  const loose = (f: Field) => f.k === 'gap' || f.k === 'dat' || f.k === 'str' || trailing(f);
+  // An executable's sections are loaded content in their own right (a PE's .rsrc holds PNG icons, a Mach-O's
+  // __DATA holds images) that its parser maps as one data field, so only its unmapped and trailing bytes count.
+  const loose = (f: Field) => f.k === 'gap' || (!exe && (f.k === 'dat' || f.k === 'str')) || trailing(f);
   const runs: { o: number; n: number; odd: boolean }[] = [];
   const own = new Map<number, number>();
   for (const f of m.fields) {
@@ -303,12 +306,12 @@ export function carve(m: Model, b: Uint8Array, formats: Carvable[], lang: Lang, 
       why: t(
         `The bytes at ${hx(h.o)} carry the ${h.f.name} signature and the ${h.f.name} reader accepts them, ` +
           (inField
-            ? `inside the ${m.fmt} field "${host.name}", which holds ${host.k === 'str' ? 'text' : 'data'} the ${m.fmt} structure does not describe further; the file does not start where that field starts, so it is not the content the format puts there. `
+            ? `inside the ${m.fmt} field "${host.name}", which holds ${host.k === 'str' ? 'text' : 'data'} the ${m.fmt} structure does not describe further; the file does not start where that field starts, so it is likely not the field's own content, though the format may still allow it there. `
             : `inside a region the ${m.fmt} structure does not use. `) +
           (h.exact ? 'The range is what that reader maps.' : 'The range runs to the end of the region searched; the embedded file may be shorter.'),
         `${hx(h.o)} konumundaki byte’lar ${h.f.name} imzasını taşıyor ve ${h.f.name} okuyucusu onları kabul ediyor; ` +
           (inField
-            ? `bu byte’lar ${m.fmt} yapısının daha fazla tanımlamadığı ${host.k === 'str' ? 'metni' : 'veriyi'} tutan "${host.name}" alanının içinde. Dosya o alanın başında başlamıyor; yani formatın oraya koyduğu içerik değil. `
+            ? `bu byte’lar ${m.fmt} yapısının daha fazla tanımlamadığı ${host.k === 'str' ? 'metni' : 'veriyi'} tutan "${host.name}" alanının içinde. Dosya o alanın başında başlamıyor; yani büyük olasılıkla alanın kendi içeriği değil, ama format oraya konmasına yine de izin veriyor olabilir. `
             : `bu bölgeyi ${m.fmt} yapısı kullanmıyor. `) +
           (h.exact ? 'Aralık, o okuyucunun eşlediği kısım.' : 'Aralık, taranan bölgenin sonuna kadar uzanıyor; gömülü dosya daha kısa olabilir.'),
       ),

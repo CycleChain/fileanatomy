@@ -185,7 +185,7 @@ export function avi(b: Uint8Array, B: Builder) {
 
   let p = b.length >= 8 ? chunk(0, b.length, 0) : 0;
   // past the first form only AVIX forms follow (files over 1 GB); anything else is appended data
-  while (p + 8 <= b.length && fcc(r, p) === 'RIFF') p = chunk(p, b.length, 0);
+  while (p + 12 <= b.length && fcc(r, p) === 'RIFF' && fcc(r, p + 8) === 'AVIX') p = chunk(p, b.length, 0);
   if (p < b.length) {
     B.group(t('Trailing data', 'Sondaki veri'));
     B.add(p, b.length - p, 'dat', t('Trailing data', 'Sondaki veri'), by(b.length - p));

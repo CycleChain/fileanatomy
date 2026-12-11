@@ -272,9 +272,10 @@ export function elf(b: Uint8Array, B: Builder) {
   } else if (loose >= 0) {
     trait({ kind: 'packer', name: t('UPX (likely)', 'UPX (olası)'), detail: ver, o: loose, n: 4, why: t('Likely, not proven: “UPX!” is the UPX packer’s magic and the file has no section headers, as UPX output does, but the bytes are not where UPX puts its l_info header (right after the program headers) or its PackHeader (at the end of the file).', 'Olası, kanıtlanmış değil: “UPX!” UPX paketleyicisinin imzası ve dosyada UPX çıktısındaki gibi bölüm başlığı yok, ama bu byte’lar UPX’in l_info başlığını (program başlıklarının hemen ardı) ya da PackHeader’ını (dosya sonu) koyduğu yerde değil.') });
   } else if (!sections.length && Number(h.type) !== 4) {
-    // real UPX 5.3.1 output of a 25 KB static program reserves 28 487 byte for 4 096 in the file, so 16 KB, not 64 KB;
-    // in 51 ELF files found locally (all with section headers) no LOAD segment had memsz over 16 KB and 4 × filesz
-    const g = segs.find((x) => x.type === 1 && x.ms > 0x4000 && x.ms > 4 * x.fs);
+    // real UPX 5.3.1 output of a 25 KB static program reserves 28 487 byte for 4 096 in the file, so 16 KB, not 64 KB.
+    // UPX's first LOAD maps the file from offset 0 with one page of it; a plain .data + .bss segment (an sstripped
+    // static binary with a 32 KB buffer) starts past the headers, so only a segment at offset 0 counts
+    const g = segs.find((x) => x.type === 1 && x.o === 0 && x.ms > 0x4000 && x.ms > 4 * x.fs);
     if (g) trait({ kind: 'packer', name: t('Packed (likely)', 'Paketlenmiş (olası)'), o: g.q, n: pe, why: t(`Heuristic: there are no section headers and this LOAD segment reserves ${g.ms} byte of memory for ${g.fs} byte of file data, the shape of a stub that unpacks code at run time. Likely, not proven.`, `Sezgisel: bölüm başlığı yok ve bu LOAD segmenti ${g.fs} byte dosya verisi için ${g.ms} byte bellek ayırıyor; kodu çalışma anında açan bir yükleyicinin biçimi. Olası, kanıtlanmış değil.`) });
   }
 }

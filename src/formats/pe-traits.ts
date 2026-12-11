@@ -440,8 +440,11 @@ export function packers(b: Uint8Array, B: Builder, all: Sec[], imports: number, 
   //   virtual/raw size over 4 in 2 of 1 539 sections; no file over 7.0.
   // - 1 761 Mach-O files of /usr/bin, /usr/sbin, /usr/libexec and /Applications (1 586 __TEXT,__text): median 6.13,
   //   p90 6.54, p99 6.95, max 7.23 (SIMD-heavy video codec plug-ins); 9 over 7.0, 1 over 7.2.
-  // - real UPX 5.3.1 -9 output (test/fixtures/upx.exe): UPX1 7.70, from a table that compresses only to 70 %.
-  // 7.4 clears the densest native code seen with a margin and stays below real packed code; with a second sign required.
+  // - real UPX 5.3.1 -9 output (test/fixtures/upx.exe): UPX1 7.70, from a table that compresses only to 70 %;
+  //   of a table that compresses to 30 % (test/fixtures/upx-low.exe): UPX1 6.95, inside the native-code range.
+  // No cutoff separates the two sets: 7.4 clears the densest native code seen with a margin, so it only catches
+  // packed sections with a high-entropy payload, and a second sign is required. UPX itself is found by its section
+  // names and its marker above, whatever the entropy.
   const exec = all.filter((s) => s.ch & 0x20000020);
   const hot = exec.find((s) => s.rs >= 512 && s.h > HOT);
   if (!hot) return;
