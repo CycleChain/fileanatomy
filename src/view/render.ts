@@ -7,6 +7,7 @@ import { KIND_ORDER, kindLabel } from '../core/model';
 import type { Hashes, Kind, Model } from '../core/model';
 import { ENTRIES_MAX } from '../core/archive';
 import { diagnose } from '../core/diagnose';
+import { bitfield, hasBits } from './bits';
 import type { ArchiveEntry } from '../core/archive';
 
 /** Bytes in one hex window: 1024 rows. */
@@ -196,7 +197,7 @@ export function details(m: Model, b: Uint8Array, sel: number, lang: Lang) {
 <h2>${esc(f.name)}</h2><p class=gn>${esc(m.groups[f.gi]!.name)}</p>
 <dl><dt>${t('Offset', 'Ofset')}</dt><dd>${hx(f.o)} · ${f.o}</dd><dt>${t('Size', 'Boyut')}</dt><dd>${by(f.n)}</dd><dt>${t('Value', 'Değer')}</dt><dd>${esc(f.val) || '—'}</dd><dt>${t('Bytes', 'Byte’lar')}</dt><dd>${bytes}</dd></dl>${
     f.desc ? `<p>${esc(f.desc)}</p>` : ''
-  }`;
+  }${hasBits(f) ? bitfield(f, b.subarray(f.o, f.o + f.n), b.subarray(f.o, f.o + f.n), lang) : ''}`;
 }
 
 /** Numbers a 1–8 byte selection can be read as. */

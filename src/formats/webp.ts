@@ -45,6 +45,14 @@ export function webp(b: Uint8Array, B: Builder) {
         const f = b[d]!;
         const on = [[32, 'ICC'], [16, t('alpha', 'alfa')], [8, 'Exif'], [4, 'XMP'], [2, t('animation', 'animasyon')]].filter(([m]) => f & (m as number)).map(([, s]) => s);
         B.add(d, 1, 'hdr', t('Feature flags', 'Özellik bayrakları'), hx(f) + (on.length ? ' · ' + on.join(', ') : ''), t('Bits: ICC profile, alpha, Exif, XMP, animation.', 'Bitler: ICC profili, alfa, Exif, XMP, animasyon.'));
+        // bits 7, 6 and 0 are reserved and left unnamed
+        B.bits([
+          { at: 5, name: t('ICC profile', 'ICC profili'), desc: t('An ICCP chunk holds a colour profile.', 'Bir ICCP bloğu renk profili taşır.') },
+          { at: 4, name: t('Alpha', 'Alfa'), desc: t('The image has transparency.', 'Görüntüde saydamlık var.') },
+          { at: 3, name: 'Exif', desc: t('An EXIF chunk holds Exif metadata.', 'Bir EXIF bloğu Exif meta verisi taşır.') },
+          { at: 2, name: 'XMP', desc: t('An XMP chunk holds XMP metadata.', 'Bir XMP bloğu XMP meta verisi taşır.') },
+          { at: 1, name: t('Animation', 'Animasyon'), desc: t('ANIM and ANMF chunks make an animation.', 'ANIM ve ANMF blokları animasyonu oluşturur.') },
+        ]);
         B.add(d + 1, 3, 'hdr', t('Reserved', 'Ayrılmış'), hx(u24(d + 1)), t('Must be 0.', '0 olmalı.'));
         B.add(d + 4, 3, 'hdr', t('Canvas width', 'Tuval genişliği'), u24(d + 4) + 1 + ' px', t('Stored as width − 1.', 'Genişlik − 1 olarak saklanır.'));
         q = B.add(d + 7, 3, 'hdr', t('Canvas height', 'Tuval yüksekliği'), u24(d + 7) + 1 + ' px', t('Stored as height − 1.', 'Yükseklik − 1 olarak saklanır.'));

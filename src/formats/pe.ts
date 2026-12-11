@@ -93,6 +93,7 @@ export function pe(b: Uint8Array, B0: Builder) {
     t,
     group: (n) => B0.group(n),
     bad: (eof) => B0.bad(eof),
+    bits: (spec, le) => B0.bits(spec, le),
     short: (o) => B0.short(o),
     add(o, n, k, name, val, desc) {
       if (n > 0) spans.push([o, o + n]);
