@@ -40,11 +40,15 @@ body{background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-se
 .cmpl{position:relative}
 .cnav [aria-current=page]{color:var(--ink);border-color:var(--sel)}
 @media(max-width:760px){.topbar{flex-wrap:wrap}.search{order:3;flex-basis:100%;max-width:none}.tools{margin-left:auto}.lang span{display:none}.cnav{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}.cnav a{white-space:nowrap}}
-.intro{padding-top:clamp(16px,2.4vw,32px);position:relative;isolation:isolate;min-height:clamp(280px,30vw,460px)}
+.intro{padding-top:clamp(16px,2.4vw,32px)}
+/* Only the home hero carries the tesseract and grows with it; inner pages keep a plain intro.
+   Its heading block sits midway down the tesseract instead of leaving the lower left empty. */
+.hero{position:relative;isolation:isolate;min-height:clamp(280px,30vw,460px);display:flex;flex-direction:column}
+.hero>.top+div{margin-block:auto}
 .tess{position:absolute;z-index:-1;left:50%;top:0;width:calc(50% - max(2vw,8px));height:100%;pointer-events:none;color:var(--mu);border:0 solid var(--acc)}
-@media (min-width:701px){.intro h1,.intro .lede{max-width:50%}}
-@media (min-width:701px) and (max-width:1100px){.intro h1,.intro .lede{max-width:56%}.tess{left:54%;width:calc(46% - 8px)}}
-@media (max-width:700px){.intro{min-height:0}.tess{position:static;display:block;width:100%;height:min(80vw,320px);margin-top:8px}}
+@media (min-width:701px){.hero h1,.hero .lede{max-width:50%}}
+@media (min-width:701px) and (max-width:1100px){.hero h1,.hero .lede{max-width:56%}.tess{left:54%;width:calc(46% - 8px)}}
+@media (max-width:700px){.hero{min-height:0;display:block}.tess{position:static;display:block;width:100%;height:min(80vw,320px);margin-top:8px}}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px;margin-bottom:10px}
 .top .crumbs{margin:0;min-width:0}
 .acts{display:flex;align-items:center;gap:8px;margin-left:auto;flex:none}
