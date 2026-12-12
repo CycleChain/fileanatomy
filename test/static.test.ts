@@ -28,3 +28,13 @@ test('files are served from memory with ETag, 304 and gzip', async () => {
   expect(serve(e, new Request('http://x/png/', { headers: { 'if-none-match': `"x", W/${e.etag}` } })).status).toBe(304);
   expect(serve(e, new Request('http://x/png/', { headers: { 'if-none-match': '"other"' } })).status).toBe(200);
 });
+
+test('llms.txt files stay out of search results; pages do not', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fa-'));
+  await mkdir(join(root, 'avif'));
+  for (const f of ['llms.txt', 'llms-full.txt', 'avif/llms.txt', 'avif/index.html', 'notes.txt']) await writeFile(join(root, f), 'x');
+  const site = await loadSite(root, 600);
+  const robots = (path: string) => serve(site.get(path)!, new Request('http://x/' + path)).headers.get('x-robots-tag');
+  for (const f of ['llms.txt', 'llms-full.txt', 'avif/llms.txt']) expect(robots(f)).toBe('noindex');
+  for (const f of ['avif/index.html', 'notes.txt']) expect(robots(f)).toBeNull();
+});

@@ -9,11 +9,14 @@ export interface Entry {
   type: string;
   etag: string;
   cache: string;
+  /** llms.txt files are for AI agents, not search results: sent with X-Robots-Tag: noindex. */
+  noindex: boolean;
 }
 
 const TEXT = /^(text\/|application\/(javascript|json|xml|wasm|manifest\+json))|\+xml|svg/;
 /** Bundler output names carry a content hash, e.g. main-04d0kme2.js: those never change. */
 const HASHED = /^assets\/[\w-]+-[a-z0-9]{8}\.\w+$/;
+const LLMS = /(^|\/)llms(-full)?\.txt$/;
 
 /** Cache-Control for a path: hashed files for a year; the worker always fresh; the rest revalidated
  * by browsers and kept `edge` seconds by Cloudflare (purged on deploy). */
@@ -40,6 +43,7 @@ export async function loadSite(root: string, edge: number) {
       type,
       etag: `"${Bun.hash(body).toString(36)}"`,
       cache: cacheFor(path, edge),
+      noindex: LLMS.test(path),
     });
   }
   return files;
@@ -48,6 +52,7 @@ export async function loadSite(root: string, edge: number) {
 /** A GET/HEAD response for a cached file, honouring If-None-Match and Accept-Encoding. */
 export function serve(e: Entry, req: Request) {
   const headers: Record<string, string> = { 'content-type': e.type, etag: e.etag, 'cache-control': e.cache, vary: 'accept-encoding' };
+  if (e.noindex) headers['x-robots-tag'] = 'noindex';
   const inm = req.headers.get('if-none-match');
   // weak comparison (RFC 9110): Cloudflare turns the tag into W/"…" when it re-compresses
   if (inm && (inm.trim() === '*' || inm.split(',').some((x) => x.trim().replace(/^W\//, '') === e.etag))) return new Response(null, { status: 304, headers });
