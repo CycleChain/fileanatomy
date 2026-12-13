@@ -15,7 +15,7 @@ import type { Preset } from '../core/presets';
 import { loadPresets } from './presets';
 import { postFaq } from './blog';
 import type { Post } from './blog';
-import { clip, dictionary, entriesFor, entriesInPost, entryPath, entryTitle, firstSentence, hexBlock, hitPath, identifyData, sectionName, SECTIONS, usedNames } from './dict';
+import { clip, dictionary, entriesFor, entriesInPost, entryPath, entryTitle, firstSentence, hexBlock, hitPath, identifyData, moreTitle, sectionName, SECTIONS, usedNames } from './dict';
 import type { Entry, Section } from './dict';
 import { decode, DEMO_INPUT, parseHex } from './decode';
 import { identify } from './identify';
@@ -544,7 +544,7 @@ export async function dictEntryPage(lang: Lang, e: Entry, posts: Post[]): Promis
     facts,
     demo,
     hits,
-    more: e.more ? { title: e.section === 'magic' ? t('Telling look-alikes apart', 'Benzerlerini ayırt etmek') : t('Where it shows up', 'Nerede görülür'), text: e.more(t) } : null,
+    more: e.more ? { title: moreTitle(e, t), text: e.more(t) } : null,
     uses: (e.uses ?? []).map((u) => ({ name: fmt(u.key).name, path: pathOf(lang, u.key), fields: usedNames(d, u, lang).join(', '), count: u.fields.length })),
     formats: e.section === 'glossary' ? [] : formats.map((f) => card(f, lang, t)),
     dl: { heading: t('Related entries', 'İlgili kayıtlar'), groups: dictLinks(lang, t, Object.fromEntries(SECTIONS.map((s) => [s, related.filter((x) => x.section === s)])) as Record<Section, Entry[]>) },

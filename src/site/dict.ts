@@ -48,7 +48,7 @@ export interface Entry {
   code: string;
   /** Answer-first opening: what it is, with the bytes in hex. */
   lead: (t: T) => string;
-  /** How to tell it from look-alikes (signatures, patterns) or nothing more (terms). */
+  /** How to tell it from look-alikes (signatures), where it shows up (patterns) or how it works in practice (terms). */
   more?: (t: T) => string;
   keys: string[];
   terms: string[];
@@ -212,7 +212,7 @@ async function build(): Promise<Dict> {
       return { s, o: x.o, n: Math.min(x.n, 32) };
     });
     return {
-      section: 'glossary' as const, slug: term.slug, name: term.name, code: '', lead: term.def,
+      section: 'glossary' as const, slug: term.slug, name: term.name, code: '', lead: term.def, more: term.more,
       keys: uses.map((u) => u.key), terms: term.see ?? [], hits, page: hits.length > 0,
       uses, demo: term.demo, also: term.also, see: term.see,
     };
@@ -309,6 +309,12 @@ export function entriesInPost(d: Dict, md: string, formats: string[]) {
 }
 
 /** An entry as Markdown, for its llms.txt. */
+/** Heading of an entry's `more` text, on its page and in its Markdown. */
+export function moreTitle(e: Entry, t: T) {
+  if (e.section === 'magic') return t('Telling look-alikes apart', 'Benzerlerini ayırt etmek');
+  return e.section === 'glossary' ? t('In practice', 'Pratikte') : t('Where it shows up', 'Nerede görülür');
+}
+
 export function entryMarkdown(d: Dict, e: Entry, lang: Lang, site: string) {
   const t = translator(lang);
   const fmt = (k: string) => FORMATS.find((f) => f.key === k)!;
@@ -318,7 +324,7 @@ export function entryMarkdown(d: Dict, e: Entry, lang: Lang, site: string) {
   if (e.off !== undefined) lines.push(`- ${t('Where', 'Yeri')}: ${where(e.off, t)}`);
   if (e.also?.length) lines.push(`- ${t('Also called', 'Diğer adları')}: ${e.also.join(', ')}`);
   lines.push(`- ${t('Page', 'Sayfa')}: ${site}${entryPath(lang, e)}`);
-  if (e.more) lines.push('', `## ${e.section === 'magic' ? t('Telling look-alikes apart', 'Benzerlerini ayırt etmek') : t('Where it shows up', 'Nerede görülür')}`, '', e.more(t));
+  if (e.more) lines.push('', `## ${moreTitle(e, t)}`, '', e.more(t));
   if (e.hits.length) {
     lines.push('', `## ${t('In real files', 'Gerçek dosyalarda')}`, '');
     for (const h of e.hits) lines.push(`- ${h.s.path} ${t('at offset', 'ofset')} 0x${h.o.toString(16).toUpperCase()}: ${hexOf(h.s.bytes.subarray(h.o, h.o + Math.min(h.n, 16)))}`);

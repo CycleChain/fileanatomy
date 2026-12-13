@@ -3,7 +3,7 @@ import { LANGS, translator } from '../src/core/i18n';
 import { FORMATS } from '../src/formats';
 import { MAGIC } from '../src/core/carve';
 import { adler32, decode, parseHex, varint } from '../src/site/decode';
-import { dictionary, entryPath, entryTitle, firstSentence, SECTIONS, sigSlug } from '../src/site/dict';
+import { dictionary, entryPath, entryTitle, firstSentence, moreTitle, SECTIONS, sigSlug } from '../src/site/dict';
 import type { Entry } from '../src/site/dict';
 import { identify } from '../src/site/identify';
 import { PATTERNS } from '../src/site/patterns';
@@ -281,4 +281,16 @@ test('every dictionary page has a meta description of 100 to 160 characters', as
   // the NOP sled has no page yet (no sample holds a long 90 run), but its row text is ready for one
   const nop = (await dictionary()).get('pattern', 'nop-sled')!;
   for (const lang of LANGS) expect([...firstSentence(nop.lead(translator(lang)))].length).toBeGreaterThanOrEqual(100);
+});
+
+test('the thinnest glossary terms explain how they work in practice, in both languages', async () => {
+  const d = await dictionary();
+  for (const slug of ['adler-32', 'rva', 'load-command', 'dos-stub', 'import-table', 'overlay', 'marker', 'xref-table', 'entry-point', 'ebml']) {
+    const e = d.glossary.find((x) => x.slug === slug)!;
+    for (const lang of LANGS) {
+      const t = translator(lang);
+      expect(e.more?.(t).split(/\s+/).length ?? 0, `${lang} ${slug}`).toBeGreaterThanOrEqual(80);
+      expect(moreTitle(e, t)).toBe(lang === 'tr' ? 'Pratikte' : 'In practice');
+    }
+  }
 });

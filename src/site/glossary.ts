@@ -22,6 +22,8 @@ export interface Term {
   also?: string[];
   /** Answer-first definition with an example in hex. */
   def: (t: T) => string;
+  /** How the term works in real files, beyond the definition: the “In practice” section of its page. */
+  more?: (t: T) => string;
   uses: Use[];
   demo?: Demo;
   /** Related glossary slugs. */
@@ -100,6 +102,9 @@ export const TERMS: Term[] = [
     def: (t) => t(
       'EBML is the binary tree format under Matroska and WebM: every element is an ID, a size and data, and both the ID and the size are variable-length integers whose leading zero bits give their length. Every file starts with the EBML header element 1A 45 DF A3.',
       'EBML, Matroska ve WebM’in altındaki ikili ağaç formatıdır: her öğe bir kimlik, bir boyut ve veridir; kimlik de boyut da baştaki sıfır bitleri uzunluklarını veren değişken uzunluklu tamsayılardır. Her dosya 1A 45 DF A3 EBML başlık öğesiyle başlar.'),
+    more: (t) => t(
+      'The length of an EBML variable-length integer is the position of its first 1 bit: 1xxxxxxx is one byte, 01xxxxxx xxxxxxxx two bytes, and so on up to eight. IDs keep that marker bit, so 1A 45 DF A3 is a 4-byte ID; sizes drop it, so 81 means a size of 1 and 42 86 a size of 0x286. A size with every value bit set (FF for one byte) means unknown, which live streams use for the Segment and its Clusters because the total length is not known while recording. Inside the EBML header the DocType element holds “matroska” or “webm”, and the Segment element (18 53 80 67) holds everything else: track information, clusters of blocks and the cues index.',
+      'Bir EBML değişken uzunluklu tamsayısının uzunluğu, ilk 1 bitinin konumudur: 1xxxxxxx bir byte, 01xxxxxx xxxxxxxx iki byte, böyle sekize kadar. Kimlikler bu işaret bitini korur, bu yüzden 1A 45 DF A3 4 byte’lık bir kimliktir; boyutlar onu atar, bu yüzden 81 boyut 1, 42 86 ise 0x286 boyutu demektir. Bütün değer bitleri açık bir boyut (bir byte için FF) bilinmeyen boyut anlamına gelir; canlı yayınlar kayıt sırasında toplam uzunluk bilinmediği için Segment ve Cluster’larında bunu kullanır. EBML başlığının içindeki DocType öğesi “matroska” ya da “webm” tutar; Segment öğesi (18 53 80 67) ise geri kalan her şeyi tutar: iz bilgileri, blok kümeleri ve cues dizini.'),
     uses: [{ k: 'mkv', f: /^(EBML|DocType|Element size|EBMLVersion)$/ }, { k: 'webm', f: /^(EBML|DocType|Element size|EBMLVersion)$/ }],
   },
   {
@@ -128,6 +133,9 @@ export const TERMS: Term[] = [
     def: (t) => t(
       'Adler-32 is the 32-bit checksum at the end of every zlib stream: two running sums modulo 65521, stored big-endian. It is faster than CRC-32 but weaker on short inputs; “Wikipedia” gives 11 E6 03 98.',
       'Adler-32, her zlib akışının sonundaki 32 bitlik sağlamadır: 65521 modunda iki yürüyen toplam, big-endian saklanır. CRC-32’den hızlıdır ama kısa girdilerde daha zayıftır; “Wikipedia” için 11 E6 03 98 verir.'),
+    more: (t) => t(
+      'A starts at 1 and adds each byte; B adds A after every byte; the checksum is B × 65536 + A. Because both sums start small, an input of a few bytes leaves most of the 32 bits unused, which is why it is weak on short data. In a zlib stream the four Adler-32 bytes come right after the last DEFLATE block and cover the uncompressed data, so a reader can only check them after inflating everything; gzip uses CRC-32 instead. In PNG every IDAT chunk has its own CRC-32, while the single Adler-32 at the end of the joined IDAT data checks the decompressed scanlines.',
+      'A 1’den başlar ve her byte’ı ekler; B her byte’tan sonra A’yı ekler; sağlama B × 65536 + A’dır. İki toplam da küçük başladığı için birkaç byte’lık bir girdi 32 bitin çoğunu kullanılmamış bırakır; kısa veride zayıf olmasının nedeni budur. Bir zlib akışında dört Adler-32 byte’ı son DEFLATE bloğundan hemen sonra gelir ve sıkıştırılmamış veriyi kapsar; bu yüzden okuyucu onları ancak her şeyi açtıktan sonra denetleyebilir. gzip bunun yerine CRC-32 kullanır. PNG’de her IDAT bloğunun kendi CRC-32’si vardır; birleştirilmiş IDAT verisinin sonundaki tek Adler-32 ise açılmış tarama satırlarını denetler.'),
     uses: [{ f: /Adler/ }],
   },
   {
@@ -142,6 +150,9 @@ export const TERMS: Term[] = [
     def: (t) => t(
       'An overlay is data appended after the last byte a format’s own structures describe, for example after the last section of a PE file. Installers and self-extracting archives keep their payload there, and code signatures are stored there too.',
       'Overlay, bir formatın kendi yapılarının tanımladığı son byte’tan sonra eklenmiş veridir; örneğin bir PE dosyasının son bölümünden sonra. Kurulum programları ve kendini açan arşivler yüklerini orada tutar; kod imzaları da orada saklanır.'),
+    more: (t) => t(
+      'A PE file’s overlay starts where the last section’s raw data ends (PointerToRawData + SizeOfRawData), and the loader never maps it into memory. NSIS, Inno Setup and self-extracting 7-Zip and RAR archives append their compressed payload there and read it back by opening their own file. An Authenticode signature is overlay data too, but it is listed in the certificate data directory, which records its file offset and size, and the signature hash skips that range. ELF and Mach-O files can carry the same kind of data after their last segment or their __LINKEDIT data. High entropy at the end of an executable usually means an overlay of compressed or encrypted data.',
+      'Bir PE dosyasının overlay’i son bölümün ham verisinin bittiği yerde (PointerToRawData + SizeOfRawData) başlar ve yükleyici onu belleğe hiç eşlemez. NSIS, Inno Setup ve kendini açan 7-Zip ve RAR arşivleri sıkıştırılmış yüklerini oraya ekler ve kendi dosyalarını açarak geri okur. Authenticode imzası da overlay verisidir, ama dosya ofsetini ve boyutunu kaydeden sertifika veri dizininde listelenir ve imza özeti o aralığı atlar. ELF ve Mach-O dosyaları da aynı türden veriyi son segmentlerinin ya da __LINKEDIT verilerinin ardından taşıyabilir. Bir çalıştırılabilir dosyanın sonundaki yüksek entropi genellikle sıkıştırılmış ya da şifrelenmiş veriden oluşan bir overlay demektir.'),
     uses: [{ g: /^Overlay$/ }],
   },
   {
@@ -163,6 +174,9 @@ export const TERMS: Term[] = [
     def: (t) => t(
       'Every Windows PE file starts with a 64-byte DOS header, 4D 5A (“MZ”), and a tiny DOS program that prints “This program cannot be run in DOS mode.” The header’s e_lfanew field at offset 0x3C gives the offset of the real PE header, 50 45 00 00.',
       'Her Windows PE dosyası 64 byte’lık bir DOS başlığıyla, 4D 5A (“MZ”), ve “This program cannot be run in DOS mode.” yazan minik bir DOS programıyla başlar. Başlığın 0x3C ofsetindeki e_lfanew alanı asıl PE başlığının, 50 45 00 00, ofsetini verir.'),
+    more: (t) => t(
+      'The stub is a real 16-bit DOS program: run under DOS, it prints the message and exits through INT 21h. Linkers can replace it (MSVC’s /STUB option), and some packers and size-minimising tools squeeze it out so that e_lfanew points almost straight after the header. Microsoft linkers place the Rich header between the stub and the PE header: an XOR-masked list of the tools that built the file. Because the loader reads only e_magic and e_lfanew, the rest of the DOS header can be zero or hold other data; tiny hand-made PE files overlap the PE header with the DOS header itself.',
+      'Stub gerçek bir 16 bit DOS programıdır: DOS altında çalıştırılınca mesajı yazar ve INT 21h ile çıkar. Bağlayıcılar onu değiştirebilir (MSVC’nin /STUB seçeneği); bazı paketleyiciler ve boyut küçültme araçları onu sıkıştırıp e_lfanew’in neredeyse başlığın hemen arkasını göstermesini sağlar. Microsoft bağlayıcıları stub ile PE başlığı arasına Rich başlığını koyar: dosyayı derleyen araçların XOR ile maskelenmiş bir listesi. Yükleyici yalnızca e_magic ve e_lfanew alanlarını okuduğu için DOS başlığının geri kalanı sıfır olabilir ya da başka veri tutabilir; elle yapılmış minik PE dosyaları PE başlığını DOS başlığının üstüne bindirir.'),
     uses: [{ k: 'pe', f: /^(e_magic|e_lfanew|DOS stub program)$/ }],
   },
   {
@@ -184,6 +198,9 @@ export const TERMS: Term[] = [
     def: (t) => t(
       'A load command is one entry in the table after a Mach-O header: a 32-bit command type and size, then its fields. 19 00 00 00 (LC_SEGMENT_64) maps a segment, LC_MAIN gives the entry point and LC_LOAD_DYLIB names a library to link.',
       'Yükleme komutu, Mach-O başlığından sonraki tablodaki bir kayıttır: 32 bit bir komut türü ve boyutu, ardından alanları. 19 00 00 00 (LC_SEGMENT_64) bir segment eşler, LC_MAIN giriş noktasını verir ve LC_LOAD_DYLIB bağlanacak bir kütüphaneyi adlandırır.'),
+    more: (t) => t(
+      'The header’s ncmds and sizeofcmds fields say how many commands follow and how many bytes they take; in 64-bit files every cmdsize is a multiple of 8, so a reader walks the table by adding cmdsize. LC_SEGMENT_64 carries the segment name (__TEXT, __DATA, __LINKEDIT), its offset and size in the file, its address and size in memory, and the sections inside it. Other common commands: LC_SYMTAB and LC_DYSYMTAB point to the symbol tables, LC_UUID gives the build’s unique ID, LC_BUILD_VERSION the minimum OS version, LC_CODE_SIGNATURE the offset of the signature inside __LINKEDIT, and LC_RPATH a library search path. Command types with the 0x80000000 bit set (LC_REQ_DYLD) must be understood by the loader, or it refuses to run the file.',
+      'Başlıktaki ncmds ve sizeofcmds alanları kaç komut geldiğini ve kaç byte tuttuklarını söyler; 64 bit dosyalarda her cmdsize 8’in katıdır, bu yüzden okuyucu tabloyu cmdsize ekleyerek gezer. LC_SEGMENT_64 segment adını (__TEXT, __DATA, __LINKEDIT), dosyadaki ofsetini ve boyutunu, bellekteki adresini ve boyutunu ve içindeki bölümleri taşır. Diğer yaygın komutlar: LC_SYMTAB ve LC_DYSYMTAB sembol tablolarını gösterir, LC_UUID derlemenin benzersiz kimliğini, LC_BUILD_VERSION en düşük işletim sistemi sürümünü, LC_CODE_SIGNATURE __LINKEDIT içindeki imzanın ofsetini, LC_RPATH ise bir kütüphane arama yolunu verir. 0x80000000 biti açık komut türlerini (LC_REQ_DYLD) yükleyicinin anlaması gerekir; anlamazsa dosyayı çalıştırmaz.'),
     uses: [{ k: 'macho', f: /^(cmd|cmdsize)$/ }],
   },
   {
@@ -268,6 +285,9 @@ export const TERMS: Term[] = [
     def: (t) => t(
       'A JPEG marker is an FF byte followed by a code byte that starts a segment: FF D8 starts the image, FF E1 an Exif segment, FF DA the scan data and FF D9 ends it. Inside scan data an FF data byte is written as FF 00 so it cannot look like a marker.',
       'JPEG işaretçisi, bir segmenti başlatan FF byte’ı ve ardından gelen kod byte’ıdır: FF D8 görüntüyü başlatır, FF E1 bir Exif segmentini, FF DA tarama verisini başlatır ve FF D9 bitirir. Tarama verisinin içinde FF veri byte’ı, işaretçiye benzemesin diye FF 00 olarak yazılır.'),
+    more: (t) => t(
+      'Most segments follow their marker with a 2-byte big-endian length that counts itself but not the marker, so a reader can skip any segment it does not know: FF E0 00 10 is a 16-byte APP0 segment, usually “JFIF”. The markers without a length are SOI (FF D8), EOI (FF D9), the restart markers RST0 to RST7 (FF D0 to FF D7) inside scan data, and TEM (FF 01). Before the first scan come the tables and the frame header: DQT (FF DB) for quantisation, DHT (FF C4) for Huffman tables, and SOF0 (FF C0) for baseline or SOF2 (FF C2) for progressive images. Any number of FF bytes may pad the space before a marker.',
+      'Çoğu segment, işaretçisinin ardından kendini sayan ama işaretçiyi saymayan 2 byte’lık big-endian bir uzunluk taşır; böylece okuyucu tanımadığı her segmenti atlayabilir: FF E0 00 10, genellikle “JFIF” olan 16 byte’lık bir APP0 segmentidir. Uzunluğu olmayan işaretçiler SOI (FF D8), EOI (FF D9), tarama verisi içindeki RST0–RST7 yeniden başlatma işaretçileri (FF D0–FF D7) ve TEM’dir (FF 01). İlk taramadan önce tablolar ve çerçeve başlığı gelir: niceleme için DQT (FF DB), Huffman tabloları için DHT (FF C4) ve temel görüntüler için SOF0 (FF C0) ya da aşamalı görüntüler için SOF2 (FF C2). Bir işaretçiden önceki boşluğu istenen sayıda FF byte’ı doldurabilir.'),
     uses: [{ k: 'jpeg', f: /^Marker$/ }],
   },
   {
@@ -324,6 +344,9 @@ export const TERMS: Term[] = [
     def: (t) => t(
       'The import table of a Windows PE file lists the DLLs a program needs and the functions it uses from each, such as KERNEL32.dll ExitProcess; the loader fills the import address table with their real addresses at start-up.',
       'Bir Windows PE dosyasının içe aktarma tablosu, programın ihtiyaç duyduğu DLL’leri ve her birinden kullandığı fonksiyonları listeler; KERNEL32.dll ExitProcess gibi. Yükleyici başlangıçta içe aktarma adres tablosunu gerçek adreslerle doldurur.'),
+    more: (t) => t(
+      'The import data directory (entry 1 of the optional header) points to an array of 20-byte IMAGE_IMPORT_DESCRIPTOR records, one per DLL and ended by an all-zero record. Each record holds the RVAs of the DLL name, the import lookup table (OriginalFirstThunk) and the import address table (FirstThunk). A lookup entry is either an RVA to a hint/name pair, a 2-byte hint followed by a name such as “ExitProcess”, or, with its top bit set, an ordinal number. Before loading both tables hold the same values; the loader then overwrites the IAT with the functions’ addresses, and the code calls through it. Delay-loaded DLLs have a table of their own, and bound imports pre-fill the IAT with the addresses of one Windows build.',
+      'İçe aktarma veri dizini (isteğe bağlı başlığın 1. kaydı), her DLL için bir tane olan ve tamamı sıfır bir kayıtla biten 20 byte’lık IMAGE_IMPORT_DESCRIPTOR kayıtlarından oluşan bir diziyi gösterir. Her kayıt DLL adının, içe aktarma arama tablosunun (OriginalFirstThunk) ve içe aktarma adres tablosunun (FirstThunk) RVA’larını tutar. Bir arama girdisi ya bir ipucu/ad çiftine, yani 2 byte’lık bir ipucu ve ardından “ExitProcess” gibi bir ada giden bir RVA’dır ya da en üst biti açıksa bir sıra numarasıdır. Yüklemeden önce iki tablo aynı değerleri tutar; ardından yükleyici IAT’nin üzerine fonksiyonların adreslerini yazar ve kod çağrılarını onun üzerinden yapar. Gecikmeli yüklenen DLL’lerin kendi tablosu vardır; bağlı içe aktarmalar ise IAT’yi tek bir Windows derlemesinin adresleriyle önceden doldurur.'),
     uses: [{ k: 'pe', g: /^(Import|Import directory)/ }],
   },
   {
@@ -331,6 +354,9 @@ export const TERMS: Term[] = [
     def: (t) => t(
       'An RVA is an address inside a loaded PE image, counted from the image base rather than from the start of the file; to find it in the file, take the section that contains it and add that section’s file offset minus its virtual address.',
       'RVA, yüklenmiş bir PE görüntüsünün içinde, dosyanın başından değil görüntü tabanından sayılan bir adrestir; dosyada bulmak için onu içeren bölümü alıp o bölümün dosya ofsetini ekleyip sanal adresini çıkarın.'),
+    more: (t) => t(
+      'A worked example: if the .text section has VirtualAddress 0x1000 and PointerToRawData 0x400, the RVA 0x1234 is at file offset 0x1234 − 0x1000 + 0x400 = 0x634. A virtual address (VA) is the image base plus the RVA, so with the usual 0x140000000 base of 64-bit programs the same code sits at 0x140001234 once loaded. RVAs fill the PE format: the entry point, the data directories (imports, exports, resources, relocations) and the import tables all store RVAs, while the section table and the certificate table use file offsets. An RVA that falls in no section, or in the zero-filled tail beyond a section’s SizeOfRawData, has no bytes in the file.',
+      'Bir örnek: .text bölümünün VirtualAddress değeri 0x1000, PointerToRawData değeri 0x400 ise 0x1234 RVA’sı dosyada 0x1234 − 0x1000 + 0x400 = 0x634 ofsetindedir. Sanal adres (VA), görüntü tabanı artı RVA’dır; 64 bit programların olağan 0x140000000 tabanıyla aynı kod yüklendikten sonra 0x140001234’te durur. PE formatı RVA’larla doludur: giriş noktası, veri dizinleri (içe aktarmalar, dışa aktarmalar, kaynaklar, yer değiştirmeler) ve içe aktarma tabloları RVA saklar; bölüm tablosu ve sertifika tablosu ise dosya ofseti kullanır. Hiçbir bölüme düşmeyen ya da bir bölümün SizeOfRawData değerinin ötesindeki sıfırla doldurulan kısma düşen bir RVA’nın dosyada byte’ı yoktur.'),
     uses: [{ k: 'pe', f: /^(AddressOfEntryPoint|BaseOfCode|BaseOfData)$/ }],
   },
   {
@@ -338,6 +364,9 @@ export const TERMS: Term[] = [
     def: (t) => t(
       'The entry point is the address where a program starts running after the loader has mapped it: e_entry in an ELF header, AddressOfEntryPoint (an RVA) in a PE optional header and the entryoff of LC_MAIN in Mach-O.',
       'Giriş noktası, yükleyici programı eşledikten sonra programın çalışmaya başladığı adrestir: ELF başlığında e_entry, PE isteğe bağlı başlığında AddressOfEntryPoint (bir RVA) ve Mach-O’da LC_MAIN’in entryoff alanı.'),
+    more: (t) => t(
+      'In a PE file AddressOfEntryPoint is an RVA, so the loader adds the image base; in an ELF executable e_entry is already a virtual address, and in a position-independent executable the loader adds the random load base. The entry point is usually not main: it is C runtime start-up code (_start on Linux, mainCRTStartup in MSVC programs) that sets up the stack, the arguments and the libraries and then calls main. A DLL’s entry point is DllMain, called on load and unload, and it may be 0 when the DLL has none. TLS callbacks in a PE file run before its entry point, which malware uses to run code before a debugger stops there.',
+      'PE dosyasında AddressOfEntryPoint bir RVA’dır, bu yüzden yükleyici görüntü tabanını ekler; ELF çalıştırılabilir dosyasında e_entry zaten bir sanal adrestir, konumdan bağımsız bir çalıştırılabilir dosyada ise yükleyici rastgele yükleme tabanını ekler. Giriş noktası genellikle main değildir: yığını, argümanları ve kütüphaneleri hazırlayıp ardından main’i çağıran C çalışma zamanı başlangıç kodudur (Linux’ta _start, MSVC programlarında mainCRTStartup). Bir DLL’in giriş noktası yüklemede ve kaldırmada çağrılan DllMain’dir; DLL’de yoksa 0 olabilir. PE dosyasındaki TLS geri çağırmaları giriş noktasından önce çalışır; kötü amaçlı yazılımlar bunu, hata ayıklayıcı orada durmadan önce kod çalıştırmak için kullanır.'),
     uses: [{ k: 'elf', f: /^e_entry$/ }, { k: 'pe', f: /^AddressOfEntryPoint$/ }, { k: 'macho', f: /^entryoff$/ }],
   },
   {
@@ -359,6 +388,9 @@ export const TERMS: Term[] = [
     def: (t) => t(
       'A PDF cross-reference table lists the byte offset of every object, one 20-byte line each such as “0000000015 00000 n”; the startxref line near %%EOF gives the table’s own offset, so a reader opens a PDF from the end.',
       'PDF çapraz başvuru tablosu, her nesnenin byte ofsetini listeler; her biri “0000000015 00000 n” gibi 20 byte’lık bir satırdır. %%EOF’a yakın startxref satırı tablonun kendi ofsetini verir; bu yüzden okuyucu bir PDF’i sondan açar.'),
+    more: (t) => t(
+      'Each entry line is exactly 20 bytes: a 10-digit offset, a space, a 5-digit generation number, a space, n for an object in use or f for a free one, and a 2-byte end of line. The fixed width lets a reader find object N by seeking (N − first) × 20 bytes into the subsection that starts with object first. When a PDF is edited incrementally, the new objects and a new xref section are appended after the old %%EOF, and the trailer’s /Prev key points back to the previous table. Since PDF 1.5 the table can instead be a compressed cross-reference stream (/Type /XRef) with binary fields; a reader that finds a broken offset rebuilds the table by scanning for “obj” keywords.',
+      'Her girdi satırı tam 20 byte’tır: 10 basamaklı bir ofset, bir boşluk, 5 basamaklı bir nesil numarası, bir boşluk, kullanımdaki nesne için n ya da boş nesne için f ve 2 byte’lık bir satır sonu. Sabit genişlik sayesinde okuyucu N nesnesini, first nesnesiyle başlayan alt bölümün içinde (N − first) × 20 byte ilerleyerek bulur. Bir PDF artımlı olarak düzenlendiğinde yeni nesneler ve yeni bir xref bölümü eski %%EOF’un arkasına eklenir; trailer’daki /Prev anahtarı önceki tabloyu gösterir. PDF 1.5’ten beri tablo bunun yerine ikili alanlı, sıkıştırılmış bir çapraz başvuru akışı (/Type /XRef) olabilir; bozuk bir ofset bulan okuyucu tabloyu “obj” anahtar sözcüklerini tarayarak yeniden kurar.'),
     uses: [{ k: 'pdf', g: /^(Cross-reference table|startxref)/ }],
   },
   {
