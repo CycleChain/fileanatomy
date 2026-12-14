@@ -307,6 +307,9 @@ body:has(.ask){padding-bottom:132px}
 .pb{min-height:36px;padding:0 12px;font:500 14px Geist,system-ui,sans-serif;color:var(--ink);background:none;border:1px solid var(--ln);border-radius:8px;cursor:pointer}
 .ps{margin:0;font-size:12px}
 @media(max-width:600px){.ctx{display:none}.ask .note{display:none}body:has(.ask){padding-bottom:84px}}
+/* narrow screens: the question gets the whole first row, the buttons the second, so the placeholder never wraps word by word */
+@media(max-width:760px){.ask .bar2{flex-wrap:wrap;align-items:center}#aq{flex:1 1 100%;order:-1;min-height:40px;padding:9px 6px}#aq:placeholder-shown{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ask .go{margin-left:auto}}
+@media(max-width:600px){body:has(.ask){padding-bottom:128px}}
 
 .rq{max-width:min(560px,92vw);padding:24px;color:var(--ink);background:var(--pn);border:1px solid var(--ln);border-radius:14px}
 .rq::backdrop{background:rgb(0 0 0/.5)}

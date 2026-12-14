@@ -285,7 +285,7 @@ test('every dictionary page has a meta description of 100 to 160 characters', as
 
 test('the thinnest glossary terms explain how they work in practice, in both languages', async () => {
   const d = await dictionary();
-  for (const slug of ['adler-32', 'rva', 'load-command', 'dos-stub', 'import-table', 'overlay', 'marker', 'xref-table', 'entry-point', 'ebml', 'huffman-coding', 'bytecode', 'constant-pool', 'unix-timestamp', 'id3', 'dos-date-time']) {
+  for (const slug of ['adler-32', 'rva', 'load-command', 'dos-stub', 'import-table', 'overlay', 'marker', 'xref-table', 'entry-point', 'ebml', 'huffman-coding', 'bytecode', 'constant-pool', 'unix-timestamp', 'id3', 'dos-date-time', 'bom', 'flags', 'rich-header', 'segment', 'ifd', 'relocation']) {
     const e = d.glossary.find((x) => x.slug === slug)!;
     for (const lang of LANGS) {
       const t = translator(lang);
