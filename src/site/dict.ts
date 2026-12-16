@@ -236,8 +236,9 @@ export const entryPath = (lang: Lang, e: Entry) => (e.page ? pathOf(lang, `${e.s
 /** Text for <title>; unique per entry. */
 export function entryTitle(e: Entry, t: T) {
   const n = e.name(t);
-  if (e.section === 'magic') return t(`${n} file signature: ${short(e.code)}`, `${n} dosya imzası: ${short(e.code)}`);
-  if (e.section === 'pattern') return t(`${n}: byte pattern ${short(e.code)}`, `${n}: ${short(e.code)} byte deseni`);
+  // bytes first: people search the hex they see ("50 4b 03 04"), and titles get cut at the end
+  if (e.section === 'magic') return t(`${short(e.code)} file signature: ${n}`, `${short(e.code)} dosya imzası: ${n}`);
+  if (e.section === 'pattern') return t(`${short(e.code)} byte pattern: ${n}`, `${short(e.code)} byte deseni: ${n}`);
   return t(`What is ${n}? Binary format glossary`, `${n} nedir? İkili format sözlüğü`);
 }
 

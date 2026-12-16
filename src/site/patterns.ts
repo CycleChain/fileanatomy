@@ -113,13 +113,13 @@ export const PATTERNS: Pattern[] = [
       'Kullanıcı bloğunun arkasından gelir; bir dökümde ayırmanın nerede bittiğini gösterir.'),
   },
   {
-    slug: 'utf-8-bom', name: (t) => t('UTF-8 byte order mark', 'UTF-8 byte sırası işareti (BOM)'), hex: ['efbbbf'], start: true, keys: ['svg', 'gltf'], terms: ['bom'],
+    slug: 'utf-8-bom', name: (t) => t('UTF-8 byte order mark (ï»¿)', 'UTF-8 byte sırası işareti (BOM, ï»¿)'), hex: ['efbbbf'], start: true, keys: ['svg', 'gltf'], terms: ['bom'],
     what: (t) => t(
-      'EF BB BF at the very start of a text file is the UTF-8 byte order mark: the character U+FEFF encoded in UTF-8, which says the text is UTF-8.',
-      'Bir metin dosyasının en başındaki EF BB BF, UTF-8 byte sırası işaretidir (BOM): U+FEFF karakterinin UTF-8 kodlaması; metnin UTF-8 olduğunu söyler.'),
+      'EF BB BF (shown as ï»¿ when misread) at the very start of a text file is the UTF-8 byte order mark: the character U+FEFF encoded in UTF-8, which says the text is UTF-8.',
+      'Bir metin dosyasının en başındaki EF BB BF (yanlış okununca ï»¿ görünür), UTF-8 byte sırası işaretidir (BOM): U+FEFF karakterinin UTF-8 kodlaması; metnin UTF-8 olduğunu söyler.'),
     where: (t) => t(
-      'UTF-8 has no byte order, so the mark only names the encoding. Many parsers skip it, but some refuse it: a JSON or XML reader that does not expect it sees three bytes before the first character.',
-      'UTF-8’in byte sırası yoktur; işaret yalnızca kodlamayı adlandırır. Çoğu ayrıştırıcı onu atlar ama bazıları reddeder: onu beklemeyen bir JSON ya da XML okuyucu ilk karakterden önce üç byte görür.'),
+      'UTF-8 has no byte order, so the mark only names the encoding. Many parsers skip it, but some refuse it: a JSON or XML reader that does not expect it sees three bytes before the first character. A program that reads the file as Windows-1252 or Latin-1 shows the mark as ï»¿, one that reads it as Windows-1251 shows п»ї, and in a URL it appears as %EF%BB%BF. To remove it, save the file as UTF-8 without BOM, or drop the first three bytes when they are EF BB BF.',
+      'UTF-8’in byte sırası yoktur; işaret yalnızca kodlamayı adlandırır. Çoğu ayrıştırıcı onu atlar ama bazıları reddeder: onu beklemeyen bir JSON ya da XML okuyucu ilk karakterden önce üç byte görür. Dosyayı Windows-1252 ya da Latin-1 olarak okuyan bir program işareti ï»¿, Windows-1251 olarak okuyan п»ї diye gösterir; URL içinde %EF%BB%BF olarak görünür. Kaldırmak için dosyayı BOM’suz UTF-8 olarak kaydedin ya da EF BB BF ise ilk üç byte’ı silin.'),
   },
   {
     slug: 'utf-16le-bom', name: (t) => t('UTF-16 LE byte order mark', 'UTF-16 LE byte sırası işareti'), hex: ['fffe'], start: true, keys: [], terms: ['bom', 'endianness'],
