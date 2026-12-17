@@ -894,7 +894,10 @@ export async function pick({ event, target }: Context) {
   const dg = t.closest<HTMLElement>('#diag [data-f]');
   if (dg) return select(Number(dg.dataset.f));
   const step = t.closest<HTMLElement>('#tour [data-si]');
-  if (step) return tourGo(step);
+  if (step) {
+    step.focus({ preventScroll: true }); // Safari leaves a clicked button unfocused, and the arrow keys start from it
+    return tourGo(step);
+  }
   const ev = t.closest<HTMLElement>('#traits [data-to]');
   if (ev) {
     $('traits').querySelector('[aria-current]')?.removeAttribute('aria-current');

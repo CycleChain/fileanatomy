@@ -7,21 +7,25 @@ const DIST = 'dist/index.html';
 const built = existsSync(DIST) ? statSync(DIST).mtimeMs : 0;
 const stale = [...new Bun.Glob('src/{client,view,site,core}/**/*').scanSync()].some((f) => statSync(f).mtimeMs > built);
 
-/** A page of its own; `url: false` starts a separate Chrome instead of joining the one the developer has open. */
-const open = () => new Bun.WebView({ backend: { type: 'chrome', url: false }, width: 1280, height: 600 });
-async function chrome() {
+/** `url: false` starts a separate Chrome instead of joining the one the developer has open. WebKit is Safari's engine, on macOS only. */
+const ENGINES: Record<string, Bun.WebView.Backend> = { Chrome: { type: 'chrome', url: false }, WebKit: 'webkit' };
+const open = (engine: string) => new Bun.WebView({ backend: ENGINES[engine], width: 1280, height: 600 });
+async function starts(engine: string) {
   try {
-    await using v = open();
+    await using v = open(engine);
     await v.navigate('about:blank');
     return true;
   } catch {
     return false;
   }
 }
-const why = stale ? 'dist/ is missing or older than src/, run bun run build' : (await chrome()) ? '' : 'no Chrome found (BUN_CHROME_PATH names one)';
-if (why) console.warn(`browser tests skipped: ${why}`);
+const why: Record<string, string> = {};
+for (const e in ENGINES) {
+  why[e] = stale ? 'dist/ is missing or older than src/, run bun run build' : (await starts(e)) ? '' : e === 'Chrome' ? 'not found (BUN_CHROME_PATH names one)' : 'needs macOS';
+  if (why[e]) console.warn(`${e} tests skipped: ${why[e]}`);
+}
 
-const site = why ? new Map() : await loadSite('dist', 0);
+const site = stale ? new Map() : await loadSite('dist', 0);
 /** Samples are answered only once this resolves, so a test decides what happens before the page has its file. */
 let gate = Promise.withResolvers<void>();
 const server = Bun.serve({
@@ -40,9 +44,9 @@ afterAll(() => {
 });
 
 /** Opens a page whose sample does not arrive before release(). */
-async function visit(path: string) {
+async function visit(engine: string, path: string) {
   gate = Promise.withResolvers<void>();
-  const v = open();
+  const v = open(engine);
   await v.navigate(new URL(path, server.url).href);
   return v;
 }
@@ -66,38 +70,53 @@ async function tab(v: Bun.WebView, id: string) {
   await click(v, `#tab-${id}`);
   await until(v, `!document.querySelector('#${id}').hidden`);
 }
+/** With Shift, which the steps ignore: Bun gives WebKit a bare arrow as an editing command, and the page gets no keydown. */
+const arrowDown = (v: Bun.WebView) => v.press('ArrowDown', { modifiers: ['Shift'] });
 const DETAILS = `document.querySelector('#det').innerText`;
-const browser = test.skipIf(!!why);
+/** One test per engine. */
+function browser(name: string, run: (engine: string) => Promise<void>) {
+  for (const e in ENGINES) test.skipIf(!!why[e])(`${e}: ${name}`, () => run(e), 30_000);
+}
 
-browser('the first click on a read-order step selects its bytes', async () => {
-  await using v = await visit('/sqlite/');
+browser('the first click on a read-order step selects its bytes', async (engine) => {
+  await using v = await visit(engine, '/sqlite/');
   await tab(v, 'tour');
   await click(v, '#tour [data-si="2"]');
   release();
   expect(await until<string>(v, `document.querySelector('#tour [aria-current]')?.dataset.si`)).toBe('2');
   expect(await v.evaluate<string>(DETAILS)).toContain('0x12 – 0x13');
-}, 30_000);
+});
 
-browser('the first arrow key on a read-order step moves to the next one', async () => {
-  await using v = await visit('/wav/');
+browser('the first arrow key on a read-order step moves to the next one', async (engine) => {
+  await using v = await visit(engine, '/wav/');
   await tab(v, 'tour');
   await v.evaluate(`document.querySelector('#tour [data-si="0"]').focus()`);
-  await v.press('ArrowDown');
+  await arrowDown(v);
   release();
   expect(await until<string>(v, `document.querySelector('#tour [aria-current]')?.dataset.si`)).toBe('1');
   expect(await v.evaluate<string>('document.activeElement.dataset.si')).toBe('1');
-}, 30_000);
+});
 
-browser('the first click on a finding shows its evidence', async () => {
-  await using v = await visit('/pe/');
+browser('the arrow keys go on from a step that was clicked', async (engine) => {
+  await using v = await visit(engine, '/wav/');
+  release();
+  await tab(v, 'tour');
+  await click(v, '#tour [data-si="1"]');
+  await until(v, `document.querySelector('#tour [aria-current]')?.dataset.si === '1'`);
+  await arrowDown(v);
+  await until(v, `document.querySelector('#tour [aria-current]').dataset.si === '2'`);
+});
+
+browser('the first click on a finding shows its evidence', async (engine) => {
+  await using v = await visit(engine, '/pe/');
   await click(v, '#traits li:nth-child(2) [data-to]');
   release();
   expect(await until<string>(v, `document.querySelector('#traits [aria-current]')?.dataset.to`)).toBe(String(0x98));
   expect(await v.evaluate<string>(DETAILS)).toContain('0x98 – 0x9F');
-}, 30_000);
+});
 
-browser('the first click on the ribbon selects the field under the pointer', async () => {
-  await using v = await visit('/sqlite/');
+browser('the first click on the ribbon selects the field under the pointer', async (engine) => {
+  await using v = await visit(engine, '/sqlite/');
   const before = await v.evaluate<string>(DETAILS);
   const bar = '#rib .seg:nth-child(3) .bar';
   await click(v, bar);
@@ -107,12 +126,12 @@ browser('the first click on the ribbon selects the field under the pointer', asy
   await click(v, bar);
   await Bun.sleep(200);
   expect(first).toBe(await v.evaluate<string>(DETAILS));
-}, 30_000);
+});
 
-browser('the Pixels tab draws the image without anything else being touched', async () => {
-  await using v = await visit('/bmp/');
+browser('the Pixels tab draws the image without anything else being touched', async (engine) => {
+  await using v = await visit(engine, '/bmp/');
   release();
   await tab(v, 'px');
   await v.scrollTo('#pxb');
   await until(v, `(() => { const c = document.querySelector('#pxb canvas'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(Boolean); })()`);
-}, 30_000);
+});
