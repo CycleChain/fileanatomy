@@ -1,7 +1,7 @@
 import { by, H2, hx, reader } from '../core/bytes';
 import type { Reader } from '../core/bytes';
 import type { T } from '../core/i18n';
-import { seq } from '../core/model';
+import { seq, size } from '../core/model';
 import type { Builder } from '../core/model';
 
 const MAX_SEGMENTS = 100_000;
@@ -149,6 +149,175 @@ function exif(b: Uint8Array, B: Builder, s: number, z: number) {
   }
 }
 
+/** One marker the walk met: a segment, a lone marker, or (m = -1) the entropy-coded data after an SOS. */
+type Seg = { m: number; o: number; n: number; id?: string; rst?: number; stuff?: number };
+
+/** Steps the read-order tour spends on header segments before it sums up the rest. */
+const TOUR_SEGMENTS = 24;
+/** Scans described one by one; the rest of a progressive file is summed up in one step. */
+const TOUR_SCANS = 3;
+
+/** What a reader learns from one APPn segment, by its identifier. */
+function appSay(b: Uint8Array, s: Seg, t: T) {
+  const d = s.o + 4;
+  if (s.id === 'JFIF' && s.o + s.n >= d + 14) {
+    const r = reader(b, false);
+    const unit = [t('(aspect ratio only)', '(yalnızca en-boy oranı)'), 'dpi', t('dots per cm', 'nokta/cm')][b[d + 7]!] ?? '?';
+    const thumb = b[d + 12]! * b[d + 13]!;
+    return t(
+      `JFIF ${b[d + 5]}.${String(b[d + 6]).padStart(2, '0')}, density ${r.u16(d + 8)} × ${r.u16(d + 10)} ${unit}, ${thumb ? `a ${b[d + 12]} × ${b[d + 13]} thumbnail` : 'no thumbnail'}. It also says the components are YCbCr.`,
+      `JFIF ${b[d + 5]}.${String(b[d + 6]).padStart(2, '0')}, yoğunluk ${r.u16(d + 8)} × ${r.u16(d + 10)} ${unit}, ${thumb ? `${b[d + 12]} × ${b[d + 13]} küçük resim` : 'küçük resim yok'}. Bileşenlerin YCbCr olduğunu da söyler.`,
+    );
+  }
+  if (s.id === 'Exif') return t('Exif metadata in a TIFF structure; a viewer takes the Orientation tag from it to rotate the image.', 'TIFF yapısında Exif meta verisi; görüntüleyici görüntüyü döndürmek için buradan Orientation etiketini alır.');
+  if (s.id === 'ICC_PROFILE') return t('an ICC colour profile, which the decoder hands to colour management. A profile over 64 KB is split across consecutive APP2 segments.', 'renk yönetimine verilen bir ICC renk profili. 64 KB’tan büyük profil ardışık APP2 segmentlerine bölünür.');
+  if (s.id === 'Adobe') return t('the Adobe segment; its last byte says whether the components are YCbCr, YCCK or plain RGB/CMYK.', 'Adobe segmenti; son byte’ı bileşenlerin YCbCr, YCCK ya da düz RGB/CMYK olduğunu söyler.');
+  if (s.id?.startsWith('http://ns.adobe.com/xap')) return t('XMP metadata as XML.', 'XML biçiminde XMP meta verisi.');
+  return t('application metadata.', 'uygulama meta verisi.');
+}
+
+/** The read-order tour: SOI, each segment in file order (runs of DQT, DHT or same-id APPn merged), every scan, EOI. */
+function tour(b: Uint8Array, B: Builder, segs: Seg[]) {
+  const { t } = B;
+  const r = reader(b, false);
+  let steps = 0;
+  let scans = 0;
+  let prog = false;
+  for (let i = 0; i < segs.length; ) {
+    const s = segs[i]!;
+    const at = hx(s.o);
+    const mk = markerName(s.m);
+    // a scan that ends at once (SOS straight before a marker) has no bytes to show
+    if (s.m === -1 && !s.n) {
+      i++;
+      continue;
+    }
+    if (s.m === 0xd8) {
+      B.step(s.o, 2, t(
+        'Check the first 2 bytes: FF D8, the start-of-image marker. From here the file is a chain of markers, each an FF and a code byte; all but a few are followed by a 2-byte big-endian length that counts itself.',
+        'İlk 2 byte’ı denetle: FF D8, görüntü başlangıcı işaretçisi. Buradan sonra dosya bir işaretçi zinciridir; her biri bir FF ve bir kod byte’ıdır, birkaçı dışında ardından kendini de sayan 2 byte’lık big-endian uzunluk gelir.',
+      ));
+      i++;
+      continue;
+    }
+    if (s.m === 0xd9) {
+      const tail = b.length - s.o - 2;
+      B.step(s.o, 2, tail
+        ? t(`FF D9 at ${at}, end of image: the decoder stops. What follows (${size(t, tail)}) is not part of the image; often an appended preview (MPF) or a motion-photo video.`, `${at} konumundaki FF D9, görüntü sonu: çözücü durur. Ardındaki ${size(t, tail)} görüntünün parçası değildir; çoğu zaman eklenmiş bir önizleme (MPF) ya da hareketli fotoğraf videosudur.`)
+        : t(`FF D9 at ${at}, end of image: the decoder stops. These are the last 2 bytes of the file.`, `${at} konumundaki FF D9, görüntü sonu: çözücü durur. Bunlar dosyanın son 2 byte’ıdır.`));
+      steps++;
+      i++;
+      continue;
+    }
+    // scan data is never cut from its SOS, so the summary always starts at a marker
+    if ((steps >= TOUR_SEGMENTS && s.m !== -1) || (s.m === 0xda && scans >= TOUR_SCANS)) {
+      let j = i;
+      while (j < segs.length && segs[j]!.m !== 0xd9) j++;
+      const rest = segs.slice(i, j).filter((x) => x.m >= 0);
+      const kinds = new Map<string, number>();
+      for (const x of rest) kinds.set(markerName(x.m), (kinds.get(markerName(x.m)) ?? 0) + 1);
+      const list = [...kinds].map(([k, n]) => `${n} ${k}`).join(', ');
+      const last = segs[j - 1]!;
+      const sos = kinds.get('SOS') ?? 0;
+      B.step(s.o, last.o + last.n - s.o, t(
+        `${rest.length === 1 ? 'The last segment' : `The other ${rest.length} segments`} (${list}) ${rest.length === 1 ? 'is' : 'are'} read the same way: marker, length, payload${sos ? ', and after each SOS the entropy-coded data up to the next marker' : ''}.${sos && prog ? ` Each of the ${sos} scans adds coefficients or bits to the same image, so a viewer can redraw it sharper after every scan.` : ''}`,
+        `Kalan ${rest.length} segment (${list}) aynı biçimde okunur: işaretçi, uzunluk, yük${sos ? '; her SOS’tan sonra da bir sonraki işaretçiye kadar entropi kodlu veri' : ''}.${sos && prog ? ` ${sos} taramanın her biri aynı görüntüye katsayı ya da bit ekler; görüntüleyici her taramadan sonra resmi daha net çizebilir.` : ''}`,
+      ));
+      steps++;
+      i = j;
+      continue;
+    }
+    // consecutive DQT, DHT or APPn segments with the same identifier are one step
+    let j = i + 1;
+    if (s.m === 0xdb || s.m === 0xc4 || (s.m >= 0xe0 && s.m <= 0xef)) while (j < segs.length && segs[j]!.m === s.m && segs[j]!.id === s.id) j++;
+    const g = segs.slice(i, j);
+    const n = g.at(-1)!.o + g.at(-1)!.n - s.o;
+    const d = s.o + 4;
+    const end = s.o + s.n;
+    let say: string;
+    if (s.m >= 0xe0 && s.m <= 0xef) {
+      const what = appSay(b, s, t);
+      const name = s.id ? ` “${s.id}”` : '';
+      say = g.length > 1
+        ? t(`${g.length} ${mk}${name} segments from ${at}, ${size(t, n)} in all: ${what} A decoder that does not use them skips each by its length.`, `${at} konumundan başlayan ${g.length} ${mk}${name} segmenti, toplam ${size(t, n)}: ${what} Bunları kullanmayan çözücü her birini uzunluğuna bakarak atlar.`)
+        : t(`${mk}${name} segment at ${at}, ${size(t, s.n)}: ${what} A decoder that does not use it skips it by its length.`, `${at} konumundaki ${mk}${name} segmenti, ${size(t, s.n)}: ${what} Onu kullanmayan çözücü uzunluğuna bakarak atlar.`);
+    } else if (s.m === 0xdb) {
+      const tabs: string[] = [];
+      for (const x of g) for (let q = x.o + 4, k = 0; k < MAX_TABLES && q < x.o + x.n; k++, q += b[q]! >> 4 ? 129 : 65) tabs.push(`${b[q]! & 15} (${b[q]! >> 4 ? 16 : 8} bit)`);
+      say = t(
+        `Read ${tabs.length === 1 ? 'the quantization table' : `${tabs.length} quantization tables`} from ${g.length > 1 ? `${g.length} DQT segments` : 'the DQT segment'} at ${at}: ${tabs.join(', ')}. ${tabs.length === 1 ? 'It holds' : 'Each holds'} 64 steps in zig-zag order; dequantizing multiplies every DCT coefficient by its step.`,
+        `${g.length > 1 ? `${at} konumundan başlayan ${g.length} DQT segmentinden` : `${at} konumundaki DQT segmentinden`} ${tabs.length} niceleme tablosu oku: ${tabs.join(', ')}. ${tabs.length === 1 ? 'Tablo' : 'Her biri'} zikzak sırasında 64 adım tutar; ters niceleme her DCT katsayısını kendi adımıyla çarpar.`,
+      );
+    } else if (s.m === 0xc4) {
+      const tabs: string[] = [];
+      for (const x of g)
+        for (let q = x.o + 4, k = 0; k < MAX_TABLES && q + 17 <= x.o + x.n; k++) {
+          let sum = 0;
+          for (let c = 1; c <= 16; c++) sum += b[q + c]!;
+          tabs.push(`${b[q]! >> 4 ? 'AC' : 'DC'} ${b[q]! & 15} (${sum})`);
+          q += 17 + sum;
+        }
+      say = t(
+        `Read ${tabs.length === 1 ? 'one Huffman table' : `${tabs.length} Huffman tables`} from ${g.length > 1 ? `${g.length} DHT segments` : 'the DHT segment'} at ${at}: ${tabs.join(', ')}, symbol counts in brackets. ${tabs.length === 1 ? 'It starts' : 'Each starts'} with 16 counts, how many codes are 1 to 16 bits long, then the symbols; the decoder builds the canonical codes from them.`,
+        `${g.length > 1 ? `${at} konumundan başlayan ${g.length} DHT segmentinden` : `${at} konumundaki DHT segmentinden`} ${tabs.length} Huffman tablosu oku: ${tabs.join(', ')}; parantez içinde sembol sayısı. ${tabs.length === 1 ? 'Tablo' : 'Her biri'} 1’den 16 bite kadar her uzunlukta kaç kod olduğunu veren 16 sayıyla başlar, ardından semboller gelir; çözücü kanonik kodları bunlardan kurar.`,
+      );
+    } else if (SOF[s.m] && d + 6 <= end) {
+      prog = s.m === 0xc2 || s.m === 0xc6 || s.m === 0xca || s.m === 0xce;
+      const h = r.u16(d + 1), w = r.u16(d + 3), nc = b[d + 5]!;
+      const comps: string[] = [];
+      let hm = 1, vm = 1;
+      for (let k = 0, q = d + 6; k < nc && q + 3 <= end; k++, q += 3) {
+        hm = Math.max(hm, b[q + 1]! >> 4);
+        vm = Math.max(vm, b[q + 1]! & 15);
+        comps.push(`${b[q]}: ${b[q + 1]! >> 4}×${b[q + 1]! & 15}, ${t('table', 'tablo')} ${b[q + 2]}`);
+      }
+      const mw = nc > 1 ? 8 * hm : 8, mh = nc > 1 ? 8 * vm : 8;
+      const grid = h ? `${Math.ceil(w / mw)} × ${Math.ceil(h / mh)}` : '?';
+      say = t(
+        `Read the frame header ${mk} (${SOF[s.m]![0]}) at ${at}: ${w} × ${h} pixels${h ? '' : ' (height 0: a DNL segment gives it later)'}, ${b[d]}-bit samples, ${nc} component${nc === 1 ? '' : 's'}: ${comps.join('; ')} (id: sampling H×V, quantization table). ${nc > 1 ? 'The largest sampling factors make' : 'A single component makes'} each MCU ${mw} × ${mh} pixels, so the image is a grid of ${grid} MCUs.`,
+        `${at} konumundaki ${mk} çerçeve başlığını oku, ${SOF[s.m]![1]}: ${w} × ${h} piksel${h ? '' : ' (yükseklik 0: sonradan bir DNL segmenti verir)'}, ${b[d]} bit örnek, ${nc} bileşen: ${comps.join('; ')} (no: örnekleme Y×D, niceleme tablosu). ${nc > 1 ? 'En büyük örnekleme katsayıları' : 'Tek bileşen'} her MCU’yu ${mw} × ${mh} piksel yapar; görüntü ${grid} MCU’dur.`,
+      );
+    } else if (s.m === 0xdd && d + 2 <= end) {
+      const ri = r.u16(d);
+      say = ri
+        ? t(`Restart interval at ${at}: ${ri} MCU${ri === 1 ? '' : 's'}. The encoder put an RST marker (FF D0 to FF D7, in turn) after every ${ri === 1 ? 'MCU' : `${ri} MCUs`} but the last; at each one the decoder resets the DC predictions and starts on a fresh byte, so damage cannot spread past it.`, `${at} konumundaki yeniden başlatma aralığı: ${ri} MCU. Kodlayıcı ${ri === 1 ? 'her MCU’dan' : `her ${ri} MCU’dan`} sonra, sonuncusu hariç, sırayla bir RST işaretçisi (FF D0–FF D7) koydu; her birinde çözücü DC tahminlerini sıfırlar ve yeni bir byte’tan başlar, böylece bir bozulma onun ötesine yayılmaz.`)
+        : t(`Restart interval at ${at}: 0, so restart markers are off.`, `${at} konumundaki yeniden başlatma aralığı: 0; yeniden başlatma işaretçileri kapalı.`);
+    } else if (s.m === 0xda && d < end) {
+      scans++;
+      const ns = b[d]!;
+      const cs: string[] = [];
+      let q = d + 1;
+      for (let k = 0; k < ns && q + 2 <= end; k++, q += 2) cs.push(`${b[q]} (DC ${b[q + 1]! >> 4}, AC ${b[q + 1]! & 15})`);
+      const ss = b[q] ?? 0, se = b[q + 1] ?? 63, ah = (b[q + 2] ?? 0) >> 4, al = (b[q + 2] ?? 0) & 15;
+      const full = ss === 0 && se === 63 && !ah && !al;
+      const band = full
+        ? t('all 64 coefficients of every block in this one pass', 'her bloğun 64 katsayısının hepsi bu tek geçişte')
+        : t(`${ss === se ? `coefficient ${ss} only` : `coefficients ${ss} to ${se}`}${ss ? '' : ' (DC)'}, ${ah ? `a refinement pass adding bit ${al}` : al ? `a first pass with the low ${al} bit${al === 1 ? '' : 's'} left for later` : 'a first pass at full precision'}`, `${ss === se ? `yalnızca ${ss}. katsayı` : `${ss}–${se} arası katsayılar`}${ss ? '' : ' (DC)'}, ${ah ? `${al}. biti ekleyen bir iyileştirme geçişi` : al ? `alttaki ${al} biti sonraya bırakan ilk geçiş` : 'tam hassasiyetli ilk geçiş'}`);
+      say = t(
+        `Start of scan${prog || scans > 1 ? ` ${scans}` : ''} (SOS) at ${at}: ${ns} component${ns === 1 ? '' : 's'}, ${cs.join(', ')} with the Huffman tables each uses; ${band}.`,
+        `${at} konumunda ${prog || scans > 1 ? `${scans}. ` : ''}tarama başlangıcı (SOS): ${ns} bileşen, ${cs.join(', ')} ve her birinin kullandığı Huffman tabloları; ${band}.`,
+      );
+    } else if (s.m === -1) {
+      const e = s.o + s.n;
+      const next = e + 1 < b.length ? `FF ${H2[b[e + 1]!]} (${markerName(b[e + 1]!)}) at ${hx(e)}` : '';
+      const nextTr = e + 1 < b.length ? `${hx(e)} konumundaki FF ${H2[b[e + 1]!]} (${markerName(b[e + 1]!)})` : '';
+      const extra = s.rst ? t(` On the way it steps over ${s.rst} RST marker${s.rst === 1 ? '' : 's'}.`, ` Yol üzerinde ${s.rst} RST işaretçisinin üzerinden geçer.`) : '';
+      say = scans <= 1
+        ? t(
+            `Read the entropy-coded data from ${at}. It has no length field, so the reader scans for an FF followed by a byte that is neither 00 nor D0–D7: ${next ? `${next} is the next marker` : 'none comes before the end of the file'}, so the data is ${size(t, s.n)}. An FF inside the data is written FF 00 (byte stuffing) and the decoder drops the 00: ${s.stuff ? `this scan has ${s.stuff} such pair${s.stuff === 1 ? '' : 's'}` : 'this scan has none'}.${extra}`,
+            `${at} konumundan entropi kodlu veriyi oku. Uzunluk alanı yoktur; okuyucu ardından 00 ya da D0–D7 gelmeyen bir FF arar: ${nextTr ? `sonraki işaretçi ${nextTr}` : 'dosya sonuna kadar yoktur'}, yani veri ${size(t, s.n)}. Veri içindeki FF, FF 00 olarak yazılır (byte doldurma) ve çözücü 00’ı atar: ${s.stuff ? `bu taramada böyle ${s.stuff} çift var` : 'bu taramada hiç yok'}.${extra}`,
+          )
+        : t(`Entropy-coded data of scan ${scans} from ${at}: ${size(t, s.n)}, ${next ? `up to ${next}` : 'to the end of the file'}, found the same way${s.stuff ? `, with ${s.stuff} stuffed FF 00` : ''}.${extra}`, `${at} konumundan ${scans}. taramanın entropi kodlu verisi: ${size(t, s.n)}, ${nextTr ? `${nextTr} işaretçisine kadar` : 'dosya sonuna kadar'}, aynı yolla bulunur${s.stuff ? `; ${s.stuff} doldurulmuş FF 00 içerir` : ''}.${extra}`);
+    } else if (s.m === 0xfe) {
+      const txt = r.str(d, Math.min(Math.max(end - d, 0), 60));
+      say = t(`COM segment at ${at}: a comment of ${size(t, Math.max(end - d, 0))}, “${txt}”. Decoders skip it by its length.`, `${at} konumundaki COM segmenti: ${size(t, Math.max(end - d, 0))} yorum, “${txt}”. Çözücüler uzunluğuna bakarak atlar.`);
+    } else say = t(`${mk} at ${at}, ${size(t, s.n)}. ${markerDesc(s.m, t)}`, `${at} konumundaki ${mk}, ${size(t, s.n)}. ${markerDesc(s.m, t)}`);
+    B.step(s.o, n, say);
+    steps++;
+    i = j;
+  }
+}
+
 export function jpeg(b: Uint8Array, B: Builder) {
   const { t } = B;
   const r = reader(b, false);
@@ -156,6 +325,7 @@ export function jpeg(b: Uint8Array, B: Builder) {
   if (len < 2 || b[0] !== 0xff || b[1] !== 0xd8) return;
   let p = 0;
   let eoi = false;
+  const segs: Seg[] = [];
   // shortcut: stray non-0xFF bytes between segments end the walk and stay unmapped, resync to the next marker like libjpeg if real files need it
   for (let seg = 0; seg < MAX_SEGMENTS && p + 2 <= len && b[p] === 0xff; seg++) {
     let f = p;
@@ -171,6 +341,7 @@ export function jpeg(b: Uint8Array, B: Builder) {
     if (m === 0x01 || (m >= 0xd0 && m <= 0xd9)) {
       B.group(t(`${mk} marker`, `${mk} işaretçisi`));
       marker();
+      segs.push({ m, o: p, n: 2 });
       p += 2;
       if (m === 0xd9) {
         eoi = true;
@@ -190,6 +361,7 @@ export function jpeg(b: Uint8Array, B: Builder) {
     }
     B.group(t(`${mk} segment`, `${mk} segmenti`) + (id ? ' · ' + id : ''));
     marker();
+    segs.push({ m, o: p, n: z - p, id });
     if (d > len) break;
     B.add(p + 2, 2, 'len', t('Segment length', 'Segment uzunluğu'), by(L), t('Length of the segment including these 2 bytes, excluding the marker.', 'Bu 2 byte dahil, işaretçi hariç segment uzunluğu.'));
     if (L < 2) break;
@@ -287,6 +459,7 @@ export function jpeg(b: Uint8Array, B: Builder) {
     if (m === 0xda && p < len) {
       let q = p;
       let rst = 0;
+      let stuff = 0;
       for (let i = 0; i < MAX_SCAN_STEPS; i++) {
         q = b.indexOf(0xff, q);
         if (q < 0 || q + 1 >= len) {
@@ -296,6 +469,7 @@ export function jpeg(b: Uint8Array, B: Builder) {
         const n = b[q + 1]!;
         if (n !== 0 && (n < 0xd0 || n > 0xd7)) break;
         if (n) rst++;
+        else stuff++;
         q += 2;
       }
       B.group(t('Scan data', 'Tarama verisi'));
@@ -303,9 +477,11 @@ export function jpeg(b: Uint8Array, B: Builder) {
         'Huffman-coded DCT coefficients. A literal 0xFF is stuffed as FF 00; RST markers may sit inside.',
         'Huffman kodlu DCT katsayıları. Veri içindeki 0xFF, FF 00 olarak yazılır; arada RST işaretçileri bulunabilir.',
       ));
+      segs.push({ m: -1, o: p, n: q - p, rst, stuff });
       p = q;
     }
   }
+  tour(b, B, segs);
   // out of bytes before EOI (a segment or the scan reaches the end); stray bytes mid-file are not truncation
   if (!eoi && p + 4 > len) B.short(Math.min(p, len));
   if (eoi && p < len) {

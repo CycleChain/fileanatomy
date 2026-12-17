@@ -1,7 +1,7 @@
 import { by, hx, reader } from '../core/bytes';
 import type { Int, Reader } from '../core/bytes';
 import type { T } from '../core/i18n';
-import { seq } from '../core/model';
+import { seq, size } from '../core/model';
 import type { Bit, Builder, Spec, Trait } from '../core/model';
 import { find, goBuildInfo, markers, rustLibrary, toolchain } from './toolchain';
 
@@ -58,6 +58,8 @@ const secBits = (t: T): Bit[] => [
 
 const MAX_PROGRAM_HEADERS = 256;
 const MAX_SECTIONS = 512;
+/** LOAD, INTERP and DYNAMIC entries the read-order tour describes; the rest are read the same way. */
+const TOUR_SEGS = 4;
 
 export function elf(b: Uint8Array, B: Builder) {
   const { t } = B;
@@ -98,7 +100,7 @@ export function elf(b: Uint8Array, B: Builder) {
   const phoff = Number(h.phoff);
   const pe = Number(h.phentsize);
   const phnum = Math.min(Number(h.phnum), MAX_PROGRAM_HEADERS);
-  const segs: { q: number; type: number; o: number; fs: number; ms: number; al: number }[] = [];
+  const segs: { q: number; type: number; f: number; o: number; va: number; fs: number; ms: number; al: number }[] = [];
   for (let i = 0; i < phnum && pe; i++) {
     const q = phoff + i * pe;
     if (q + pe > b.length) break;
@@ -118,13 +120,14 @@ export function elf(b: Uint8Array, B: Builder) {
     const head = seq(r, B, q, c64 ? [typeField, perms] : [typeField, ...rest, perms]);
     if ('f' in head) B.bits(segBits(t), b[5] !== 2);
     const v = { ...head, ...seq(r, B, head._end, c64 ? [...rest, align] : [align]) };
-    segs.push({ q, type, o: Number(v.o ?? 0), fs: Number(v.fs ?? 0), ms: Number(v.ms ?? 0), al: Number(v.al ?? 0) });
+    segs.push({ q, type, f: Number(v.f ?? 0), o: Number(v.o ?? 0), va: Number(v.va ?? 0), fs: Number(v.fs ?? 0), ms: Number(v.ms ?? 0), al: Number(v.al ?? 0) });
   }
 
   const shoff = Number(h.shoff);
   const se = Number(h.shentsize);
   const shnum = Math.min(Number(h.shnum), MAX_SECTIONS);
   const sections: { o: number; n: number; name: string; type: number; al: number }[] = [];
+  const shdrs: { q: number; name: string; type: number; o: number; sz: number; es: number; lk: number }[] = [];
   if (shoff && se) {
     const at = (i: number) => shoff + i * se;
     let strtab = 0;
@@ -158,10 +161,12 @@ export function elf(b: Uint8Array, B: Builder) {
         ['es', A, 'len', 'sh_entsize', by],
       ]) };
       const type = Number(v.t);
+      shdrs.push({ q, name: n, type, o: Number(v.o ?? 0), sz: Number(v.sz ?? 0), es: Number(v.es ?? 0), lk: Number(v.lk ?? 0) });
       if (type !== 8 && type !== 0 && Number(v.sz) > 0) sections.push({ o: Number(v.o), n: Number(v.sz), name: n || '#' + i, type, al: Number(v.al) });
     }
   }
   if (Math.max(...tables, ...sections.map((x) => x.o + x.n)) > b.length) B.short(b.length);
+  if (h._end - 16 >= (c64 ? 48 : 36)) tour(b, B, h, c64, segs, shdrs);
 
   // one finding per kind and name, from the most telling place first
   const seen = new Set<string>();
@@ -277,6 +282,117 @@ export function elf(b: Uint8Array, B: Builder) {
     // static binary with a 32 KB buffer) starts past the headers, so only a segment at offset 0 counts
     const g = segs.find((x) => x.type === 1 && x.o === 0 && x.ms > 0x4000 && x.ms > 4 * x.fs);
     if (g) trait({ kind: 'packer', name: t('Packed (likely)', 'Paketlenmiş (olası)'), o: g.q, n: pe, why: t(`Heuristic: there are no section headers and this LOAD segment reserves ${g.ms} byte of memory for ${g.fs} byte of file data, the shape of a stub that unpacks code at run time. Likely, not proven.`, `Sezgisel: bölüm başlığı yok ve bu LOAD segmenti ${g.fs} byte dosya verisi için ${g.ms} byte bellek ayırıyor; kodu çalışma anında açan bir yükleyicinin biçimi. Olası, kanıtlanmış değil.`) });
+  }
+}
+
+type Seg = { q: number; type: number; f: number; o: number; va: number; fs: number; ms: number };
+type Shdr = { q: number; name: string; type: number; o: number; sz: number; es: number; lk: number };
+
+/** The read-order tour: e_ident, the header, the program headers a loader maps, the entry point, then the section view readelf adds. */
+function tour(b: Uint8Array, B: Builder, h: Record<string, Int>, c64: boolean, segs: Seg[], shdrs: Shdr[]) {
+  const { t } = B;
+  const A = c64 ? 8 : 4;
+  const [phoff, phnum, pe, shoff, shnum, se, sx] = ['phoff', 'phnum', 'phentsize', 'shoff', 'shnum', 'shentsize', 'shstrndx'].map((k) => Number(h[k] ?? 0)) as number[];
+  const entry = Number(h.entry ?? 0);
+  const le = b[5] !== 2;
+  const ty = Number(h.type);
+  B.step(0, 4, t('Check the magic 7F 45 4C 46 (0x7F, then “ELF”) at offset 0: this is an ELF file.', '0. ofsetteki 7F 45 4C 46 imzasını (0x7F, ardından “ELF”) denetle: bu bir ELF dosyası.'));
+  B.step(4, 2, t(
+    `Read EI_CLASS ${b[4]} (${c64 ? '64' : '32'}-bit: addresses and offsets are ${A} bytes) and EI_DATA ${b[5]} (${le ? 'little' : 'big'}-endian). Only now does the reader know how to read every field that follows.`,
+    `EI_CLASS ${b[4]} (${c64 ? '64' : '32'} bit: adres ve ofsetler ${A} byte) ve EI_DATA ${b[5]} (${le ? 'little' : 'big'}-endian) değerlerini oku. Okuyucu ardından gelen her alanı nasıl okuyacağını ancak şimdi bilir.`,
+  ));
+  const hn = (c64 ? 64 : 52) - 16;
+  const kind = et(t)[ty] ?? String(ty);
+  const mach = EM[Number(h.mach)] ?? String(h.mach);
+  const ent = entry ? t(`entry ${hx(entry)}`, `giriş ${hx(entry)}`) : t('no entry point', 'giriş noktası yok');
+  const ph = phnum ? t(`program headers at ${hx(phoff)} (${phnum} × ${size(t, pe)})`, `program başlıkları ${hx(phoff)} konumunda (${phnum} × ${size(t, pe)})`) : t('no program headers', 'program başlığı yok');
+  const sh = shoff ? t(`section headers at ${hx(shoff)} (${shnum} × ${size(t, se)}), names in section ${sx}`, `bölüm başlıkları ${hx(shoff)} konumunda (${shnum} × ${size(t, se)}), adlar ${sx}. bölümde`) : t('no section headers', 'bölüm başlığı yok');
+  B.step(16, hn, t(
+    `Read the rest of the ${hn + 16}-byte ELF header: type ${kind}, machine ${mach}, ${ent}; ${ph}; ${sh}.`,
+    `${hn + 16} byte’lık ELF başlığının kalanını oku: tür ${kind}, makine ${mach}, ${ent}; ${ph}; ${sh}.`,
+  ));
+
+  if (segs.length) {
+    const types = segs.slice(0, 8).map((g) => PT[g.type] ?? hx(g.type)).join(', ') + (segs.length > 8 ? ', …' : '');
+    B.step(phoff, segs.length * pe, t(
+      `Jump to e_phoff ${hx(phoff)}: the program header table, ${segs.length} × ${size(t, pe)} (${types}). This is all a loader reads to run the file; sections play no part.`,
+      `e_phoff’taki ${hx(phoff)} konumuna atla: program başlık tablosu, ${segs.length} × ${size(t, pe)} (${types}). Yükleyicinin dosyayı çalıştırmak için okuduğu yalnızca budur; bölümlerin rolü yoktur.`,
+    ));
+    const key = segs.filter((g) => g.type === 1 || g.type === 2 || g.type === 3);
+    // a single leftover entry is told in full rather than as "the other 1"
+    const cap = key.length > TOUR_SEGS + 1 ? TOUR_SEGS : key.length;
+    for (const [k, g] of key.entries()) {
+      if (k >= cap) break;
+      const i = segs.indexOf(g);
+      if (g.type === 1) {
+        const bss = g.ms > g.fs ? t(` The last ${size(t, g.ms - g.fs)} of memory are zero-filled (.bss).`, ` Belleğin son ${(g.ms - g.fs).toLocaleString('tr')} byte’ı sıfırla doldurulur (.bss).`) : '';
+        B.step(g.q, pe, t(
+          `Program header ${i}, PT_LOAD ${rwx(g.f)}: map ${size(t, g.fs)} from file offset ${hx(g.o)} to address ${hx(g.va)}, ${size(t, g.ms)} in memory.${bss}`,
+          `Program başlığı ${i}, PT_LOAD ${rwx(g.f)}: ${hx(g.o)} dosya ofsetinden ${size(t, g.fs)} veriyi ${hx(g.va)} adresine eşle; bellekte ${size(t, g.ms)}.${bss}`,
+        ));
+      } else if (g.type === 3) {
+        const path = g.o < b.length ? reader(b, le).str(g.o, Math.min(g.fs, 256, b.length - g.o)).replace(/\0+$/, '') : '?';
+        B.step(g.q, pe, t(
+          `Program header ${i}, PT_INTERP: the dynamic linker’s path sits at file offset ${hx(g.o)}: ${path}. The kernel loads that program too and hands it control first.`,
+          `Program başlığı ${i}, PT_INTERP: dinamik bağlayıcının yolu ${hx(g.o)} dosya ofsetinde: ${path}. Çekirdek o programı da yükler ve denetimi önce ona verir.`,
+        ));
+      } else B.step(g.q, pe, t(
+        `Program header ${i}, PT_DYNAMIC: the dynamic linker reads its table of tags (needed libraries, symbol and relocation tables) at file offset ${hx(g.o)}, ${size(t, g.fs)}, address ${hx(g.va)}.`,
+        `Program başlığı ${i}, PT_DYNAMIC: dinamik bağlayıcı etiket tablosunu (gereken kütüphaneler, sembol ve yer değiştirme tabloları) ${hx(g.o)} dosya ofsetinde okur: ${size(t, g.fs)}, adres ${hx(g.va)}.`,
+      ));
+    }
+    if (key.length > cap) {
+      const rest = key.slice(cap);
+      const last = rest.at(-1)!;
+      B.step(rest[0]!.q, last.q + pe - rest[0]!.q, t(`The other ${rest.length} LOAD, INTERP and DYNAMIC entries are read the same way.`, `Kalan ${rest.length} LOAD, INTERP ve DYNAMIC kaydı da aynı şekilde okunur.`));
+    }
+    const home = entry ? segs.find((g) => g.type === 1 && entry >= g.va && entry - g.va < g.fs) : undefined;
+    if (home) {
+      const eo = entry - home.va + home.o;
+      // up to 16 bytes of code, never past the segment's file bytes
+      B.step(eo, Math.min(16, home.o + home.fs - eo, b.length - eo), t(
+        `With the segments mapped, the loader jumps to the entry point ${hx(entry)}. It falls in LOAD #${segs.indexOf(home)} (p_vaddr ${hx(home.va)}, p_offset ${hx(home.o)}), so the first instruction is at file offset ${hx(entry)} − ${hx(home.va)} + ${hx(home.o)} = ${hx(eo)}.`,
+        `Segmentler eşlenince yükleyici ${hx(entry)} giriş noktasına atlar. Bu adres LOAD #${segs.indexOf(home)} içine düşer (p_vaddr ${hx(home.va)}, p_offset ${hx(home.o)}); ilk komut ${hx(entry)} − ${hx(home.va)} + ${hx(home.o)} = ${hx(eo)} dosya ofsetindedir.`,
+      ));
+    }
+  }
+
+  if (!shoff || !se || !shdrs.length) {
+    B.step(c64 ? 40 : 32, A, t(
+      `e_shoff is ${hx(shoff)}${shoff >= b.length ? ', past what the file holds' : ''}: there is no section header table, so tools see only the segments and the walk ends here.`,
+      `e_shoff ${hx(shoff)}${shoff >= b.length ? ', dosyanın sonundan ötede' : ''}: bölüm başlık tablosu yok, araçlar yalnızca segmentleri görür ve okuma burada biter.`,
+    ));
+    return;
+  }
+  B.step(shoff, shdrs.length * se, segs.length ? t(
+    `A loader stops there, but readelf, linkers and debuggers jump on to e_shoff ${hx(shoff)}: ${shdrs.length} section headers of ${size(t, se)}.`,
+    `Yükleyici orada durur, ama readelf, bağlayıcılar ve hata ayıklayıcılar e_shoff’taki ${hx(shoff)} konumuna geçer: ${se} byte’lık ${shdrs.length} bölüm başlığı.`,
+  ) : t(
+    `With nothing for a loader to map, a linker or readelf goes straight to e_shoff ${hx(shoff)}: ${shdrs.length} section headers of ${size(t, se)}.`,
+    `Yükleyicinin eşleyeceği bir şey yok; bağlayıcı ya da readelf doğrudan e_shoff’taki ${hx(shoff)} konumuna gider: ${se} byte’lık ${shdrs.length} bölüm başlığı.`,
+  ));
+  // SHN_UNDEF (0) means the sections have no names
+  const str = sx ? shdrs[sx] : undefined;
+  if (str) {
+    B.step(str.q, se, t(
+      `e_shstrndx is ${sx}: section header ${sx}, at ${hx(str.q)}, describes the string table of section names, at file offset ${hx(str.o)}.`,
+      `e_shstrndx değeri ${sx}: ${hx(str.q)} konumundaki ${sx}. bölüm başlığı, bölüm adlarının string tablosunu tanımlar; tablo ${hx(str.o)} dosya ofsetinde.`,
+    ));
+    const names = shdrs.map((x) => x.name).filter(Boolean);
+    const list = names.slice(0, 8).join(', ') + (names.length > 8 ? ', …' : '');
+    if (str.sz && str.o < b.length) B.step(str.o, str.sz, t(
+      `Read the ${size(t, str.sz)} of ${str.name || '.shstrtab'}: each sh_name is an offset into it, which gives the sections their names (${list}).`,
+      `${str.name || '.shstrtab'} içindeki ${size(t, str.sz)} veriyi oku: her sh_name bunun içinde bir ofsettir ve bölümlere adlarını verir (${list}).`,
+    ));
+  }
+  const sym = shdrs.find((x) => x.type === 2) ?? shdrs.find((x) => x.type === 11);
+  if (sym && sym.sz && sym.o < b.length) {
+    const n = sym.es ? Math.floor(sym.sz / sym.es) : 0;
+    const link = shdrs[sym.lk]?.name || '#' + sym.lk;
+    B.step(sym.o, sym.sz, t(
+      `Last, the symbol table ${sym.name || SHT[sym.type]} at ${hx(sym.o)}: ${n} symbols of ${size(t, sym.es)}, their names in section ${sym.lk} (${link}). ${sym.type === 2 ? 'The file was not stripped.' : 'Only the dynamic symbols remain: the file was stripped.'}`,
+      `Son olarak ${hx(sym.o)} konumundaki ${sym.name || SHT[sym.type]} sembol tablosu: ${sym.es} byte’lık ${n} sembol; adları ${sym.lk}. bölümde (${link}). ${sym.type === 2 ? 'Dosya ayıklanmamış (strip edilmemiş).' : 'Yalnızca dinamik semboller kalmış: dosya ayıklanmış (strip).'}`,
+    ));
   }
 }
 

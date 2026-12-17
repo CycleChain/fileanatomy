@@ -612,10 +612,19 @@ export function hoverBytes(o: number, n: number) {
 
 /** Shows the bytes of a read-order step and marks it as the step being looked at. */
 function tourGo(step: HTMLElement) {
-  evidence(Number(step.dataset.to), Number(step.dataset.tn), false);
+  const o = Number(step.dataset.to);
+  const n = Number(step.dataset.tn);
+  evidence(o, n, false);
   $('tour').querySelector('[aria-current]')?.removeAttribute('aria-current');
+  $('tour').querySelector('.tsx')?.remove();
   step.setAttribute('aria-current', 'step');
+  // the step's own bytes, so they stay in sight where the hex view is off screen (narrow layouts)
+  const shown = [...S!.b.subarray(o, o + Math.min(n, TOUR_BYTES))].map((v) => H2[v]).join(' ');
+  step.querySelector('.tsb')!.insertAdjacentHTML('beforeend', `<span class=tsx>${shown}${n > TOUR_BYTES ? ' …' : ''}</span>`);
 }
+
+/** Bytes a selected read-order step shows under its text. */
+const TOUR_BYTES = 24;
 
 /** ↑ and ↓ (Home, End) move between the steps of the read-order tour and show each one's bytes. */
 export function tourKeys({ event, target }: Context) {

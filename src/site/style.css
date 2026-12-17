@@ -365,7 +365,7 @@ body:has(.ask){padding-bottom:132px}
 .tf{display:flex;justify-content:space-between;gap:12px;width:100%;padding:3px 6px;font:inherit;color:var(--ink);text-align:left;background:none;border:0;border-radius:6px;cursor:pointer}
 .tf .mu{flex:none}
 .tnote{padding:8px 12px;margin:0}
-.pxbox{position:relative;width:min(100% - 24px,calc(var(--ar) * 46vh));aspect-ratio:var(--ar);margin:0 auto;cursor:crosshair;background:repeating-conic-gradient(var(--ln) 0 25%,transparent 0 50%) 0 0/12px 12px;border:1px solid var(--ln);touch-action:none}
+.pxbox{position:relative;width:min(100% - 24px,calc(var(--ar) * 46vh));aspect-ratio:var(--ar);margin:0 auto;cursor:crosshair;background:repeating-conic-gradient(var(--ln) 0 25%,transparent 0 50%) 0 0/12px 12px;border:1px solid var(--ln)}
 .pxbox:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .pxbox canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
 .pxc{position:absolute;pointer-events:none;min-width:3px;min-height:3px;box-sizing:border-box;border-radius:1px}
@@ -382,6 +382,7 @@ body:has(.ask){padding-bottom:132px}
 .tsb{display:grid;gap:3px;min-width:0}
 .tss{font-size:14px;line-height:1.5}
 .tso{font:12px 'Geist Mono',ui-monospace,monospace;color:var(--mu)}
+.tsx{font:12px/1.5 'Geist Mono',ui-monospace,monospace;color:var(--ink);overflow-wrap:anywhere;margin-top:2px}
 .tree summary{display:flex;align-items:center;gap:6px}
 .tree summary .mu{margin-left:auto;font-size:12px}
 .tf{align-items:center}

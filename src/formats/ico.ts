@@ -1,6 +1,8 @@
 import { at, by, hx, reader } from '../core/bytes';
 import { seq } from '../core/model';
 import type { Builder } from '../core/model';
+import { BGR, BGRA, RGB555 } from '../core/raster';
+import type { Raster } from '../core/raster';
 import { dib, stride } from './bmp';
 import { png } from './png';
 
@@ -54,6 +56,8 @@ export function ico(b: Uint8Array, B: Builder) {
 
   const dirEnd = 6 + n * 16;
   const seen = new Set<number>();
+  // the Pixels tab shows one image: the largest uncompressed DIB, the first of equal sizes
+  let pick: Raster | null = null;
   for (const [i, off, size] of images) {
     if (off < dirEnd || off >= b.length || seen.has(off)) continue;
     seen.add(off);
@@ -74,6 +78,15 @@ export function ico(b: Uint8Array, B: Builder) {
     let q = d.end;
     if (q >= end) continue;
     const xor = stride(d.w, d.bpp) * d.h;
+    // an entry size that stops inside the XOR bitmap would put other bytes in the picture; a cut file only loses pixels
+    const whole = q + xor <= end || end === b.length;
+    if (whole && d.comp === 0 && [1, 2, 4, 8, 16, 24, 32].includes(d.bpp) && (d.bpp > 8 || d.pal) && (!pick || d.w * d.h > pick.w * pick.h)) {
+      let alpha = false;
+      for (let i = q + 3; d.bpp === 32 && !alpha && i < Math.min(q + xor, end); i += 4) alpha = b[i] !== 0;
+      // Windows reads the 4th byte as alpha unless every one is 0, then only the AND mask (not drawn here) gives transparency
+      const m = d.bpp === 32 ? (alpha ? BGRA : BGR) : d.bpp === 16 ? RGB555 : BGR;
+      pick = { w: d.w, h: d.h, o: q, stride: stride(d.w, d.bpp), bpp: d.bpp, top: d.top, ...(d.bpp > 8 ? { enc: 'masks', m } : { enc: 'pal', pal: { ...d.pal!, m: BGR } }) };
+    }
     B.group(prefix + t('Pixels', 'Pikseller'));
     q = B.add(q, Math.min(xor, end - q), 'dat', t('XOR (colour) bitmap', 'XOR (renk) bit eşlemi'), by(xor), t('Colour pixels, bottom row first, rows padded to 4 bytes. 32-bit icons carry alpha here.', 'Renk pikselleri; en alttaki satır önce gelir, satırlar 4 byte’a doldurulur. 32 bit simgeler alfayı burada taşır.'));
     if (q < end) {
@@ -82,4 +95,5 @@ export function ico(b: Uint8Array, B: Builder) {
     }
     if (q < end) B.add(q, end - q, 'dat', t('Extra image bytes', 'Fazla görüntü byte’ı'), by(end - q));
   }
+  if (pick) B.raster?.(pick);
 }

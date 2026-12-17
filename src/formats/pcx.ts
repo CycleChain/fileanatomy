@@ -2,12 +2,15 @@ import { by, hx, reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import type { Builder } from '../core/model';
 import { seq } from '../core/model';
+import type { Masks } from '../core/raster';
 
 /** Scan lines mapped one by one; the rest of the image data is one field. */
 const MAX_LINES = 2_000;
 const HDR = 128;
 /** 0x0C marker plus 256 RGB triplets at the end of an 8-bit file. */
 const VGA = 769;
+/** Palette entries are stored R, G, B, so red is the low byte of the little-endian triplet. */
+const RGB: Masks = [0xff, 0xff00, 0xff0000, 0];
 
 const versionName = (t: T, x: number) =>
   ({
@@ -70,6 +73,11 @@ export function pcx(b: Uint8Array, B: Builder) {
   const vga = bpp === 8 && planes === 1 && b.length >= HDR + VGA && b[b.length - VGA] === 0x0c;
   const limit = vga ? b.length - VGA : b.length;
   const rle = h.enc === 1;
+  const width = Number(h.x1) - Number(h.x0) + 1;
+  // RLE rows and planar layouts (several planes per row) are not a Raster; 1-bit uses black and white in readers, not the often blank header palette
+  // versions 0 and 3 store no header palette (readers use a built-in EGA one), so the bytes at 16 are not the colours
+  if (h.enc === 0 && planes === 1 && ((bpp === 8 && vga) || (bpp === 4 && h.ver !== 0 && h.ver !== 3)) && HDR + height * bpl <= limit)
+    B.raster?.({ w: width, h: height, o: HDR, stride: bpl, bpp, top: true, enc: 'pal', pal: vga ? { o: limit + 1, es: 3, n: 256, m: RGB } : { o: 16, es: 3, n: 16, m: RGB } });
 
   let p = HDR;
   let line = 0;

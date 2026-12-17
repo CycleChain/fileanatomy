@@ -64,14 +64,14 @@ describe('read-order tour', () => {
   });
 
   test('formats without a tour show no tab; a format page with one renders its steps', async () => {
-    expect(parse(load('samples/gif/sample.gif'), 'en').tour).toBeUndefined();
+    expect(parse(load('samples/bmp/sample.bmp'), 'en').tour).toBeUndefined();
     const m = parse(load('samples/png/sample.png'), 'en');
     const h = tourPanel(m, 'en');
     expect(h.match(/data-si=/g)!.length).toBe(m.tour!.length);
     const page = await formatPage('en', FORMATS.find((f) => f.key === 'png')!, load('samples/png/sample.png'));
     expect(page).toMatch(/id="tab-tour"[^>]*>Read order/);
     expect(page).not.toMatch(/id="tab-tour"[^>]*hidden/);
-    const gif = await formatPage('en', FORMATS.find((f) => f.key === 'gif')!, load('samples/gif/sample.gif'));
-    expect(gif).toMatch(/id="tab-tour"[^>]*hidden/);
+    const bmp = await formatPage('en', FORMATS.find((f) => f.key === 'bmp')!, load('samples/bmp/sample.bmp'));
+    expect(bmp).toMatch(/id="tab-tour"[^>]*hidden/);
   });
 });

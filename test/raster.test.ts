@@ -71,7 +71,8 @@ describe('pixels and their bytes', () => {
     expect(parse(load('samples/bmp/presets/rle8.bmp')).raster).toBeUndefined();
     expect(parse(load('samples/tga/sample.tga')).raster).toBeUndefined();
     expect(parse(load('samples/tga/presets/rle.tga')).raster).toBeUndefined();
-    expect(parse(load('samples/ico/sample.ico')).raster).toBeUndefined();
+    // a PNG-compressed icon has no plain pixel rows
+    expect(parse(load('samples/ico/presets/png-icon.ico')).raster).toBeUndefined();
   });
 
   test('a file cut inside the pixels keeps its raster; missing pixels have no colour', () => {
