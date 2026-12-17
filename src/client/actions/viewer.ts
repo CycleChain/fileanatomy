@@ -892,7 +892,11 @@ export async function pick({ event, target }: Context) {
   const step = t.closest<HTMLElement>('#tour [data-si]');
   if (step) return tourGo(step);
   const ev = t.closest<HTMLElement>('#traits [data-to]');
-  if (ev) return evidence(Number(ev.dataset.to), Number(ev.dataset.tn));
+  if (ev) {
+    $('traits').querySelector('[aria-current]')?.removeAttribute('aria-current');
+    ev.setAttribute('aria-current', 'true');
+    return evidence(Number(ev.dataset.to), Number(ev.dataset.tn));
+  }
   const emb = t.closest<HTMLElement>('#traits [data-emb]');
   if (emb) return openEmbedded(s, Number(emb.dataset.emb));
   if (t.closest('#traits [data-scan]')) return scanAll(s);

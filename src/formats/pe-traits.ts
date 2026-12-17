@@ -329,8 +329,9 @@ export function richEntry(B: Builder, o: number, id: number, count: number, vali
   const name = TOOL_NAME(x.tool);
   if (name && x.vs && (x.role === 'compiler' || x.role === 'linker') && x.tool !== 'Export' && x.tool !== 'Implib') {
     const how = x.exact
-      ? t(`build ${build} is in the release table: ${x.vs}.`, `${build} derlemesi sürüm tablosunda var: ${x.vs}.`) +
-        (x.unsure ? t(' Microsoft publishes the compiler version (_MSC_VER) of each release but not this build number; the build-to-release mapping comes from public build logs, so it is likely, not certain.', ' Microsoft her sürümün derleyici sürümünü (_MSC_VER) yayımlar ama bu derleme numarasını yayımlamaz; derlemeden sürüme eşleme kamuya açık derleme kayıtlarından gelir, bu yüzden kesin değil, olası.') : '')
+      ? x.unsure
+        ? t(`build ${build} is in the release table, as a likely match: ${x.vs}.`, `${build} derlemesi sürüm tablosunda olası eşleşme olarak var: ${x.vs}.`)
+        : t(`build ${build} is in the release table: ${x.vs}.`, `${build} derlemesi sürüm tablosunda var: ${x.vs}.`)
       : t(`build ${build} is not in the release table, so only the generation is given, from the product id range: ${x.vs}.`, `${build} derlemesi sürüm tablosunda yok; bu yüzden yalnızca ürün kimliği aralığından çıkan kuşak verilir: ${x.vs}.`);
     B.trait({
       kind: x.role,
@@ -340,13 +341,22 @@ export function richEntry(B: Builder, o: number, id: number, count: number, vali
         t(
           `The Rich header, a block the Microsoft linker writes into the DOS stub, lists product ${hx(prod)} (${x.tool}) used for ${count} object(s); `,
           `Microsoft bağlayıcısının DOS saplamasına yazdığı Rich başlığı, ${count} nesne için kullanılan ${hx(prod)} ürününü (${x.tool}) listeliyor; `,
-        ) +
-        how +
+        ) + how,
+      notes: [
         t(
-          ' Microsoft does not document the product ids; the meanings come from public write-ups of the header.',
-          ' Microsoft ürün kimliklerini belgelemez; anlamları başlık üzerine yayımlanmış kamuya açık incelemelerden gelir.',
-        ) +
-        (valid ? '' : t(' The Rich checksum does not match, so the header may have been edited.', ' Rich sağlaması uyuşmuyor; başlık sonradan değiştirilmiş olabilir.')),
+          'Rich header: Microsoft does not document the product ids; the meanings come from public write-ups of the header.',
+          'Rich başlığı: Microsoft ürün kimliklerini belgelemez; anlamları başlık üzerine yayımlanmış kamuya açık incelemelerden gelir.',
+        ),
+        ...(x.unsure
+          ? [
+              t(
+                'For a likely match, Microsoft publishes the compiler version (_MSC_VER) of the release but not the build number; the build-to-release mapping comes from public build logs.',
+                'Olası eşleşmelerde Microsoft sürümün derleyici sürümünü (_MSC_VER) yayımlar ama derleme numarasını yayımlamaz; derlemeden sürüme eşleme kamuya açık derleme kayıtlarından gelir.',
+              ),
+            ]
+          : []),
+        ...(valid ? [] : [t('The Rich checksum does not match, so the header may have been edited.', 'Rich sağlaması uyuşmuyor; başlık sonradan değiştirilmiş olabilir.')]),
+      ],
       o,
       n: 8,
     });

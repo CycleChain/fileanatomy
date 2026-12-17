@@ -113,7 +113,7 @@ describe('PE traits', () => {
     const b = (await load('hello.exe')).slice();
     b[0x70] = 1;
     const m = parse(b, 'en');
-    expect(traits(m, 'linker')[0]!.why).toContain('may have been edited');
+    expect(traits(m, 'linker')[0]!.notes!.join(' ')).toContain('may have been edited');
   });
 
   test('.NET: CLR header, flags bits, metadata root, streams, language and debug traits', async () => {

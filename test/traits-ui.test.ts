@@ -13,7 +13,7 @@ describe('findings panel', () => {
     expect(traitsPanel(model([]), 'en')).toBe('');
   });
 
-  test('grouped by kind in a fixed order, each with its reason and an evidence button', () => {
+  test('one row per finding in a fixed order of kinds, each with its reason and an evidence button', () => {
     const h = traitsPanel(
       model([
         { kind: 'overlay', name: 'Appended data (overlay)', detail: '16 byte', why: 'Past the end <b>.', o: 2048, n: 16 },
@@ -23,11 +23,11 @@ describe('findings panel', () => {
       'en',
     );
     expect(h).toContain('<h2 class=dgt id=traits-h>Findings <span class=dgn>3</span></h2>');
-    const heads = [...h.matchAll(/<h3 class=trk>.*?<\/svg>(.*?)<\/h3>/g)].map((x) => x[1]);
+    const heads = [...h.matchAll(/<p class=trk>.*?<\/svg>(.*?)<\/p>/g)].map((x) => x[1]);
     expect(heads).toEqual(['Compiler', 'Embedded file', 'Appended data']);
     expect(h).toContain('<b>MSVC</b> <span>19.3</span>');
     expect(h).toContain('Past the end &lt;b&gt;.');
-    expect(h).toContain('<button type=button class=pb data-to=128 data-tn=40>Show the evidence: 40 byte at 0x80</button>');
+    expect(h).toContain('<button type=button class=pb data-to=128 data-tn=40>Show the evidence <span>0x80 · 40 byte</span></button>');
     // only embedded files open on their own; the index points into m.traits
     expect(h.match(/data-emb=/g)).toHaveLength(1);
     expect(h).toContain('data-emb=2>Open this embedded file</button>');
@@ -38,7 +38,27 @@ describe('findings panel', () => {
     const h = traitsPanel(model([{ kind: 'installer', name: 'NSIS', why: 'x', o: 16, n: 28 }]), 'tr');
     expect(h).toContain('Bulgular');
     expect(h).toContain('Kurulum programı');
-    expect(h).toContain('Kanıtı göster: 0x10 konumunda 28 byte');
+    expect(h).toContain('Kanıtı göster <span>0x10 · 28 byte</span>');
+  });
+
+  test('a caveat shared by several findings is said once, under the list', async () => {
+    const m = parse(await load('hello.exe'), 'tr');
+    expect(m.traits!.filter((x) => x.notes).length).toBe(2);
+    const h = traitsPanel(m, 'tr');
+    expect(h.match(/Microsoft ürün kimliklerini belgelemez/g)).toHaveLength(1);
+    expect(h.indexOf('class=trf')).toBeGreaterThan(h.indexOf('</ul>'));
+  });
+
+  test('an unconfirmed build is marked on its row; its caveat and the checksum warning join the one note', async () => {
+    const b = (await load('hello.exe')).slice();
+    // Rich entries are XOR-masked, so flipping the differing bits turns build 30159 into 30705; the checksum then no longer matches
+    for (const o of [0x90, 0x98]) new DataView(b.buffer).setUint16(o, new DataView(b.buffer).getUint16(o, true) ^ 30159 ^ 30705, true);
+    const m = parse(b, 'en');
+    const h = traitsPanel(m, 'en');
+    expect(h.match(/build 30705 is in the release table, as a likely match/g)).toHaveLength(2);
+    expect(h.match(/class=trf>/g)).toHaveLength(1);
+    for (const s of ['does not document the product ids', 'For a likely match', 'checksum does not match']) expect(h.split(s)).toHaveLength(2);
+    expect(traitsPanel(parse(b, 'tr'), 'tr')).toContain('Rich sağlaması uyuşmuyor');
   });
 
   test('a PE with a ZIP appended lists overlay, embedded ZIP and the installer finding', async () => {

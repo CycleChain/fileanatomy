@@ -119,23 +119,41 @@ h1{font-size:clamp(32px,4vw,46px);line-height:1.05;letter-spacing:-.02em;margin:
 .dgl{flex:none;min-width:5.5em;font:12px 'Geist Mono',ui-monospace,monospace;text-transform:uppercase}
 .dgx small{color:var(--mu);font-size:13px;overflow-wrap:anywhere}
 .trt[hidden]{display:none}
-.trt{padding-top:8px;border-top:1px solid var(--ln)}
-.trt h2{display:inline;margin:0;font-size:14px}
-.trh{display:inline;margin:0 0 0 10px}
-.trk{display:flex;align-items:center;gap:6px;margin:10px 0 0;font:500 13px Geist,system-ui,sans-serif;color:var(--ink);text-transform:uppercase;letter-spacing:.04em}
-.tri{width:16px;height:16px;fill:none;stroke:var(--sel);stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
-.trt li{display:grid;gap:2px;padding:6px 8px;border-left:2px solid var(--ln)}
-.trt li>*{display:block;margin:0;padding:0;width:auto}
-.trn b{color:var(--ink);font-weight:500}.trn span{font-family:'Geist Mono',ui-monospace,monospace;font-size:13px}
-.trw{max-width:80ch}
-.trt .trb{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
-.trb .pb{min-height:32px;font-size:13px}
-.trb .pb:hover{background:var(--pn)}
-.trs{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:8px 0 0;padding:6px 8px;border-left:2px solid var(--sel)}
-.trs p{margin:0;max-width:80ch}
+.trt{container-type:inline-size;margin-top:16px;padding-top:14px;border-top:1px solid var(--ln)}
+.trt-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px}
+.trt h2{margin:0;font-size:16px}
+.trt h2 .dgn{color:var(--mu);font-variant-numeric:tabular-nums}
+.trt p{margin:0}
+.trt .trl{gap:0;margin-top:10px}
+/* a datasheet row per finding: kind, what, why, evidence; the width decides how many of them share a line */
+.trt .trl li{display:grid;grid-template:"n k" "w w" "b b"/minmax(0,1fr) auto;gap:4px 16px;padding:12px 0;border-top:1px solid var(--ln)}
+.trt .trl li>*{display:block;width:auto;padding:0}
+.trt .trl .trk{grid-area:k;display:flex;align-items:center;gap:8px;align-self:start;font-size:13px;line-height:21px;color:var(--mu)}
+.tri{flex:none;width:16px;height:16px;fill:none;stroke:var(--acc);stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+.trn{grid-area:n;overflow-wrap:anywhere}
+.trn b{font-size:15px;font-weight:500}.trn span{display:block;font:13px/1.5 'Geist Mono',ui-monospace,monospace}
+.trt .trl .trw{grid-area:w;max-width:72ch;color:var(--mu);text-wrap:pretty;overflow-wrap:anywhere}
+.trt .trl .trb{grid-area:b;display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.trt .trf{max-width:80ch;margin-top:8px;font-size:13px;text-wrap:pretty}
+.trb .pb span{margin-left:6px;font:13px 'Geist Mono',ui-monospace,monospace;color:var(--mu)}
+.trb .pb{min-height:40px}
+.trb .pb:hover{background:var(--pn);border-color:var(--mu)}
+.trb .pb[aria-current]{border-color:var(--sel);background:color-mix(in srgb,var(--sel) 12%,transparent)}
+@container(min-width:640px){
+.trt .trl{grid-template-columns:auto minmax(0,1fr) auto;column-gap:24px}
+.trt .trl li{grid-column:1/-1;grid-template-areas:"k n b" "k w b";grid-template-columns:subgrid;grid-template-rows:auto 1fr;column-gap:24px}
+.trt .trl .trb{flex-direction:column;align-items:stretch;margin:0}
+.trb .pb{min-height:36px;text-align:left}
+}
+@container(min-width:1040px){
+.trt .trl{grid-template-columns:auto minmax(0,5fr) minmax(0,8fr) auto;column-gap:32px}
+.trt .trl li{grid-template-areas:"k n w b";grid-template-rows:auto;column-gap:32px}
+}
+.trs{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:12px 0 0;padding:10px 12px;border:1px solid var(--ln);border-radius:8px;background:var(--pn)}
+.trs p{max-width:80ch}
 .trs progress{width:min(240px,100%);accent-color:var(--sel)}
-.trs .pb{min-height:32px;font-size:13px}
-.trs .pb:hover{background:var(--pn)}
+.trs .pb{min-height:36px}
+.trs .pb:hover{background:var(--bg)}
 .rib{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;padding:4px 0}
 .rib::-webkit-scrollbar{display:none}
 .rib.zoomed,.rib.zoomed .seg{cursor:grab}

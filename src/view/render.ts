@@ -145,7 +145,7 @@ export function pixelPanel(m: Model, lang: Lang) {
 }
 
 /**
- * The findings about how the file was made, grouped by kind; each button selects the bytes that prove it. '' when
+ * The findings about how the file was made, one row each, ordered by kind; each button selects the bytes that prove it. '' when
  * there are none and the search for embedded files went through; `run` is the progress of a full scan (done when done = total).
  */
 export function traitsPanel(m: Model, lang: Lang, run?: { done: number; total: number }) {
@@ -153,24 +153,19 @@ export function traitsPanel(m: Model, lang: Lang, run?: { done: number; total: n
   const all = m.traits ?? [];
   const note = scanNote(m, t, lang, run);
   if (!all.length && !note) return '';
-  const groups = TRAIT_ORDER.map((k) => [k, all.flatMap((x, i) => (x.kind === k ? [[x, i] as const] : []))] as const).filter(([, xs]) => xs.length);
-  const body = groups
+  const rows = TRAIT_ORDER.flatMap((k) => all.flatMap((x, i) => (x.kind === k ? [[x, i] as const] : [])))
     .map(
-      ([k, xs]) =>
-        `<h3 class=trk><svg class=tri viewBox="0 0 16 16" aria-hidden=true><path d="${TRAIT_ICON[k]}"/></svg>${traitLabel(k, t)}</h3><ul>${xs
-          .map(
-            ([x, i]) =>
-              `<li><p class=trn><b>${esc(x.name)}</b>${x.detail ? ` <span>${esc(x.detail)}</span>` : ''}</p><p class=trw>${esc(x.why)}</p><p class=trb><button type=button class=pb data-to=${x.o} data-tn=${x.n}>${t(`Show the evidence: ${by(x.n)} at ${hx(x.o)}`, `Kanıtı göster: ${hx(x.o)} konumunda ${by(x.n)}`)}</button>${
-                x.kind === 'embedded' ? `<button type=button class=pb data-emb=${i}>${t('Open this embedded file', 'Bu gömülü dosyayı aç')}</button>` : ''
-              }</p></li>`,
-          )
-          .join('')}</ul>`,
+      ([x, i]) =>
+        `<li><p class=trk><svg class=tri viewBox="0 0 16 16" aria-hidden=true><path d="${TRAIT_ICON[x.kind]}"/></svg>${traitLabel(x.kind, t)}</p><p class=trn><b>${esc(x.name)}</b>${x.detail ? ` <span>${esc(x.detail)}</span>` : ''}</p><p class=trw>${esc(x.why)}</p><p class=trb><button type=button class=pb data-to=${x.o} data-tn=${x.n}>${t('Show the evidence', 'Kanıtı göster')} <span>${hx(x.o)} · ${by(x.n)}</span></button>${
+          x.kind === 'embedded' ? `<button type=button class=pb data-emb=${i}>${t('Open this embedded file', 'Bu gömülü dosyayı aç')}</button>` : ''
+        }</p></li>`,
     )
     .join('');
-  return `<h2 class=dgt id=traits-h>${t('Findings', 'Bulgular')} <span class=dgn>${all.length}</span></h2><p class=trh>${t(
+  const notes = [...new Set(all.flatMap((x) => x.notes ?? []))].join(' ');
+  return `<div class=trt-h><h2 class=dgt id=traits-h>${t('Findings', 'Bulgular')} <span class=dgn>${all.length}</span></h2><p class=trh>${t(
     'What the bytes show about how this file was made. Each finding names the bytes that prove it.',
     'Byte’ların bu dosyanın nasıl üretildiği hakkında gösterdikleri. Her bulgu, onu kanıtlayan byte’ları gösterir.',
-  )}</p>${note}${body}`;
+  )}</p></div>${note}${rows && `<ul class=trl>${rows}</ul>`}${notes && `<p class=trf>${esc(notes)}</p>`}`;
 }
 
 /** Rows [a, z) of the Strings tab; `idx` are the strings shown (all, or those matching the filter). */

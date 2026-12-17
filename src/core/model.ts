@@ -74,6 +74,8 @@ export interface Trait {
   detail?: string;
   /** Why this is concluded, in the reader's language. */
   why: string;
+  /** Caveats several findings share; the panel says each once, in one note under the list. */
+  notes?: string[];
   /** Evidence: the byte range that proves it. */
   o: number;
   n: number;
