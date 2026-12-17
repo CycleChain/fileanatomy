@@ -8,6 +8,21 @@ formats: zip, gzip, png, pdf, docx, sevenzip, blend
 
 Dosya formatlarının çoğu dosyanın tamamını sıkıştırmaz. Bir parçasını sıkıştırır; örneğin bir PNG'nin piksellerini, bir PDF'in sayfa içeriğini ya da bir ZIP arşivinin her kaydını. Çevresindeki yapıyı ise okunabilir bırakır. PNG, PDF, ZIP, DOCX ve gzip'in altındaki algoritma aynıdır: [Deflate](/tr/glossary/deflate/). Üç farklı biçimde sarılır: ZIP içinde çıplak, PNG ve PDF içinde iki byte'lık bir zlib başlığıyla, `.gz` dosyalarında ise on byte'lık bir gzip başlığıyla. Daha yeni formatlar LZMA2 (7-Zip, xz) ya da Zstandard kullanır. Her sarmalayıcı tanınabilir byte'larla başlar ve sıkıştırılmış verinin kendine özgü, ölçülebilir bir izi vardır: entropisi byte başına 8 bite yakındır. Bu yazı her durumu bu sitedeki örneklerden alınmış byte'larla gösteriyor.
 
+## gzip, Deflate ve zlib farkı
+
+Deflate sıkıştırılmış verinin kendisidir; zlib, Deflate'e 2 byte'lık bir başlık ve bir Adler-32 sağlaması ekler; gzip ise Deflate'e 10 byte'lık bir başlık ve CRC-32 ile uzunluğu taşıyan 8 byte'lık bir kapanış ekler. Aynı Deflate akışı üç sarmalayıcıya da uyar. Biri diğerine dönüştürülürken yeniden sıkıştırılmaz; yalnızca başlık ve kapanış yeniden yazılır.
+
+| | Deflate | zlib | gzip |
+|---|---|---|---|
+| Belirtim | RFC 1951 | RFC 1950 | RFC 1952 |
+| Başlık | yok | 2 byte, genellikle `78 01`, `78 5E`, `78 9C` ya da `78 DA` | 10 byte: `1F 8B 08`, bayraklar, 4 byte'lık zaman, XFL, OS |
+| Sağlama | yok | sıkıştırılmamış verinin Adler-32'si, 4 byte, big-endian | sıkıştırılmamış verinin CRC-32'si, 4 byte, little-endian |
+| Uzunluk | yok | yok | 2^32'ye göre modu alınmış sıkıştırılmamış boyut, 4 byte, little-endian |
+| En az ek yük | 0 byte | 6 byte | 18 byte |
+| Bulunduğu yer | ZIP kayıtları, zlib ve gzip'in içi | PNG, PDF, HTTP `deflate` | `.gz` ve `.tgz` dosyaları, HTTP `gzip` |
+
+Aşağıdaki bölümler her sarmalayıcıyı gerçek bir dosyada gösteriyor.
+
 ## Tek algoritma, üç sarmalayıcı
 
 RFC 1951'de tanımlanan Deflate, LZ77'yi (tekrarlanan bir byte dizisini daha önceki bir kopyaya geri başvuruyla değiştirmek) Huffman kodlamasıyla (sık görülen sembollere daha kısa kodlar vermek) birleştirir. Bir Deflate akışı bloklardan oluşur. Her blok üç bitle başlar: son blok olup olmadığını söyleyen bir bit ve türünü veren iki bit. Tür; saklanmış (sıkıştırılmamış), belirtimdeki sabit Huffman tablolarıyla sıkıştırılmış ya da tabloları bloğun içinde gönderilen sıkıştırılmış olabilir.
@@ -71,6 +86,28 @@ gzip'in (RFC 1952) on byte'lık bir başlığı, isteğe bağlı alanları, Defl
 ```
 
 `1F 8B` imzadır, `08` Deflate demektir, `1E` bayrak byte'ı ise dört seçeneği açar: başlık CRC'si, ek alan, özgün dosya adı ve yorum. `00 B8 38 69` değiştirilme zamanı 2025-12-10 00:00:00 UTC'dir. Ardından ek alan (8 byte), `anatomy.txt` adı, `made for fileanatomy.com` yorumu ve 0x39'da 16 bitlik bir başlık CRC'si gelir. Deflate akışı 0x3B'de başlar ve 58 byte sürer. 0x75'teki kapanış `0x2D37E57B` CRC-32 değerini ve `E4 00 00 00`, yani 228 byte boyutunu tutar. Bu dosya adının ve zaman damgasının neden önemli olduğunu [meta veri yazısı](/tr/blog/file-metadata-and-privacy/) anlatıyor.
+
+Başlıkta gözden kaçması kolay iki byte var: 8. ofsetteki `02` XFL'dir, "en yüksek sıkıştırma" anlamına gelir; 9. ofsetteki `03` ise işletim sistemidir, Unix. Dosyanın son satırı Deflate akışının sonunu ve kapanışı tutar:
+
+```
+00000070: b7a1 a311 007b e537 2de4 0000 00         .....{.7-....
+```
+
+`7B E5 37 2D`, little-endian yazılmış CRC-32'dir; `E4 00 00 00` ise boyuttur.
+
+## HTTP'de gzip ve deflate
+
+`Content-Encoding: gzip`, yanıt gövdesinin `1F 8B` başlığı ve CRC-32 kapanışıyla eksiksiz bir gzip dosyası olduğunu söyler. `Content-Encoding: deflate` ise adına rağmen çıplak Deflate değil, `78` ile başlayan bir zlib akışı demektir. İlk dönemlerde bazı sunucular bu etiketle çıplak Deflate gönderdi; bu yüzden yaygın tarayıcılar iki biçimi de kabul eder ve ilk iki byte'a bakarak karar verir. Sunucuların neredeyse her zaman `gzip`'i ya da istemci `Accept-Encoding` içinde listelediğinde Brotli'yi (`br`) seçmesinin nedeni bu belirsizliktir. İki kodlama da aynı Deflate verisini taşır; boyut farkı yalnızca gzip çerçevesinin fazladan 12 byte'ıdır.
+
+Kütüphane adları karışıklığı artırır. Hangi çağrı hangi sarmalayıcıyı yazar:
+
+| Sarmalayıcı | Python `zlib` (`wbits`) | Node.js `zlib` | PHP |
+|---|---|---|---|
+| çıplak Deflate | `-15` | `deflateRawSync` | `gzdeflate` |
+| zlib | `15` (varsayılan) | `deflateSync` | `gzcompress` |
+| gzip | `31` | `gzipSync` | `gzencode` |
+
+PHP'nin `gzcompress` fonksiyonu gzip değil zlib yazar. Python'da `zlib.decompress(data, 47)` hem zlib hem gzip okur, çünkü `wbits` = 32 + 15 başlığın otomatik algılanmasını ister.
 
 ## Sıkıştırılmış byte'lar nerede durur
 

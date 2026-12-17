@@ -1,12 +1,12 @@
 ---
 title: Sihirli sayılar: dosya kendini nasıl tanıtır
-description: Dosya uzantısı yanıltabilir. Çoğu binary formatın ilk birkaç byte'ı formatın adını söyler, bazıları ise bozuk aktarımları yakalamak için tasarlanmıştır.
+description: Sihirli sayı, dosyayı açan ve formatını adlandıran byte dizisidir. Yaygın olanların hex listesi (PNG, PDF, ZIP, ELF, EXE) ve neyi yakaladıkları.
 date: 2026-12-11
 tags: sihirli sayılar, dosya imzaları, dosya türü tespiti
 formats: png, zip, tar, wav, elf
 ---
 
-`foto.png` dosyasının adını `foto.txt` yapın, görüntü uygulaması onu yine açar. Uygulama dosya adına güvenmez. Dosyanın ilk byte'larını okur ve bilinen imzalardan oluşan kısa bir listeyle karşılaştırır. Bu imzalara genellikle sihirli sayı (magic number) denir.
+Sihirli sayı (magic number), genellikle dosyanın en başında duran ve formatını adlandıran sabit bir byte dizisidir: `89 50 4E 47` PNG, `25 50 44 46` (`%PDF`) PDF, `50 4B 03 04` (`PK`) ise ZIP demektir. `foto.png` dosyasının adını `foto.txt` yapın, görüntü uygulaması onu yine açar. Uygulama dosya adına güvenmez. Dosyanın ilk byte'larını okur ve bilinen imzalardan oluşan kısa bir listeyle karşılaştırır. Her imzanın ofsetiyle birlikte daha uzun liste [dosya imzası tablosunda](/tr/blog/file-signatures-guide/#dosya-imzasi-tablosu).
 
 ## Deneyin
 
@@ -38,7 +38,7 @@ Başlamak için birkaç örnek: `25 50 44 46 2D` bir PDF, `7F 45 4C 46` bir ELF 
 | SQLite | `53 51 4C 69 74 65 20 66 6F 72 6D 61 74 20 33 00` | `SQLite format 3.` |
 | Debian paketi | `21 3C 61 72 63 68 3E 0A` | `!<arch>.` |
 
-Bunların çoğu bilerek ASCII olarak okunabilir seçilmiştir. Hex dökümüne bakan biri, tabloya bakmadan dosyanın ne olduğunu anlayabilir.
+Bunların çoğu bilerek ASCII olarak okunabilir seçilmiştir. Hex dökümüne bakan biri, tabloya bakmadan dosyanın ne olduğunu anlayabilir. [Dosya imzası tablosu](/tr/blog/file-signatures-guide/#dosya-imzasi-tablosu) tar, ISO, MP4, RAR, 7-Zip ve daha fazlasını ofsetleriyle ekler.
 
 ## PNG imzası bozuk aktarımları yakalar
 

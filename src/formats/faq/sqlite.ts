@@ -58,4 +58,25 @@ export const faq = (t: T): Faq[] => [
       'Evet: dosyayı burada açın; başlık, her B-tree sayfası, hücre ve kayıt değeri ile overflow, freelist ve pointer-map sayfaları byte’larıyla eşlenir. Dosya tarayıcınızdan hiç çıkmaz. Sütun adları yalnızca sqlite_schema satırlarında gösterilir; -wal ve -journal dosyaları ayrıştırılmaz.',
     ),
   },
+  {
+    q: t('What is a .sqlite or .db file?', 'Bir .sqlite ya da .db dosyası nedir?'),
+    a: t(
+      'It is a complete SQLite database, with every table, index and view, stored in one ordinary file. The extension does not change the format: .sqlite, .sqlite3, .db and .db3 files, and many app files with no extension at all, start with the same "SQLite format 3" header. You can open one with the sqlite3 command-line shell, for example sqlite3 file.db ".tables", or open it on this page to see its bytes.',
+      'Tablo, indeks ve görünümlerinin tamamıyla birlikte tek bir sıradan dosyada saklanan eksiksiz bir SQLite veritabanıdır. Uzantı biçimi değiştirmez: .sqlite, .sqlite3, .db ve .db3 dosyaları ile hiç uzantısı olmayan pek çok uygulama dosyası aynı "SQLite format 3" başlığıyla başlar. Böyle bir dosyayı sqlite3 komut satırı kabuğuyla, örneğin sqlite3 dosya.db ".tables" komutuyla açabilir ya da byte’larını görmek için bu sayfada açabilirsiniz.',
+    ),
+  },
+  {
+    q: t('What fields are in the 100-byte SQLite header?', '100 byte’lık SQLite başlığında hangi alanlar var?'),
+    a: t(
+      'The header starts with the 16-byte magic string, then the 2-byte page size at offset 16 and the 1-byte file format write and read versions at offsets 18 and 19. Offset 20 holds the reserved bytes per page, and offsets 21 to 23 hold the payload fractions 64, 32 and 32. From offset 24 come 4-byte big-endian fields: file change counter (24), database size in pages (28), first freelist trunk page (32), freelist page count (36), schema cookie (40), schema format number 1 to 4 (44), default page cache size (48), largest root B-tree page for auto-vacuum (52), text encoding (56), user_version (60), incremental-vacuum flag (64) and application_id (68). Bytes 72 to 91 are reserved and must be zero, offset 92 holds the version-valid-for number and offset 96 the SQLite version that last wrote the file.',
+      'Başlık 16 byte’lık imza dizesiyle başlar; ardından ofset 16’da 2 byte’lık sayfa boyutu, ofset 18 ve 19’da 1’er byte’lık dosya biçimi yazma ve okuma sürümleri gelir. Ofset 20 sayfa başına ayrılmış byte sayısını, ofset 21–23 ise 64, 32 ve 32 olan payload oranlarını tutar. Ofset 24’ten itibaren 4 byte’lık big-endian alanlar gelir: dosya değişiklik sayacı (24), sayfa cinsinden veritabanı boyutu (28), ilk freelist trunk sayfası (32), freelist sayfa sayısı (36), şema çerezi (40), 1–4 arası şema biçim numarası (44), varsayılan sayfa önbelleği boyutu (48), auto-vacuum için en büyük kök B-tree sayfası (52), metin kodlaması (56), user_version (60), incremental-vacuum bayrağı (64) ve application_id (68). 72–91 arası byte’lar ayrılmıştır ve sıfır olmalıdır; ofset 92 version-valid-for numarasını, ofset 96 ise dosyayı son yazan SQLite sürümünü tutar.',
+    ),
+  },
+  {
+    q: t('Which SQLite version wrote a database file?', 'Bir veritabanı dosyasını hangi SQLite sürümü yazdı?'),
+    a: t(
+      'The 4-byte big-endian value at offset 96 is the SQLITE_VERSION_NUMBER of the library that last wrote the file, computed as X × 1000000 + Y × 1000 + Z. In this site’s sample the bytes 00 2E 8D F8 decode to 3051000, which is SQLite 3.51.0. The value is current only when the 4 bytes at offset 92 equal the file change counter at offset 24; in the sample both are 6.',
+      'Ofset 96’daki 4 byte’lık big-endian değer, dosyayı son yazan kütüphanenin SQLITE_VERSION_NUMBER değeridir ve X × 1000000 + Y × 1000 + Z olarak hesaplanır. Bu sitenin örneğinde 00 2E 8D F8 byte’ları 3051000 eder; bu da SQLite 3.51.0 demektir. Değer yalnızca ofset 92’deki 4 byte, ofset 24’teki dosya değişiklik sayacına eşitse günceldir; örnekte ikisi de 6’dır.',
+    ),
+  },
 ];

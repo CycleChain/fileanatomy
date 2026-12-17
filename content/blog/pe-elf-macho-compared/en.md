@@ -8,6 +8,25 @@ formats: pe, elf, macho
 
 PE, ELF and Mach-O solve the same problem: they tell an operating system's loader which bytes of a file to map into memory, with which permissions, and where to start running. PE (Windows) wraps a COFF header in a DOS stub and describes the program as a list of sections. ELF (Linux and most Unix systems) keeps two separate tables, program headers for the loader and section headers for tools. Mach-O (macOS and iOS) puts everything into a list of load commands right after a short header. The rest of this article reads the three formats side by side, with offsets and bytes from the samples on this site.
 
+## PE vs ELF vs Mach-O at a glance
+
+| | PE | ELF | Mach-O |
+|---|---|---|---|
+| Used on | Windows, UEFI firmware | Linux, Android, the BSDs, most Unix systems | macOS, iOS and Apple's other systems |
+| Typical files | `.exe`, `.dll`, `.sys` | no extension, `.so`, `.o` | no extension, `.dylib`, `.bundle` |
+| Magic | `MZ`, then `PE\0\0` at `e_lfanew` | `7F 45 4C 46` (`\x7FELF`) | `CF FA ED FE` (64-bit), `CE FA ED FE` (32-bit) |
+| Byte order | always little-endian | set in `e_ident[5]`: 1 little, 2 big | given by the magic |
+| Header size | 64-byte DOS header, 4-byte signature, 20-byte COFF header, optional header of usually 224 (PE32) or 240 bytes (PE32+) | 52 bytes (32-bit) or 64 bytes (64-bit) | 28 bytes (32-bit) or 32 bytes (64-bit) |
+| Loader reads | section table and data directories | program headers (segments) | load commands |
+| Tool view | same section table | section headers | sections inside segment commands |
+| Address unit | RVA from `ImageBase` | virtual address | virtual address, `entryoff` from `__TEXT` |
+| Dynamic linking | import directory: each DLL and the functions taken from it | `PT_INTERP` names the dynamic linker, `DT_NEEDED` entries in `PT_DYNAMIC` name the libraries | `LC_LOAD_DYLINKER`, one `LC_LOAD_DYLIB` per library |
+| Signature | Authenticode, certificate table | none in the format | `LC_CODE_SIGNATURE` |
+
+### PE vs ELF in one paragraph
+
+PE is the executable format of Windows, and ELF is the executable format of Linux and most other Unix systems. A PE file starts with a 64-byte MS-DOS header (`MZ`), whose field at 0x3C points to the real `PE\0\0` header. An ELF file starts directly with its 16-byte identification block: `7F 45 4C 46`, which is `0x7F` and the ASCII letters `ELF`, then word size, byte order and version. PE describes the program once, as a table of sections that the loader maps one by one. ELF describes it twice: program headers (segments) for the loader and section headers for linkers and debuggers. A PE import names a DLL and a function in it. ELF lists only the needed libraries, and the dynamic linker searches all loaded objects for each symbol. Neither loader accepts the other's files, so Linux runs a Windows program only through a compatibility layer such as Wine.
+
 ## The three samples
 
 All three were built for this site and are small enough to read completely.
@@ -152,18 +171,6 @@ Each format defines where it ends differently, which matters for anything append
 - **PE** ends after the last section's raw data. In hello.exe `.rdata` ends at 0x800, but the file is 2,064 bytes: 16 more bytes, `FILEANATOMY-OVL` and a NUL, follow at 0x800. No header points to them. This is an overlay, the place where installers and self-extracting archives keep their payload. The [forensics article](/blog/file-forensics-overlays-polyglots-carving/) looks at overlays in detail, and the [overlay glossary entry](/glossary/overlay/) defines the term.
 - **ELF** ends after the furthest structure: in exit42.elf the last section header ends exactly at byte 344.
 - **Mach-O** ends with `__LINKEDIT`, and the code signature sits at its end. Data appended after the signature would invalidate it, because the CodeDirectory hashes the file up to its `codeLimit`.
-
-## Quick reference
-
-| | PE | ELF | Mach-O |
-|---|---|---|---|
-| Magic | `MZ`, then `PE\0\0` at `e_lfanew` | `7F 45 4C 46` | `CF FA ED FE` (64-bit LE) |
-| Byte order | always little-endian | set in `e_ident[5]` | given by the magic |
-| Loader reads | section table and data directories | program headers | load commands |
-| Tool view | same section table | section headers | sections inside segment commands |
-| Address unit | RVA from `ImageBase` | virtual address | virtual address, `entryoff` from `__TEXT` |
-| Imports | import directory | `PT_DYNAMIC`, `DT_NEEDED` | `LC_LOAD_DYLIB` |
-| Signature | Authenticode, certificate table | none in the format | `LC_CODE_SIGNATURE` |
 
 ## Frequently asked questions
 

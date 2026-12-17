@@ -37,4 +37,32 @@ export const faq = (t: T): Faq[] => [
       'Alt bilginin işaret ettiği sabit 495 byte’lık blok: yazar adı ve yorumları, zaman damgası, iş adı ve süresi, dosyayı yazan yazılım, anahtar renk, piksel en boy oranı, gama, renk düzeltme tablosuna, küçük resme ve satır tablosuna konumlar ve alfa kanalının önceden çarpılmış olup olmadığı.',
     ),
   },
+  {
+    q: t('What is a TGA (Targa) file?', 'TGA (Targa) dosyası nedir?'),
+    a: t(
+      'A raster image format that Truevision created in 1984 for its TARGA graphics cards. TARGA stands for Truevision Advanced Raster Graphics Adapter. A .tga file stores uncompressed or run-length encoded pixels, with up to 8 bits of alpha per pixel. Game engines and 3D tools still use it for textures because it is simple to read and write.',
+      'Truevision’ın 1984’te TARGA grafik kartları için geliştirdiği bir raster görüntü biçimi. TARGA, Truevision Advanced Raster Graphics Adapter’ın kısaltmasıdır. Bir .tga dosyası pikselleri sıkıştırmasız ya da run-length kodlamalı olarak, piksel başına 8 bite kadar alfa ile saklar. Oyun motorları ve 3D araçlar, okuması ve yazması kolay olduğu için onu doku olarak hâlâ kullanır.',
+    ),
+  },
+  {
+    q: t('What are the 18 bytes of the TGA header?', 'TGA başlığının 18 byte’ı nelerdir?'),
+    a: t(
+      'Byte 0 is the image ID length, byte 1 the colour map type (0 or 1) and byte 2 the image type. Bytes 3 to 7 describe the colour map: first entry index (uint16), length (uint16) and entry size in bits. Bytes 8 to 15 are the X origin, Y origin, width and height, each a little-endian uint16. Byte 16 is the pixel depth and byte 17 the image descriptor. The image ID, the colour map and the pixel data follow in that order.',
+      'Byte 0 görüntü kimliği uzunluğu, byte 1 renk haritası türü (0 ya da 1), byte 2 görüntü türüdür. Byte 3 ile 7 arası renk haritasını tanımlar: ilk girdi indeksi (uint16), uzunluk (uint16) ve bit cinsinden girdi boyutu. Byte 8 ile 15 arası X başlangıcı, Y başlangıcı, genişlik ve yüksekliktir; her biri little-endian uint16’dır. Byte 16 piksel derinliği, byte 17 görüntü tanımlayıcısıdır. Ardından görüntü kimliği, renk haritası ve piksel verisi bu sırayla gelir.',
+    ),
+  },
+  {
+    q: t('What do TGA image types 1, 2, 3, 9, 10 and 11 mean?', 'TGA görüntü türleri 1, 2, 3, 9, 10 ve 11 ne anlama gelir?'),
+    a: t(
+      'Byte 2 of the header holds the type. 1 is colour-mapped, 2 is true-colour and 3 is greyscale, all uncompressed. 9, 10 and 11 are the same three kinds with run-length encoding. 0 means the file has no image data.',
+      'Tür, başlığın 2. byte’ındadır. 1 renk haritalı, 2 gerçek renkli, 3 gri tonlamalıdır; üçü de sıkıştırmasızdır. 9, 10 ve 11 aynı üç türün run-length kodlamalı hâlleridir. 0, dosyada görüntü verisi olmadığı anlamına gelir.',
+    ),
+  },
+  {
+    q: t('How do I tell a TGA 2.0 file from TGA 1.0?', 'TGA 2.0 dosyasını TGA 1.0’dan nasıl ayırırım?'),
+    a: t(
+      'Read the last 26 bytes. A TGA 2.0 file ends with a footer: the extension area offset (uint32), the developer directory offset (uint32) and the 18 bytes "TRUEVISION-XFILE." with a zero byte. An offset of 0 means that area is absent. Without the signature, the file is TGA 1.0.',
+      'Son 26 byte’ı okuyun. Bir TGA 2.0 dosyası bir alt bilgiyle biter: uzantı alanı konumu (uint32), geliştirici dizini konumu (uint32) ve sıfır byte’ıyla birlikte 18 byte’lık "TRUEVISION-XFILE." metni. 0 değerli bir konum, o alanın bulunmadığını gösterir. İmza yoksa dosya TGA 1.0’dır.',
+    ),
+  },
 ];

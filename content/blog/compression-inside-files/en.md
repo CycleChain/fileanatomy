@@ -8,6 +8,21 @@ formats: zip, gzip, png, pdf, docx, sevenzip, blend
 
 Most file formats do not compress the whole file. They compress one part, such as the pixels of a PNG, the page content of a PDF or each entry of a ZIP archive, and keep the structure around it readable. The algorithm under PNG, PDF, ZIP, DOCX and gzip is the same one, [Deflate](/glossary/deflate/), wrapped three different ways: raw inside ZIP, with a two-byte zlib header inside PNG and PDF, and with a ten-byte gzip header in `.gz` files. Newer formats use LZMA2 (7-Zip, xz) or Zstandard. Each wrapper starts with recognisable bytes, and compressed data has a measurable signature of its own: its entropy is close to 8 bits per byte. This article shows each case with bytes from the samples on this site.
 
+## gzip vs Deflate vs zlib
+
+Deflate is the compressed data itself, zlib is Deflate plus a 2-byte header and an Adler-32 checksum, and gzip is Deflate plus a 10-byte header and an 8-byte trailer with a CRC-32 and the length. The same Deflate stream fits all three wrappers. Converting between them means rewriting the header and the trailer, not compressing again.
+
+| | Deflate | zlib | gzip |
+|---|---|---|---|
+| Specification | RFC 1951 | RFC 1950 | RFC 1952 |
+| Header | none | 2 bytes, usually `78 01`, `78 5E`, `78 9C` or `78 DA` | 10 bytes: `1F 8B 08`, flags, 4-byte time, XFL, OS |
+| Checksum | none | Adler-32 of the uncompressed data, 4 bytes, big-endian | CRC-32 of the uncompressed data, 4 bytes, little-endian |
+| Length | none | none | uncompressed size modulo 2^32, 4 bytes, little-endian |
+| Minimum overhead | 0 bytes | 6 bytes | 18 bytes |
+| Found in | ZIP entries, inside zlib and gzip | PNG, PDF, HTTP `deflate` | `.gz` and `.tgz` files, HTTP `gzip` |
+
+The sections below show each wrapper in a real file.
+
 ## One algorithm, three wrappings
 
 Deflate, defined in RFC 1951, combines LZ77 (replace a repeated run of bytes with a back-reference to an earlier copy) with Huffman coding (give frequent symbols shorter codes). A Deflate stream is a sequence of blocks. Each block starts with three bits: one that says whether it is the final block, and two that give its type: stored (uncompressed), compressed with the fixed Huffman tables from the specification, or compressed with tables sent in the block itself.
@@ -71,6 +86,28 @@ gzip (RFC 1952) has a ten-byte header, optional fields, the Deflate stream, and 
 ```
 
 `1F 8B` is the signature, `08` means Deflate, and the flags byte `1E` sets four options: a header CRC, an extra field, an original file name and a comment. The modification time `00 B8 38 69` is 2025-12-10 00:00:00 UTC. Then come the extra field (8 bytes), the name `anatomy.txt`, the comment `made for fileanatomy.com`, and a 16-bit header CRC at 0x39. The Deflate stream starts at 0x3B and runs 58 bytes. The trailer at 0x75 holds CRC-32 `0x2D37E57B` and size `E4 00 00 00`, 228 bytes. The [metadata article](/blog/file-metadata-and-privacy/) explains why that file name and timestamp matter.
+
+Two header bytes are easy to miss: `02` at offset 8 is XFL, "maximum compression", and `03` at offset 9 is the operating system, Unix. The last line of the file holds the end of the Deflate stream and the trailer:
+
+```
+00000070: b7a1 a311 007b e537 2de4 0000 00         .....{.7-....
+```
+
+`7B E5 37 2D` is the CRC-32 written little-endian, and `E4 00 00 00` is the size.
+
+## gzip and deflate in HTTP
+
+`Content-Encoding: gzip` means the response body is a complete gzip file, with the `1F 8B` header and the CRC-32 trailer. `Content-Encoding: deflate` means a zlib stream that starts with `78`, not raw Deflate, despite its name. Some early servers sent raw Deflate under that label, so major browsers accept both forms and decide by the first two bytes. That ambiguity is why servers almost always choose `gzip`, or Brotli (`br`) when the client lists it in `Accept-Encoding`. Both encodings carry the same Deflate data, so they differ in size by only the 12 extra bytes of gzip framing.
+
+Library names add to the confusion. This is which call writes which wrapper:
+
+| Wrapper | Python `zlib` (`wbits`) | Node.js `zlib` | PHP |
+|---|---|---|---|
+| raw Deflate | `-15` | `deflateRawSync` | `gzdeflate` |
+| zlib | `15` (the default) | `deflateSync` | `gzcompress` |
+| gzip | `31` | `gzipSync` | `gzencode` |
+
+PHP's `gzcompress` writes zlib, not gzip. In Python, `zlib.decompress(data, 47)` reads both zlib and gzip, because `wbits` = 32 + 15 asks for automatic header detection.
 
 ## Where the compressed bytes sit
 

@@ -1,6 +1,6 @@
 ---
 title: Dosya imzaları: sihirli byte'lar için saha rehberi
-description: Programlar dosya türünü ilk byte'lardan nasıl ayırt eder: 0. ofsetteki ve daha derindeki imzalar, kapsayıcı markaları, çakışmalar ve metin dosyaları.
+description: PNG, PDF, ZIP (50 4B 03 04), EXE (4D 5A), JPEG, gzip ve daha fazlası için hex, ASCII ve ofsetiyle dosya imzası tablosu; gerçek dosyalardan okundu.
 date: 2026-12-11
 tags: dosya imzaları, sihirli byte'lar, dosya türü tespiti, hex
 formats: png, pdf, zip, elf, pe, macho, class, wasm, tar, iso
@@ -9,6 +9,40 @@ formats: png, pdf, zip, elf, pe, macho, class, wasm, tar, iso
 Dosya imzası, sabit bir ofsette duran ve bir dosya formatını adlandıran sabit bir byte dizisidir. Programlar dosya adına güvenmek yerine bu byte'ları okur: 0. ofsette `89 50 4E 47 0D 0A 1A 0A` PNG demektir, `7F 45 4C 46` ELF demektir, 257. ofsette `75 73 74 61 72` (`ustar`) ise tar demektir. İmzaların çoğu dosyanın en başında durur, bazıları daha derindedir, bazıları da yalnızca bir kapsayıcıyı adlandırır; bu yüzden dikkatli bir okuyucu karar vermeden önce ikinci bir alana da bakar. Bu rehber her durumu bu sitedeki örnek dosyalardan alınmış byte'larla anlatıyor.
 
 Daha kısa bir giriş için [Sihirli sayılar: dosya kendini nasıl tanıtır](/tr/blog/magic-numbers/) yazısına bakabilirsiniz. Her byte dizisi için ayrı bir sayfa içeren tam liste ise [imza sözlüğünde](/tr/magic/).
+
+## Dosya imzası tablosu
+
+Her satır bir örnek dosyadan `xxd` ile okundu. Hex sözlük sayfasına, format adı byte haritasına bağlanır.
+
+| Format | Hex | ASCII | Ofset |
+|---|---|---|---|
+| [PNG](/tr/png/) | [`89 50 4E 47 0D 0A 1A 0A`](/tr/magic/89-50-4e-47/) | `.PNG....` | 0 |
+| [JPEG](/tr/jpeg/) | [`FF D8 FF E0`](/tr/magic/ff-d8-ff/) | | 0 |
+| [GIF](/tr/gif/) | [`47 49 46 38 39 61`](/tr/magic/47-49-46-38/) | `GIF89a` | 0 |
+| [PDF](/tr/pdf/) | [`25 50 44 46 2D`](/tr/magic/25-50-44-46/) | `%PDF-` | 0 |
+| [ZIP](/tr/zip/), [DOCX](/tr/docx/), [XLSX](/tr/xlsx/), [APK](/tr/apk/), JAR | [`50 4B 03 04`](/tr/magic/50-4b-03-04/) | `PK..` | 0 |
+| [gzip](/tr/gzip/) | [`1F 8B 08`](/tr/magic/1f-8b/) | | 0 |
+| [7-Zip](/tr/sevenzip/) | [`37 7A BC AF 27 1C`](/tr/magic/37-7a-bc-af/) | `7z..'.` | 0 |
+| [RAR 5](/tr/rar/) | [`52 61 72 21 1A 07 01 00`](/tr/magic/52-61-72-21/) | `Rar!....` | 0 |
+| [tar](/tr/tar/) | [`75 73 74 61 72`](/tr/magic/75-73-74-61/) | `ustar` | 257 |
+| [ISO 9660](/tr/iso/) | [`43 44 30 30 31`](/tr/magic/43-44-30-30/) | `CD001` | 32769 |
+| [ELF](/tr/elf/) | [`7F 45 4C 46`](/tr/magic/7f-45-4c-46/) | `.ELF` | 0 |
+| [PE / EXE / DLL](/tr/pe/) | [`4D 5A`](/tr/magic/4d-5a/) | `MZ` | 0 |
+| [Mach-O, 64 bit](/tr/macho/) | [`CF FA ED FE`](/tr/magic/cf-fa-ed-fe/) | | 0 |
+| [Java class](/tr/class/) | [`CA FE BA BE`](/tr/magic/ca-fe-ba-be/) | | 0 |
+| [WebAssembly](/tr/wasm/) | [`00 61 73 6D`](/tr/magic/00-61-73-6d/) | `.asm` | 0 |
+| [SQLite](/tr/sqlite/) | [`53 51 4C 69 74 65 20 66 6F 72 6D 61 74 20 33 00`](/tr/magic/53-51-4c-69/) | `SQLite format 3.` | 0 |
+| [WAV](/tr/wav/), [AVI](/tr/avi/), [WebP](/tr/webp/) | [`52 49 46 46`](/tr/magic/52-49-46-46/) | `RIFF` | 0 |
+| [MP4](/tr/mp4/), [MOV](/tr/mov/), [AVIF](/tr/avif/) | [`66 74 79 70`](/tr/magic/66-74-79-70/) | `ftyp` | 4 |
+| ID3 etiketli [MP3](/tr/mp3/) | [`49 44 33`](/tr/magic/49-44-33/) | `ID3` | 0 |
+| [FLAC](/tr/flac/) | [`66 4C 61 43`](/tr/magic/66-4c-61-43/) | `fLaC` | 0 |
+| [Ogg](/tr/ogg/) | [`4F 67 67 53`](/tr/magic/4f-67-67-53/) | `OggS` | 0 |
+| [Matroska](/tr/mkv/) / WebM | [`1A 45 DF A3`](/tr/magic/1a-45-df-a3/) | | 0 |
+| [BMP](/tr/bmp/) | [`42 4D`](/tr/magic/42-4d/) | `BM` | 0 |
+| [TIFF](/tr/tiff/), little-endian | [`49 49 2A 00`](/tr/magic/49-49-2a-00/) | `II*.` | 0 |
+| [MSI](/tr/msi/), eski Office dosyaları | [`D0 CF 11 E0 A1 B1 1A E1`](/tr/magic/d0-cf-11-e0/) | | 0 |
+| [Debian paketi](/tr/deb/) | [`21 3C 61 72 63 68 3E 0A`](/tr/magic/21-3c-61-72/) | `!<arch>.` | 0 |
+| [DMG](/tr/dmg/) | [`6B 6F 6C 79`](/tr/magic/6b-6f-6c-79/) | `koly` | sondan 512 byte önce |
 
 ## İmza tam olarak nedir
 
@@ -38,28 +72,7 @@ Hex olarak birkaç byte yazın ya da bir dosya seçin. Kontrol, bu sitenin byte 
 
 ## 0. ofsetteki imzalar
 
-Aşağıdaki her satır bir başvuru tablosundan kopyalanmadı; bu sitedeki örnek dosyanın ilk byte'larından `xxd` ile okundu.
-
-| Format | İlk byte'lar (hex) | Metin olarak | Örnek |
-|---|---|---|---|
-| PNG | `89 50 4E 47 0D 0A 1A 0A` | `.PNG....` | [sample.png](/tr/png/) |
-| PDF | `25 50 44 46 2D 31 2E 37` | `%PDF-1.7` | [sample.pdf](/tr/pdf/) |
-| ZIP | `50 4B 03 04` | `PK..` | [sample.zip](/tr/zip/) |
-| gzip | `1F 8B 08` | | [sample.txt.gz](/tr/gzip/) |
-| ELF | `7F 45 4C 46` | `.ELF` | [exit42.elf](/tr/elf/) |
-| PE / EXE | `4D 5A` | `MZ` | [hello.exe](/tr/pe/) |
-| Mach-O, 64 bit | `CF FA ED FE` | | [hello.macho](/tr/macho/) |
-| Java class | `CA FE BA BE` | | [Anatomy.class](/tr/class/) |
-| WebAssembly | `00 61 73 6D` | `.asm` | [anatomy.wasm](/tr/wasm/) |
-| SQLite | `53 51 4C 69 74 65 20 66 6F 72 6D 61 74 20 33 00` | `SQLite format 3.` | [sample.sqlite](/tr/sqlite/) |
-| 7-Zip | `37 7A BC AF 27 1C` | `7z..'.` | [sample.7z](/tr/sevenzip/) |
-| RAR 5 | `52 61 72 21 1A 07 01 00` | `Rar!....` | [sample.rar](/tr/rar/) |
-| FLAC | `66 4C 61 43` | `fLaC` | [tone.flac](/tr/flac/) |
-| Ogg | `4F 67 67 53` | `OggS` | [sample.opus](/tr/ogg/) |
-| Matroska / WebM | `1A 45 DF A3` | | [sample.mkv](/tr/mkv/) |
-| GIF | `47 49 46 38 39 61` | `GIF89a` | [sample.gif](/tr/gif/) |
-| JPEG | `FF D8 FF E0` | | [sample.jpg](/tr/jpeg/) |
-| Debian paketi | `21 3C 61 72 63 68 3E 0A` | `!<arch>.` | [sample.deb](/tr/deb/) |
+Yukarıdaki tablodaki imzaların çoğu, okuyucunun ilk baktığı yer olan 0. ofsette durur.
 
 ### Bilerek okunabilir
 
@@ -103,6 +116,29 @@ Bazı formatlar, başta bir imza beklenmeyen bir dönemde tasarlandı ya da dosy
 
 **PE.** 0. ofsetteki `MZ` yalnızca "DOS çalıştırılabilir başlığı" der. Asıl imza olan `PE\0\0`, 0x3C ofsetindeki 32 bitlik alanın gösterdiği yerdedir. [hello.exe](/tr/pe/) dosyasında bu alan `B0 00 00 00`'dır ve 0xB0'daki byte'lar `50 45 00 00`'dır. Bu işaretçinin devamını [PE, ELF ve Mach-O karşılaştırması](/tr/blog/pe-elf-macho-compared/) izliyor.
 
+## Dosyanın sonundaki imzalar
+
+Bazı formatlar son byte'larından bulunur. "No magic bytes found at end of file" (dosyanın sonunda sihirli byte bulunamadı) diyen bir araç böyle bir son yapıyı aradı ve bulamadı. Olağan sebep kesik bir dosyadır: yarıda kalmış bir indirme, dolu bir disk ya da carving ile kısa kesilmiş bir dosya.
+
+**ZIP.** Okuyucu merkezi dizin sonu kaydını, `50 4B 05 06`, geriye doğru tarayarak bulur, çünkü ardından 65.535 byte'a kadar bir yorum gelebilir. sample.zip'te kayıt sondan 22 byte önce, 0xED'de başlar:
+
+```
+000000e3: 2f72 6561 646d 652e 6d64 504b 0506 0000  /readme.mdPK....
+000000f3: 0000 0200 0200 7400 0000 7900 0000 0000  ......t...y.....
+```
+
+Kayıt 2 girdi sayar ve 121 (0x79) ofsetindeki 116 byte'lık (0x74) merkezi dizini gösterir. Boş bir arşiv yalnızca bu kayıttan oluşur; `50 4B 05 06`'nın [kendi desen sayfası](/tr/pattern/zip-end-of-central-directory/) vardır.
+
+**PDF.** Okuyucu son satırlardan başlar: `startxref`, yani çapraz başvuru tablosunun ofseti, ardından `%%EOF`. sample.pdf'te ofset 587'dir ve oradaki byte'lar `xref` yazar:
+
+```
+00000326: 7478 7265 660a 3538 370a 2525 454f 460a  txref.587.%%EOF.
+```
+
+**TGA ve DMG.** TGA 2.0 dosyası 26 byte'lık bir altbilgiyle biter: 4'er byte'lık iki ofset, `TRUEVISION-XFILE`, bir nokta ve bir sıfır byte'ı. Altbilgisi olmayan bir TGA da geçerlidir, çünkü 1. sürümde altbilgi yoktu. DMG, `koly` son kaydını sondan 512 byte önce tutar.
+
+Başka formatlar sabit bir yapıyla kapanır: PNG IEND bloğuyla (son 8 byte'ı `49 45 4E 44 AE 42 60 82`), JPEG `FF D9` ile, gzip bir CRC-32 ve sıkıştırılmamış boyutla. Kesik bir dosya imzasını korur, bu yapıları kaybeder.
+
 ## Önce kapsayıcı, sonra içindeki
 
 Bir imza çoğu zaman içindeki şeyi değil kutuyu adlandırır. Dikkatli bir okuyucu bu durumda ikinci bir alana bakar.
@@ -113,6 +149,23 @@ Bir imza çoğu zaman içindeki şeyi değil kutuyu adlandırır. Dikkatli bir o
 - **ISO temel medya.** `ftyp`'in hemen ardından gelen ana marka aileyi ayırır: MP4 örneğinde `isom`, QuickTime örneğinde `qt  `, AVIF örneğinde `avif`; hepsi 8. ofsette.
 
 Bu kutuların ve blokların iç içe nasıl yerleştiğini [kapsayıcı formatlar yazısı](/tr/blog/container-formats-chunks-boxes-atoms/) gösteriyor.
+
+## 50 4B 03 04 14 00 ne demek
+
+`50 4B 03 04` bir ZIP yerel dosya başlığını başlatır; ardından gelen `14 00` ise açmak için gereken sürümdür: 0x0014 = 20, yani ZIP 2.0, Deflate ve klasörler için en düşük sürüm:
+
+```
+zip   00000000: 504b 0304 1400 0000 0000 0060 8a5d b31d  PK.........`.]..
+docx  00000000: 504b 0304 1400 0000 0800 0000 215c 98d3  PK..........!\..
+apk   00000000: 504b 0304 0000 0000 0800 0000 2100 12a0  PK..........!...
+```
+
+- **4. ofset, gereken sürüm.** `0A 00` (1.0) sıkıştırılmamış girdilerde yaygındır, `2D 00` (4.5) ZIP64'ü gösterir. APK örneğinde `00 00` var; yani yalnızca ilk dört byte sabittir.
+- **6. ofset, bayraklar.** Burada `00 00`. Bit 0 şifrelemeyi, bit 3 verinin ardından gelen bir veri tanımlayıcısını, bit 11 UTF-8 adı işaretler.
+- **8. ofset, yöntem.** `00 00` sıkıştırmasız saklama (ZIP örneği), `08 00` Deflate'tir (DOCX, APK).
+- **30. ofset, dosya adı.** `hello.txt`, `[Content_Types].xml` ve `AndroidManifest.xml`; uzunlukları 26. ofsettedir.
+
+DOCX, XLSX, APK ve JAR kendi sihirli byte'ları olmayan ZIP arşivleridir; kayıt adlarının nasıl karar verdiğini [Office ve APK yazısı](/tr/blog/office-files-and-apks-are-zip-packages/) gösteriyor.
 
 ## Çakışmalar ve kısa imzalar
 

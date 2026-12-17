@@ -37,4 +37,25 @@ export const faq = (t: T): Faq[] => [
       'İkisi de PACK ile başlar. Git pack ardından big-endian 2 ya da 3 sürümünü ve nesne sayısını taşır; bunlar little-endian dizin ofseti olarak 0x02000000 ya da daha büyük okunur, çoğu dosyanın sonundan çok ötededir. Quake PAK’ta dizin uzunluğu 64’ün katıdır ve dizin dosyanın içinde biter.',
     ),
   },
+  {
+    q: t('Where are the PAK files in a Quake or Quake II install?', 'Quake ya da Quake II kurulumunda PAK dosyaları nerede?'),
+    a: t(
+      'Quake reads them from its id1 folder: pak0.pak holds the shareware episode and pak1.pak the rest of the registered game. Quake II reads them from baseq2, starting with pak0.pak. Mission packs and mods use their own folder next to id1 or baseq2, with their own pak0.pak. Quake II uses the same PACK header and the same 64-byte directory entries as Quake, so one reader opens both.',
+      'Quake onları id1 klasöründen okur: pak0.pak shareware bölümünü, pak1.pak ise kayıtlı oyunun geri kalanını tutar. Quake II onları baseq2 klasöründen, pak0.pak’tan başlayarak okur. Görev paketleri ve modlar id1 ya da baseq2’nin yanında, kendi pak0.pak dosyalarıyla kendi klasörlerini kullanır. Quake II, Quake ile aynı PACK başlığını ve aynı 64 byte’lık dizin girdilerini kullanır; bu yüzden tek bir okuyucu ikisini de açar.',
+    ),
+  },
+  {
+    q: t('How do I extract files from a Quake PAK?', 'Quake PAK’tan dosyaları nasıl çıkarırım?'),
+    a: t(
+      'Read the directory offset at byte 4 and the directory length at byte 8, then walk the directory in 64-byte steps. Each entry gives a path, an offset and a size, and the file is exactly that many bytes at that offset. Write those bytes to the path and the file is extracted, because nothing is compressed. Open a PAK here to see every entry with its path, offset and size mapped to its bytes, in your browser.',
+      'Byte 4’teki dizin ofsetini ve byte 8’deki dizin uzunluğunu okuyun, ardından dizinde 64 byte’lık adımlarla ilerleyin. Her girdi bir yol, bir ofset ve bir boyut verir; dosya o ofsetteki tam o kadar byte’tır. Hiçbir şey sıkıştırılmadığı için bu byte’ları o yola yazdığınızda dosya çıkarılmış olur. Bir PAK’ı burada açarak her girdiyi yolu, ofseti ve boyutuyla byte’larına eşlenmiş hâlde tarayıcınızda görebilirsiniz.',
+    ),
+  },
+  {
+    q: t('Is a Quake III .pk3 file a PAK file?', 'Quake III .pk3 dosyası bir PAK dosyası mı?'),
+    a: t(
+      'No: a .pk3 is a ZIP archive with another extension, and it starts with 50 4B 03 04 ("PK"), not "PACK". Quake III Arena and later id Tech 3 games use ZIP, so their files can be compressed. Quake and Quake II PAK files are uncompressed and start with 50 41 43 4B ("PACK").',
+      'Hayır: .pk3, başka bir uzantıya sahip bir ZIP arşividir ve "PACK" ile değil 50 4B 03 04 ("PK") ile başlar. Quake III Arena ve sonraki id Tech 3 oyunları ZIP kullanır; bu yüzden dosyaları sıkıştırılabilir. Quake ve Quake II PAK dosyaları sıkıştırılmamıştır ve 50 41 43 4B ("PACK") ile başlar.',
+    ),
+  },
 ];

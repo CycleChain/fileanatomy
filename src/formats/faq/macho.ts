@@ -58,4 +58,25 @@ export const faq = (t: T): Faq[] => [
       'Evet, 64-bit Mach-O dosyaları için: dosyayı burada açın, tarayıcınızda çözümlenir ve cihazınızdan hiç çıkmaz. Başlığı, yükleme komutlarını, bölümleri, sembolleri, __LINKEDIT verisini ve özet yuvalarıyla kod imzasını görürsünüz; ancak sayfa özetleri yeniden hesaplanmaz, 32-bit ve evrensel dosyalar da çözümlenmez, bu yüzden önce lipo -thin ile 64-bit bir dilim çıkarın.',
     ),
   },
+  {
+    q: t('What does Mach-O stand for?', 'Mach-O ne anlama gelir?'),
+    a: t(
+      'Mach-O stands for Mach object, the object file format of the Mach kernel. NeXTSTEP adopted it, and macOS, iOS, iPadOS, watchOS and tvOS still use it for executables, libraries and object files. The last letter is the letter O, not the digit zero, so "Mach 0" refers to the same format.',
+      'Mach-O, Mach çekirdeğinin nesne dosyası formatı olan Mach object’in kısaltmasıdır. NeXTSTEP onu benimsedi; macOS, iOS, iPadOS, watchOS ve tvOS çalıştırılabilir dosyalar, kütüphaneler ve nesne dosyaları için hâlâ onu kullanır. Son harf sıfır rakamı değil O harfidir; yani "Mach 0" aynı formatı anlatır.',
+    ),
+  },
+  {
+    q: t('Which files are Mach-O files?', 'Hangi dosyalar Mach-O dosyasıdır?'),
+    a: t(
+      'The filetype field at offset 12 of the header tells them apart. 1 MH_OBJECT is a .o object file, 2 MH_EXECUTE an executable, which usually has no extension, and 4 MH_CORE a core dump. 6 MH_DYLIB is a .dylib or a framework binary, 7 MH_DYLINKER the dynamic linker dyld, and 8 MH_BUNDLE a .bundle plug-in. 0xA MH_DSYM is the debug file inside a .dSYM bundle, and 0xB MH_KEXT_BUNDLE a kernel extension.',
+      'Başlığın 12. konumundaki filetype alanı onları ayırır. 1 MH_OBJECT bir .o nesne dosyası, 2 MH_EXECUTE genellikle uzantısı olmayan bir çalıştırılabilir dosya, 4 MH_CORE ise bir çekirdek dökümüdür. 6 MH_DYLIB bir .dylib ya da framework ikilisi, 7 MH_DYLINKER dinamik bağlayıcı dyld, 8 MH_BUNDLE ise bir .bundle eklentisidir. 0xA MH_DSYM bir .dSYM paketinin içindeki hata ayıklama dosyası, 0xB MH_KEXT_BUNDLE ise bir çekirdek uzantısıdır.',
+    ),
+  },
+  {
+    q: t('What fields are in the Mach-O header?', 'Mach-O başlığında hangi alanlar var?'),
+    a: t(
+      'The 64-bit header has eight 32-bit fields, 32 bytes in total: magic, cputype, cpusubtype, filetype, ncmds, sizeofcmds, flags and a reserved word. The 32-bit header is the same without the reserved word, 28 bytes. In the sample, cputype 0x0100000C is arm64, filetype 2 is an executable, and 16 load commands take 824 bytes. Its flags 0x200085 set MH_NOUNDEFS, MH_DYLDLINK, MH_TWOLEVEL and MH_PIE.',
+      '64 bitlik başlıkta sekiz adet 32 bitlik alan vardır, toplam 32 byte: magic, cputype, cpusubtype, filetype, ncmds, sizeofcmds, flags ve ayrılmış bir sözcük. 32 bitlik başlık, ayrılmış sözcük olmadan aynıdır, 28 byte. Örnekte cputype 0x0100000C arm64’tür, filetype 2 bir çalıştırılabilir dosyadır ve 16 yükleme komutu 824 byte tutar. 0x200085 bayrakları MH_NOUNDEFS, MH_DYLDLINK, MH_TWOLEVEL ve MH_PIE’yi açar.',
+    ),
+  },
 ];

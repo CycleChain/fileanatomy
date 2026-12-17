@@ -37,4 +37,25 @@ export const faq = (t: T): Faq[] => [
       'Başlık bir boyut değil, bir görüntü penceresi saklar: 4–11 ofsetlerinde Xmin, Ymin, Xmax ve Ymax; en büyük değerler dahildir. 16 × 8 bir görüntüde Xmax 15, Ymax 7’dir. Satır başına byte genişliğin gerektirdiğinden büyük olabilir, çünkü belirtim çift sayı ister; her düzlemin sonundaki fazla byte’lar dolgudur.',
     ),
   },
+  {
+    q: t('What is a PCX file?', 'PCX dosyası nedir?'),
+    a: t(
+      'A raster image format from ZSoft’s PC Paintbrush for MS-DOS, introduced in 1985. A .pcx file has a 128-byte header followed by run-length encoded scan lines. 256-colour images end with a 769-byte palette block. GIMP, IrfanView and XnView still open it.',
+      'ZSoft’un MS-DOS için geliştirdiği PC Paintbrush programından gelen, 1985’te tanıtılmış bir raster görüntü biçimi. Bir .pcx dosyasında 128 byte’lık başlığı run-length kodlamalı tarama satırları izler. 256 renkli görüntüler 769 byte’lık bir palet bloğuyla biter. GIMP, IrfanView ve XnView onu hâlâ açar.',
+    ),
+  },
+  {
+    q: t('What is in the 128-byte PCX header?', '128 byte’lık PCX başlığında ne var?'),
+    a: t(
+      'Byte 0 is the manufacturer (0x0A), byte 1 the version, byte 2 the encoding (1 = RLE) and byte 3 the bits per pixel per plane. Bytes 4 to 11 are Xmin, Ymin, Xmax and Ymax, and bytes 12 to 15 the horizontal and vertical DPI, all little-endian uint16. Byte 16 starts the 48-byte 16-colour palette, byte 65 is the number of colour planes and bytes 66 to 67 the bytes per line of one plane. Bytes 68 to 69 are the palette type (1 colour or black and white, 2 greyscale), bytes 70 to 73 the horizontal and vertical screen size, and bytes 74 to 127 are padding.',
+      'Byte 0 üretici kodu (0x0A), byte 1 sürüm, byte 2 kodlama (1 = RLE), byte 3 düzlem başına piksel başı bit sayısıdır. Byte 4 ile 11 arası Xmin, Ymin, Xmax ve Ymax, byte 12 ile 15 arası yatay ve dikey DPI’dır; hepsi little-endian uint16’dır. Byte 16’da 48 byte’lık 16 renkli palet başlar, byte 65 renk düzlemi sayısı, byte 66-67 bir düzlemin satır başına byte sayısıdır. Byte 68-69 palet türüdür (1 renkli ya da siyah beyaz, 2 gri tonlamalı), byte 70 ile 73 arası yatay ve dikey ekran boyutudur; byte 74 ile 127 arası dolgudur.',
+    ),
+  },
+  {
+    q: t('What do the PCX version numbers mean?', 'PCX sürüm numaraları ne anlama gelir?'),
+    a: t(
+      'They name the PC Paintbrush release that wrote the file. 0 is version 2.5, 2 is 2.8 with a palette, 3 is 2.8 without a palette, 4 is PC Paintbrush for Windows, and 5 is version 3.0 and later. Only version 5 files can carry the 256-colour palette at the end.',
+      'Dosyayı yazan PC Paintbrush sürümünü gösterir. 0 sürüm 2.5, 2 paletli 2.8, 3 paletsiz 2.8, 4 PC Paintbrush for Windows, 5 ise sürüm 3.0 ve sonrasıdır. Sondaki 256 renkli paleti yalnızca sürüm 5 dosyaları taşıyabilir.',
+    ),
+  },
 ];

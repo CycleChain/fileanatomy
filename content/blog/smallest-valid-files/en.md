@@ -6,7 +6,9 @@ tags: original data, minimal files, file formats, parsers, measurement
 formats: wasm, gzip, tga, zip, rar, gif, obj, macho, sevenzip, svg, flac, wav, gltf, class, bmp, elf, png, ico, mp3, dds, mp4, pdf, pe, sqlite, tar
 ---
 
-How small can a valid file be? We wrote the smallest structurally complete file we could for 25 formats, byte by byte, and ran each one through the parsers this site uses for its byte maps. An empty WebAssembly module is 8 bytes. An empty ZIP archive is 22 bytes, a gzip file of nothing is 20, and a 1×1 PNG is 67. A one-page PDF needs 298 bytes, a Windows PE header with no sections 328, an SQLite database with one page 512, and a tar archive with one empty file 1,536, because tar works in 512-byte blocks. The table below lists all 26 files (ELF has two), how each was built, and whether the parser noticed when we removed the last byte.
+The smallest valid file we measured is an 8-byte empty WebAssembly module, `00 61 73 6D 01 00 00 00`, followed by a 20-byte gzip file, a 21-byte TGA image and a 22-byte empty ZIP archive. A zero-byte file is smaller still, but it has no signature, so no tool can tell which format it is meant to be.
+
+By kind, the smallest image is a 21-byte TGA (GIF 29, BMP 58, PNG 67), the smallest archive a 22-byte ZIP, the smallest audio file a 42-byte FLAC with no samples (WAV 44, one MP3 frame 96), and the smallest program laid out to run a 132-byte ELF. We wrote the smallest structurally complete file we could for 25 formats, byte by byte, and ran each one through the parsers this site uses for its byte maps. A one-page PDF needs 298 bytes, a Windows PE header with no sections 328, an SQLite database with one page 512, and a tar archive with one empty file 1,536, because tar works in 512-byte blocks. The table below lists all 26 files (ELF has two), how each was built, and whether the parser noticed when we removed the last byte.
 
 ## The results
 

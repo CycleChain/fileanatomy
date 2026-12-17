@@ -6,7 +6,11 @@ tags: kapsayıcı formatlar, chunk, kutu, atom, riff, ebml, mp4
 formats: png, wav, webp, avi, mp4, mov, avif, mkv, webm, ogg, flac, gltf
 ---
 
-Medya ve binary formatların çoğu kapsayıcıdır: dosya kendini tanımlayan blokların arka arkaya dizilmesinden oluşur ve her blok bir tür ve bir uzunlukla başlar. Okuyucu türe bakar, onunla ilgilenip ilgilenmediğine karar verir ve uzunluğu kullanarak bir sonraki bloğa atlar. PNG bu bloklara chunk der, RIFF (WAV, WebP, AVI) de chunk der, MP4 kutu (box) der, QuickTime atom derdi, Matroska öğe (element) der, Ogg veriyi sayfalara, FLAC ise meta veri bloklarına böler. Fikir aynıdır; byte düzenleri birkaç kararda ayrılır: önce hangisi gelir, uzunluk ne kadar geniştir, uzunluk başlığı da sayar mı, hangi [byte sırası](/tr/glossary/endianness/) kullanılır ve bir sağlama var mı. Bu yazı her düzeni bu sitedeki örnek dosyalardan okuyor.
+Kapsayıcı format, ses ve video akışları, görüntüler ya da meta veri gibi başka verileri, her biri bir tür ve bir uzunlukla başlayan, kendini tanımlayan bloklar içinde tutan bir dosya formatıdır. Medya ve binary formatların çoğu bu şekilde çalışır. Okuyucu türe bakar, onunla ilgilenip ilgilenmediğine karar verir ve uzunluğu kullanarak bir sonraki bloğa atlar. PNG bu bloklara chunk der, RIFF (WAV, WebP, AVI) de chunk der, MP4 kutu (box) der, QuickTime atom derdi, Matroska öğe (element) der, Ogg veriyi sayfalara, FLAC ise meta veri bloklarına böler. Fikir aynıdır; byte düzenleri birkaç kararda ayrılır: önce hangisi gelir, uzunluk ne kadar geniştir, uzunluk başlığı da sayar mı, hangi [byte sırası](/tr/glossary/endianness/) kullanılır ve bir sağlama var mı. Bu yazı her düzeni bu sitedeki örnek dosyalardan okuyor.
+
+## Kapsayıcı ve kodek farkı
+
+Kapsayıcı, verinin dosyada nerede duracağına karar verir; kodek ise o verinin nasıl kodlanacağına. [MP4 örneği](/tr/mp4/), `avc1` kaydıyla tanımlanan H.264 video taşıyan bir ISO BMFF kapsayıcısıdır. Aynı H.264 akışı yeniden kodlanmadan bir Matroska (`.mkv`) dosyasına taşınabilir; remux denen işlem budur. Bir WAV dosyası genellikle sıkıştırılmamış PCM taşıyan bir RIFF kapsayıcısıdır; WebP ise bir VP8 ya da VP8L bit akışını saran bir RIFF kapsayıcısıdır. Dosya uzantısı kodeği değil kapsayıcıyı adlandırır; bu yüzden bir oynatıcı bir dosyayı açıp yine de oynatamayabilir.
 
 ## Desen: tür, uzunluk, değer
 
@@ -54,6 +58,16 @@ Dosyanın tamamı, verisi bir form türüyle başlayan tek bir `RIFF` bloğudur.
 
 `7C 03 00 00` 892'dir: dosya boyutu (900) eksi `RIFF` başlığının 8 byte'ı. `WAVE` form türüdür. İçerideki ilk blok 0x0C'de 16 byte'lık `fmt `'dir: PCM, 1 kanal, 8.000 Hz. [WebP örneği](/tr/webp/) aynı dış biçime sahiptir: boyut alanı 228 der, yani 236 byte eksi 8, ardından `WEBP` gelir.
 
+Üç RIFF formatını birbirinden ayıran, 8. ofsetteki form türüdür:
+
+```
+WAV  00000000: 5249 4646 7c03 0000 5741 5645 666d 7420  RIFF|...WAVEfmt 
+AVI  00000000: 5249 4646 c649 0000 4156 4920 4c49 5354  RIFF.I..AVI LIST
+WebP 00000000: 5249 4646 e400 0000 5745 4250 5650 3858  RIFF....WEBPVP8X
+```
+
+[AVI örneğinin](/tr/avi/) `C6 49 00 00` boyutu 18.886'dır: 18.894 byte eksi 8. Form türü `AVI ` bir boşlukla biter, çünkü her RIFF kodu tam dört byte'tır. WebP örneğinin içindeki ilk blok genişletilmiş başlık olan `VP8X`'tir.
+
 Dolgu kuralı aynı WAV dosyasında görünür. 0x24'teki bir `LIST` bloğu iki metin alt bloğu taşır. İkincisi olan `ISFT` 9 byte der (`mkwav.py` ve bir NUL):
 
 ```
@@ -63,6 +77,8 @@ Dolgu kuralı aynı WAV dosyasında görünür. 0x24'teki bir `LIST` bloğu iki 
 9 byte 0x5A'da biter, dolayısıyla 0x5B'deki byte `ISFT`'nin saymadığı bir dolgu byte'ıdır. Onu kapsayan `LIST` ise sayar: boyutu 48 = 4 (`INFO`) + 26 (`INAM`) + 17 (`ISFT`) + 1'dir. `data` bloğu ardından çift sayı olan 0x5C ofsetinde başlar. Dolgu byte'ını unutan bir okuyucu `data`'yı bir byte kaymış okur ve anlamsız veri görür.
 
 RIFF, bir liste türü ve ardından başka bloklar taşıyan `LIST` bloklarıyla iç içe geçer. Bir AVI dosyası büyük ölçüde iç içe listelerden oluşur: başlıklar için `hdrl`, kareler için `movi` ve sonda bir `idx1` dizini.
+
+32 bitlik boyut, bir RIFF dosyasını 4 GiB ile sınırlar. Uzun AVI kayıtları bunu OpenDML ile aşar: form türü `AVI ` olan ilk `RIFF` bloğundan sonra dosya, türü `AVIX` olan başka `RIFF` bloklarıyla devam eder. Büyük WAV dosyaları ise RF64 kullanır: `RIFF` yerine `RF64` yazar, boyutu `FF FF FF FF` yapar ve 64 bitlik boyutları bir `ds64` bloğunda tutar. RIFX, RIFF'in nadir görülen big-endian türevidir.
 
 ## ISO BMFF kutuları: MP4, MOV, AVIF
 

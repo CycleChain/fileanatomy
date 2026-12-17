@@ -1,12 +1,12 @@
 ---
 title: Magic numbers: how a file says what it is
-description: File extensions can lie. The first few bytes of most binary formats name the format, and some of them were designed to catch damaged transfers too.
+description: A magic number is the run of bytes that opens a file and names its format. A list of common ones in hex (PNG, PDF, ZIP, ELF, EXE) and what they catch.
 date: 2026-12-11
 tags: magic numbers, file signatures, file type detection
 formats: png, zip, tar, wav, elf
 ---
 
-Rename `photo.png` to `photo.txt` and an image viewer will still open it. The viewer does not trust the name. It reads the first bytes of the file and compares them with a short list of known signatures, usually called magic numbers.
+A magic number is a fixed run of bytes, usually at the very start of a file, that names its format: `89 50 4E 47` is PNG, `25 50 44 46` (`%PDF`) is PDF and `50 4B 03 04` (`PK`) is ZIP. Rename `photo.png` to `photo.txt` and an image viewer will still open it. The viewer does not trust the name. It reads the first bytes of the file and compares them with a short list of known signatures. The longer list, with the offset of each signature, is the [file signature table](/blog/file-signatures-guide/#file-signature-table).
 
 ## Try it
 
@@ -38,7 +38,7 @@ Some starting points: `25 50 44 46 2D` is a PDF, `7F 45 4C 46` is an ELF program
 | SQLite | `53 51 4C 69 74 65 20 66 6F 72 6D 61 74 20 33 00` | `SQLite format 3.` |
 | Debian package | `21 3C 61 72 63 68 3E 0A` | `!<arch>.` |
 
-Most of these are readable as ASCII on purpose. Someone looking at a hex dump can tell what the file is without a lookup table.
+Most of these are readable as ASCII on purpose. Someone looking at a hex dump can tell what the file is without a lookup table. The [file signature table](/blog/file-signatures-guide/#file-signature-table) adds tar, ISO, MP4, RAR, 7-Zip and more, with offsets.
 
 ## The PNG signature catches broken transfers
 

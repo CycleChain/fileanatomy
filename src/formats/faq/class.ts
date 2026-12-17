@@ -58,4 +58,25 @@ export const faq = (t: T): Faq[] => [
       'Evet: dosyayı burada açın; her constant pool girdisi, alan, metot ve öznitelik byte’larıyla eşlenir, referanslar metne çözülür. Dosya tarayıcınızdan hiç çıkmaz. Bytecode komutlara ayrıştırılmaz, ham byte olarak gösterilir; Code, ConstantValue, SourceFile, Signature ve LineNumberTable dışındaki öznitelikler tek bir alan olarak görünür.',
     ),
   },
+  {
+    q: t('What are all the Java class file major versions?', 'Java class dosyasının tüm major sürümleri nelerdir?'),
+    a: t(
+      'major_version 45 is JDK 1.0 and 1.1, 46 is 1.2, 47 is 1.3, 48 is 1.4, 49 is Java 5, 50 is Java 6, 51 is Java 7 and 52 is Java 8. From there each release adds one: 53 is Java 9, 54 is 10, 55 is 11, 56 is 12, 57 is 13, 58 is 14, 59 is 15, 60 is 16, 61 is 17, 62 is 18, 63 is 19, 64 is 20, 65 is 21, 66 is 22, 67 is 23, 68 is 24 and 69 is 25. The long-term support releases 8, 11, 17, 21 and 25 are 52, 55, 61, 65 and 69. A JVM loads every version up to its own, so a Java 21 runtime runs classes from 45 to 65.',
+      'major_version 45 JDK 1.0 ve 1.1, 46 1.2, 47 1.3, 48 1.4, 49 Java 5, 50 Java 6, 51 Java 7, 52 ise Java 8 demektir. Sonrasında her sürüm bir ekler: 53 Java 9, 54 10, 55 11, 56 12, 57 13, 58 14, 59 15, 60 16, 61 17, 62 18, 63 19, 64 20, 65 21, 66 22, 67 23, 68 24 ve 69 25’tir. Uzun süreli destek sürümleri olan 8, 11, 17, 21 ve 25’in karşılığı 52, 55, 61, 65 ve 69’dur. Bir JVM kendi sürümüne kadar tüm sürümleri yükler; bu yüzden Java 21 çalışma ortamı 45’ten 65’e kadar sınıfları çalıştırır.',
+    ),
+  },
+  {
+    q: t('How do I check the version of a class file?', 'Bir class dosyasının sürümünü nasıl kontrol ederim?'),
+    a: t(
+      'Read bytes 4 to 7: the first two are minor_version and the next two are major_version, both big-endian. This site’s sample starts CA FE BA BE 00 00 00 3D, so major_version is 0x3D = 61, which is Java 17. On the command line, javap -v MyClass.class prints "major version: 61", and the file command reports "version 61.0". To target an older runtime, compile with javac --release and the release number, for example --release 11 for major_version 55.',
+      '4–7 arası byte’ları okuyun: ilk ikisi minor_version, sonraki ikisi major_version’dır ve ikisi de big-endian’dır. Bu sitenin örneği CA FE BA BE 00 00 00 3D ile başlar; major_version 0x3D = 61, yani Java 17’dir. Komut satırında javap -v MyClass.class "major version: 61" yazar, file komutu da "version 61.0" bildirir. Daha eski bir çalışma ortamını hedeflemek için javac --release ve sürüm numarasıyla derleyin; örneğin major_version 55 için --release 11.',
+    ),
+  },
+  {
+    q: t('How is the Java byte type stored in a class file?', 'Java byte türü class dosyasında nasıl saklanır?'),
+    a: t(
+      'In descriptors a byte is B and a byte array is [B, so a method void f(byte[] b) has the descriptor ([B)V. A static final byte constant is stored as a CONSTANT_Integer (tag 3) in the constant pool, because the class file has no separate byte constant. In bytecode, bipush (0x10) pushes a signed 8-bit immediate, newarray (0xBC) with type code 8 creates a byte[], and baload (0x33) and bastore (0x54) read and write its elements.',
+      'Tanımlayıcılarda byte B, byte dizisi ise [B ile gösterilir; bu yüzden void f(byte[] b) metodunun tanımlayıcısı ([B)V olur. static final bir byte sabiti constant pool’da CONSTANT_Integer (etiket 3) olarak saklanır, çünkü class dosyasında ayrı bir byte sabiti türü yoktur. Bytecode’da bipush (0x10) işaretli 8 bitlik bir anlık değeri yığına koyar, tür kodu 8 ile newarray (0xBC) bir byte[] oluşturur, baload (0x33) ve bastore (0x54) ise öğelerini okuyup yazar.',
+    ),
+  },
 ];

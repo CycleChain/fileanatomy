@@ -52,6 +52,27 @@ export const faq = (t: T): Faq[] => [
     ),
   },
   {
+    q: t('Why are the PNG magic bytes 89 50 4E 47 0D 0A 1A 0A?', 'PNG sihirli byte’ları neden 89 50 4E 47 0D 0A 1A 0A?'),
+    a: t(
+      'Each of the 8 signature bytes catches a specific kind of damage or misidentification. 89 has its high bit set, so a 7-bit channel that clears the high bit changes it, and it keeps the file from being taken for text. 50 4E 47 is "PNG" in ASCII, so the format is readable in a hex dump. 0D 0A is a DOS line ending (CR LF), which breaks if a transfer converts it to a Unix LF. 1A is Ctrl-Z, which stops the DOS type command from printing the rest of the file. The final 0A is a Unix line ending (LF), which breaks if a transfer converts it to CR LF.',
+      '8 byte’lık imzanın her byte’ı belirli bir bozulmayı ya da yanlış tanımayı yakalar. 89’un en yüksek biti 1’dir; en yüksek biti silen 7 bitlik bir kanal bu byte’ı değiştirir, ayrıca bu byte dosyanın metin sanılmasını önler. 50 4E 47 ASCII’de "PNG"dir, bu sayede biçim hex dökümünde okunabilir. 0D 0A bir DOS satır sonudur (CR LF); aktarım bunu Unix LF’ye çevirirse imza bozulur. 1A, Ctrl-Z karakteridir ve DOS’taki type komutunun dosyanın geri kalanını ekrana basmasını durdurur. Son 0A bir Unix satır sonudur (LF); aktarım bunu CR LF’ye çevirirse imza bozulur.',
+    ),
+  },
+  {
+    q: t('What are the first bytes of a PNG file, byte by byte?', 'Bir PNG dosyasının ilk byte’ları tek tek ne anlama gelir?'),
+    a: t(
+      'The first 33 bytes of every PNG are the signature and the IHDR chunk. Offsets 0-7 hold the signature 89 50 4E 47 0D 0A 1A 0A. Offsets 8-11 hold the IHDR length, always 00 00 00 0D (13). Offsets 12-15 hold the type 49 48 44 52 ("IHDR"). Offsets 16-19 hold the width and 20-23 the height, both big-endian. Offset 24 is the bit depth, 25 the colour type, 26 the compression method, 27 the filter method and 28 the interlace method. Offsets 29-32 hold the CRC, and the next chunk starts at offset 33. A 4 x 4 image with 8-bit RGB has 00 00 00 04 00 00 00 04 08 02 00 00 00 at offsets 16-28 and the CRC 26 93 09 29.',
+      'Her PNG’nin ilk 33 byte’ı imza ve IHDR bloğudur. 0–7. ofsetlerde 89 50 4E 47 0D 0A 1A 0A imzası bulunur. 8–11. ofsetler IHDR uzunluğunu tutar ve bu değer her zaman 00 00 00 0D’dir (13). 12–15. ofsetlerde 49 48 44 52 ("IHDR") türü bulunur. 16–19. ofsetler genişliği, 20–23. ofsetler yüksekliği tutar; ikisi de big-endian’dır. 24. ofset bit derinliği, 25 renk türü, 26 sıkıştırma yöntemi, 27 filtre yöntemi, 28 ise geçmeli (interlace) yöntemdir. 29–32. ofsetler CRC’yi tutar ve sonraki blok 33. ofsette başlar. 8 bit RGB kullanan 4 x 4 bir görüntüde 16–28. ofsetlerde 00 00 00 04 00 00 00 04 08 02 00 00 00, CRC olarak da 26 93 09 29 bulunur.',
+    ),
+  },
+  {
+    q: t('How is the PNG CRC calculated?', 'PNG CRC değeri nasıl hesaplanır?'),
+    a: t(
+      'The PNG CRC is the standard CRC-32 of ISO 3309 and ITU-T V.42, with polynomial 0x04C11DB7 (0xEDB88320 in bit-reversed form). The register starts at FF FF FF FF and the result is XORed with FF FF FF FF, the same CRC-32 that zlib and ZIP use. It covers the 4 chunk type bytes and the data bytes, never the length field. The result is stored big-endian in the 4 bytes after the data. IEND carries no data, so its CRC is always AE 42 60 82.',
+      'PNG CRC değeri, ISO 3309 ve ITU-T V.42’deki standart CRC-32’dir; polinomu 0x04C11DB7’dir (bit sırası ters çevrilmiş hâli 0xEDB88320). Yazmaç FF FF FF FF ile başlar ve sonuç FF FF FF FF ile XOR’lanır; bu, zlib ve ZIP’in kullandığı CRC-32’nin aynısıdır. Hesaba 4 byte’lık blok türü ve veri byte’ları girer, uzunluk alanı asla girmez. Sonuç, verinin ardından gelen 4 byte’a big-endian olarak yazılır. IEND veri taşımadığından CRC değeri her zaman AE 42 60 82’dir.',
+    ),
+  },
+  {
     q: t('Can I inspect my own PNG on this site?', 'Kendi PNG dosyamı bu sitede inceleyebilir miyim?'),
     a: t(
       'Yes: open the file here and every chunk is mapped, with IHDR and tEXt decoded and each CRC-32 recomputed and compared. The file never leaves your browser; IDAT data is shown compressed, and zTXt and iTXt appear as single data fields.',

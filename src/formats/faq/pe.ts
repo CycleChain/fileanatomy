@@ -58,4 +58,18 @@ export const faq = (t: T): Faq[] => [
       'Evet: dosyayı burada açın, tarayıcınızda çözümlenir ve cihazınızdan hiç çıkmaz. Harita DOS ve Rich başlıklarını, CheckSum denetimiyle COFF ve optional header’ı, veri dizinlerini, bölümleri, içe aktarmaları, sertifika tablosunu ve COFF sembol tablosunu kapsar; dışa aktarmalar, kaynaklar, taban yer değiştirmeleri (base relocations) ve hata ayıklama verisi çözülmez, kendi bölümlerinin içinde kalır.',
     ),
   },
+  {
+    q: t('Which file types use the PE format?', 'Hangi dosya türleri PE formatını kullanır?'),
+    a: t(
+      'Every Windows executable image is a PE file, whatever its extension: .exe programs, .dll libraries, .sys drivers, .ocx ActiveX controls, .cpl Control Panel items and .scr screen savers. .mui files are resource-only DLLs that hold translated text, and .efi files are UEFI applications in PE32+ form. .NET assemblies are PE files too, with a CLR header in data directory 14. Object files (.obj) are plain COFF, not PE, and .lib files are archives of COFF objects: neither has a DOS header or a "PE\\0\\0" signature.',
+      'Uzantısı ne olursa olsun her Windows çalıştırılabilir kalıbı bir PE dosyasıdır: .exe programlar, .dll kütüphaneler, .sys sürücüler, .ocx ActiveX denetimleri, .cpl Denetim Masası öğeleri ve .scr ekran koruyucular. .mui dosyaları çevrilmiş metin tutan, yalnızca kaynak içeren DLL’lerdir; .efi dosyaları PE32+ biçimindeki UEFI uygulamalarıdır. .NET derlemeleri de PE dosyasıdır; 14. veri dizininde bir CLR başlığı taşırlar. Nesne dosyaları (.obj) PE değil düz COFF’tur; .lib dosyaları da COFF nesnelerinden oluşan arşivlerdir: ikisinde de DOS başlığı ya da "PE\\0\\0" imzası yoktur.',
+    ),
+  },
+  {
+    q: t('How do I tell a DLL from an EXE?', 'Bir DLL’i bir EXE’den nasıl ayırırım?'),
+    a: t(
+      'Read the Characteristics field of the COFF header, 22 bytes after the start of the PE signature. Bit 0x2000 (IMAGE_FILE_DLL) set means a DLL, and bit 0x0002 (IMAGE_FILE_EXECUTABLE_IMAGE) is set in both. The Subsystem field of the optional header then shows what kind of image it is: 1 native (drivers), 2 Windows GUI, 3 console, 10 EFI application. The sample has Characteristics 0x0022 and Subsystem 3, so it is a console EXE.',
+      'PE imzasının başlangıcından 22 byte sonraki COFF başlığının Characteristics alanını okuyun. 0x2000 biti (IMAGE_FILE_DLL) açıksa dosya bir DLL’dir; 0x0002 biti (IMAGE_FILE_EXECUTABLE_IMAGE) ikisinde de açıktır. İsteğe bağlı başlığın Subsystem alanı da kalıbın türünü gösterir: 1 yerel (sürücüler), 2 Windows GUI, 3 konsol, 10 EFI uygulaması. Örnekte Characteristics 0x0022, Subsystem 3’tür; yani dosya bir konsol EXE’sidir.',
+    ),
+  },
 ];

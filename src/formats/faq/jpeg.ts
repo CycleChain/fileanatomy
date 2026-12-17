@@ -52,6 +52,27 @@ export const faq = (t: T): Faq[] => [
     ),
   },
   {
+    q: t('In what order do the markers appear in a JPEG file?', 'JPEG dosyasında işaretçiler hangi sırayla gelir?'),
+    a: t(
+      'A typical baseline JPEG runs SOI (FF D8), APP0 (FF E0) or APP1 (FF E1), DQT (FF DB), SOF0 (FF C0), DHT (FF C4), SOS (FF DA) and EOI (FF D9). Table segments (DQT, DHT and DRI at FF DD) may come in any order, as long as they precede the SOS that uses them. Comments (COM, FF FE) and more APPn segments (FF E0 to FF EF) may appear among the headers. After SOS comes the entropy-coded data, where every FF data byte is followed by a stuffed 00 so it is not read as a marker. Restart markers RST0 to RST7 (FF D0 to FF D7) split the scan data when DRI sets a restart interval.',
+      'Tipik bir baseline JPEG şu sırayı izler: SOI (FF D8), APP0 (FF E0) ya da APP1 (FF E1), DQT (FF DB), SOF0 (FF C0), DHT (FF C4), SOS (FF DA) ve EOI (FF D9). Tablo segmentleri (DQT, DHT ve FF DD’deki DRI), onları kullanan SOS’tan önce geldikleri sürece herhangi bir sırada olabilir. Yorumlar (COM, FF FE) ve ek APPn segmentleri (FF E0 ile FF EF arası) başlıkların arasında yer alabilir. SOS’tan sonra entropi kodlu veri gelir; bu verideki her FF byte’ının ardına, işaretçi sanılmasın diye bir 00 eklenir. DRI bir yeniden başlatma aralığı tanımladığında RST0–RST7 işaretçileri (FF D0–FF D7) tarama verisini bölümlere ayırır.',
+    ),
+  },
+  {
+    q: t('What does the SOF0 segment contain?', 'SOF0 segmenti neleri içerir?'),
+    a: t(
+      'SOF0 (FF C0) is the baseline frame header and holds the sample precision, the image size and the colour components. After the marker come a 2-byte length (8 + 3 x components, so 17 for three components), 1 byte of precision (8 for baseline), a 2-byte height and a 2-byte width, all big-endian. Next is 1 byte with the component count: 1 for greyscale, 3 for YCbCr. Each component then takes 3 bytes: its ID, its sampling factors (horizontal in the high 4 bits, vertical in the low 4 bits) and the number of its quantisation table. For example, FF C0 00 11 08 00 08 00 10 03 01 22 00 02 11 01 03 11 01 is a 16 x 8 image whose Y component is sampled 2x2 with table 0, and whose Cb and Cr are sampled 1x1 with table 1 (4:2:0).',
+      'SOF0 (FF C0) baseline çerçeve başlığıdır; örnek hassasiyetini, görüntü boyutunu ve renk bileşenlerini tutar. İşaretçiden sonra 2 byte uzunluk (8 + 3 x bileşen sayısı, yani üç bileşen için 17), 1 byte hassasiyet (baseline için 8), 2 byte yükseklik ve 2 byte genişlik gelir; hepsi big-endian’dır. Ardından bileşen sayısını veren 1 byte gelir: gri tonlama için 1, YCbCr için 3. Sonra her bileşen 3 byte kaplar: kimliği, örnekleme çarpanları (yatay değer üst 4 bitte, dikey değer alt 4 bitte) ve kullandığı niceleme tablosunun numarası. Örneğin FF C0 00 11 08 00 08 00 10 03 01 22 00 02 11 01 03 11 01, Y bileşeni tablo 0 ile 2x2, Cb ve Cr bileşenleri tablo 1 ile 1x1 örneklenmiş 16 x 8 boyutlu bir görüntüdür (4:2:0).',
+    ),
+  },
+  {
+    q: t('What do FF D8 FF E0, FF D8 FF E1 and FF D8 FF DB mean?', 'FF D8 FF E0, FF D8 FF E1 ve FF D8 FF DB ne anlama gelir?'),
+    a: t(
+      'The fourth byte names the segment that follows SOI, so it tells you the JPEG flavour, not a different format. FF D8 FF E0 is a JFIF file: the APP0 segment usually continues 00 10 4A 46 49 46 00, a length of 16 and "JFIF" with a zero byte. FF D8 FF E1 is an Exif file, as written by cameras and phones: APP1 continues with a 2-byte length and "Exif" plus two zero bytes (45 78 69 66 00 00). FF D8 FF DB means the file starts directly with a quantisation table and has no APPn header. All three are valid JPEGs, so a file type check should match FF D8 FF and not depend on the fourth byte.',
+      'Dördüncü byte SOI’den sonra gelen segmentin adını verir; yani farklı bir biçimi değil, JPEG’in türünü gösterir. FF D8 FF E0 bir JFIF dosyasıdır: APP0 segmenti genellikle 00 10 4A 46 49 46 00 ile devam eder, yani 16 uzunluk ve ardından sıfır byte’lı "JFIF". FF D8 FF E1, fotoğraf makinelerinin ve telefonların yazdığı bir Exif dosyasıdır: APP1, 2 byte’lık uzunlukla ve iki sıfır byte’la biten "Exif" ile (45 78 69 66 00 00) devam eder. FF D8 FF DB, dosyanın doğrudan bir niceleme tablosuyla başladığını ve APPn başlığı olmadığını gösterir. Üçü de geçerli JPEG’dir; bu yüzden dosya türü denetimi FF D8 FF’yi aramalı, dördüncü byte’a bağlı kalmamalıdır.',
+    ),
+  },
+  {
     q: t('Can I inspect my own JPEG on this site?', 'Kendi JPEG dosyamı bu sitede inceleyebilir miyim?'),
     a: t(
       'Yes: open the file here to see every marker and segment, the quantisation and Huffman tables, SOF and SOS fields and the Exif IFDs with their tags. The file never leaves your browser; scan data is shown as one field, not decoded into pixels, and stray bytes between segments end the walk.',

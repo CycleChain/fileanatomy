@@ -51,4 +51,18 @@ export const faq = (t: T): Faq[] => [
       'Evet. Dosyayı burada açın; her sayfa başlığı, yeniden hesaplanan CRC, paketler ve Opus ya da Vorbis başlıkları tarayıcıda eşlenir, dosya cihazınızdan çıkmaz. En çok 10 000 sayfa listelenir; kodek başlıkları yalnızca paket tek bir sayfaya tamamen sığıyorsa çözülür.'
     ),
   },
+  {
+    q: t('What is the Ogg format?', 'Ogg biçimi nedir?'),
+    a: t(
+      'Ogg is a free, open container format from the Xiph.Org Foundation, specified in RFC 3533, that carries one or more compressed streams in pages starting with "OggS". It has no codec of its own: common contents are Vorbis, Opus, FLAC and Speex audio and Theora video. The first packet of each stream names the codec: "OpusHead", 0x01 plus "vorbis", 0x7F plus "FLAC", 0x80 plus "theora", or "Speex". Usual extensions are .ogg, .oga, .opus, .ogv for video and .ogx for multiplexed files, with the MIME types audio/ogg, video/ogg and application/ogg (RFC 5334).',
+      'Ogg, Xiph.Org Foundation’ın RFC 3533’te tanımlanan özgür ve açık kapsayıcı biçimidir; bir ya da daha çok sıkıştırılmış akışı "OggS" ile başlayan sayfalar içinde taşır. Kendine ait bir kodeği yoktur: sık görülen içerikler Vorbis, Opus, FLAC ve Speex sesi ile Theora videosudur. Her akışın ilk paketi kodeği belirtir: "OpusHead", 0x01 ve "vorbis", 0x7F ve "FLAC", 0x80 ve "theora" ya da "Speex". Yaygın uzantılar .ogg, .oga, .opus, video için .ogv ve çoklanmış dosyalar için .ogx’tir; MIME türleri audio/ogg, video/ogg ve application/ogg’dur (RFC 5334).'
+    ),
+  },
+  {
+    q: t('What are the offsets of the Ogg page header fields?', 'Ogg sayfa başlığı alanlarının ofsetleri nelerdir?'),
+    a: t(
+      'Offset 0 holds the capture pattern "OggS" (4 bytes), offset 4 the version (1 byte, always 0) and offset 5 the header type flags: 0x01 continued packet, 0x02 first page (BOS), 0x04 last page (EOS). Offset 6 holds the 8-byte granule position, offset 14 the 4-byte stream serial number, offset 18 the 4-byte page sequence number and offset 22 the 4-byte CRC-32. Offset 26 is the segment count, and the lacing values start at offset 27. In this site’s sample the first page starts 4F 67 67 53 00 02, and offsets 26 and 27 hold 01 and 13: one 19-byte packet, the OpusHead header.',
+      'Ofset 0’da "OggS" yakalama deseni (4 byte), ofset 4’te sürüm (1 byte, her zaman 0), ofset 5’te başlık tipi bayrakları bulunur: 0x01 devam eden paket, 0x02 ilk sayfa (BOS), 0x04 son sayfa (EOS). Ofset 6’da 8 byte’lık granül konumu, ofset 14’te 4 byte’lık akış seri numarası, ofset 18’de 4 byte’lık sayfa sıra numarası ve ofset 22’de 4 byte’lık CRC-32 yer alır. Ofset 26 segment sayısıdır; lacing değerleri ofset 27’de başlar. Bu sitenin örneğinde ilk sayfa 4F 67 67 53 00 02 ile başlar, ofset 26 ve 27’de 01 ve 13 vardır: tek bir 19 byte’lık paket, yani OpusHead başlığı.'
+    ),
+  },
 ];

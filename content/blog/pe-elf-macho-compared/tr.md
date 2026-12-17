@@ -8,6 +8,25 @@ formats: pe, elf, macho
 
 PE, ELF ve Mach-O aynı sorunu çözer: işletim sisteminin yükleyicisine dosyanın hangi byte'larını belleğe hangi izinlerle eşleyeceğini ve çalışmaya nereden başlayacağını söylerler. PE (Windows) bir COFF başlığını DOS saplamasıyla sarar ve programı bir bölüm listesi olarak tanımlar. ELF (Linux ve çoğu Unix sistemi) iki ayrı tablo tutar: yükleyici için program başlıkları, araçlar için bölüm başlıkları. Mach-O (macOS ve iOS) her şeyi kısa bir başlığın hemen ardından gelen yükleme komutları listesine koyar. Yazının geri kalanı bu üç formatı, bu sitedeki örneklerden alınmış ofset ve byte'larla yan yana okuyor.
 
+## PE, ELF ve Mach-O bir bakışta
+
+| | PE | ELF | Mach-O |
+|---|---|---|---|
+| Kullanıldığı yer | Windows, UEFI ürün yazılımı | Linux, Android, BSD'ler, çoğu Unix sistemi | macOS, iOS ve Apple'ın diğer sistemleri |
+| Tipik dosyalar | `.exe`, `.dll`, `.sys` | uzantısız, `.so`, `.o` | uzantısız, `.dylib`, `.bundle` |
+| Sihirli değer | `MZ`, ardından `e_lfanew`'de `PE\0\0` | `7F 45 4C 46` (`\x7FELF`) | `CF FA ED FE` (64 bit), `CE FA ED FE` (32 bit) |
+| Byte sırası | her zaman little-endian | `e_ident[5]`'te belirtilir: 1 little, 2 big | sihirli değerden anlaşılır |
+| Başlık boyutu | 64 byte DOS başlığı, 4 byte imza, 20 byte COFF başlığı, genellikle 224 (PE32) ya da 240 byte (PE32+) isteğe bağlı başlık | 52 byte (32 bit) ya da 64 byte (64 bit) | 28 byte (32 bit) ya da 32 byte (64 bit) |
+| Yükleyicinin okuduğu | bölüm tablosu ve veri dizinleri | program başlıkları (segmentler) | yükleme komutları |
+| Araçların görünümü | aynı bölüm tablosu | bölüm başlıkları | segment komutlarının içindeki bölümler |
+| Adres birimi | `ImageBase`'ten RVA | sanal adres | sanal adres, `__TEXT`'ten `entryoff` |
+| Dinamik bağlama | içe aktarım dizini: her DLL ve ondan alınan fonksiyonlar | `PT_INTERP` dinamik bağlayıcıyı, `PT_DYNAMIC` içindeki `DT_NEEDED` kayıtları kütüphaneleri adlandırır | `LC_LOAD_DYLINKER`, her kütüphane için bir `LC_LOAD_DYLIB` |
+| İmza | Authenticode, sertifika tablosu | formatta yok | `LC_CODE_SIGNATURE` |
+
+### Tek paragrafta PE ve ELF farkı
+
+PE, Windows'un çalıştırılabilir dosya formatıdır; ELF ise Linux'un ve diğer Unix sistemlerinin çoğunun çalıştırılabilir dosya formatıdır. Bir PE dosyası 64 byte'lık bir MS-DOS başlığıyla (`MZ`) başlar ve bu başlığın 0x3C'deki alanı asıl `PE\0\0` başlığını gösterir. Bir ELF dosyası doğrudan 16 byte'lık tanımlama bloğuyla başlar: `7F 45 4C 46`, yani `0x7F` ve ASCII `ELF` harfleri, ardından kelime boyutu, byte sırası ve sürüm. PE programı bir kez, yükleyicinin tek tek eşlediği bir bölüm tablosu olarak tanımlar. ELF onu iki kez tanımlar: yükleyici için program başlıkları (segmentler), bağlayıcılar ve hata ayıklayıcılar için bölüm başlıkları. Bir PE içe aktarımı bir DLL'i ve içindeki bir fonksiyonu adlandırır. ELF yalnızca gereken kütüphaneleri listeler ve dinamik bağlayıcı her sembolü yüklü tüm nesnelerde arar. İki yükleyici de diğerinin dosyalarını kabul etmez; bu yüzden Linux bir Windows programını ancak Wine gibi bir uyumluluk katmanıyla çalıştırır.
+
 ## Üç örnek
 
 Üçü de bu site için üretildi ve baştan sona okunabilecek kadar küçük.
@@ -152,18 +171,6 @@ Her format nerede bittiğini farklı tanımlar; sona eklenen her şey için bu �
 - **PE** son bölümün ham verisinden sonra biter. hello.exe'de `.rdata` 0x800'de bitiyor ama dosya 2.064 byte: 0x800'den itibaren 16 byte daha var, `FILEANATOMY-OVL` ve bir NUL. Hiçbir başlık onları göstermiyor. Bu bir overlay'dir; kurulum programlarının ve kendiliğinden açılan arşivlerin yüklerini sakladığı yer. Overlay'leri [adli analiz yazısı](/tr/blog/file-forensics-overlays-polyglots-carving/) ayrıntılı inceliyor, terimi ise [overlay sözlük kaydı](/tr/glossary/overlay/) tanımlıyor.
 - **ELF** en uzaktaki yapıdan sonra biter: exit42.elf'te son bölüm başlığı tam 344. byte'ta biter.
 - **Mach-O** `__LINKEDIT` ile biter ve kod imzası onun sonunda durur. İmzadan sonra eklenen veri imzayı geçersiz kılar, çünkü CodeDirectory dosyayı `codeLimit` değerine kadar özetler.
-
-## Hızlı başvuru
-
-| | PE | ELF | Mach-O |
-|---|---|---|---|
-| Sihirli değer | `MZ`, ardından `e_lfanew`'de `PE\0\0` | `7F 45 4C 46` | `CF FA ED FE` (64 bit LE) |
-| Byte sırası | her zaman little-endian | `e_ident[5]`'te belirtilir | sihirli değerden anlaşılır |
-| Yükleyicinin okuduğu | bölüm tablosu ve veri dizinleri | program başlıkları | yükleme komutları |
-| Araçların görünümü | aynı bölüm tablosu | bölüm başlıkları | segment komutlarının içindeki bölümler |
-| Adres birimi | `ImageBase`'ten RVA | sanal adres | sanal adres, `__TEXT`'ten `entryoff` |
-| İçe aktarımlar | içe aktarım dizini | `PT_DYNAMIC`, `DT_NEEDED` | `LC_LOAD_DYLIB` |
-| İmza | Authenticode, sertifika tablosu | formatta yok | `LC_CODE_SIGNATURE` |
 
 ## Sık sorulan sorular
 

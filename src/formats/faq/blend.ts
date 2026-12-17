@@ -30,4 +30,25 @@ export const faq = (t: T): Faq[] => [
       'Büyük olasılıkla sıkıştırılmıştır: "Compress" açıkken Blender bütün dosyayı zstd (28 B5 2F FD), 3.0’dan önceki sürümlerde gzip olarak yazar. Bloklarını görmek için sıkıştırmayı kapatıp yeniden kaydedin.',
     ),
   },
+  {
+    q: t('What is the Blender file format (.blend)?', 'Blender dosya formatı (.blend) nedir?'),
+    a: t(
+      '.blend is Blender’s native binary file format. One .blend file holds the whole project: scenes, objects, meshes, materials, animation, the window layout and, when packed, images and sounds. It is a copy of Blender’s in-memory C structs plus a DNA1 block that describes their layout. Other programs rarely read it directly; they import an FBX, OBJ or glTF exported from Blender instead.',
+      '.blend, Blender’ın yerel ikili dosya biçimidir. Tek bir .blend dosyası tüm projeyi tutar: sahneler, nesneler, mesh’ler, malzemeler, animasyon, pencere düzeni ve paketlendiyse görüntüler ile sesler. Blender’ın bellekteki C yapılarının bir kopyası ve bunların düzenini tanımlayan bir DNA1 bloğundan oluşur. Diğer programlar onu nadiren doğrudan okur; bunun yerine Blender’dan dışa aktarılmış bir FBX, OBJ ya da glTF dosyasını içe aktarır.',
+    ),
+  },
+  {
+    q: t('What is a .blend1 file?', '.blend1 dosyası nedir?'),
+    a: t(
+      'A backup of the previous save. When Blender saves over file.blend, it first renames the old copy to file.blend1. The Save Versions preference, 1 by default, sets how many backups are kept: .blend1, .blend2 and so on. Blender opens a .blend1 directly, or you can rename it to .blend.',
+      'Bir önceki kaydın yedeğidir. Blender file.blend üzerine kaydederken önce eski kopyanın adını file.blend1 yapar. Varsayılanı 1 olan Save Versions tercihi kaç yedek tutulacağını belirler: .blend1, .blend2 ve devamı. Blender bir .blend1 dosyasını doğrudan açar; adını .blend olarak da değiştirebilirsiniz.',
+    ),
+  },
+  {
+    q: t('What does a .blend block header contain?', 'Bir .blend blok başlığında ne vardır?'),
+    a: t(
+      'Five fields: a 4-character code (such as OB, ME, DATA or DNA1), the data length, the old memory address, the SDNA struct index and the number of structs. After a 12-byte file header they come in that order, in 20 bytes with 4-byte pointers or 24 bytes with 8-byte pointers. After a 17-byte file header the block header is 32 bytes: code, SDNA index, old address, then a 64-bit length and a 64-bit count. A block with the code ENDB marks the end of the file.',
+      'Beş alan: 4 karakterlik bir kod (OB, ME, DATA ya da DNA1 gibi), veri uzunluğu, eski bellek adresi, SDNA yapı indeksi ve yapı sayısı. 12 byte’lık dosya başlığından sonra bu sırayla gelirler; 4 byte’lık işaretçilerle 20, 8 byte’lık işaretçilerle 24 byte tutarlar. 17 byte’lık dosya başlığından sonra blok başlığı 32 byte’tır: kod, SDNA indeksi, eski adres, ardından 64 bit uzunluk ve 64 bit sayı. ENDB kodlu bir blok dosyanın sonunu gösterir.',
+    ),
+  },
 ];

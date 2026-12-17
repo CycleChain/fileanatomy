@@ -37,4 +37,25 @@ export const faq = (t: T): Faq[] => [
       'Her ham veri bloğu kanal başına 1024 örnek taşır. 44 100 Hz’de bu yaklaşık 23 ms, örnekteki gibi 22 050 Hz’de yaklaşık 46 ms eder. Çoğu kodlayıcı çerçeve başına bir blok yazar.',
     ),
   },
+  {
+    q: t('How do I find the sample rate of an AAC file?', 'Bir AAC dosyasının örnekleme hızını nasıl bulurum?'),
+    a: t(
+      'Read the 4-bit sampling frequency index in byte 2 of the ADTS header: (byte2 >> 2) & 0x0F. Index 0 to 12 means 96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000 and 7350 Hz; 13 and 14 are reserved, and 15 is not allowed in ADTS. In this site’s sample byte 2 is 5C, so the index is 7 and the rate is 22 050 Hz. For HE-AAC (SBR) the header usually shows half the output rate, for example 22 050 Hz for 44 100 Hz playback.',
+      'ADTS başlığının 2. byte’ındaki 4 bitlik örnekleme frekansı indeksini okuyun: (byte2 >> 2) & 0x0F. 0–12 arası indeksler sırasıyla 96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000 ve 7350 Hz demektir; 13 ve 14 ayrılmıştır, 15 ise ADTS’de kullanılamaz. Bu sitenin örneğinde 2. byte 5C’dir; indeks 7, örnekleme hızı da 22 050 Hz olur. HE-AAC (SBR) akışlarında başlık genellikle çıkış hızının yarısını gösterir; örneğin 44 100 Hz çalınan ses için 22 050 Hz yazar.',
+    ),
+  },
+  {
+    q: t('What fields are in the ADTS header?', 'ADTS başlığında hangi alanlar var?'),
+    a: t(
+      'The ADTS header is 7 bytes, or 9 bytes when protection_absent is 0 and a 16-bit CRC follows. Its bit fields in order are: syncword (12 bits, FFF), ID (1 bit: 0 MPEG-4, 1 MPEG-2), layer (2 bits, always 00), protection_absent (1), profile (2), sampling frequency index (4), private bit (1), channel configuration (3), original/copy, home and two copyright bits (1 each), frame_length (13, header included), buffer fullness (11, 7FF means variable bit rate) and the number of raw data blocks minus 1 (2). Channel configuration 1 is mono, 2 stereo, 6 is 5.1 and 7 is 7.1; 0 means the layout is in a program config element. In this site’s sample, FF F1 5C 40 1A 3F FC decodes to MPEG-4 AAC LC, 22 050 Hz, mono, a 209-byte frame and buffer fullness 7FF.',
+      'ADTS başlığı 7 byte’tır; protection_absent 0 olduğunda ardından 16 bitlik bir CRC geldiği için 9 byte olur. Bit alanları sırasıyla şunlardır: eşzamanlama sözcüğü (12 bit, FFF), ID (1 bit: 0 MPEG-4, 1 MPEG-2), katman (2 bit, her zaman 00), protection_absent (1), profil (2), örnekleme frekansı indeksi (4), özel bit (1), kanal yapılandırması (3), original/copy, home ve iki telif biti (her biri 1), frame_length (13, başlık dahil), arabellek doluluğu (11, 7FF değişken bit hızı demektir) ve ham veri bloğu sayısı eksi 1 (2). Kanal yapılandırması 1 mono, 2 stereo, 6 5.1, 7 ise 7.1’dir; 0, düzenin bir program config element içinde verildiğini gösterir. Bu sitenin örneğinde FF F1 5C 40 1A 3F FC; MPEG-4 AAC LC, 22 050 Hz, mono, 209 byte’lık çerçeve ve 7FF arabellek doluluğu olarak çözülür.',
+    ),
+  },
+  {
+    q: t('What is the difference between the .aac and .m4a file extensions?', '.aac ve .m4a dosya uzantıları arasındaki fark nedir?'),
+    a: t(
+      'Both usually hold the same AAC audio, but the wrapping differs. A .aac file is a raw ADTS stream: frames back to back, each with its own 7- or 9-byte header, and no index. An .m4a file is an MP4 container: it has an ftyp box type at offset 4, stores the decoder setup once as an AudioSpecificConfig in the esds box, and keeps duration, seek tables and tags in the moov box. Moving AAC audio between the two needs only remuxing, not re-encoding. A rare older .aac form, ADIF, starts with the 4 bytes "ADIF" (41 44 49 46) and has one header for the whole file.',
+      'İkisi de genellikle aynı AAC sesini taşır, fark sarmalamadadır. .aac dosyası ham bir ADTS akışıdır: çerçeveler art arda gelir, her birinin kendi 7 ya da 9 byte’lık başlığı vardır ve dizin yoktur. .m4a dosyası ise bir MP4 kapsayıcısıdır: ofset 4’te ftyp kutu türü bulunur, kod çözücü ayarı esds kutusunda bir kez AudioSpecificConfig olarak saklanır; süre, atlama tabloları ve etiketler moov kutusundadır. AAC sesini ikisi arasında taşımak için yeniden kodlama gerekmez, kapsayıcıyı değiştirmek yeter. Nadir görülen eski bir .aac biçimi olan ADIF, 4 byte’lık "ADIF" (41 44 49 46) ile başlar ve tüm dosya için tek bir başlık taşır.',
+    ),
+  },
 ];

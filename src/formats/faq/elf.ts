@@ -58,4 +58,18 @@ export const faq = (t: T): Faq[] => [
       'Evet: dosyayı burada açtığınızda e_ident, ELF başlığı, program başlıkları, adları .shstrtab’dan okunan bölüm başlıkları ve her bölümün içeriği byte’larına eşlenmiş olarak görünür; dosya tarayıcınızdan hiç çıkmaz. Site en çok 256 program başlığı ve 512 bölüm gösterir; sembol ve yeniden konumlandırma tablolarını kayıt kayıt değil, bölüm başına tek alan olarak gösterir.',
     ),
   },
+  {
+    q: t('What do the 16 bytes of e_ident mean?', 'e_ident’in 16 byte’ı ne anlama gelir?'),
+    a: t(
+      'Bytes 0 to 3 are the magic 7F 45 4C 46. Byte 4, EI_CLASS, is 1 for 32-bit and 2 for 64-bit. Byte 5, EI_DATA, is 1 for little-endian and 2 for big-endian. Byte 6, EI_VERSION, is always 1. Byte 7, EI_OSABI, names the ABI: 0 System V, 3 GNU/Linux, 9 FreeBSD. Byte 8 is the ABI version and bytes 9 to 15 are zero padding. The sample starts 7F 45 4C 46 02 01 01 00: a 64-bit, little-endian, version 1, System V file.',
+      '0 ile 3 arasındaki byte’lar 7F 45 4C 46 sihirli sayısıdır. 4. byte, EI_CLASS, 32 bit için 1, 64 bit için 2’dir. 5. byte, EI_DATA, little-endian için 1, big-endian için 2’dir. 6. byte, EI_VERSION, her zaman 1’dir. 7. byte, EI_OSABI, ABI’yi adlandırır: 0 System V, 3 GNU/Linux, 9 FreeBSD. 8. byte ABI sürümüdür; 9 ile 15 arasındaki byte’lar sıfır dolgudur. Örnek 7F 45 4C 46 02 01 01 00 ile başlar: 64 bit, little-endian, sürüm 1, System V bir dosya.',
+    ),
+  },
+  {
+    q: t('How do I tell which CPU an ELF file is for?', 'Bir ELF dosyasının hangi işlemci için olduğunu nasıl anlarım?'),
+    a: t(
+      'Read e_machine, the 16-bit field at offset 18, in the byte order set by EI_DATA. Common values are 0x03 for x86, 0x3E for x86-64, 0x28 for 32-bit ARM, 0xB7 for AArch64, 0xF3 for RISC-V, 0x08 for MIPS, 0x15 for 64-bit PowerPC and 0x16 for s390x. The sample has 3E 00 at offset 18, so it is an x86-64 executable.',
+      'EI_DATA’nın belirlediği byte sırasıyla 18. konumdaki 16 bitlik e_machine alanını okuyun. Sık görülen değerler: x86 için 0x03, x86-64 için 0x3E, 32 bit ARM için 0x28, AArch64 için 0xB7, RISC-V için 0xF3, MIPS için 0x08, 64 bit PowerPC için 0x15 ve s390x için 0x16. Örnekte 18. konumda 3E 00 vardır; yani dosya bir x86-64 çalıştırılabilir dosyasıdır.',
+    ),
+  },
 ];

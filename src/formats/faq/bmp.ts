@@ -52,6 +52,34 @@ export const faq = (t: T): Faq[] => [
     ),
   },
   {
+    q: t('What is BMP?', 'BMP nedir?'),
+    a: t(
+      'BMP is the Windows bitmap image format, a raster file that stores pixels row by row, usually without compression. It comes from Windows and OS/2, and it supports 1, 4, 8, 16, 24 and 32 bits per pixel. Images with 8 bits per pixel or fewer use a colour table (palette). 24-bit images store each pixel as three bytes in blue, green, red order. The compression field can select BI_RLE8 or BI_RLE4 run-length encoding, bit-field masks, or an embedded JPEG or PNG.',
+      'BMP, Windows\'un bitmap görüntü biçimidir; pikselleri satır satır, genellikle sıkıştırmadan saklayan bir raster dosyasıdır. Biçim Windows ve OS/2\'den gelir; piksel başına 1, 4, 8, 16, 24 ve 32 bit desteklenir. Piksel başına 8 bit ve altındaki görüntüler bir renk tablosu (palet) kullanır. 24 bitlik görüntüler her pikseli mavi, yeşil, kırmızı sırasıyla üç byte olarak saklar. Sıkıştırma alanı BI_RLE8 ya da BI_RLE4 run-length kodlamasını, bit alanı maskelerini ya da gömülü bir JPEG veya PNG\'yi seçebilir.',
+    ),
+  },
+  {
+    q: t('What fields are in the BMP file header (BITMAPFILEHEADER)?', 'BMP dosya başlığında (BITMAPFILEHEADER) hangi alanlar var?'),
+    a: t(
+      'BITMAPFILEHEADER is the first 14 bytes of every BMP file and holds five little-endian fields. Offset 0 (2 bytes) is bfType, the signature 42 4D ("BM"). Offset 2 (4 bytes) is bfSize, the size of the whole file in bytes. Offsets 6 and 8 (2 bytes each) are bfReserved1 and bfReserved2, normally 0. Offset 10 (4 bytes) is bfOffBits, the offset of the pixel array from the start of the file. For example, 42 4D 5E 00 00 00 00 00 00 00 46 00 00 00 is a 94-byte file whose pixels start at offset 70.',
+      'BITMAPFILEHEADER her BMP dosyasının ilk 14 byte\'ıdır ve little-endian beş alan içerir. 0. ofset (2 byte) bfType, yani 42 4D ("BM") imzasıdır. 2. ofset (4 byte) bfSize, byte cinsinden dosyanın tamamının boyutudur. 6. ve 8. ofsetler (her biri 2 byte) bfReserved1 ve bfReserved2\'dir ve normalde 0\'dır. 10. ofset (4 byte) bfOffBits, piksel dizisinin dosya başından itibaren ofsetidir. Örneğin 42 4D 5E 00 00 00 00 00 00 00 46 00 00 00, pikselleri 70. ofsette başlayan 94 byte\'lık bir dosyayı gösterir.',
+    ),
+  },
+  {
+    q: t('What is a DIB file, and which file extensions do bitmaps use?', 'DIB dosyası nedir, bitmap dosyaları hangi uzantıları kullanır?'),
+    a: t(
+      'A .dib file is a device-independent bitmap, and on disk it normally has the same layout as a .bmp file, starting with "BM". DIB is also the name of the in-memory form: a DIB header, an optional colour table and the pixel array, without the 14-byte BITMAPFILEHEADER. The Windows clipboard (CF_DIB) and the BMP images inside ICO files use this headerless form. Bitmap files use the extensions .bmp, .dib and .rle, where .rle is used for RLE-compressed bitmaps.',
+      '.dib dosyası aygıttan bağımsız bir bitmap\'tir (device-independent bitmap) ve diskte normalde .bmp dosyasıyla aynı yapıdadır, "BM" ile başlar. DIB aynı zamanda bellekteki biçimin adıdır: 14 byte\'lık BITMAPFILEHEADER olmadan bir DIB başlığı, isteğe bağlı bir renk tablosu ve piksel dizisi. Windows panosu (CF_DIB) ve ICO dosyalarının içindeki BMP görüntüleri bu başlıksız biçimi kullanır. Bitmap dosyaları .bmp, .dib ve .rle uzantılarını kullanır; .rle, RLE ile sıkıştırılmış bitmap\'ler için kullanılır.',
+    ),
+  },
+  {
+    q: t('How is BMP pixel data laid out?', 'BMP piksel verisi nasıl yerleşir?'),
+    a: t(
+      'The pixel array starts at bfOffBits and stores one row after another, each padded to a multiple of 4 bytes. The row size in bytes is floor((bits per pixel x width + 31) / 32) x 4. A 5-pixel-wide 8-bit image therefore uses 8 bytes per row: 5 palette indexes and 3 padding bytes. The pixel array size is the row size times the absolute height, so a 5 x 3 8-bit image has 24 bytes of pixels. In an 8-bit image each byte is an index into the colour table. Each colour table entry is 4 bytes (blue, green, red, reserved), or 3 bytes with the old BITMAPCOREHEADER.',
+      'Piksel dizisi bfOffBits ofsetinde başlar ve satırları art arda saklar; her satır 4 byte\'ın katına tamamlanır. Bir satırın byte cinsinden boyutu floor((piksel başına bit x genişlik + 31) / 32) x 4 formülüyle bulunur. Bu yüzden 5 piksel genişliğindeki 8 bitlik bir görüntü satır başına 8 byte kullanır: 5 palet indeksi ve 3 dolgu byte\'ı. Piksel dizisinin boyutu, satır boyutu ile yüksekliğin mutlak değerinin çarpımıdır; 5 x 3 boyutlu 8 bitlik bir görüntüde pikseller 24 byte tutar. 8 bitlik bir görüntüde her byte renk tablosunda bir indekstir. Her renk tablosu girdisi 4 byte\'tır (mavi, yeşil, kırmızı, ayrılmış); eski BITMAPCOREHEADER\'da ise 3 byte\'tır.',
+    ),
+  },
+  {
     q: t('Can I inspect a BMP file on this site?', 'Bir BMP dosyasını bu sitede inceleyebilir miyim?'),
     a: t(
       'Yes: open the file here to see the file header, DIB header, masks, colour table entries and pixel array mapped to their bytes, with the declared size checked against the file. The file is parsed in your browser and never leaves it; RLE, JPEG and PNG compressed pixel data is shown but not decoded.',

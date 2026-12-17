@@ -30,4 +30,25 @@ export const faq = (t: T): Faq[] => [
       'Hayır. Yalnızca durağan geometri tutar; birim, yukarı ekseni, iskelet ya da animasyon yoktur. Çoğu araç Y’nin yukarı olduğunu varsayar; geri kalanını glTF ve FBX gibi formatlar taşır.',
     ),
   },
+  {
+    q: t('What is an OBJ file?', 'OBJ dosyası nedir?'),
+    a: t(
+      'An .obj file is usually a 3D model in the Wavefront OBJ format: a plain-text list of vertices and faces. Wavefront Technologies created the format for its Advanced Visualizer software in the 1980s. Almost every 3D program imports and exports it, including Blender, Maya and 3ds Max. The same extension is also used for object files from C and C++ compilers.',
+      'Bir .obj dosyası çoğunlukla Wavefront OBJ biçiminde bir 3D modeldir: köşe ve yüzlerden oluşan düz metin bir liste. Wavefront Technologies bu biçimi 1980’lerde Advanced Visualizer yazılımı için geliştirdi. Blender, Maya ve 3ds Max dahil neredeyse her 3D program onu içe ve dışa aktarır. Aynı uzantı, C ve C++ derleyicilerinin ürettiği nesne dosyaları için de kullanılır.',
+    ),
+  },
+  {
+    q: t('How do I tell a Wavefront OBJ from a compiled .obj object file?', 'Wavefront OBJ dosyasını derlenmiş bir .obj nesne dosyasından nasıl ayırırım?'),
+    a: t(
+      'Look at the first bytes. A Wavefront OBJ is readable text that starts with # comments or mtllib, o or v lines. A Microsoft compiler object file is binary COFF and usually starts with the machine type, such as 64 86 for x64 or 4C 01 for 32-bit x86. If a text editor shows unreadable bytes, the file is a compiled object, not a model.',
+      'İlk byte’lara bakın. Wavefront OBJ, # yorumları ya da mtllib, o veya v satırlarıyla başlayan okunabilir bir metindir. Microsoft derleyicisinin nesne dosyası ikili COFF’tur ve genellikle makine türüyle başlar: x64 için 64 86, 32 bit x86 için 4C 01 gibi. Metin düzenleyici okunamayan byte’lar gösteriyorsa dosya bir model değil, derlenmiş bir nesnedir.',
+    ),
+  },
+  {
+    q: t('Can OBJ faces have more than three corners?', 'OBJ yüzlerinin üçten fazla köşesi olabilir mi?'),
+    a: t(
+      'Yes. An f line can list any number of corners, so quads and n-gons are stored as they are: f 1 2 3 4 is a quad. Readers that need triangles split them, usually as a fan from the first corner. OBJ also has l statements for lines and p statements for points.',
+      'Evet. Bir f satırı istenen sayıda köşe listeleyebilir; bu yüzden dörtgenler ve çokgenler olduğu gibi saklanır: f 1 2 3 4 bir dörtgendir. Üçgene ihtiyaç duyan okuyucular bunları genellikle ilk köşeden yelpaze biçiminde böler. OBJ’de çizgiler için l, noktalar için p ifadeleri de vardır.',
+    ),
+  },
 ];

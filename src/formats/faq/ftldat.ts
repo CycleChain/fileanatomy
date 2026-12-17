@@ -37,4 +37,25 @@ export const faq = (t: T): Faq[] => [
       'FTL 1.6.1, data.dat ve resource.dat yerine tek bir ftl.dat koydu; bu dosya PKG sihirli sayısı ve bir satır sonu byte’ıyla başlayan, hash ve sıkıştırma ekleyen yeni bir paket biçimindedir. Bu byte’larla başlayan bir dosya burada gösterilen 1.x düzeni değildir; araçların onu 1.6.1’i bilen bir okuyucuyla okuması gerekir.',
     ),
   },
+  {
+    q: t('Where is ftl.dat in the FTL install folder?', 'ftl.dat, FTL kurulum klasöründe nerede?'),
+    a: t(
+      'On Windows, ftl.dat sits directly in the game folder, for example steamapps\\common\\FTL Faster Than Light for the Steam version. On macOS it is inside the app bundle, in FTL.app/Contents/Resources. Versions before 1.6.1 have no ftl.dat: they keep data.dat and resource.dat in a resources subfolder instead.',
+      'Windows’ta ftl.dat doğrudan oyun klasöründe durur; Steam sürümünde örneğin steamapps\\common\\FTL Faster Than Light içinde. macOS’ta uygulama paketinin içinde, FTL.app/Contents/Resources altındadır. 1.6.1 öncesi sürümlerde ftl.dat yoktur: bunun yerine data.dat ve resource.dat bir resources alt klasöründe tutulur.',
+    ),
+  },
+  {
+    q: t('Can I download ftl.dat here?', 'ftl.dat’ı buradan indirebilir miyim?'),
+    a: t(
+      'No: ftl.dat is part of the game and this site does not distribute game files. The sample on this page is a synthetic 332-byte archive with 4 index slots and 3 small text files, made only to show the layout. If your ftl.dat is missing or broken by a mod, restore it from your store, for example with Verify integrity of game files on Steam, or reinstall the game.',
+      'Hayır: ftl.dat oyunun bir parçasıdır ve bu site oyun dosyası dağıtmaz. Bu sayfadaki örnek, yalnızca düzeni göstermek için hazırlanmış, 4 dizin yuvası ve 3 küçük metin dosyası içeren 332 byte’lık yapay bir arşivdir. ftl.dat dosyanız eksikse ya da bir mod onu bozduysa, mağazanızdan geri yükleyin; örneğin Steam’de Oyun dosyalarının bütünlüğünü doğrula ile ya da oyunu yeniden kurarak.',
+    ),
+  },
+  {
+    q: t('How do I open or inspect an FTL .dat file?', 'Bir FTL .dat dosyasını nasıl açar ya da incelerim?'),
+    a: t(
+      'For data.dat and resource.dat from versions before 1.6.1, open the file here: every index slot and every entry’s size, path and data are mapped to their bytes, and the file stays in your browser. Extracting a file means copying its data bytes out under its path, because nothing is compressed. ftl.dat from 1.6.1 and later starts with PKG and a newline byte; this page does not parse that format, so use a mod tool that supports it.',
+      '1.6.1 öncesi sürümlerin data.dat ve resource.dat dosyaları için dosyayı burada açın: her dizin yuvası ve her girdinin boyutu, yolu ve verisi byte’larına eşlenir; dosya tarayıcınızdan çıkmaz. Hiçbir şey sıkıştırılmadığı için bir dosyayı çıkarmak, veri byte’larını kendi yolu altına kopyalamak demektir. 1.6.1 ve sonrasındaki ftl.dat, PKG ve bir satır sonu byte’ıyla başlar; bu sayfa o formatı ayrıştırmaz, bu yüzden onu destekleyen bir mod aracı kullanın.',
+    ),
+  },
 ];

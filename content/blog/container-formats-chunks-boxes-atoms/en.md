@@ -6,7 +6,11 @@ tags: container formats, chunks, boxes, atoms, riff, ebml, mp4
 formats: png, wav, webp, avi, mp4, mov, avif, mkv, webm, ogg, flac, gltf
 ---
 
-Most media and binary formats are containers: a file is a sequence of self-describing blocks, and each block starts with a type and a length. A reader looks at the type, decides whether it cares, and uses the length to jump to the next block. PNG calls these blocks chunks, RIFF (WAV, WebP, AVI) calls them chunks too, MP4 calls them boxes, QuickTime called them atoms, Matroska calls them elements, Ogg groups data into pages and FLAC into metadata blocks. The idea is the same, and the byte layouts differ in a few decisions: which comes first, how wide the length is, whether the length counts the header, which [byte order](/glossary/endianness/) is used and whether there is a checksum. This article reads each layout from the sample files on this site.
+A container format is a file format that holds other data, such as audio and video streams, images or metadata, in self-describing blocks that each start with a type and a length. Most media and binary formats work this way. A reader looks at the type, decides whether it cares, and uses the length to jump to the next block. PNG calls these blocks chunks, RIFF (WAV, WebP, AVI) calls them chunks too, MP4 calls them boxes, QuickTime called them atoms, Matroska calls them elements, Ogg groups data into pages and FLAC into metadata blocks. The idea is the same, and the byte layouts differ in a few decisions: which comes first, how wide the length is, whether the length counts the header, which [byte order](/glossary/endianness/) is used and whether there is a checksum. This article reads each layout from the sample files on this site.
+
+## Container vs codec
+
+A container decides where data sits in the file, and a codec decides how that data is encoded. The [MP4 sample](/mp4/) is an ISO BMFF container holding H.264 video, described by its `avc1` entry. The same H.264 stream can be moved into a Matroska (`.mkv`) file without re-encoding, which is what remuxing means. A WAV file is a RIFF container that usually holds uncompressed PCM, and WebP is a RIFF container around a VP8 or VP8L bitstream. The file extension names the container, not the codec, which is why a player can open a file and still fail to play it.
 
 ## The pattern: type, length, value
 
@@ -54,6 +58,16 @@ The whole file is one `RIFF` chunk whose data starts with a form type. In [tone.
 
 `7C 03 00 00` is 892, the file size (900) minus the 8 bytes of the `RIFF` header. `WAVE` is the form type. The first chunk inside is `fmt ` at 0x0C with 16 bytes: PCM, 1 channel, 8,000 Hz. The [WebP sample](/webp/) has the same outer shape: its size field says 228, which is its 236 bytes minus 8, followed by `WEBP`.
 
+The form type at offset 8 is what tells the three RIFF formats apart:
+
+```
+WAV  00000000: 5249 4646 7c03 0000 5741 5645 666d 7420  RIFF|...WAVEfmt 
+AVI  00000000: 5249 4646 c649 0000 4156 4920 4c49 5354  RIFF.I..AVI LIST
+WebP 00000000: 5249 4646 e400 0000 5745 4250 5650 3858  RIFF....WEBPVP8X
+```
+
+The [AVI sample's](/avi/) size `C6 49 00 00` is 18,886, its 18,894 bytes minus 8. Its form type `AVI ` ends in a space, because every RIFF code is exactly four bytes. The first chunk inside the WebP sample is `VP8X`, the extended header.
+
 The padding rule shows up in the same WAV file. A `LIST` chunk at 0x24 holds two text sub-chunks. The second, `ISFT`, says 9 bytes (`mkwav.py` and a NUL):
 
 ```
@@ -63,6 +77,8 @@ The padding rule shows up in the same WAV file. A `LIST` chunk at 0x24 holds two
 The 9 bytes end at 0x5A, so the byte at 0x5B is a pad byte that `ISFT` does not count. The enclosing `LIST` does count it: its size is 48 = 4 (`INFO`) + 26 (`INAM`) + 17 (`ISFT`) + 1. The `data` chunk then starts at the even offset 0x5C. A reader that forgets the pad byte reads `data` one byte off and sees garbage.
 
 RIFF nests with `LIST` chunks, which carry a list type and then more chunks. An AVI file is mostly nested lists: `hdrl` for headers, `movi` for the frames, and an `idx1` index at the end.
+
+The 32-bit size caps a RIFF file at 4 GiB. Long AVI recordings get around it with OpenDML: after the first `RIFF` chunk with form type `AVI `, the file continues with more `RIFF` chunks of type `AVIX`. Large WAV files use RF64 instead, which replaces `RIFF` with `RF64`, sets the size to `FF FF FF FF` and keeps 64-bit sizes in a `ds64` chunk. RIFX is the rare big-endian variant of RIFF.
 
 ## ISO BMFF boxes: MP4, MOV, AVIF
 

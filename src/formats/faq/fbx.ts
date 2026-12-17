@@ -30,4 +30,25 @@ export const faq = (t: T): Faq[] => [
       '7500 sürümü, dosyaların 4 GiB’ı aşabilmesi için her düğüm kaydının bitiş konumunu, özellik sayısını ve özellik listesi uzunluğunu 32 bitten 64 bite genişletti. Alt listeyi bitiren boş kayıt 13 byte’tan 25 byte’a çıkar.',
     ),
   },
+  {
+    q: t('What does FBX mean, and what is Kaydara?', 'FBX ne demek, Kaydara nedir?'),
+    a: t(
+      'FBX comes from Filmbox, a motion capture program by the Canadian company Kaydara. Alias bought Kaydara in 2004, and Autodesk bought Alias in 2006, so FBX is now an Autodesk format. That history is why every binary FBX still starts with the text "Kaydara FBX Binary". The format is proprietary: Autodesk ships the FBX SDK instead of a public specification.',
+      'FBX adı, Kanadalı Kaydara şirketinin hareket yakalama programı Filmbox’tan gelir. Alias 2004’te Kaydara’yı, Autodesk de 2006’da Alias’ı satın aldı; bu yüzden FBX bugün bir Autodesk biçimidir. Her ikili FBX dosyasının hâlâ "Kaydara FBX Binary" metniyle başlamasının nedeni bu geçmiştir. Biçim kapalıdır: Autodesk herkese açık bir belirtim yerine FBX SDK’yı dağıtır.',
+    ),
+  },
+  {
+    q: t('What is in the 27-byte binary FBX header?', '27 byte’lık ikili FBX başlığında ne var?'),
+    a: t(
+      'Bytes 0 to 20 are "Kaydara FBX Binary", two spaces and a zero byte. Bytes 21 and 22 are 1A 00. Bytes 23 to 26 are the version as a little-endian uint32: 7400 (E8 1C 00 00) means FBX 7.4, and 7500 means FBX 7.5. The first node record starts at offset 27.',
+      'Byte 0 ile 20 arası "Kaydara FBX Binary", iki boşluk ve bir sıfır byte’ıdır. Byte 21 ve 22 1A 00’dır. Byte 23 ile 26 arası little-endian uint32 olarak sürümdür: 7400 (E8 1C 00 00) FBX 7.4, 7500 ise FBX 7.5 demektir. İlk düğüm kaydı 27. konumda başlar.',
+    ),
+  },
+  {
+    q: t('How is an FBX node record laid out?', 'Bir FBX düğüm kaydı nasıl dizilir?'),
+    a: t(
+      'Before version 7500, a record starts with a 13-byte header: a uint32 end offset, a uint32 property count, a uint32 property list length in bytes and a uint8 name length. The end offset is the absolute file position where the record ends. The name follows, then the properties, then any child records. A null record of 13 zero bytes ends each child list and the top-level list. From version 7500 the three counts are uint64, so the header and the null record are 25 bytes.',
+      '7500 sürümünden önce bir kayıt 13 byte’lık bir başlıkla başlar: uint32 bitiş konumu, uint32 özellik sayısı, byte cinsinden uint32 özellik listesi uzunluğu ve uint8 ad uzunluğu. Bitiş konumu, kaydın bittiği mutlak dosya konumudur. Ardından ad, sonra özellikler, sonra varsa alt kayıtlar gelir. 13 sıfır byte’lık bir boş kayıt, her alt listeyi ve üst düzey listeyi bitirir. 7500 sürümünden itibaren üç sayı alanı uint64 olur; bu yüzden başlık ve boş kayıt 25 byte’tır.',
+    ),
+  },
 ];

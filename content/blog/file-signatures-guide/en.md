@@ -1,6 +1,6 @@
 ---
 title: File signatures: a field guide to magic bytes
-description: How programs tell file types apart from their first bytes: signatures at offset 0 and deeper, container brands, collisions and text files, with real hex.
+description: File signature table with hex, ASCII and offset for PNG, PDF, ZIP (50 4B 03 04), EXE (4D 5A), JPEG, gzip and more, read from real files.
 date: 2026-12-11
 tags: file signatures, magic bytes, file type detection, hex
 formats: png, pdf, zip, elf, pe, macho, class, wasm, tar, iso
@@ -9,6 +9,40 @@ formats: png, pdf, zip, elf, pe, macho, class, wasm, tar, iso
 A file signature is a fixed run of bytes at a fixed offset that names a file format. Programs read those bytes instead of trusting the file name: `89 50 4E 47 0D 0A 1A 0A` at offset 0 means PNG, `7F 45 4C 46` means ELF, and `75 73 74 61 72` (`ustar`) at offset 257 means tar. Most signatures sit at the very start of the file, some sit deeper, and several only name a container, so a careful reader checks a second field before it decides. This guide walks through each case with bytes taken from the sample files on this site.
 
 The shorter introduction is [Magic numbers: how a file says what it is](/blog/magic-numbers/). The full list of signatures, one page per byte sequence, is the [signature dictionary](/magic/).
+
+## File signature table
+
+Each row was read from a sample file with `xxd`. The hex links to the dictionary page, the format to its byte map.
+
+| Format | Hex | ASCII | Offset |
+|---|---|---|---|
+| [PNG](/png/) | [`89 50 4E 47 0D 0A 1A 0A`](/magic/89-50-4e-47/) | `.PNG....` | 0 |
+| [JPEG](/jpeg/) | [`FF D8 FF E0`](/magic/ff-d8-ff/) | | 0 |
+| [GIF](/gif/) | [`47 49 46 38 39 61`](/magic/47-49-46-38/) | `GIF89a` | 0 |
+| [PDF](/pdf/) | [`25 50 44 46 2D`](/magic/25-50-44-46/) | `%PDF-` | 0 |
+| [ZIP](/zip/), [DOCX](/docx/), [XLSX](/xlsx/), [APK](/apk/), JAR | [`50 4B 03 04`](/magic/50-4b-03-04/) | `PK..` | 0 |
+| [gzip](/gzip/) | [`1F 8B 08`](/magic/1f-8b/) | | 0 |
+| [7-Zip](/sevenzip/) | [`37 7A BC AF 27 1C`](/magic/37-7a-bc-af/) | `7z..'.` | 0 |
+| [RAR 5](/rar/) | [`52 61 72 21 1A 07 01 00`](/magic/52-61-72-21/) | `Rar!....` | 0 |
+| [tar](/tar/) | [`75 73 74 61 72`](/magic/75-73-74-61/) | `ustar` | 257 |
+| [ISO 9660](/iso/) | [`43 44 30 30 31`](/magic/43-44-30-30/) | `CD001` | 32769 |
+| [ELF](/elf/) | [`7F 45 4C 46`](/magic/7f-45-4c-46/) | `.ELF` | 0 |
+| [PE / EXE / DLL](/pe/) | [`4D 5A`](/magic/4d-5a/) | `MZ` | 0 |
+| [Mach-O, 64-bit](/macho/) | [`CF FA ED FE`](/magic/cf-fa-ed-fe/) | | 0 |
+| [Java class](/class/) | [`CA FE BA BE`](/magic/ca-fe-ba-be/) | | 0 |
+| [WebAssembly](/wasm/) | [`00 61 73 6D`](/magic/00-61-73-6d/) | `.asm` | 0 |
+| [SQLite](/sqlite/) | [`53 51 4C 69 74 65 20 66 6F 72 6D 61 74 20 33 00`](/magic/53-51-4c-69/) | `SQLite format 3.` | 0 |
+| [WAV](/wav/), [AVI](/avi/), [WebP](/webp/) | [`52 49 46 46`](/magic/52-49-46-46/) | `RIFF` | 0 |
+| [MP4](/mp4/), [MOV](/mov/), [AVIF](/avif/) | [`66 74 79 70`](/magic/66-74-79-70/) | `ftyp` | 4 |
+| [MP3](/mp3/) with an ID3 tag | [`49 44 33`](/magic/49-44-33/) | `ID3` | 0 |
+| [FLAC](/flac/) | [`66 4C 61 43`](/magic/66-4c-61-43/) | `fLaC` | 0 |
+| [Ogg](/ogg/) | [`4F 67 67 53`](/magic/4f-67-67-53/) | `OggS` | 0 |
+| [Matroska](/mkv/) / WebM | [`1A 45 DF A3`](/magic/1a-45-df-a3/) | | 0 |
+| [BMP](/bmp/) | [`42 4D`](/magic/42-4d/) | `BM` | 0 |
+| [TIFF](/tiff/), little-endian | [`49 49 2A 00`](/magic/49-49-2a-00/) | `II*.` | 0 |
+| [MSI](/msi/), old Office files | [`D0 CF 11 E0 A1 B1 1A E1`](/magic/d0-cf-11-e0/) | | 0 |
+| [Debian package](/deb/) | [`21 3C 61 72 63 68 3E 0A`](/magic/21-3c-61-72/) | `!<arch>.` | 0 |
+| [DMG](/dmg/) | [`6B 6F 6C 79`](/magic/6b-6f-6c-79/) | `koly` | 512 bytes before the end |
 
 ## What a signature is, exactly
 
@@ -38,28 +72,7 @@ For byte runs that are not signatures, such as `DE AD BE EF` fill values or a UT
 
 ## Signatures at offset 0
 
-Each row below was read from the first bytes of a sample file on this site with `xxd`, not copied from a reference table.
-
-| Format | First bytes (hex) | As text | Sample |
-|---|---|---|---|
-| PNG | `89 50 4E 47 0D 0A 1A 0A` | `.PNG....` | [sample.png](/png/) |
-| PDF | `25 50 44 46 2D 31 2E 37` | `%PDF-1.7` | [sample.pdf](/pdf/) |
-| ZIP | `50 4B 03 04` | `PK..` | [sample.zip](/zip/) |
-| gzip | `1F 8B 08` | | [sample.txt.gz](/gzip/) |
-| ELF | `7F 45 4C 46` | `.ELF` | [exit42.elf](/elf/) |
-| PE / EXE | `4D 5A` | `MZ` | [hello.exe](/pe/) |
-| Mach-O, 64-bit | `CF FA ED FE` | | [hello.macho](/macho/) |
-| Java class | `CA FE BA BE` | | [Anatomy.class](/class/) |
-| WebAssembly | `00 61 73 6D` | `.asm` | [anatomy.wasm](/wasm/) |
-| SQLite | `53 51 4C 69 74 65 20 66 6F 72 6D 61 74 20 33 00` | `SQLite format 3.` | [sample.sqlite](/sqlite/) |
-| 7-Zip | `37 7A BC AF 27 1C` | `7z..'.` | [sample.7z](/sevenzip/) |
-| RAR 5 | `52 61 72 21 1A 07 01 00` | `Rar!....` | [sample.rar](/rar/) |
-| FLAC | `66 4C 61 43` | `fLaC` | [tone.flac](/flac/) |
-| Ogg | `4F 67 67 53` | `OggS` | [sample.opus](/ogg/) |
-| Matroska / WebM | `1A 45 DF A3` | | [sample.mkv](/mkv/) |
-| GIF | `47 49 46 38 39 61` | `GIF89a` | [sample.gif](/gif/) |
-| JPEG | `FF D8 FF E0` | | [sample.jpg](/jpeg/) |
-| Debian package | `21 3C 61 72 63 68 3E 0A` | `!<arch>.` | [sample.deb](/deb/) |
+Most signatures in the table above sit at offset 0, the first place a reader looks.
 
 ### Readable on purpose
 
@@ -103,6 +116,29 @@ Some formats were designed before anyone expected a signature at the start, or r
 
 **PE.** `MZ` at offset 0 only says "DOS executable header". The real signature `PE\0\0` sits wherever the 32-bit field at offset 0x3C points. In [hello.exe](/pe/) that field is `B0 00 00 00`, and the bytes at 0xB0 are `50 45 00 00`. The [PE, ELF and Mach-O comparison](/blog/pe-elf-macho-compared/) follows that pointer further.
 
+## Signatures at the end of the file
+
+Some formats are found from their last bytes. A tool that reports "no magic bytes found at end of file" looked for such a trailing structure and did not find it. The usual cause is a truncated file: a stopped download, a full disk or a carved file cut short.
+
+**ZIP.** A reader finds the end of central directory record, `50 4B 05 06`, by scanning backwards, because a comment of up to 65,535 bytes may follow it. In sample.zip it starts 22 bytes before the end, at 0xED:
+
+```
+000000e3: 2f72 6561 646d 652e 6d64 504b 0506 0000  /readme.mdPK....
+000000f3: 0000 0200 0200 7400 0000 7900 0000 0000  ......t...y.....
+```
+
+It counts 2 entries and a central directory of 116 bytes (0x74) at offset 121 (0x79). An empty archive is only this record, and `50 4B 05 06` has [its own pattern page](/pattern/zip-end-of-central-directory/).
+
+**PDF.** A reader starts at the last lines: `startxref`, the offset of the cross-reference table, then `%%EOF`. In sample.pdf the offset is 587, where the bytes spell `xref`:
+
+```
+00000326: 7478 7265 660a 3538 370a 2525 454f 460a  txref.587.%%EOF.
+```
+
+**TGA and DMG.** A TGA 2.0 file ends with a 26-byte footer: two 4-byte offsets, `TRUEVISION-XFILE`, a dot and a zero byte. A TGA without it is still valid, because version 1 had none. A DMG keeps its `koly` trailer 512 bytes before the end.
+
+Other formats close with a fixed structure: PNG with the IEND chunk (`49 45 4E 44 AE 42 60 82` in its last 8 bytes), JPEG with `FF D9`, gzip with a CRC-32 and the uncompressed size. A truncated file keeps its signature and loses these.
+
 ## The container first, then what is inside
 
 A signature often names the box rather than the thing in it. A careful reader then checks a second field.
@@ -113,6 +149,23 @@ A signature often names the box rather than the thing in it. A careful reader th
 - **ISO base media.** The major brand right after `ftyp` separates the family: `isom` in the MP4 sample, `qt  ` in the QuickTime sample and `avif` in the AVIF sample, each at offset 8.
 
 The [container formats article](/blog/container-formats-chunks-boxes-atoms/) shows how these boxes and chunks nest.
+
+## What 50 4B 03 04 14 00 means
+
+`50 4B 03 04` starts a ZIP local file header, and `14 00` is the version needed to extract: 0x0014 = 20, ZIP 2.0, the minimum for Deflate and folders:
+
+```
+zip   00000000: 504b 0304 1400 0000 0000 0060 8a5d b31d  PK.........`.]..
+docx  00000000: 504b 0304 1400 0000 0800 0000 215c 98d3  PK..........!\..
+apk   00000000: 504b 0304 0000 0000 0800 0000 2100 12a0  PK..........!...
+```
+
+- **Offset 4, version needed.** `0A 00` (1.0) is common on stored entries, `2D 00` (4.5) marks ZIP64. The APK sample has `00 00`, so only the first four bytes are fixed.
+- **Offset 6, flags.** `00 00` here. Bit 0 marks encryption, bit 3 a data descriptor after the data, bit 11 a UTF-8 name.
+- **Offset 8, method.** `00 00` is stored (ZIP sample), `08 00` is Deflate (DOCX, APK).
+- **Offset 30, file name.** `hello.txt`, `[Content_Types].xml` and `AndroidManifest.xml`, with their lengths at offset 26.
+
+DOCX, XLSX, APK and JAR are ZIP archives with no magic bytes of their own; the [Office and APK article](/blog/office-files-and-apks-are-zip-packages/) shows how entry names decide.
 
 ## Collisions and short signatures
 

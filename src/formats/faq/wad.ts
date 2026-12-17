@@ -37,4 +37,25 @@ export const faq = (t: T): Faq[] => [
       'Her biri 256 renkten oluşan paletler; her renk kırmızı, yeşil ve mavi için üç byte’tır, yani palet başına 768 byte. Grafikler renk değil palet dizini saklar. Eksiksiz bir oyun veri dosyasında genellikle 14 palet bulunur: normal palet ile motorun hasar, eşya alma ve radyasyon giysisi için geçtiği kırmızı, sarı ve yeşil tonlu paletler.',
     ),
   },
+  {
+    q: t('How big are DOOM.WAD and DOOM2.WAD?', 'DOOM.WAD ve DOOM2.WAD ne kadar büyük?'),
+    a: t(
+      'For the final 1.9 releases: the shareware DOOM1.WAD is 4,196,020 bytes, The Ultimate Doom DOOM.WAD is 12,408,292 bytes and DOOM2.WAD is 14,604,584 bytes. A different size usually means a different version or a modified file. A WAD with no gaps between lumps is exactly the 12-byte header, plus the lump data, plus 16 bytes per directory entry.',
+      'Son 1.9 sürümleri için: shareware DOOM1.WAD 4.196.020 byte, The Ultimate Doom DOOM.WAD 12.408.292 byte, DOOM2.WAD ise 14.604.584 byte’tır. Farklı bir boyut genellikle başka bir sürüm ya da değiştirilmiş bir dosya demektir. Lump’lar arasında boşluk olmayan bir WAD tam olarak 12 byte’lık başlık, lump verisi ve dizin girdisi başına 16 byte’ın toplamıdır.',
+    ),
+  },
+  {
+    q: t('Is a WAD file compressed?', 'WAD dosyası sıkıştırılmış mı?'),
+    a: t(
+      'No: a Doom WAD is a plain container, and each lump is stored as raw bytes at the offset its directory entry gives. The lumps use Doom’s own uncompressed formats. A flat (floor or ceiling texture) is 64 × 64 palette indexes, 4096 bytes. A picture starts with 16-bit width, height, left offset and top offset, followed by one 32-bit offset per column.',
+      'Hayır: Doom WAD’ı düz bir kapsayıcıdır; her lump, dizin girdisinin verdiği ofsette ham byte’lar olarak saklanır. Lump’lar Doom’un kendi sıkıştırılmamış formatlarını kullanır. Bir flat (zemin ya da tavan dokusu) 64 × 64 palet dizinidir, 4096 byte. Bir resim 16 bitlik genişlik, yükseklik, sol ofset ve üst ofsetle başlar; ardından her sütun için 32 bitlik bir ofset gelir.',
+    ),
+  },
+  {
+    q: t('Are Quake and Half-Life WAD files the same format?', 'Quake ve Half-Life WAD dosyaları aynı formatta mı?'),
+    a: t(
+      'No: they are texture archives with their own magic, WAD2 for Quake and WAD3 for Half-Life. The 12-byte header has the same layout (magic, lump count, directory offset), but each directory entry is 32 bytes: offset, stored size, full size, a type byte, a compression byte, 2 padding bytes and a 16-byte name. This page maps only Doom-style IWAD and PWAD files.',
+      'Hayır: bunlar kendi sihirli sayıları olan doku arşivleridir; Quake için WAD2, Half-Life için WAD3. 12 byte’lık başlık aynı düzendedir (sihirli sayı, lump sayısı, dizin ofseti), ama her dizin girdisi 32 byte’tır: ofset, saklanan boyut, tam boyut, bir tür byte’ı, bir sıkıştırma byte’ı, 2 dolgu byte’ı ve 16 byte’lık ad. Bu sayfa yalnızca Doom tarzı IWAD ve PWAD dosyalarını eşler.',
+    ),
+  },
 ];

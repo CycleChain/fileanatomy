@@ -37,4 +37,25 @@ export const faq = (t: T): Faq[] => [
       'Her dizin kaydı dosyanın kapsamını, yani ilk sektörünü ve uzunluğunu taşır. Dosya verisi bir sektör sınırında başlar ve bitişiktir; böylece bir dosya hiçbir ayırma tablosu olmadan okunabilir.',
     ),
   },
+  {
+    q: t('What is the ISO 9660 format?', 'ISO 9660 formatı nedir?'),
+    a: t(
+      'ISO 9660 is the file system standard for CD-ROMs, published in 1988 and technically equivalent to ECMA-119, and it is the layout inside almost every .iso file. The disc is split into 2048-byte logical sectors. Sectors 0 to 15 (the first 32 KiB) are a system area the standard leaves free. Volume descriptors start at sector 16 and run until a terminator descriptor of type 255. In the sample, sector 16 is the primary descriptor, sector 17 a Joliet supplementary descriptor and sector 18 the terminator.',
+      'ISO 9660, CD-ROM’lar için 1988’de yayımlanan ve teknik olarak ECMA-119’un eşdeğeri olan dosya sistemi standardıdır; neredeyse her .iso dosyasının içindeki düzen budur. Disk 2048 byte’lık mantıksal sektörlere bölünür. 0 ile 15 arasındaki sektörler (ilk 32 KiB), standardın boş bıraktığı sistem alanıdır. Birim tanımlayıcıları 16. sektörde başlar ve 255 türündeki bir sonlandırıcı tanımlayıcıya kadar sürer. Örnekte 16. sektör birincil tanımlayıcı, 17. sektör Joliet ek tanımlayıcısı, 18. sektör de sonlandırıcıdır.',
+    ),
+  },
+  {
+    q: t('What is in the Primary Volume Descriptor?', 'Birincil Birim Tanımlayıcısında ne var?'),
+    a: t(
+      'The Primary Volume Descriptor sits at offset 0x8000 (sector 16) and starts with the type byte 01, the text "CD001" and the version byte 01. At +40 comes the 32-byte volume identifier, which the standard pads with spaces. At +80 the volume space size gives the total sector count, and at +128 the logical block size is almost always 2048. At +156 a 34-byte directory record points to the root directory. In the sample the volume is "FILEANATOMY", padded with zero bytes instead of spaces, and spans 29 sectors, 59,392 bytes.',
+      'Birincil Birim Tanımlayıcısı 0x8000 konumunda (16. sektör) durur ve 01 tür byte’ı, "CD001" metni ve 01 sürüm byte’ıyla başlar. +40’ta, standardın boşluklarla doldurduğu 32 byte’lık birim tanımlayıcısı gelir. +80’deki birim alanı boyutu toplam sektör sayısını verir; +128’deki mantıksal blok boyutu neredeyse her zaman 2048’dir. +156’daki 34 byte’lık dizin kaydı kök dizini gösterir. Örnekte birim, boşluk yerine sıfır byte’larla doldurulmuş "FILEANATOMY" adını taşır ve 29 sektör, yani 59.392 byte kaplar.',
+    ),
+  },
+  {
+    q: t('What are the ISO 9660 interchange levels?', 'ISO 9660 değişim seviyeleri nelerdir?'),
+    a: t(
+      'They limit file names and file layout so that any system can read the disc. Level 1 allows 8.3 names of upper-case letters, digits and underscores, and each file must be one contiguous extent. Level 2 allows file names of up to 30 characters for the name and extension together. Level 3 lets a file be split into several extents. On every level the directory tree may be at most 8 levels deep, and one extent has a 32-bit length, so it stays under 4 GiB.',
+      'Diski her sistem okuyabilsin diye dosya adlarını ve dosya düzenini sınırlarlar. Seviye 1, büyük harf, rakam ve alt çizgiden oluşan 8.3 adlara izin verir; her dosya tek bir bitişik kapsam olmalıdır. Seviye 2, ad ve uzantı toplamı 30 karaktere kadar olan dosya adlarına izin verir. Seviye 3, bir dosyanın birkaç kapsama bölünmesine izin verir. Her seviyede dizin ağacı en çok 8 seviye derin olabilir; bir kapsamın uzunluğu 32 bittir, bu yüzden 4 GiB’ın altında kalır.',
+    ),
+  },
 ];

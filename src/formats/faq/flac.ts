@@ -58,4 +58,25 @@ export const faq = (t: T): Faq[] => [
       'Dosyayı bu sayfada açın; her meta veri bloğunu alan alan, ilk 5.000 çerçeveyi de başlıkları ve yeniden hesaplanan CRC’leriyle görürsünüz; alt çerçeveler ve CUESHEET içeriği tek alan olarak gösterilir. Her şey tarayıcınızda çözümlenir, dosya cihazınızdan çıkmaz.',
     ),
   },
+  {
+    q: t('What is in the FLAC header?', 'FLAC başlığında neler var?'),
+    a: t(
+      'The first 42 bytes of a FLAC file are the fLaC signature (4 bytes), the STREAMINFO block header (4 bytes: 00 00 00 22, or 80 00 00 22 when no other metadata block follows) and the 34-byte STREAMINFO body. From offset 8 the body holds the minimum and maximum block size (16 bits each), the minimum and maximum frame size (24 bits each, 0 means unknown), the sample rate (20 bits), channels minus 1 (3 bits), bits per sample minus 1 (5 bits), the total sample count (36 bits) and the MD5 of the decoded audio (16 bytes, offsets 26 to 41). In this site’s sample, tone.flac, STREAMINFO decodes to 512-sample blocks, 8000 Hz, 1 channel, 16 bits and 1600 samples.',
+      'Bir FLAC dosyasının ilk 42 byte’ı fLaC imzası (4 byte), STREAMINFO blok başlığı (4 byte: 00 00 00 22, ardından başka meta veri bloğu gelmiyorsa 80 00 00 22) ve 34 byte’lık STREAMINFO gövdesidir. Gövde ofset 8’den itibaren en küçük ve en büyük blok boyutunu (her biri 16 bit), en küçük ve en büyük çerçeve boyutunu (her biri 24 bit, 0 bilinmiyor demektir), örnekleme hızını (20 bit), kanal sayısı eksi 1’i (3 bit), örnek başına bit eksi 1’i (5 bit), toplam örnek sayısını (36 bit) ve çözülmüş sesin MD5’ini (16 byte, ofset 26–41) tutar. Bu sitenin örneği tone.flac’ta STREAMINFO; 512 örneklik bloklar, 8000 Hz, 1 kanal, 16 bit ve 1600 örnek olarak çözülür.',
+    ),
+  },
+  {
+    q: t('What block size does FLAC use?', 'FLAC hangi blok boyutunu kullanır?'),
+    a: t(
+      'The reference encoder uses 4096 samples per block at compression levels 3 to 8, including the default level 5, and 1152 samples at levels 0 to 2. STREAMINFO stores the minimum and maximum block size at offsets 8 and 10; equal values mean a fixed block size. Each frame header also carries a 4-bit block size code: 0001 means 192, 0010 to 0101 mean 576 × 2^(n−2), 1000 to 1111 mean 256 × 2^(n−8), and 0110 or 0111 mean that an 8-bit or 16-bit value of block size minus 1 follows. The streamable subset limits blocks to 16384 samples, and to 4608 samples when the sample rate is 48 kHz or less.',
+      'Referans kodlayıcı, varsayılan seviye 5 dahil 3–8 sıkıştırma seviyelerinde blok başına 4096 örnek, 0–2 seviyelerinde ise 1152 örnek kullanır. STREAMINFO en küçük ve en büyük blok boyutunu ofset 8 ve 10’da saklar; iki değer eşitse blok boyutu sabittir. Her çerçeve başlığında da 4 bitlik bir blok boyutu kodu bulunur: 0001 192 demektir, 0010–0101 576 × 2^(n−2), 1000–1111 256 × 2^(n−8) demektir; 0110 ya da 0111 ise ardından blok boyutu eksi 1’i tutan 8 ya da 16 bitlik bir değer geldiğini gösterir. Akışa uygun alt küme (streamable subset) blokları 16384 örnekle, örnekleme hızı 48 kHz ya da daha düşükse 4608 örnekle sınırlar.',
+    ),
+  },
+  {
+    q: t('Where are the FLAC source code and specification?', 'FLAC kaynak kodu ve belirtimi nerede?'),
+    a: t(
+      'The reference implementation is libFLAC, maintained by the Xiph.Org Foundation at github.com/xiph/flac. libFLAC and libFLAC++ are under a BSD-style licence, and the flac and metaflac command-line tools are under the GPL. The format itself is specified in RFC 9639 (December 2024). This page also offers its own description of the FLAC layout as an ImHex pattern (flac.hexpat) and a Kaitai Struct file (flac.ksy).',
+      'Referans uygulama, Xiph.Org Foundation’ın github.com/xiph/flac adresinde sürdürdüğü libFLAC’tır. libFLAC ve libFLAC++ BSD tarzı bir lisansla, flac ve metaflac komut satırı araçları ise GPL ile dağıtılır. Biçimin kendisi RFC 9639’da (Aralık 2024) tanımlanmıştır. Bu sayfa FLAC yapısının kendi tanımını da bir ImHex deseni (flac.hexpat) ve bir Kaitai Struct dosyası (flac.ksy) olarak sunar.',
+    ),
+  },
 ];

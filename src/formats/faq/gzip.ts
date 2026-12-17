@@ -58,4 +58,25 @@ export const faq = (t: T): Faq[] => [
       'Evet: dosyayı burada açtığınızda tüm başlık alanları, isteğe bağlı alanlar, DEFLATE akışı ve kapanış ait oldukları byte’lara eşlenir; dosya tarayıcınızdan hiç çıkmaz. Site FHCRC başlık sağlamasını denetler ama veriyi açmaz; bu yüzden kapanıştaki CRC-32 ve ISIZE denetlenmeden gösterilir, son 8 byte her zaman kapanış olarak okunur ve art arda eklenmiş diğer üyeler DEFLATE alanının içinde kalır.',
     ),
   },
+  {
+    q: t('What is the gzip format?', 'gzip biçimi nedir?'),
+    a: t(
+      'gzip is a single-stream compression format defined in RFC 1952: a 10-byte header, a DEFLATE stream (RFC 1951) and an 8-byte trailer. It compresses one stream, not a set of files, so several files are first packed with tar into a .tar.gz or .tgz file. The same format is used on the web as HTTP Content-Encoding: gzip, and its MIME type is application/gzip (RFC 6713).',
+      'gzip, RFC 1952’de tanımlanan tek akışlık bir sıkıştırma biçimidir: 10 byte’lık başlık, DEFLATE akışı (RFC 1951) ve 8 byte’lık kapanış. Bir dosya kümesini değil tek bir akışı sıkıştırır; bu yüzden birden çok dosya önce tar ile paketlenip .tar.gz ya da .tgz dosyası yapılır. Aynı biçim web’de HTTP Content-Encoding: gzip olarak kullanılır; MIME türü application/gzip’tir (RFC 6713).',
+    ),
+  },
+  {
+    q: t('What does each byte of the gzip header mean?', 'gzip başlığının her byte’ı ne anlama gelir?'),
+    a: t(
+      'Offsets 0 and 1 hold ID1 and ID2 (1F 8B), and offset 2 holds CM, 08 for DEFLATE. Offset 3 is FLG: FTEXT 0x01, FHCRC 0x02, FEXTRA 0x04, FNAME 0x08 and FCOMMENT 0x10, while bits 0xE0 are reserved and must be 0. Offsets 4 to 7 hold MTIME, a little-endian Unix time where 0 means none. Offset 8 is XFL (2 = best compression, 4 = fastest) and offset 9 is OS (0 FAT, 3 Unix, 7 Macintosh, 11 NTFS, 255 unknown). Optional fields follow in this order: FEXTRA (2-byte XLEN plus data), FNAME and FCOMMENT (zero-terminated ISO 8859-1 text) and FHCRC (2 bytes). In this site’s sample, 1F 8B 08 1E 00 B8 38 69 02 03 means DEFLATE, FHCRC, FEXTRA, FNAME and FCOMMENT set, MTIME 2025-12-10 00:00 UTC, best compression and Unix.',
+      'Ofset 0 ve 1’de ID1 ve ID2 (1F 8B), ofset 2’de CM bulunur; DEFLATE için 08’dir. Ofset 3 FLG’dir: FTEXT 0x01, FHCRC 0x02, FEXTRA 0x04, FNAME 0x08 ve FCOMMENT 0x10; 0xE0 bitleri ayrılmıştır ve 0 olmalıdır. Ofset 4–7 MTIME’ı tutar: little-endian bir Unix zamanıdır, 0 ise zaman yok demektir. Ofset 8 XFL (2 = en iyi sıkıştırma, 4 = en hızlı), ofset 9 ise OS’tir (0 FAT, 3 Unix, 7 Macintosh, 11 NTFS, 255 bilinmiyor). İsteğe bağlı alanlar şu sırayla gelir: FEXTRA (2 byte’lık XLEN ve veri), FNAME ve FCOMMENT (sıfırla biten ISO 8859-1 metin) ve FHCRC (2 byte). Bu sitenin örneğinde 1F 8B 08 1E 00 B8 38 69 02 03; DEFLATE, açık FHCRC, FEXTRA, FNAME ve FCOMMENT bayrakları, 2025-12-10 00:00 UTC MTIME, en iyi sıkıştırma ve Unix anlamına gelir.',
+    ),
+  },
+  {
+    q: t('How do I read the original file name and size from a .gz file?', 'Bir .gz dosyasından özgün dosya adını ve boyutunu nasıl okurum?'),
+    a: t(
+      'The name is the zero-terminated FNAME field, present only when FLG bit 0x08 is set; it starts at offset 10, or after the FEXTRA field when that is present. The size is ISIZE, the last 4 bytes of the file in little-endian order, and the 4 bytes before it are the CRC-32 of the uncompressed data. In this site’s sample FNAME is "anatomy.txt" and the trailer 7B E5 37 2D E4 00 00 00 gives CRC-32 0x2D37E57B and an original size of 228 bytes. gzip -l shows the original size, gzip -lv adds the CRC, and gzip -dN restores the stored name and time.',
+      'Ad, sıfırla biten FNAME alanıdır ve yalnızca FLG’nin 0x08 biti açıksa bulunur; ofset 10’da, FEXTRA alanı varsa onun ardından başlar. Boyut ISIZE’dır: dosyanın little-endian sıradaki son 4 byte’ı; ondan önceki 4 byte da sıkıştırılmamış verinin CRC-32’sidir. Bu sitenin örneğinde FNAME "anatomy.txt"tir; 7B E5 37 2D E4 00 00 00 kapanışı 0x2D37E57B CRC-32’sini ve 228 byte’lık özgün boyutu verir. gzip -l özgün boyutu gösterir, gzip -lv buna CRC’yi ekler, gzip -dN ise saklanan adı ve zamanı geri yükler.',
+    ),
+  },
 ];
