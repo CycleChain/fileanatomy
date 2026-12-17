@@ -1,6 +1,7 @@
-import { at, by, hx, reader } from '../core/bytes';
+import { H2, at, by, hx, reader } from '../core/bytes';
 import type { Int, Reader } from '../core/bytes';
-import { seq } from '../core/model';
+import type { T } from '../core/i18n';
+import { seq, size } from '../core/model';
 import type { Builder } from '../core/model';
 
 // Ogg uses the non-reflected CRC-32 (polynomial 0x04C11DB7, init 0, no final xor), unlike zlib's crc32().
@@ -16,12 +17,23 @@ const oggCrc = (b: Uint8Array, a: number, z: number) => {
   return c >>> 0;
 };
 
+/** Opus TOC byte (RFC 6716 §3.1): config gives mode, bandwidth and frame duration. */
+const toc = (t: T, x: number) => {
+  const c = x >> 3;
+  const [mode, bw, ms] = c < 12 ? ['SILK', ['NB', 'MB', 'WB'][c >> 2], [10, 20, 40, 60][c & 3]] : c < 16 ? ['Hybrid', c < 14 ? 'SWB' : 'FB', [10, 20][c & 1]] : ['CELT', ['NB', 'WB', 'SWB', 'FB'][(c - 16) >> 2], [2.5, 5, 10, 20][c & 3]];
+  return `TOC ${hx(x)} · ${t('config', 'yapılandırma')} ${c} · ${mode} ${bw} ${ms} ms` + (x & 4 ? ' stereo' : '') + ['', t(' · 2 equal frames', ' · 2 eşit çerçeve'), t(' · 2 frames', ' · 2 çerçeve'), t(' · N frames', ' · N çerçeve')][x & 3];
+};
+
+/** A page as the walk found it: offset, header type, granule, serial, sequence, segments, payload bytes. */
+interface Page { p: number; f: number; g: bigint; s: number; q: number; n: number; L: number; ok: boolean; whole: boolean }
+
 // ~16 fields per page keeps this under the builder's MAX_FIELDS
 const MAX_PAGES = 10_000;
 const MAX_COMMENTS = 256;
 const MAX_PACKETS_PER_PAGE = 255;
 
-export function ogg(b: Uint8Array, B: Builder) {
+/** Fills `out` with the pages as it maps the file; returns where a cut page header starts, or -1. */
+function walk(b: Uint8Array, B: Builder, out: Page[]) {
   const { t } = B;
   const r = reader(b, true);
   const codecs = new Map<number, string>();
@@ -118,12 +130,6 @@ export function ogg(b: Uint8Array, B: Builder) {
     return p;
   };
 
-  /** Opus TOC byte (RFC 6716 §3.1): config gives mode, bandwidth and frame duration. */
-  const toc = (x: number) => {
-    const c = x >> 3;
-    const [mode, bw, ms] = c < 12 ? ['SILK', ['NB', 'MB', 'WB'][c >> 2], [10, 20, 40, 60][c & 3]] : c < 16 ? ['Hybrid', c < 14 ? 'SWB' : 'FB', [10, 20][c & 1]] : ['CELT', ['NB', 'WB', 'SWB', 'FB'][(c - 16) >> 2], [2.5, 5, 10, 20][c & 3]];
-    return `TOC ${hx(x)} · ${t('config', 'yapılandırma')} ${c} · ${mode} ${bw} ${ms} ms` + (x & 4 ? ' stereo' : '') + ['', t(' · 2 equal frames', ' · 2 eşit çerçeve'), t(' · 2 frames', ' · 2 çerçeve'), t(' · N frames', ' · N çerçeve')][x & 3];
-  };
 
   // RFC 3533 §6: header_type_flag
   const PAGE_BITS = [
@@ -139,13 +145,14 @@ export function ogg(b: Uint8Array, B: Builder) {
       // resync: skip to the next capture pattern; the skipped bytes stay unmapped
       let q = b.indexOf(0x4f, p + 1);
       while (q >= 0 && !at(b, q, 'OggS')) q = b.indexOf(0x4f, q + 1);
-      if (q < 0) return;
+      if (q < 0) return -1;
       p = q;
     }
     if (p + 27 > b.length) {
       B.group(t('Truncated page', 'Kesik sayfa'));
       B.add(p, b.length - p, 'dat', t('Partial page header', 'Yarım sayfa başlığı'), by(b.length - p));
-      return B.short(b.length);
+      B.short(b.length);
+      return p;
     }
     const seqNo = r.u32(p + 18);
     const serial = r.u32(p + 14);
@@ -177,6 +184,7 @@ export function ogg(b: Uint8Array, B: Builder) {
       'Bu alan sıfır sayılarak tüm sayfa üzerinden hesaplanan CRC-32 (polinom 0x04C11DB7, yansıtmasız). Bu site yeniden hesaplayıp karşılaştırır.',
     ));
     if (whole && !ok) B.bad();
+    out.push({ p, f: Number(h.f), g: r.big(p + 6), s: serial, q: seqNo, n, L, ok, whole });
     B.add(p + 26, 1, 'len', t('Page segments', 'Sayfa segmentleri'), n, t('Number of entries in the lacing table.', 'Segment tablosundaki kayıt sayısı.'));
     B.add(p + 27, n, 'len', t('Segment table', 'Segment tablosu'), by(L), t('Lacing values: packets are runs of 255s ended by a value below 255.', 'Segment değerleri: paketler, 255’ten küçük bir değerle biten 255 dizileridir.'));
     // packets: split the payload at lacing values below 255
@@ -192,7 +200,7 @@ export function ogg(b: Uint8Array, B: Builder) {
         const stop = !(k === 0 && first) && done && z === q + size ? header(q, z, serial) : q;
         if (z > stop) {
           const name = k === 0 && first ? t('Packet (continued)', 'Paket (devamı)') : done ? t('Packet', 'Paket') : t('Packet (continues on next page)', 'Paket (sonraki sayfada sürüyor)');
-          B.add(stop, z - stop, 'dat', name, by(z - stop) + (stop === q && done && !(k === 0 && first) && codecs.get(serial) === 'Opus' ? ' · ' + toc(b[q]!) : ''), stop > q ? t('Rest of the codec header.', 'Codec başlığının geri kalanı.') : t('Codec data: one compressed audio or video packet, or part of one.', 'Codec verisi: bir sıkıştırılmış ses ya da video paketi veya bir parçası.'));
+          B.add(stop, z - stop, 'dat', name, by(z - stop) + (stop === q && done && !(k === 0 && first) && codecs.get(serial) === 'Opus' ? ' · ' + toc(t, b[q]!) : ''), stop > q ? t('Rest of the codec header.', 'Codec başlığının geri kalanı.') : t('Codec data: one compressed audio or video packet, or part of one.', 'Codec verisi: bir sıkıştırılmış ses ya da video paketi veya bir parçası.'));
         }
         q += size;
         size = 0;
@@ -201,7 +209,10 @@ export function ogg(b: Uint8Array, B: Builder) {
     }
     if (q < end) B.add(q, end - q, 'dat', t('Packets', 'Paketler'), by(end - q));
     p = end;
-    if (!whole) return B.short(b.length);
+    if (!whole) {
+      B.short(b.length);
+      return -1;
+    }
   }
   // a stream that began but never sent its EOS page was cut at a page boundary
   if (p >= b.length && open.size) B.short(b.length);
@@ -209,4 +220,341 @@ export function ogg(b: Uint8Array, B: Builder) {
     B.group(t('Remaining pages', 'Kalan sayfalar'));
     B.add(p, b.length - p, 'dat', t('Not listed', 'Listelenmedi'), by(b.length - p), t('Pages after the page limit of this viewer.', 'Bu görüntüleyicinin sayfa sınırından sonraki sayfalar.'));
   }
+  return -1;
+}
+
+/** Header packets after the first that the tour describes one by one before it sums up the rest. */
+const TOUR_HEADERS = 4;
+/** Packets of the stream the tour looks through for the first audio packet. */
+const TOUR_PACKETS = 64;
+const NO_GRANULE = 0xffffffffffffffffn;
+/** Granule positions are signed: from here up they are −1 (no packet ends on the page) or invalid. */
+const SIGNED = 1n << 63n;
+const FLAC_BLOCKS = ['STREAMINFO', 'PADDING', 'APPLICATION', 'SEEKTABLE', 'VORBIS_COMMENT', 'CUESHEET', 'PICTURE'];
+
+/** A packet of one stream: it runs from `o` to `z` in the file (page headers between its pieces included); `f1` of its `size` bytes lie on its first page, pages `a` to `e`. */
+interface Packet { o: number; z: number; size: number; f1: number; done: boolean; cut: boolean; a: number; e: number }
+
+export function ogg(b: Uint8Array, B: Builder) {
+  const pages: Page[] = [];
+  tour(b, B, pages, walk(b, B, pages));
+}
+
+/** Records how a player opens the stream: the first page, the codec headers, the first audio packet, then the last page for the length. */
+function tour(b: Uint8Array, B: Builder, pages: Page[], cut: number) {
+  const { t } = B;
+  const r = reader(b, true);
+  const len = b.length;
+  const num = (x: number | bigint) => t(x.toLocaleString('en'), x.toLocaleString('tr')).replace('-', '−');
+  const real = (x: number) => { const s = String(Number(x.toPrecision(4))).replace(/^-/, '−'); return t(s, s.replace('.', ',')); };
+  const eq = (x: number) => `${Number(x.toPrecision(4)) === x ? '=' : '≈'} ${real(x)}`;
+  const and = (a: string[]) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + t(' and ', ' ve ') + a.at(-1));
+  const hex = (o: number, n: number) => Array.from(b.subarray(o, o + n), (x) => H2[x]).join(' ');
+  const text = (o: number, n: number) => `“${r.utf(o, Math.min(n, 60)).replace(/[\u0000-\u001f\u007f]/g, '.')}${n > 60 ? '…' : ''}”`;
+  const chs = (n: number) => t(`${n} channel${n === 1 ? '' : 's'}`, `${n} kanal`);
+  /** “1 more page”, “3 more pages”; Turkish “1 sayfa daha”. */
+  const more = (n: number) => t(`${num(n)} more page${n === 1 ? '' : 's'}`, `${num(n)} sayfa daha`);
+  const end = (g: Page) => g.p + 27 + g.n + g.L;
+  const gran = (g: bigint) => (g === NO_GRANULE ? t('−1 (no packet ends on it)', '−1 (bu sayfada biten paket yok)') : num(g));
+  const flags = (f: number) => {
+    const a = [f & 1 ? t('continued packet', 'devam eden paket') : '', f & 2 ? 'BOS' : '', f & 4 ? 'EOS' : ''].filter(Boolean);
+    return hx(f) + (a.length ? ` (${a.join(', ')})` : '');
+  };
+
+  if (!pages.length) {
+    if (cut >= 0) B.step(cut, len - cut, t(`“OggS” is at ${hx(cut)}, but a page header needs 27 bytes and only ${size(t, len - cut)} remain, so there is no page to read.`, `“OggS” ${hx(cut)} konumunda, ama sayfa başlığı 27 byte gerektiriyor ve yalnızca ${size(t, len - cut)} kalıyor; okunacak sayfa yok.`));
+    else B.step(0, Math.min(4, len), t('Look for the capture pattern “OggS”: it is nowhere in the file, so there is no page to read.', '“OggS” yakalama desenini ara: dosyanın hiçbir yerinde yok, okunacak sayfa da yok.'));
+    return;
+  }
+
+  /** The lacing table of a page read as packet sizes, and the page size it gives. */
+  const lacing = (g: Page) => {
+    const T = 27 + g.n + g.L;
+    if (!g.n) return t(`It has no lacing values, so it carries no data: the next page starts at ${hx(g.p)} + 27 = ${hx(g.p + 27)}.`, `Segment değeri yok, yani veri taşımıyor: bir sonraki sayfa ${hx(g.p)} + 27 = ${hx(g.p + 27)} konumunda başlar.`);
+    if (g.p + 27 + g.n > len) return t(`The ${g.n} lacing values need ${size(t, g.n)}, but the file ends after ${num(len - g.p - 27)} of them, so the page cannot be read.`, `${g.n} segment değeri ${size(t, g.n)} gerektiriyor, ama dosya bunların ${num(len - g.p - 27)} tanesinden sonra bitiyor; sayfa okunamaz.`);
+    const list: string[] = [];
+    let cnt = 0, k = 0, z = 0;
+    for (let i = g.p + 27; i < g.p + 27 + g.n; i++) {
+      const v = b[i]!;
+      z += v;
+      if (v === 255) { k++; continue; }
+      if (list.length < 4) list.push(k ? `255 × ${k} + ${v} = ${num(z)}` : String(v));
+      cnt++;
+      k = z = 0;
+    }
+    const more = cnt > list.length;
+    const s = [
+      g.n === 1 ? t('Read the one lacing value.', 'Tek segment değerini oku.') : t(`Read the ${g.n} lacing values.`, `${g.n} segment değerini oku.`),
+      g.f & 1 ? t('The first bytes continue the packet left open on the previous page.', 'İlk byte’lar önceki sayfada açık kalan paketi sürdürür.') : '',
+      cnt ? t(`A value below 255 ends a packet, so the page holds ${cnt} packet${cnt === 1 ? '' : 's'}${more ? `; the first ${list.length} are` : ' of'} ${and(list)} bytes.`, `255’ten küçük bir değer paketi bitirir; buna göre ${cnt} paket var${more ? `, ilk ${list.length} tanesi` : ':'} ${and(list)} byte.`) : '',
+      k ? t(`${cnt ? `The last ${k === 1 ? 'value is' : `${k} values are`}` : 'All are'} 255, so 255 × ${k} = ${num(z)} bytes of a packet continue on the next page.`, `${cnt ? `Son ${k} değer` : 'Hepsi'} 255; yani bir paketin 255 × ${k} = ${num(z)} byte’ı sonraki sayfada sürüyor.`) : '',
+      t(`Page size: 27 + ${g.n} + ${num(g.L)} = ${num(T)} bytes, so the next page starts at ${hx(g.p + T)}`, `Sayfa boyutu: 27 + ${g.n} + ${num(g.L)} = ${num(T)} byte; bir sonraki sayfa ${hx(g.p + T)} konumunda başlar`)
+        + (g.p + T === len ? t(', the end of the file.', '; burası dosyanın sonu.') : g.p + T > len ? t(`, past the end of the file at ${hx(len)}: the page is cut short.`, `; ama dosya ${hx(len)} konumunda bitiyor, sayfa kesik.`) : '.'),
+    ];
+    return s.filter(Boolean).join(' ');
+  };
+
+  const shown = new Set<number>();
+  /** One step for a page the tour reaches: its header and lacing table. */
+  const page = (i: number) => {
+    if (shown.has(i)) return;
+    shown.add(i);
+    const g = pages[i]!;
+    const crc = g.ok ? t(', CRC valid', ', CRC doğru') : g.whole ? t(', CRC does not match', ', CRC uyuşmuyor') : '';
+    B.step(g.p, 27 + g.n, t(`Page ${num(g.q)} at ${hx(g.p)}: header type ${flags(g.f)}, granule position ${gran(g.g)}${crc}. `, `${hx(g.p)} konumundaki ${num(g.q)} numaralı sayfa: başlık türü ${flags(g.f)}, granül konumu ${gran(g.g)}${crc}. `) + lacing(g));
+  };
+
+  const P0 = pages[0]!;
+  const s0 = P0.s;
+  if (P0.p > 0) B.step(0, Math.min(4, P0.p), t(`The file does not start with “OggS”. A reader scans forward for the capture pattern and finds it at ${hx(P0.p)}, skipping ${size(t, P0.p)}.`, `Dosya “OggS” ile başlamıyor. Okuyucu yakalama desenini ileriye doğru arar ve ${hx(P0.p)} konumunda bulur; önündeki ${size(t, P0.p)} atlanır.`));
+  const v = b[P0.p + 4]!;
+  B.step(P0.p, 27, t(
+    `Read the 27-byte page header at ${hx(P0.p)}: “OggS”, version ${v}, header type ${flags(P0.f)}, granule position ${gran(P0.g)}, serial ${hx(s0)}, page sequence ${num(P0.q)}, then ${P0.n} lacing value${P0.n === 1 ? '' : 's'}.`,
+    `${hx(P0.p)} konumundaki 27 byte’lık sayfa başlığını oku: “OggS”, sürüm ${v}, başlık türü ${flags(P0.f)}, granül konumu ${gran(P0.g)}, seri numarası ${hx(s0)}, sayfa sıra numarası ${num(P0.q)}; ardından ${P0.n} segment değeri gelir.`,
+  ) + (v ? t(` Version ${v} is not 0; libogg rejects such pages.`, ` Sürüm ${v}, 0 değil; libogg böyle sayfaları reddeder.`) : '')
+    + (P0.f & 2 ? '' : t(' The BOS flag is not set, although the first page of a stream must have it.', ' BOS bayrağı açık değil, oysa bir akışın ilk sayfasında açık olmalı.'))
+    + (P0.ok ? t(' Recompute the CRC-32 over the whole page with its own 4 bytes as zero: it matches.', ' CRC-32’yi, kendi 4 byte’ı sıfır sayılarak tüm sayfa üzerinden yeniden hesapla: değer tutuyor.')
+      : P0.whole ? t(' Recompute the CRC-32 over the whole page with its own 4 bytes as zero: it does not match, so libogg would drop the page as damaged; this tour reads on.', ' CRC-32’yi, kendi 4 byte’ı sıfır sayılarak tüm sayfa üzerinden yeniden hesapla: değer tutmuyor; libogg sayfayı bozuk sayıp atar, bu tur ise okumayı sürdürür.')
+        : t(' The page runs past the end of the file, so its CRC-32 cannot be checked.', ' Sayfa dosya sonunu aşıyor; CRC-32’si denetlenemez.')));
+  shown.add(0);
+  if (P0.n) B.step(P0.p + 27, P0.n, lacing(P0));
+
+  /** Splits the pages of stream `s` into packets, joining pieces across pages, up to `max` packets. */
+  const packets = (s: number, max: number) => {
+    const out: Packet[] = [];
+    let cur: Packet | undefined;
+    for (let i = 0; i < pages.length && out.length < max; i++) {
+      const g = pages[i]!;
+      if (g.s !== s) continue;
+      // a packet left open is lost when the next page does not continue it; a continuation with nothing open is dropped
+      if (!(g.f & 1)) cur = undefined;
+      let skip = !!(g.f & 1) && !cur;
+      let q = g.p + 27 + g.n;
+      for (let j = g.p + 27; j < g.p + 27 + g.n && j < len && out.length < max; j++) {
+        const x = b[j]!;
+        if (!skip) {
+          cur ??= { o: q, z: q, size: 0, f1: 0, done: false, cut: false, a: i, e: i };
+          cur.size += x;
+          if (cur.a === i) cur.f1 += x;
+          cur.z = Math.min(q + x, len);
+          cur.e = i;
+          if (q + x > len) cur.cut = true;
+        }
+        q += x;
+        if (x < 255) {
+          if (!skip) out.push({ ...cur!, done: true });
+          cur = undefined;
+          skip = false;
+        }
+      }
+      if (cur && g.p + 27 + g.n > len) cur.cut = true;
+      if (!g.whole) break;
+    }
+    if (cur && out.length < max) out.push(cur);
+    return out;
+  };
+  const list = packets(s0, TOUR_PACKETS);
+  const P = list[0];
+  if (!P || P.o >= len) {
+    B.step(P0.p, 27, P ? t('The file ends before the data of the first packet, so there is no codec header to read.', 'Dosya ilk paketin verisinden önce bitiyor; okunacak codec başlığı yok.') : t('The stream has no packet data, so there is no codec header to read.', 'Akışta paket verisi yok; okunacak codec başlığı da yok.'));
+    return;
+  }
+  const avail = (x: Packet) => Math.max(0, Math.min(x.f1, len - x.o));
+  /** Samples at 48 kHz in an Opus packet (RFC 6716 §3.1–3.2), or NaN when the bytes that say it are not on its first page. */
+  const opusLen = (x: Packet) => {
+    const n = avail(x), c = b[x.o]! >> 3, code = b[x.o]! & 3;
+    if (!n || (code === 3 && n < 2)) return NaN;
+    return (c < 12 ? [480, 960, 1920, 2880][c & 3]! : c < 16 ? [480, 960][c & 1]! : [120, 240, 480, 960][c & 3]!) * (code === 0 ? 1 : code < 3 ? 2 : b[x.o + 1]! & 63);
+  };
+  const o = P.o, n = avail(P);
+  const first = t('The first packet of the stream names the codec: ', 'Akışın ilk paketi codec’i adlandırır: ');
+  const codec = at(b, o, 'OpusHead') ? 'Opus' : b[o] === 1 && at(b, o + 1, 'vorbis') ? 'Vorbis' : at(b, o, '\x7fFLAC') ? 'FLAC' : '';
+  const need = codec === 'Opus' ? 19 : codec === 'Vorbis' ? 30 : 51;
+  let ps = -1, rate = 0;
+  if (codec && n < need) {
+    B.step(o, Math.max(1, n), t(
+      `The first packet of the stream starts with the ${codec} magic, but this page holds only ${size(t, n)} of the ${need} its header needs${P.cut ? '; the file ends inside it' : ''}. A player cannot set up the decoder.`,
+      `Akışın ilk paketi ${codec} imzasıyla başlıyor, ama bu sayfada başlığın gerektirdiği ${need} byte’ın yalnızca ${num(n)} tanesi var${P.cut ? '; dosya paketin içinde bitiyor' : ''}. Oynatıcı çözücüyü kuramaz.`,
+    ));
+    return;
+  }
+  if (codec === 'Opus') {
+    ps = r.u16(o + 10);
+    const gain = real(((r.u16(o + 16) << 16) >> 16) / 256);
+    B.step(o, 19, first + t(
+      `“OpusHead” means Opus. Version ${b[o + 8]}, ${chs(b[o + 9]!)}, pre-skip ${num(ps)} samples, input rate ${num(r.u32(o + 12))} Hz (for information only: Opus counts its granule positions at 48 kHz whatever the input rate), output gain ${gain} dB, mapping family ${b[o + 18]}.`,
+      `“OpusHead” Opus demektir. Sürüm ${b[o + 8]}, ${chs(b[o + 9]!)}, ön atlama ${num(ps)} örnek, giriş hızı ${num(r.u32(o + 12))} Hz (yalnızca bilgi amaçlı: Opus granül konumlarını giriş hızından bağımsız olarak 48 kHz’e göre sayar), çıkış kazancı ${gain} dB, eşleme ailesi ${b[o + 18]}.`,
+    ));
+  } else if (codec === 'Vorbis') {
+    rate = r.u32(o + 12);
+    const br = (x: number) => ((x | 0) > 0 ? `${num(x | 0)} bit/s` : t('unset', 'ayarsız'));
+    const bs = b[o + 28]!;
+    B.step(o, 30, first + t(
+      `01 “vorbis” is a Vorbis identification header. Version ${num(r.u32(o + 7))}, ${chs(b[o + 11]!)}, ${num(rate)} Hz, bit rates (maximum, nominal, minimum) ${br(r.u32(o + 16))}, ${br(r.u32(o + 20))}, ${br(r.u32(o + 24))}, block sizes ${num(1 << (bs & 15))} and ${num(1 << (bs >> 4))} samples.`,
+      `01 “vorbis” bir Vorbis kimlik başlığıdır. Sürüm ${num(r.u32(o + 7))}, ${chs(b[o + 11]!)}, ${num(rate)} Hz; bit hızları (en yüksek, nominal, en düşük) ${br(r.u32(o + 16))}, ${br(r.u32(o + 20))}, ${br(r.u32(o + 24))}; blok boyutları ${num(1 << (bs & 15))} ve ${num(1 << (bs >> 4))} örnek.`,
+    ));
+  } else if (codec === 'FLAC') {
+    if (!at(b, o + 9, 'fLaC') || (b[o + 13]! & 0x7f) !== 0) {
+      B.step(o, n, t('The first packet of the stream starts with 7F “FLAC”, but “fLaC” and a STREAMINFO block do not follow it as they must, so a player cannot learn the stream format.', 'Akışın ilk paketi 7F “FLAC” ile başlıyor, ama ardından gelmesi gereken “fLaC” ve STREAMINFO bloğu yok; oynatıcı akışın biçimini öğrenemez.'));
+      return;
+    }
+    const nh = (b[o + 7]! << 8) | b[o + 8]!;
+    const x = o + 27;
+    rate = (b[x]! << 12) | (b[x + 1]! << 4) | (b[x + 2]! >> 4);
+    const bps = (((b[x + 2]! & 1) << 4) | (b[x + 3]! >> 4)) + 1;
+    const total = (b[x + 3]! & 15) * 2 ** 32 + new DataView(b.buffer, b.byteOffset).getUint32(x + 4);
+    B.step(o, 51, first + t(
+      `7F “FLAC” is FLAC in Ogg, mapping version ${b[o + 5]}.${b[o + 6]}, ${nh ? `${num(nh)} more header packet${nh === 1 ? '' : 's'}` : 'number of header packets not given'}. After “fLaC” comes the STREAMINFO block: ${num(rate)} Hz, ${chs(((b[x + 2]! >> 1) & 7) + 1)}, ${bps} bits per sample, ${total ? `${num(total)} samples in all` : 'total samples not stored'}.`,
+      `7F “FLAC”, Ogg içinde FLAC demektir; eşleme sürümü ${b[o + 5]}.${b[o + 6]}, ${nh ? `${num(nh)} başlık paketi daha` : 'başlık paketi sayısı verilmemiş'}. “fLaC” imzasından sonra STREAMINFO bloğu gelir: ${num(rate)} Hz, ${chs(((b[x + 2]! >> 1) & 7) + 1)}, örnek başına ${bps} bit, ${total ? `toplam ${num(total)} örnek` : 'toplam örnek sayısı yazılmamış'}.`,
+    ));
+  } else {
+    const name = at(b, o, '\x80theora') ? 'Theora' : at(b, o, 'Speex   ') ? 'Speex' : '';
+    B.step(o, Math.max(1, Math.min(n, 8)), first + t(
+      `it starts with ${hex(o, Math.min(n, 8)) || 'no bytes'}${name ? `, the ${name} magic` : ''}. This tour does not decode this codec, so it goes on to the last page.`,
+      `${hex(o, Math.min(n, 8)) || 'hiçbir byte'} ile başlıyor${name ? `; bu ${name} imzası` : ''}. Bu tur bu codec’i çözmez, doğrudan son sayfaya geçer.`,
+    ));
+  }
+
+  const other = pages.find((g) => g.s !== s0);
+  // a BOS page after the first stream’s EOS starts the next link of a chain, played after it rather than beside it
+  const chained = !!other && !!(other.f & 2) && pages.some((g) => g.s === s0 && g.f & 4 && g.p < other.p);
+  const k = new Set(pages.map((g) => g.s)).size;
+  if (other && !chained) {
+    B.step(other.p, 27, t(
+      `The page at ${hx(other.p)} has serial ${hx(other.s)}${other.f & 2 ? ' and the BOS flag' : ''}: this file holds ${k} logical streams. A player picks the stream it can play and reads only that serial’s pages; this tour follows serial ${hx(s0)}.`,
+      `${hx(other.p)} konumundaki sayfanın seri numarası ${hx(other.s)}${other.f & 2 ? ' ve BOS bayrağı açık' : ''}: bu dosyada ${k} mantıksal akış var. Oynatıcı çalabildiği akışı seçer ve yalnızca o seri numaralı sayfaları okur; bu tur ${hx(s0)} seri numarasını izler.`,
+    ));
+  }
+
+  // the packets before the first audio packet: Opus and Vorbis fix their count, FLAC metadata blocks run until a frame's 0xFF sync byte
+  let h = codec === 'Opus' ? 2 : codec === 'Vorbis' ? 3 : 1;
+  if (codec === 'FLAC') while (h < list.length && b[list[h]!.o] !== 0xff) h++;
+  const tail = pages.filter((x) => x.s === s0).at(-1)!;
+  const stop = (i: number) => {
+    B.step(tail.p, 27, t(`The stream ends before header packet ${i + 1}, so a player cannot set up the decoder.`, `Akış ${i + 1}. başlık paketinden önce bitiyor; oynatıcı çözücüyü kuramaz.`));
+  };
+  for (let i = 1; codec && i < h; i++) {
+    const x = list[i];
+    if (!x) return stop(i);
+    if (i > TOUR_HEADERS) {
+      B.step(x.o, list[h - 1]!.z - x.o, t(`${h - i} more header packets follow, up to ${hx(list[h - 1]!.z)}.`, `${hx(list[h - 1]!.z)} konumuna kadar ${h - i} başlık paketi daha gelir.`));
+      break;
+    }
+    page(x.a);
+    const head = t(`Header packet ${i + 1} at ${hx(x.o)}, ${size(t, x.size)}: `, `${hx(x.o)} konumundaki ${i + 1}. başlık paketi, ${size(t, x.size)}: `);
+    const span = x.e > x.a ? t(` It goes on over ${more(x.e - x.a)} to ${hx(x.z)}; a reader joins the pieces before decoding it.`, ` Paket ${more(x.e - x.a)} sürüp ${hx(x.z)} konumunda biter; okuyucu çözmeden önce parçaları birleştirir.`) : '';
+    if (x.cut || !x.done) {
+      B.step(x.o, Math.max(1, x.z - x.o), head + (x.cut ? t('the file ends inside it', 'dosya bu paketin içinde bitiyor') : t('it goes on past the last page of this stream', 'bu akışın son sayfasından sonra da sürüyor')) + t(', so a player cannot finish setting up the decoder.', '; oynatıcı çözücüyü kurmayı tamamlayamaz.'));
+      return;
+    }
+    const e = x.o + avail(x);
+    const tags = (c: number) => {
+      const vl = c + 4 <= e ? r.u32(c) : -1;
+      if (vl < 0 || c + 8 + vl > e) return x.e > x.a ? t('its vendor and comment fields cross onto the next page', 'üretici ve yorum alanları sonraki sayfaya taşıyor') : t('its vendor and comment fields do not fit in the packet', 'üretici ve yorum alanları pakete sığmıyor');
+      const m = r.u32(c + 4 + vl);
+      return t(`vendor ${text(c + 4, vl)}, ${num(m)} comment${m === 1 ? '' : 's'}`, `üretici ${text(c + 4, vl)}, ${num(m)} yorum`);
+    };
+    const want = codec === 'Opus' ? 'OpusTags' : codec === 'Vorbis' ? (i === 1 ? '\x03vorbis' : '\x05vorbis') : '';
+    if (want && !(at(b, x.o, want) && e >= x.o + want.length)) {
+      const exp = codec === 'Opus' ? '“OpusTags”' : `0${i === 1 ? 3 : 5} “vorbis”`;
+      B.step(x.o, Math.max(1, x.z - x.o), t(`Header packet ${i + 1} at ${hx(x.o)} should start with ${exp} but starts with ${hex(x.o, Math.min(8, e - x.o)) || 'no bytes'}, so a player rejects the stream here.`, `${hx(x.o)} konumundaki ${i + 1}. başlık paketi ${exp} ile başlamalıydı ama ${hex(x.o, Math.min(8, e - x.o)) || 'hiçbir byte'} ile başlıyor; oynatıcı akışı burada reddeder.`));
+      return;
+    }
+    let say: string;
+    if (codec === 'Opus') say = t(`“OpusTags”, ${tags(x.o + 8)}. A player shows the comments as tags; the decoder does not need them.`, `“OpusTags”, ${tags(x.o + 8)}. Oynatıcı yorumları etiket olarak gösterir; çözücünün bunlara ihtiyacı yoktur.`);
+    else if (codec === 'Vorbis' && i === 1) say = t(`type 3, the Vorbis comment header, with ${tags(x.o + 7)}.`, `tür 3, Vorbis yorum başlığı; ${tags(x.o + 7)}.`);
+    else if (codec === 'Vorbis') say = t('type 5, the setup header with the codebooks, floors, residues and modes. The decoder needs all of it before the first audio packet.', 'tür 5, kod kitaplarını, floor, residue ve modları taşıyan kurulum başlığı. Çözücü ilk ses paketinden önce bunun tamamına ihtiyaç duyar.');
+    else if (e < x.o + 4) say = t(`only ${size(t, e - x.o)}, too short for a FLAC metadata block header.`, `yalnızca ${size(t, e - x.o)}; FLAC meta veri bloğu başlığı için çok kısa.`);
+    else {
+      const ty = b[x.o]! & 0x7f, bl = (b[x.o + 1]! << 16) | (b[x.o + 2]! << 8) | b[x.o + 3]!;
+      const nm = FLAC_BLOCKS[ty] ? ` (${FLAC_BLOCKS[ty]})` : '';
+      say = t(`FLAC metadata block type ${ty}${nm}, ${size(t, bl)} long${b[x.o]! & 0x80 ? ', marked as the last metadata block' : ''}${ty === 4 ? `, with ${tags(x.o + 4)}` : ''}.`, `FLAC meta veri bloğu, tür ${ty}${nm}, ${size(t, bl)} uzunluğunda${b[x.o]! & 0x80 ? ', son meta veri bloğu olarak işaretli' : ''}${ty === 4 ? `; ${tags(x.o + 4)}` : ''}.`);
+    }
+    B.step(x.o, Math.max(1, x.z - x.o), head + say + span);
+  }
+
+  const A = codec ? list[h] : undefined;
+  if (A) {
+    page(A.a);
+    const n = avail(A), x = b[A.o]!;
+    const head = t(`Decode the first audio packet at ${hx(A.o)}, ${size(t, A.size)}`, `${hx(A.o)} konumundaki ilk ses paketini çöz, ${size(t, A.size)}`);
+    let say = '';
+    if (!n) say = t('. It holds no bytes on this page.', '. Bu sayfada hiçbir byte’ı yok.');
+    else if (codec === 'Opus') say = t(`. Its first byte says how it was coded: ${toc(t, x)}.`, `. İlk byte’ı nasıl kodlandığını söyler: ${toc(t, x)}.`);
+    else if (codec === 'Vorbis') say = x & 1 ? t('. Its lowest bit is 1, which marks a header, not audio, so the decoder rejects it.', '. En düşük biti 1; bu bir ses paketini değil, başlığı gösterir, çözücü onu reddeder.') : t('. Its lowest bit is 0, which marks an audio packet; the bits after it pick the mode.', '. En düşük biti 0; bu bir ses paketini gösterir, ardından gelen bitler modu seçer.');
+    else if (n > 1 && (b[A.o + 1]! & 0xfe) === 0xf8) say = t(`: a FLAC frame. It starts with the sync code ${hex(A.o, 2)}, ${b[A.o + 1]! & 1 ? 'variable' : 'fixed'} block size.`, `: bir FLAC çerçevesi. ${hex(A.o, 2)} eşleme koduyla başlar; blok boyutu ${b[A.o + 1]! & 1 ? 'değişken' : 'sabit'}.`);
+    else say = t(`. It starts with ${hex(A.o, Math.min(n, 2))}, not the FF F8 or FF F9 sync code a FLAC frame begins with.`, `. ${hex(A.o, Math.min(n, 2))} ile başlıyor; bu, FLAC çerçevesinin başladığı FF F8 ya da FF F9 eşleme kodu değil.`);
+    B.step(A.o, Math.max(1, A.z - A.o), head + say + (A.cut ? t(' The file ends inside it.', ' Dosya bu paketin içinde bitiyor.') : ''));
+  }
+
+  const lastListed = end(pages.at(-1)!);
+  const capped = pages.length >= MAX_PAGES && lastListed < len;
+  let Li = -1;
+  for (let i = pages.length - 1; i >= 0 && Li < 0; i--) if (pages[i]!.s === s0 && pages[i]!.whole && pages[i]!.ok && pages[i]!.g < SIGNED) Li = i;
+  const from = Math.max(...shown) + 1;
+  const rest = pages.map((g, i) => (i >= from && (capped || i < Li) && g.s === s0 ? i : -1)).filter((i) => i >= 0);
+  if (rest.length) {
+    const a = pages[rest[0]!]!.p, z = Math.min(end(pages[rest.at(-1)!]!), len);
+    B.step(a, z - a, t(`Go on decoding page by page: ${more(rest.length)} of serial ${hx(s0)} ${rest.length === 1 ? 'lies' : 'lie'} between ${hx(a)} and ${hx(z)}, each 27 + segments + payload bytes long.`, `Sayfa sayfa çözmeyi sürdür: ${hx(a)} ile ${hx(z)} arasında seri numarası ${hx(s0)} olan akışın ${num(rest.length)} sayfası daha var; her biri 27 + segment sayısı + veri byte’ı uzunluğunda.`));
+  }
+  if (capped) {
+    B.step(lastListed, len - lastListed, t(`This viewer lists only the first ${num(MAX_PAGES)} pages, so this tour cannot reach the last one. A player finds the length by seeking to the end of the file and reading the last page’s granule position.`, `Bu görüntüleyici yalnızca ilk ${num(MAX_PAGES)} sayfayı listeler; bu tur son sayfaya ulaşamaz. Oynatıcı süreyi, dosyanın sonuna gidip son sayfanın granül konumunu okuyarak bulur.`));
+    return;
+  }
+
+  const notes: string[] = [];
+  if (codec && !A) notes.push(list.length >= TOUR_PACKETS ? t(`This tour looks at the first ${TOUR_PACKETS} packets and finds no audio among them.`, `Bu tur ilk ${TOUR_PACKETS} pakete bakar ve aralarında ses bulamaz.`) : t('No audio packet follows the headers.', 'Başlıklardan sonra ses paketi gelmiyor.'));
+  if (Li < 0) {
+    notes.push(t(`No page of serial ${hx(s0)} is complete, passes its CRC and has a usable granule position, so a player cannot work out the length.`, `Seri numarası ${hx(s0)} olan akışın tam olan, CRC’den geçen ve kullanılabilir granül konumu taşıyan hiçbir sayfası yok; oynatıcı süreyi hesaplayamaz.`));
+    B.step(tail.p, 27, notes.join(' '));
+    return;
+  }
+  const L = pages[Li]!;
+  const G = L.g;
+  // playback starts at the first audio page’s granule minus the samples of the packets that end on it (RFC 7845 §4.5; vorbisfile does the same)
+  let start: bigint | undefined, fs = 0;
+  const F = A?.done ? pages[A.e]! : undefined;
+  if (A && F?.ok && F.g < SIGNED) {
+    const on = list.slice(h).filter((x) => x.done && x.e === A.e);
+    if (codec === 'Opus' && (list.length < TOUR_PACKETS || list.at(-1)!.e > A.e)) {
+      fs = on.reduce((s, x) => s + opusLen(x), 0);
+      if (fs === fs) start = F.g > BigInt(fs) ? F.g - BigInt(fs) : 0n;
+    }
+    // each Vorbis packet after the first gives at least half a short block, so a granule this small leaves no room for a later start
+    if (codec === 'Vorbis' && F.g <= BigInt(Math.floor(((on.length - 1) * (1 << (b[o + 28]! & 15))) / 2))) start = 0n;
+  }
+  // a FLAC frame header carries its frame or sample number; 0 means the stream starts at sample 0
+  if (codec === 'FLAC' && A && avail(A) > 4 && b[A.o + 4] === 0) start = 0n;
+  const from0 = start === undefined && codec ? t(' This assumes the stream starts at sample 0; its first audio page does not show where it starts.', ' Bu, akışın 0. örnekten başladığını varsayar; ilk ses sayfası nereden başladığını göstermiyor.') : '';
+  let dur: string;
+  if (codec === 'Opus') {
+    const s = start ?? 0n, cut = s + BigInt(ps), minus = s ? `${num(s)} − ` : '';
+    dur = (s ? t(`The first audio page at ${hx(F!.p)} has granule position ${num(F!.g)}, but its packets hold ${num(fs)} samples, so the stream starts at sample ${num(s)}. `, `${hx(F!.p)} konumundaki ilk ses sayfasının granül konumu ${num(F!.g)}, ama paketleri ${num(fs)} örnek taşıyor; akış ${num(s)}. örnekten başlıyor. `) : '')
+      + (G > cut ? t(`Opus counts it at 48 kHz, so the duration is (${num(G)} − ${minus}${num(ps)}) / ${num(48000)} ${eq(Number(G - cut) / 48000)} s.`, `Opus bunu 48 kHz’de sayar; süre (${num(G)} − ${minus}${num(ps)}) / ${num(48000)} ${eq(Number(G - cut) / 48000)} saniye.`)
+        : s ? t(`That leaves no more than the pre-skip of ${num(ps)}, so there is nothing to play.`, `Geriye ${num(ps)} örneklik ön atlamadan fazlası kalmıyor; çalınacak bir şey yok.`)
+          : t(`That is not more than the pre-skip of ${num(ps)}, so there is nothing to play.`, `Bu, ${num(ps)} örneklik ön atlamadan fazla değil; çalınacak bir şey yok.`));
+  }
+  else if (codec === 'Vorbis' || codec === 'FLAC') dur = rate ? t(`It counts samples, so the duration is ${num(G)} / ${num(rate)} ${eq(Number(G) / rate)} s.`, `Granül örnek sayısıdır; süre ${num(G)} / ${num(rate)} ${eq(Number(G) / rate)} saniye.`)
+    : t('The header gives a sample rate of 0, so the granule cannot be turned into seconds.', 'Başlık örnekleme hızını 0 veriyor; granül saniyeye çevrilemez.');
+  else dur = t('This tour does not know what this codec counts in the granule, so it gives no duration.', 'Bu tur bu codec’in granülde neyi saydığını bilmiyor; süre vermez.');
+  notes.push((chained
+    ? t(`To show the length of this first link, a player finds the last page of serial ${hx(s0)}`, `Bu ilk halkanın süresini göstermek için oynatıcı seri numarası ${hx(s0)} olan akışın son sayfasını bulur`)
+    : t(`To show the length, a player seeks to the end of the file and finds the last page of serial ${hx(s0)}`, `Süreyi göstermek için oynatıcı dosyanın sonuna gider ve seri numarası ${hx(s0)} olan akışın son sayfasını bulur`)) + t(
+    `: the page at ${hx(L.p)}${shown.has(Li) ? ', read above' : ''}. Its granule position is ${num(G)}. ${dur}${from0}`,
+    `: ${shown.has(Li) ? 'yukarıda okunan, ' : ''}${hx(L.p)} konumundaki sayfa. Granül konumu ${num(G)}. ${dur}${from0}`,
+  ));
+  if (!(L.f & 4)) notes.push(t('This page lacks the EOS flag, so the stream may have been cut short.', 'Bu sayfada EOS bayrağı yok; akış yarıda kesilmiş olabilir.'));
+  const later = pages.slice(Li + 1).filter((g) => g.s === s0).length;
+  if (later) notes.push(later === 1
+    ? t('The player passes over the page of this stream after it: that page is cut short, fails the CRC or has no usable granule position.', 'Oynatıcı bu akışın ondan sonraki sayfasını atlar: o sayfa ya kesik ya CRC’den geçmiyor ya da kullanılabilir bir granül konumu taşımıyor.')
+    : t(`The player passes over the ${num(later)} pages of this stream after it: each is cut short, fails the CRC or has no usable granule position.`, `Oynatıcı bu akışın ondan sonraki ${num(later)} sayfasını atlar: her biri ya kesik ya CRC’den geçmiyor ya da kullanılabilir bir granül konumu taşımıyor.`));
+  let junk = cut < 0 ? Math.max(0, len - lastListed) : 0;
+  for (let i = 1; i < pages.length; i++) junk += pages[i]!.p - end(pages[i - 1]!);
+  if (junk) notes.push(t(`After the first page, ${size(t, junk)} of the file lie outside any page; a reader skips them while it looks for “OggS”.`, `İlk sayfadan sonra dosyanın ${size(t, junk)}’ı hiçbir sayfaya ait değil; okuyucu “OggS” ararken bunları atlar.`));
+  if (cut >= 0) notes.push(t(`The file ends in a partial page header at ${hx(cut)}.`, `Dosya ${hx(cut)} konumunda yarım bir sayfa başlığıyla bitiyor.`));
+  B.step(L.p + 6, 8, notes.join(' '));
+  if (chained) B.step(other!.p, 27, t(
+    `At ${hx(other!.p)}, after the EOS page of serial ${hx(s0)}, a new stream begins: serial ${hx(other!.s)} with the BOS flag. This file chains ${k} logical streams one after another; a player plays them in turn and adds up their lengths, and this tour follows only the first.`,
+    `${hx(other!.p)} konumunda, seri numarası ${hx(s0)} olan akışın EOS sayfasından sonra yeni bir akış başlıyor: seri numarası ${hx(other!.s)}, BOS bayrağı açık. Bu dosyada ${k} mantıksal akış art arda zincirlenmiş; oynatıcı bunları sırayla çalar ve sürelerini toplar, bu tur yalnızca ilkini izler.`,
+  ));
 }

@@ -1,7 +1,7 @@
 import { at, by, hx, reader } from '../core/bytes';
 import type { Int } from '../core/bytes';
 import type { T } from '../core/i18n';
-import { seq } from '../core/model';
+import { seq, size } from '../core/model';
 import type { Builder, Spec } from '../core/model';
 
 const boxDesc = (t: T): Record<string, string> => ({
@@ -518,4 +518,318 @@ export function mp4(b: Uint8Array, B: Builder) {
   };
 
   walk(0, b.length, 0, '');
+  tour(b, B);
+}
+
+/** Top-level boxes before moov the read-order tour names one by one before it sums up the rest. */
+const TOUR_RUN = 5;
+/** Tracks the tour reads down to their first sample; the rest are summed up. */
+const TOUR_TRAKS = 2;
+
+// toLocaleString builds a formatter on every call, which costs more than the whole box walk
+const EN = new Intl.NumberFormat('en');
+const TR = new Intl.NumberFormat('tr');
+
+/** A box header: `n` is the size it declares (the rest of its parent for size 0, -1 when the 64-bit size is cut off); `z` is where reading inside it must stop. */
+interface Box {
+  p: number;
+  h: number;
+  n: number;
+  raw: number;
+  type: string;
+  z: number;
+}
+
+/** Records how a player walks the file: top-level boxes up to moov, each track’s tables down to its first sample, then the first fragment. */
+function tour(b: Uint8Array, B: Builder) {
+  const { t } = B;
+  const r = reader(b, false);
+  const len = b.length;
+  const num = (x: number) => t(EN.format(x), TR.format(x)).replace('-', '−');
+  const real = (x: number) => { const s = String(Number(x.toPrecision(4))); return t(s, s.replace('.', ',')); };
+  const secs = (du: number, ts: number) => `${num(du)} / ${num(ts)} ${Number((du / ts).toPrecision(4)) === du / ts ? '=' : '≈'} ${real(du / ts)} ${t('s', 'saniye')}`;
+  /** `w` bytes (1, 4 or 8) at o as a number, or undefined when they do not all lie before z. */
+  const get = (o: number, w: number, z: number) => (o + w > z ? undefined : w === 8 ? Number(r.big(o)) : w === 4 ? r.u32(o) : b[o]!);
+  const box = (p: number, z: number): Box => {
+    const raw = r.u32(p);
+    const h = raw === 1 ? 16 : 8;
+    const n = raw === 1 ? get(p + 8, 8, z) ?? -1 : raw === 0 ? z - p : raw;
+    return { p, h, n, raw, type: r.str(p + 4, 4), z: n < h ? p : Math.min(p + n, z) };
+  };
+  /** Offset `o` into the body of x, past its 8- or 16-byte header. */
+  const fld = (x: Box, o: number) => x.p + x.h + o;
+  const list = (p: number, z: number) => {
+    const out: Box[] = [];
+    while (p + 8 <= z && out.length < MAX_BOXES) {
+      const x = box(p, z);
+      out.push(x);
+      if (x.n < x.h) break;
+      p += x.n;
+    }
+    return out;
+  };
+  const kids = (x?: Box) => (x ? list(x.p + x.h, x.z) : []);
+  const find = (x: Box | undefined, type: string) => kids(x).find((k) => k.type === type);
+  const label = (x: Box) => (/^[ -~]{4}$/.test(x.type) ? x.type : hx(r.u32(x.p + 4)));
+  const plural = (n: number, en: string, ens = en + 's') => t(`${num(n)} ${n === 1 ? en : ens}`, num(n));
+  /** Where the walk goes after a box: its offset plus its size. */
+  const next = (x: Box) => {
+    if (x.n < x.h) return x.n < 0
+      ? t(`Its size field is 1, but the 64-bit size after the type is cut off by the end of the file at ${hx(len)}, and the walk cannot go on.`, `Boyut alanı 1, ama türden sonraki 64 bitlik boyut ${hx(len)} konumundaki dosya sonunda kesiliyor; okuma süremez.`)
+      : t(`It claims ${size(t, x.n)}, less than its own ${x.h}-byte header: the size is wrong, and the walk cannot go on.`, `${size(t, x.n)} olduğunu söylüyor; bu, kendi ${x.h} byte’lık başlığından az: boyut yanlış, okuma süremez.`);
+    const e = x.p + x.n;
+    const sum = `${hx(x.p)} + ${num(x.n)} = ${hx(e)}`;
+    const how = x.raw === 1 ? t('Its size field is 1, so the real size is the 64-bit number after the type. ', 'Boyut alanı 1; gerçek boyut türden sonraki 64 bitlik sayıdır. ')
+      : x.raw === 0 ? t('Its size field is 0: the box runs to the end of the file. ', 'Boyut alanı 0: kutu dosyanın sonuna kadar sürer. ') : '';
+    return how + (e > len
+      ? t(`Next box: ${sum}, past the end of the file at ${hx(len)}: the file was cut short or the size is wrong.`, `Sonraki kutu: ${sum}; dosya ise ${hx(len)} konumunda bitiyor: ya dosya yarıda kesilmiş ya da boyut yanlış.`)
+      : t(`Next box: ${sum}${e === len ? ', the end of the file' : ''}.`, `Sonraki kutu: ${sum}${e === len ? ', dosyanın sonu' : ''}.`));
+  };
+  const mdatAt = (o: number) => {
+    const m = top.find((x) => x.type === 'mdat' && x.n >= x.h && o >= x.p + x.h && o < x.p + x.n);
+    return m ? t(`, inside the mdat at ${hx(m.p)}`, `; ${hx(m.p)} konumundaki mdat kutusunun içinde`) : t(', outside every mdat box', '; hiçbir mdat kutusunun içinde değil');
+  };
+
+  const top = list(0, len);
+  if (!top.length) {
+    if (len) B.step(0, len, t(`The file is ${size(t, len)} long, too short for one 8-byte box header: there is nothing to read.`, `Dosya ${size(t, len)} uzunluğunda; 8 byte’lık tek bir kutu başlığına bile yetmiyor: okunacak bir şey yok.`));
+    return;
+  }
+  const mi = top.findIndex((x) => x.type === 'moov' && x.n >= x.h);
+  // a HEIF image (AVIF) keeps its items in meta and has no tracks: a player’s walk to moov does not describe it
+  if (mi < 0 && top.some((x) => x.type === 'meta')) return;
+  const moov = top[mi];
+  const pre = mi < 0 ? top : top.slice(0, mi);
+  const mdatBytes = pre.reduce((s, x) => s + (x.type === 'mdat' && x.n > 0 ? x.n : 0), 0);
+
+  for (const [i, x] of pre.entries()) {
+    if (i === TOUR_RUN && pre.length > TOUR_RUN + 1) {
+      const k = pre.length - TOUR_RUN - 1;
+      const to = pre.at(-1)!.p;
+      B.step(x.p, to - x.p, t(`Skip ${plural(k, 'more box', 'more boxes')} the same way, up to ${hx(to)}.`, `Aynı şekilde ${num(k)} kutu daha atla; ${hx(to)} konumuna kadar.`));
+    }
+    if (i >= TOUR_RUN && i < pre.length - 1) continue;
+    const at = t(`At ${hx(x.p)}: ${label(x)}, ${size(t, Math.max(x.n, 0))}.`, `${hx(x.p)} konumunda ${label(x)} kutusu, ${size(t, Math.max(x.n, 0))}.`);
+    if (i === 0 && x.type === 'ftyp') {
+      const q = fld(x, 0);
+      const brands: string[] = [];
+      for (let o = q + 8; o + 4 <= x.z && brands.length < MAX_BRANDS; o += 4) brands.push(r.str(o, 4).trimEnd());
+      const major = get(q, 4, x.z) === undefined ? '' : r.str(q, 4).trimEnd();
+      B.step(0, Math.max(x.z, 8), t(
+        `Read the first box: a 4-byte big-endian size, then the type ftyp. Every box starts this way. ${major ? `Major brand ${major}${brands.length ? `, compatible with ${brands.join(', ')}` : x.p + x.n > len ? ', and the file ends before any compatible brand' : ', no compatible brands'}.` : 'It is too short to hold a major brand.'} `,
+        `İlk kutuyu oku: 4 byte’lık big-endian boyut, ardından tür: ftyp. Her kutu böyle başlar. ${major ? `Ana marka ${major}${brands.length ? `; uyumlu markalar ${brands.join(', ')}` : x.p + x.n > len ? '; dosya, uyumlu markalardan önce bitiyor' : '; uyumlu marka yok'}.` : 'Ana markayı taşıyamayacak kadar kısa.'} `,
+      ) + next(x));
+    } else if (i === 0) {
+      B.step(0, x.h, t(`The first box is ${label(x)}, not ftyp, so the file names no brands; a reader goes on box by box. Each box starts with a 4-byte big-endian size and a 4-byte type. `, `İlk kutu ftyp değil, ${label(x)}; dosya hiçbir marka bildirmiyor, okuyucu kutu kutu ilerler. Her kutu 4 byte’lık big-endian boyut ve 4 byte’lık türle başlar. `) + next(x));
+    } else if (x.n < x.h) B.step(x.p, x.h, `${at} ${next(x)}`);
+    else if (x.type === 'mdat') {
+      B.step(x.p, x.h, at + t(' A player cannot use media before it has read moov, so it skips mdat by its size. ', ' Oynatıcı moov’u okumadan medyayı kullanamaz; mdat kutusunu boyutuna bakarak atlar. ') + next(x));
+    } else if (x.type === 'moof') {
+      B.step(x.p, x.h, at + t(' A movie fragment: its samples can only be played with the tracks a moov box sets up, so the walk goes on. ', ' Bir film parçası: örnekleri ancak bir moov kutusunun kurduğu izlerle oynatılabilir; okuma sürer. ') + next(x));
+    } else B.step(x.p, x.h, at + t(' A player has no use for it before moov and skips it. ', ' Oynatıcının moov’dan önce buna ihtiyacı yok; atlar. ') + next(x));
+  }
+
+  if (!moov) {
+    const last = top.at(-1)!;
+    const frag = top.some((x) => x.type === 'moof');
+    if (top.length >= MAX_BOXES) {
+      B.step(last.p, last.h, t(`This tour stops after ${num(MAX_BOXES)} boxes without finding moov; a player goes on box by box looking for it.`, `Bu tur ${num(MAX_BOXES)} kutudan sonra moov kutusunu bulamadan durur; oynatıcı onu aramak için kutu kutu ilerler.`));
+      return;
+    }
+    B.step(last.p, last.h, t('The walk ends without a moov box.', 'Okuma bir moov kutusu bulamadan biter.')
+      + (frag
+        ? t(' There are moof fragments, so this is a media segment: a player needs the initialization segment (ftyp and moov) from elsewhere to play it.', ' Dosyada moof parçaları var; bu bir medya bölümü: oynatıcı onu oynatmak için başlatma bölümünü (ftyp ve moov) başka bir yerden almalı.')
+        : t(' Without moov a player has no tracks, timing or sample offsets, and cannot play the file.', ' moov olmadan oynatıcının izleri, zamanlaması ve örnek ofsetleri yoktur; dosyayı oynatamaz.')));
+    if (!frag) return;
+  }
+
+  const trex = new Map<number, number>();
+  if (moov) {
+    const inner = kids(moov);
+    const traks = inner.filter((x) => x.type === 'trak');
+    const mvex = inner.find((x) => x.type === 'mvex');
+    B.step(moov.p, moov.h, t(`At ${hx(moov.p)}: moov, ${size(t, moov.n)}. A player reads it before any media: it holds the tracks and their sample tables, here ${plural(traks.length, 'track')}${inner.length >= MAX_BOXES ? t(` in the first ${num(MAX_BOXES)} boxes this tour reads`, '') : ''}.`, `${hx(moov.p)} konumunda moov kutusu, ${size(t, moov.n)}. Oynatıcı onu medyadan önce okur: izleri ve örnek tablolarını taşır; burada ${inner.length >= MAX_BOXES ? `bu turun okuduğu ilk ${num(MAX_BOXES)} kutuda ` : ''}${num(traks.length)} iz var.`)
+      + (moov.p + moov.n > len ? t(` It runs past the end of the file at ${hx(len)}: the file was cut short, and what lies past it is missing.`, ` Kutu ${hx(len)} konumundaki dosya sonunu aşıyor: dosya yarıda kesilmiş, ötesindeki kısım yok.`) : '')
+      + (mdatBytes ? t(` moov comes after mdat here, so a player that gets the file in order from the start, as a plain download does, must get those ${size(t, mdatBytes)} of media before it can start. That is why a “faststart” pass moves moov to the front.`, ` Burada moov, mdat’tan sonra geliyor; dosyayı baştan sırayla alan bir oynatıcı, düz bir indirmede olduğu gibi, başlayabilmek için önce o ${size(t, mdatBytes)} medyayı almak zorunda. “faststart” işleminin moov’u başa taşımasının nedeni budur.`) : ''));
+
+    const mvhd = inner.find((x) => x.type === 'mvhd');
+    const q = mvhd ? fld(mvhd, 0) : 0;
+    const w = mvhd && get(q, 1, mvhd.z) === 1 ? 8 : 4;
+    const ts = mvhd && get(q + 4 + 2 * w, 4, mvhd.z);
+    const du = mvhd && get(q + 8 + 2 * w, w, mvhd.z);
+    const long = (du: number, ts: number, w: number) => du === (w === 8 ? 2 ** 64 : 0xffffffff)
+      ? t('all ones, which means unknown', 'tüm bitleri 1; bu “bilinmiyor” demektir')
+      : !du ? t(`0: moov does not give the length${mvex ? '; the fragments carry it' : ''}`, `0: moov uzunluğu vermiyor${mvex ? '; uzunluk film parçalarındadır' : ''}`)
+      : !ts ? t(`${num(du)}, which a timescale of 0 cannot turn into seconds`, `${num(du)}; zaman ölçeği 0 olduğu için saniyeye çevrilemez`)
+      : t(`${num(du)}, so ${secs(du, ts)}`, `${num(du)}; yani ${secs(du, ts)}`);
+    if (mvhd && ts !== undefined && du !== undefined) B.step(mvhd.p, mvhd.z - mvhd.p, t(`mvhd: the movie timescale is ${num(ts)} units per second, and the duration is ${long(du, ts, w)}.`, `mvhd: film zaman ölçeği saniyede ${num(ts)} birim; süre ${long(du, ts, w)}.`));
+    else B.step(mvhd?.p ?? moov.p, 8, t('moov has no complete mvhd: the movie timescale and duration are missing.', 'moov içinde eksiksiz bir mvhd yok: film zaman ölçeği ve süresi eksik.'));
+
+    for (const [k, trak] of traks.slice(0, TOUR_TRAKS).entries()) {
+      const nth = t(`Track ${k + 1} of ${num(traks.length)}`, `İz ${k + 1}/${num(traks.length)}`);
+      const tkhd = find(trak, 'tkhd');
+      const mdia = find(trak, 'mdia');
+      const minf = find(mdia, 'minf');
+      const stbl = find(minf, 'stbl');
+      const tq = tkhd ? fld(tkhd, 0) : 0;
+      const tw = tkhd && get(tq, 1, tkhd.z) === 1 ? 8 : 4;
+      const id = tkhd && get(tq + 4 + 2 * tw, 4, tkhd.z);
+      const wd = tkhd && get(tq + 64 + 3 * tw, 4, tkhd.z);
+      const ht = tkhd && get(tq + 68 + 3 * tw, 4, tkhd.z);
+      const dims = wd && ht ? t(`, ${fix16(wd)} × ${fix16(ht)} pixels`, `, boyut ${fix16(wd)} × ${fix16(ht)} piksel`) : '';
+      if (id !== undefined) B.step(tkhd!.p, tkhd!.z - tkhd!.p, t(`${nth}, at ${hx(trak.p)}: tkhd gives track ID ${id}${dims}.`, `${nth}, ${hx(trak.p)} konumunda: tkhd kutusuna göre iz kimliği ${id}${dims}.`));
+      else B.step(trak.p, 8, t(`${nth}, at ${hx(trak.p)}, has no complete tkhd.`, `${nth}, ${hx(trak.p)} konumunda; eksiksiz bir tkhd kutusu yok.`));
+
+      const mdhd = find(mdia, 'mdhd');
+      const mq = mdhd ? fld(mdhd, 0) : 0;
+      const mw = mdhd && get(mq, 1, mdhd.z) === 1 ? 8 : 4;
+      const mts = mdhd && get(mq + 4 + 2 * mw, 4, mdhd.z);
+      const mdu = mdhd && get(mq + 8 + 2 * mw, mw, mdhd.z);
+      if (mdhd && mts !== undefined && mdu !== undefined) B.step(mdhd.p, mdhd.z - mdhd.p, t(`mdhd: the track’s own timescale is ${num(mts)} units per second, and its duration is ${long(mdu, mts, mw)}.`, `mdhd: izin kendi zaman ölçeği saniyede ${num(mts)} birim; süresi ${long(mdu, mts, mw)}.`));
+      const hdlr = find(mdia, 'hdlr');
+      if (hdlr && fld(hdlr, 12) <= hdlr.z) {
+        const ht = r.str(fld(hdlr, 8), 4);
+        const kind = ht === 'vide' ? t(', a video track', '; yani bir video izi') : ht === 'soun' ? t(', a sound track', '; yani bir ses izi') : '';
+        B.step(hdlr.p, hdlr.z - hdlr.p, t(`hdlr: handler type ${ht}${kind}.`, `hdlr: işleyici türü ${ht}${kind}.`));
+      }
+      if (!stbl) {
+        B.step(trak.p, 8, trak.p + trak.n > len
+          ? t(`The file ends at ${hx(len)}, inside this track and before its sample table: its samples cannot be found.`, `Dosya ${hx(len)} konumunda, bu izin içinde ve örnek tablosundan önce bitiyor: örnekleri bulunamaz.`)
+          : t('This track has no mdia › minf › stbl path to a sample table: its samples cannot be found.', 'Bu izde örnek tablosuna giden mdia › minf › stbl yolu yok: örnekleri bulunamaz.'));
+        continue;
+      }
+      const sk = kids(stbl);
+      const stsd = sk.find((x) => x.type === 'stsd');
+      if (stsd) {
+        const n = get(fld(stsd, 4), 4, stsd.z);
+        const e = n && get(fld(stsd, 8), 4, stsd.z) !== undefined && fld(stsd, 16) <= stsd.z ? box(fld(stsd, 8), stsd.z) : undefined;
+        B.step(stsd.p, stsd.z - stsd.p, n === undefined ? t('stsd ends before its entry count: the codec is unknown.', 'stsd kutusu, kayıt sayısından önce bitiyor: codec bilinmiyor.')
+          : e ? t(`stsd: ${plural(n!, 'sample description')}; the first entry is ${label(e)}, the four-character code of the codec.`, `stsd: ${num(n!)} örnek tanımı; ilk kayıt ${label(e)}, codec’in dört karakterli kodu.`)
+          : t(`stsd: ${plural(n, 'sample description')}, and no first entry to read: the codec is unknown.`, `stsd: ${num(n)} örnek tanımı; okunacak ilk kayıt yok: codec bilinmiyor.`));
+      }
+      const stsc = sk.find((x) => x.type === 'stsc');
+      const stsz = sk.find((x) => x.type === 'stsz');
+      const stco = sk.find((x) => x.type === 'stco' || x.type === 'co64');
+      const lack = [stsc ? '' : 'stsc', stsz ? '' : 'stsz', stco ? '' : 'stco / co64'].filter(Boolean);
+      if (!stsc || !stsz || !stco) {
+        B.step(stbl.p, 8, stbl.p + stbl.n > len
+          ? t(`The file ends at ${hx(len)}, inside stbl and before its ${lack.join(', ')}: the first sample cannot be found.`, `Dosya ${hx(len)} konumunda, stbl içinde ve ${lack.join(', ')} kutularından önce bitiyor: ilk örnek bulunamaz.`)
+          : t(`stbl has no ${lack.join(', ')}: the first sample cannot be found.`, `stbl içinde ${lack.join(', ')} yok: ilk örnek bulunamaz.`));
+        continue;
+      }
+      const empty = mvex ? t(', as expected when the samples come in fragments', '. Örnekler film parçalarında geldiğinde beklenen budur') : '';
+      const cn = get(fld(stsc, 4), 4, stsc.z);
+      const fc = cn ? get(fld(stsc, 8), 4, stsc.z) : undefined;
+      const spc = cn ? get(fld(stsc, 12), 4, stsc.z) : undefined;
+      const mapped = fc === 1 && !!spc;
+      B.step(stsc.p, stsc.z - stsc.p, cn === undefined ? t('stsc ends before its entry count.', 'stsc kutusu, kayıt sayısından önce bitiyor.')
+        : !cn ? t(`stsc: no entries, so no sample is mapped to a chunk${empty}.`, `stsc: kayıt yok; hiçbir örnek bir parçaya eşlenmiyor${empty}.`)
+        : fc === undefined || spc === undefined ? t(`stsc: ${plural(cn, 'entry', 'entries')}, but the table is cut off before the first one.`, `stsc: ${num(cn)} kayıt, ama tablo ilk kayıttan önce kesiliyor.`)
+        : fc !== 1 ? t(`stsc: the first entry starts at chunk ${num(fc)}, not 1, so chunk 1 has no samples mapped: the table is wrong.`, `stsc: ilk kayıt 1. parçadan değil ${num(fc)}. parçadan başlıyor; 1. parçaya örnek eşlenmiyor: tablo yanlış.`)
+        : t(`stsc: ${plural(cn, 'entry', 'entries')}; the first says chunk 1 holds ${plural(spc, 'sample')}${spc ? ', so the first sample opens chunk 1' : ''}.`, `stsc: ${num(cn)} kayıt; ilki 1. parçada ${num(spc)} örnek olduğunu söyler${spc ? '; yani ilk örnek 1. parçanın başındadır' : ''}.`));
+      const ss = get(fld(stsz, 4), 4, stsz.z);
+      const sn = get(fld(stsz, 8), 4, stsz.z);
+      const s0 = ss ? ss : sn ? get(fld(stsz, 12), 4, stsz.z) : undefined;
+      B.step(stsz.p, stsz.z - stsz.p, sn === undefined ? t('stsz ends before its sample count.', 'stsz kutusu, örnek sayısından önce bitiyor.')
+        : !sn ? t(`stsz: 0 samples in this table${empty}.`, `stsz: bu tabloda 0 örnek${empty}.`)
+        : ss ? t(`stsz: ${plural(sn, 'sample')}, every one ${size(t, ss)}.`, `stsz: ${num(sn)} örnek; her biri ${size(t, ss)}.`)
+        : s0 === undefined ? t(`stsz: ${plural(sn, 'sample')}, but the table is cut off before the first size.`, `stsz: ${num(sn)} örnek, ama tablo ilk boyuttan önce kesiliyor.`)
+        : t(`stsz: ${plural(sn, 'sample')}; the first is ${size(t, s0)}.`, `stsz: ${num(sn)} örnek; ilki ${size(t, s0)}.`));
+      const ow = stco.type === 'co64' ? 8 : 4;
+      const on = get(fld(stco, 4), 4, stco.z);
+      const off = on ? get(fld(stco, 8), ow, stco.z) : undefined;
+      const kind = ow === 8 ? t('64-bit chunk offset', '64 bitlik parça ofseti') : t('chunk offset', 'parça ofseti');
+      B.step(stco.p, stco.z - stco.p, on === undefined ? t(`${stco.type} ends before its entry count.`, `${stco.type} kutusu, kayıt sayısından önce bitiyor.`)
+        : !on ? t(`${stco.type}: no chunk offsets, so there is no chunk to jump to${empty}.`, `${stco.type}: parça ofseti yok; atlanacak bir parça da yok${empty}.`)
+        : off === undefined ? t(`${stco.type}: ${plural(on, kind)}, but the table is cut off before the first one.`, `${stco.type}: ${num(on)} ${kind}, ama tablo ilk kayıttan önce kesiliyor.`)
+        : t(`${stco.type}: ${plural(on, kind)}; chunk 1 starts at ${hx(off)}${off >= len ? `, past the end of the file at ${hx(len)}: the media is missing` : ''}.`, `${stco.type}: ${num(on)} ${kind}; 1. parça ${hx(off)} konumunda başlar${off >= len ? `; dosya ise ${hx(len)} konumunda bitiyor: medya eksik` : ''}.`));
+      if (mapped && sn && s0 !== undefined && off !== undefined && off < len) B.step(off, s0, t(
+        `Jump to ${hx(off)}: the first sample, ${size(t, s0)}${mdatAt(off)}.${off + s0 > len ? ` The file ends at ${hx(len)}, before the sample does.` : ''} Decoding starts here; the tables above place every later sample the same way.`,
+        `${hx(off)} konumuna atla: ilk örnek, ${size(t, s0)}${mdatAt(off)}.${off + s0 > len ? ` Dosya, örnek bitmeden ${hx(len)} konumunda bitiyor.` : ''} Çözme buradan başlar; yukarıdaki tablolar sonraki her örneği de aynı şekilde yerleştirir.`,
+      ));
+    }
+    if (traks.length > TOUR_TRAKS) {
+      const p = traks[TOUR_TRAKS]!.p;
+      const k = traks.length - TOUR_TRAKS;
+      const z = traks.at(-1)!.z;
+      B.step(p, z - p, t(`${plural(k, 'more track')} from ${hx(p)} to ${hx(z)}: a player reads each the same way, down to its first sample.`, `${hx(p)} ile ${hx(z)} arasında ${num(k)} iz daha var: oynatıcı her birini ilk örneğine kadar aynı şekilde okur.`));
+    }
+    if (mvex) {
+      const tx = kids(mvex).filter((x) => x.type === 'trex');
+      for (const x of tx) {
+        const id = get(fld(x, 4), 4, x.z);
+        const ds = get(fld(x, 16), 4, x.z);
+        if (id !== undefined && ds !== undefined && !trex.has(id)) trex.set(id, ds);
+      }
+      const later = top.some((x) => x.type === 'moof' && x.p > moov.p);
+      B.step(mvex.p, mvex.h, t(`mvex: the file is fragmented. Samples come in moof boxes after moov, and ${plural(tx.length, 'trex box', 'trex boxes')} set${tx.length === 1 ? 's' : ''} each track’s defaults.${later ? '' : ' But no moof box follows in this file.'}`, `mvex: dosya parçalı. Örnekler moov’dan sonraki moof kutularında, film parçaları hâlinde gelir; ${num(tx.length)} trex kutusu her izin varsayılanlarını belirler.${later ? '' : ' Ama bu dosyada ardından moof kutusu gelmiyor.'}`));
+    }
+  }
+
+  const fi = top.findIndex((x) => x.type === 'moof' && x.n >= x.h && x.p > (moov?.p ?? -1));
+  const moof = top[fi];
+  if (!moof) return;
+  const skipped = fi - mi - 1;
+  B.step(moof.p, moof.h, (moov
+    ? t(`Go on after moov${skipped ? `, past ${plural(skipped, 'box', 'boxes')}` : ''}: at ${hx(moof.p)}, moof, ${size(t, moof.n)}, the first fragment.`, `moov’dan sonra ilerle${skipped ? ` (${num(skipped)} kutuyu geçerek)` : ''}: ${hx(moof.p)} konumunda moof kutusu, ${size(t, moof.n)}; ilk film parçası.`)
+    : t(`Given that initialization segment, read the first fragment: at ${hx(moof.p)}, moof, ${size(t, moof.n)}.`, `O başlatma bölümüyle ilk film parçasını oku: ${hx(moof.p)} konumunda moof kutusu, ${size(t, moof.n)}.`))
+    + t(' It holds a traf per track, with a tfhd and a trun.', ' Her iz için tfhd ve trun içeren bir traf taşır.'));
+  const traf = find(moof, 'traf');
+  const tfhd = find(traf, 'tfhd');
+  const trun = find(traf, 'trun');
+  const ff = tfhd && get(fld(tfhd, 0), 4, tfhd.z);
+  const id = tfhd && get(fld(tfhd, 4), 4, tfhd.z);
+  if (!tfhd || !trun || ff === undefined || id === undefined) {
+    B.step(moof.p, moof.h, t('The fragment has no complete traf with tfhd and trun: its samples cannot be found.', 'Film parçasında tfhd ve trun içeren eksiksiz bir traf yok: örnekleri bulunamaz.'));
+  } else {
+    const f = ff & 0xffffff;
+    let o = fld(tfhd, 8);
+    const bdo = f & 1 ? get(o, 8, tfhd.z) : undefined;
+    o += (f & 1 ? 8 : 0) + (f & 2 ? 4 : 0) + (f & 8 ? 4 : 0);
+    const dsz = f & 0x10 ? get(o, 4, tfhd.z) : undefined;
+    const base = f & 1 ? bdo : moof.p;
+    B.step(tfhd.p, tfhd.z - tfhd.p, t(`tfhd: track ID ${id}, flags ${hx(f)}. `, `tfhd: iz kimliği ${id}, bayraklar ${hx(f)}. `) + (f & 1
+      ? bdo === undefined ? t('Flag 0x1 announces a base data offset, but it is cut off.', '0x1 bayrağı bir temel veri ofseti bildiriyor, ama ofset kesik.') : t(`Flag 0x1: sample offsets count from the base data offset ${hx(bdo)}.`, `0x1 bayrağı: örnek ofsetleri ${hx(bdo)} temel veri ofsetinden sayılır.`)
+      : f & 0x20000 ? t(`Flag 0x20000 (default-base-is-moof): sample offsets count from the start of this moof, ${hx(moof.p)}.`, `0x20000 bayrağı (default-base-is-moof): örnek ofsetleri bu moof kutusunun başından, ${hx(moof.p)} konumundan sayılır.`)
+      : t(`No base data offset: in the first track fragment, sample offsets count from the start of this moof, ${hx(moof.p)}.`, `Temel veri ofseti yok: ilk iz parçasında örnek ofsetleri bu moof kutusunun başından, ${hx(moof.p)} konumundan sayılır.`))
+      + (dsz !== undefined ? t(` Default sample size: ${size(t, dsz)}.`, ` Varsayılan örnek boyutu: ${size(t, dsz)}.`) : ''));
+    const rf = get(fld(trun, 0), 4, trun.z);
+    const rn = get(fld(trun, 4), 4, trun.z);
+    if (rf === undefined || rn === undefined) B.step(trun.p, 8, t('trun is cut off before its sample count.', 'trun, örnek sayısından önce kesiliyor.'));
+    else {
+      let e = fld(trun, 8);
+      const raw = rf & 1 ? get(e, 4, trun.z) : 0;
+      const dof = raw === undefined ? undefined : raw | 0;
+      e += (rf & 1 ? 4 : 0) + (rf & 4 ? 4 : 0) + (rf & 0x100 ? 4 : 0);
+      const own = rf & 0x200 ? get(e, 4, trun.z) : undefined;
+      const tx = trex.get(id);
+      const s0 = own ?? dsz ?? tx;
+      const from = own !== undefined ? t('from trun', 'trun’dan') : dsz !== undefined ? t('the tfhd default', 'tfhd varsayılanı') : t('the trex default', 'trex varsayılanı');
+      const at = base !== undefined && dof !== undefined ? base + dof : undefined;
+      const sum = at === undefined ? '' : `${hx(base!)} ${dof! < 0 ? '−' : '+'} ${num(Math.abs(dof!))}`;
+      const inside = at !== undefined && at >= 0 && at < len;
+      B.step(trun.p, trun.z - trun.p, t(`trun: ${plural(rn, 'sample')}`, `trun: ${num(rn)} örnek`)
+        + (rf & 1 ? dof === undefined ? t(', but its data offset is cut off.', ', ama veri ofseti kesik.') : t(`, data offset ${num(dof)} (flag 0x1).`, `, veri ofseti ${num(dof)} (0x1 bayrağı).`) : t('; no data offset, so the data starts at the base.', '; veri ofseti yok, yani veri temelden başlar.'))
+        + (!rn ? t(' There is nothing to read in this run.', ' Bu dizide okunacak bir şey yok.')
+          : (s0 === undefined ? t(' Neither trun, tfhd nor trex gives the size of the first sample.', ' İlk örneğin boyutunu ne trun, ne tfhd ne de trex veriyor.') : t(` The first sample is ${size(t, s0)} (${from}).`, ` İlk örnek ${size(t, s0)} (${from}).`))
+            + (at !== undefined && !inside ? t(` ${sum} = ${at < 0 ? num(at) : hx(at)} lies outside the file, which ends at ${hx(len)}.`, ` ${sum} = ${at < 0 ? num(at) : hx(at)} dosyanın dışında kalıyor; dosya ${hx(len)} konumunda bitiyor.`) : '')));
+      if (rn && inside) B.step(at!, s0 || 1, t(
+        `Jump to ${sum} = ${hx(at!)}: the first sample of the fragment${s0 === undefined ? '' : `, ${size(t, s0)}`}${mdatAt(at!)}.${s0 !== undefined && at! + s0 > len ? ` The file ends at ${hx(len)}, before the sample does.` : ''}`,
+        `${sum} = ${hx(at!)} konumuna atla: film parçasının ilk örneği${s0 === undefined ? '' : `, ${size(t, s0)}`}${mdatAt(at!)}.${s0 !== undefined && at! + s0 > len ? ` Dosya, örnek bitmeden ${hx(len)} konumunda bitiyor.` : ''}`,
+      ));
+    }
+  }
+  const rest = top.slice(fi + 1);
+  if (rest.length) {
+    const kinds = new Map<string, number>();
+    for (const x of rest) kinds.set(label(x), (kinds.get(label(x)) ?? 0) + 1);
+    const list = [...kinds].slice(0, 4).map(([k, n]) => `${num(n)} ${k}`).join(', ') + (kinds.size > 4 ? ', …' : '');
+    const more = kinds.get('moof') ?? 0;
+    const p = rest[0]!.p;
+    const last = rest.at(-1)!;
+    const z = Math.min(last.n < last.h ? last.p + last.h : last.p + last.n, len);
+    B.step(p, z - p, t(`After this moof come ${plural(rest.length, 'box', 'boxes')} up to ${hx(z)}: ${list}. `, `Bu moof kutusundan sonra ${hx(z)} konumuna kadar ${num(rest.length)} kutu gelir: ${list}. `)
+      + (more ? t(`A player reads each further moof the same way, with its own tfhd and trun.`, `Oynatıcı sonraki her moof kutusunu kendi tfhd ve trun kutularıyla aynı şekilde okur.`) : t('No further moof follows: the file holds one fragment.', 'Başka moof kutusu gelmiyor: dosyada tek film parçası var.'))
+      + (last.n < last.h || last.p + last.n > len ? t(` The last box, at ${hx(last.p)}, does not end inside the file.`, ` ${hx(last.p)} konumundaki son kutu dosyanın içinde bitmiyor.`) : ''));
+  }
 }
