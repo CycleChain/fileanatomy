@@ -259,7 +259,7 @@ function presetTabs(f: Format, t: T, list: Preset[]) {
   ];
 }
 
-export async function formatPage(lang: Lang, f: Format, bytes: Uint8Array): Promise<string> {
+export async function formatPage(lang: Lang, f: Format, bytes: Uint8Array, posts: Post[] = []): Promise<string> {
   const t = translator(lang);
   const c = CATEGORIES.find((x) => x.key === f.category)!;
   const faq = faqFor(f.key, t);
@@ -317,6 +317,7 @@ export async function formatPage(lang: Lang, f: Format, bytes: Uint8Array): Prom
     src: link('samples/' + f.sample),
     presets: presetTabs(f, t, await loadPresets(f.key)),
     dl: { heading: t('In the dictionaries', 'Sözlüklerde'), groups: dictLinks(lang, t, entriesFor(await dictionary(), f)) },
+    posts: posts.filter((p) => p.lang === lang && p.formats.includes(f.key)).map(postCard),
     ...panels(lang, bytes, f.sample.split('/').pop(), f.sampleNote(t)),
   });
 }

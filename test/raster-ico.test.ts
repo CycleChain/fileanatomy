@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { parse } from '../src/formats';
-import { BGR, colourAt, pixelAt, pixelBytes } from '../src/core/raster';
+import { BGR, colourAt, maskAt, pixelAt, pixelBytes } from '../src/core/raster';
 
 const load = (path: string) => new Uint8Array(readFileSync(path));
 const hex = (c: number[] | null) => (c ? c.map((v) => v.toString(16).padStart(2, '0')).join('') : null);
@@ -69,6 +69,31 @@ describe('ICO and CUR pixels', () => {
     const r = parse(b).raster!;
     expect(r.m).toEqual(BGR);
     expect(hex(colourAt(b, r, 0, 0))).toBe('302010ff');
+  });
+
+  test('the AND mask makes pixels transparent when there is no alpha, bottom row first', () => {
+    // 2×2, 24 bit: rows of 6 bytes padded to 8; the AND rows are 4 bytes each, right after
+    const b = ico(2, 24, [], Array(16).fill(0x40));
+    b[62 + 16] = 0x80; // first stored mask row: bottom row, leftmost pixel
+    const r = parse(b).raster!;
+    expect(r.and).toEqual({ o: 78, stride: 4 });
+    expect(maskAt(b, r, 0, 1)).toEqual({ o: 78, clear: true });
+    const alpha = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => colourAt(b, r, x!, y!)![3]);
+    expect(alpha).toEqual([255, 255, 0, 255]);
+  });
+
+  test('a 32-bit icon uses its alpha and ignores the mask, unless every alpha byte is 0', () => {
+    const withAlpha = ico(1, 32, [], [1, 2, 3, 0x80]);
+    withAlpha[66] = 0x80;
+    expect(colourAt(withAlpha, parse(withAlpha).raster!, 0, 0)![3]).toBe(0x80);
+    const none = ico(1, 32, [], [1, 2, 3, 0]);
+    none[66] = 0x80;
+    expect(colourAt(none, parse(none).raster!, 0, 0)![3]).toBe(0);
+  });
+
+  test('a mask cut off by the end of the file leaves pixels opaque', () => {
+    const b = ico(2, 24, [], Array(16).fill(0x40)).slice(0, 78);
+    expect(colourAt(b, parse(b).raster!, 0, 1)![3]).toBe(255);
   });
 
   test('a 1-bit icon reads its palette', () => {

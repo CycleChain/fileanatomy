@@ -64,7 +64,7 @@ for (const lang of LANGS) {
   }
   for (const f of FORMATS) {
     const bytes = new Uint8Array(await Bun.file(`samples/${f.sample}`).arrayBuffer());
-    pages.push([pathOf(lang, f.key), formatPage(lang, f, bytes)]);
+    pages.push([pathOf(lang, f.key), formatPage(lang, f, bytes, posts)]);
   }
 }
 for (const [path, html] of pages) {

@@ -21,6 +21,8 @@ export interface Raster {
   m?: Masks;
   /** Colour table: file offset, bytes per entry, entries, masks of an entry, and the index of the first entry stored. */
   pal?: { o: number; es: number; n: number; m: Masks; first?: number };
+  /** A separate 1-bit transparency mask in the same row order (the AND mask of an icon): offset and bytes per row; a set bit is transparent. */
+  and?: { o: number; stride: number };
 }
 
 /** BGR in 24 bits and BGRx/BGRA in 32 bits, as BMP and TGA store them. */
@@ -75,8 +77,21 @@ const rgba = (v: number, m: Masks): [number, number, number, number] => {
   return [chan(v, m[0]), chan(v, m[1]), chan(v, m[2]), a < 0 ? 255 : a];
 };
 
+/** Where the transparency mask holds pixel (x, y) and whether it hides it; null without a mask or past the end of the file. */
+export function maskAt(b: Uint8Array, r: Raster, x: number, y: number): { o: number; clear: boolean } | null {
+  if (!r.and) return null;
+  const o = r.and.o + (r.top ? y : r.h - 1 - y) * r.and.stride + (x >> 3);
+  return o < b.length ? { o, clear: ((b[o]! >> (7 - (x & 7))) & 1) === 1 } : null;
+}
+
 /** Colour of pixel (x, y) as R, G, B, A; null when its bytes are missing or the index has no palette entry. */
 export function colourAt(b: Uint8Array, r: Raster, x: number, y: number): [number, number, number, number] | null {
+  const c = storedColour(b, r, x, y);
+  if (c && maskAt(b, r, x, y)?.clear) c[3] = 0;
+  return c;
+}
+
+function storedColour(b: Uint8Array, r: Raster, x: number, y: number): [number, number, number, number] | null {
   const { o, n } = pixelBytes(r, x, y);
   const v = le(b, o, n);
   if (v === null) return null;

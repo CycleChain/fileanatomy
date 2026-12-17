@@ -3,7 +3,7 @@
 import type { Context } from 'cyclewire';
 import { hx } from '../../core/bytes';
 import { translator } from '../../core/i18n';
-import { colourAt, DRAW_MAX, pixelAt, pixelBytes, rgbaOf } from '../../core/raster';
+import { colourAt, DRAW_MAX, maskAt, pixelAt, pixelBytes, rgbaOf } from '../../core/raster';
 import type { State } from './viewer';
 
 let S: State | null = null;
@@ -43,10 +43,12 @@ function say(x: number, y: number) {
   const { o, n } = pixelBytes(r, x, y);
   const raw = [...s.b.subarray(o, o + n)].map((v) => v.toString(16).toUpperCase().padStart(2, '0')).join(' ');
   const c = colourAt(s.b, r, x, y);
-  const col = c ? '#' + c.slice(0, 3).map((v) => v.toString(16).toUpperCase().padStart(2, '0')).join('') + (c[3] < 255 ? t(` · alpha ${c[3]}`, ` · alfa ${c[3]}`) : '') : t('missing', 'eksik');
+  const col = c ? '#' + c.slice(0, 3).map((v) => v.toString(16).toUpperCase().padStart(2, '0')).join('') + (c[3] < 255 && !maskAt(s.b, r, x, y)?.clear ? t(` · alpha ${c[3]}`, ` · alfa ${c[3]}`) : '') : t('missing', 'eksik');
   const shared = r.bpp < 8 ? t(` (bit ${(x * r.bpp) % 8}, ${8 / r.bpp} pixels share this byte)`, ` (bit ${(x * r.bpp) % 8}, bu byte’ı ${8 / r.bpp} piksel paylaşır)`) : '';
   const via = r.enc === 'pal' ? t(' → palette entry → ', ' → palet girdisi → ') : ' → ';
-  $r().textContent = `x ${x}, y ${y} · ${hx(o)}: ${raw}${shared}${via}${col}`;
+  const mask = maskAt(s.b, r, x, y);
+  const hid = mask?.clear ? t(` · the AND mask bit at ${hx(mask.o)} is 1: transparent`, ` · ${hx(mask.o)} konumundaki AND maskesi biti 1: saydam`) : '';
+  $r().textContent = `x ${x}, y ${y} · ${hx(o)}: ${raw}${shared}${via}${col}${hid}`;
 }
 
 const $r = () => document.getElementById('pxr')!;

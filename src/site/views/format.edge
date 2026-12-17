@@ -39,6 +39,16 @@
 @if(dl.groups.length)
 @include('partials/dictlinks')
 @end
+@if(posts.length)
+<section class="band dlinks" aria-labelledby="posts-h">
+  <h2 id="posts-h">{{ t('On the blog', 'Blogda') }}</h2>
+  <ul class="dposts">
+    @each(p in posts)
+    <li><a href="{{ link(p.path) }}">{{ p.title }}</a> <span class="mu">· {{ p.description }}</span></li>
+    @end
+  </ul>
+</section>
+@end
 @if(faq.length)
 <section class="band faq" aria-labelledby="faq-h">
   <h2 id="faq-h">{{ t('Frequently asked questions', 'Sık sorulan sorular') }}</h2>

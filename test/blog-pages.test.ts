@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
+import { FORMATS } from '../src/formats';
 import { loadPosts } from '../src/site/blog';
-import { blogPage, BLOG_PER_PAGE, blogPages, pathOf, SITE } from '../src/site/page';
+import { blogPage, BLOG_PER_PAGE, blogPages, formatPage, pathOf, SITE } from '../src/site/page';
 
 const posts = await loadPosts();
 const head = (html: string, re: RegExp) => re.exec(html)?.[1];
@@ -41,4 +42,14 @@ test('the blog index is split into pages of BLOG_PER_PAGE posts, page 1 at /blog
     expect(seen.length).toBe(mine.length);
     expect(new Set(seen).size).toBe(mine.length);
   }
+});
+
+test('a format page links the posts that name it, in its own language', async () => {
+  const bmp = FORMATS.find((f) => f.key === 'bmp')!;
+  const bytes = new Uint8Array(await Bun.file(`samples/${bmp.sample}`).arrayBuffer());
+  const tr = await formatPage('tr', bmp, bytes, posts);
+  expect(tr).toContain('<h2 id="posts-h">Blogda</h2>');
+  expect(tr).toContain('/tr/blog/why-bmp-images-are-stored-upside-down/');
+  expect(tr).not.toContain('"/blog/why-bmp');
+  expect(await formatPage('en', bmp, bytes)).not.toContain('id="posts-h"');
 });

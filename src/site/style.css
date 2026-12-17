@@ -705,7 +705,7 @@ body.drag .cslot{border-color:var(--sel)}
 .chips a{display:inline-flex;gap:8px;align-items:center;min-height:36px;padding:4px 12px;border:1px solid var(--ln);border-radius:999px;background:var(--pn);color:var(--ink);text-decoration:none;font-size:14px}
 .chips a:hover{border-color:var(--acc)}
 .chips code{font:12px 'Geist Mono',ui-monospace,monospace;color:var(--mu)}
-.dposts{padding-left:20px;line-height:1.6}
+.dposts{padding-left:20px;line-height:1.6} .dposts a{color:var(--ink)}
 .lbl{display:block;font-size:13px;color:var(--mu);margin-bottom:4px}
 .demo .dr .lbl{flex-basis:100%;margin:0}
 .idt{padding-top:4px}

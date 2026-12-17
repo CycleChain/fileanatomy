@@ -83,9 +83,11 @@ export function ico(b: Uint8Array, B: Builder) {
     if (whole && d.comp === 0 && [1, 2, 4, 8, 16, 24, 32].includes(d.bpp) && (d.bpp > 8 || d.pal) && (!pick || d.w * d.h > pick.w * pick.h)) {
       let alpha = false;
       for (let i = q + 3; d.bpp === 32 && !alpha && i < Math.min(q + xor, end); i += 4) alpha = b[i] !== 0;
-      // Windows reads the 4th byte as alpha unless every one is 0, then only the AND mask (not drawn here) gives transparency
+      // Windows reads the 4th byte as alpha unless every one is 0, then the AND mask gives transparency
       const m = d.bpp === 32 ? (alpha ? BGRA : BGR) : d.bpp === 16 ? RGB555 : BGR;
-      pick = { w: d.w, h: d.h, o: q, stride: stride(d.w, d.bpp), bpp: d.bpp, top: d.top, ...(d.bpp > 8 ? { enc: 'masks', m } : { enc: 'pal', pal: { ...d.pal!, m: BGR } }) };
+      const and = { o: q + xor, stride: stride(d.w, 1) };
+      const masked = !alpha && (and.o + and.stride * d.h <= end || end === b.length);
+      pick = { w: d.w, h: d.h, o: q, stride: stride(d.w, d.bpp), bpp: d.bpp, top: d.top, ...(d.bpp > 8 ? { enc: 'masks', m } : { enc: 'pal', pal: { ...d.pal!, m: BGR } }), ...(masked ? { and } : {}) };
     }
     B.group(prefix + t('Pixels', 'Pikseller'));
     q = B.add(q, Math.min(xor, end - q), 'dat', t('XOR (colour) bitmap', 'XOR (renk) bit eşlemi'), by(xor), t('Colour pixels, bottom row first, rows padded to 4 bytes. 32-bit icons carry alpha here.', 'Renk pikselleri; en alttaki satır önce gelir, satırlar 4 byte’a doldurulur. 32 bit simgeler alfayı burada taşır.'));
