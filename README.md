@@ -147,7 +147,7 @@ rustup target add wasm32-unknown-unknown
 
 ```bash
 bun install
-bun run test       # Rust tests, WASM build, then bun test
+bun run test       # Rust tests, build, then bun test (browser tests need Chrome)
 bun run typecheck  # tsc --noEmit
 bun run build      # WASM core and static site in dist/
 bun run preview    # build, then serve dist/ and /mcp on http://localhost:4173
