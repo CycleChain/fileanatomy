@@ -1,6 +1,6 @@
 import { by, hx, reader } from '../core/bytes';
 import type { Int } from '../core/bytes';
-import { seq } from '../core/model';
+import { seq, size } from '../core/model';
 import type { Builder, Spec } from '../core/model';
 
 const MAX_TRUNKS = 100_000;
@@ -10,6 +10,9 @@ const MAX_COLUMNS = 128;
 const MAX_FREEBLOCKS = 1000;
 const MAX_OVERFLOW_STEPS = 1_000_000;
 const PREVIEW = 200;
+// Schema rows and columns the read-order tour spells out.
+const TOUR_ROWS = 6;
+const TOUR_COLS = 6;
 
 // Page roles; 0 means "not identified yet".
 const TRUNK = 1;
@@ -29,6 +32,7 @@ export function sqlite(b: Uint8Array, B: Builder) {
   B.group(t('Database header', 'Veritabanı başlığı'));
   if (n < 16) return;
   B.add(0, 16, 'sig', t('Header string', 'Başlık dizgesi'), 'SQLite format 3\\0', t('Every SQLite 3 database starts with this 16-byte string, NUL included.', 'Her SQLite 3 veritabanı NUL dahil bu 16 byte’lık dizgeyle başlar.'));
+  B.step(0, 16, t('Check the first 16 bytes: “SQLite format 3” and a NUL. This is an SQLite 3 database.', 'İlk 16 byte’ı denetle: “SQLite format 3” ve bir NUL. Bu bir SQLite 3 veritabanı.'));
   const pageSize = (x: Int) => (Number(x) === 1 ? '65536 byte' : by(x));
   const encName = (x: Int) => x + ' · ' + ({ 1: 'UTF-8', 2: 'UTF-16le', 3: 'UTF-16be' }[Number(x)] ?? t('invalid', 'geçersiz'));
   const version = (x: Int) => {
@@ -58,17 +62,26 @@ export function sqlite(b: Uint8Array, B: Builder) {
     ['iv', 4, 'hdr', t('Incremental vacuum mode', 'Artımlı vacuum kipi'), (x) => (Number(x) ? t('on', 'açık') : t('off', 'kapalı'))],
     ['app', 4, 'hdr', t('Application ID', 'Uygulama kimliği'), hx, t('Identifies the file format built on SQLite (PRAGMA application_id).', 'SQLite üzerine kurulu dosya biçimini tanımlar (PRAGMA application_id).')],
   ]);
-  if (n < 100) return B.short(n);
+  if (n < 100) {
+    B.step(Math.min(16, n - 1), 84, t(`The header needs 100 bytes, but the file ends after ${n}. The walk stops here.`, `Başlık 100 byte ister, ama dosya ${n} byte sonra biter. Okuma burada durur.`));
+    return B.short(n);
+  }
   B.add(72, 20, 'hdr', t('Reserved for expansion', 'Genişleme için ayrılmış'), '20 byte', t('Must be zero.', 'Sıfır olmalıdır.'));
   const vvf = r.u32(92);
   B.add(92, 4, 'hdr', t('Version-valid-for number', 'Geçerli sürüm numarası'), vvf + (vvf === Number(h.cc) ? t(' · matches change counter', ' · değişiklik sayacıyla aynı') : t(' · stale', ' · eski')), t('Change counter value when the SQLite version below last wrote the file.', 'Aşağıdaki SQLite sürümünün dosyaya son yazdığı andaki değişiklik sayacı.'));
   B.add(96, 4, 'hdr', t('SQLite version number', 'SQLite sürüm numarası'), version(r.u32(96)), t('SQLITE_VERSION_NUMBER of the library that last wrote the file.', 'Dosyaya son yazan kütüphanenin SQLITE_VERSION_NUMBER değeri.'));
 
   const PS = Number(h.ps) === 1 ? 65536 : Number(h.ps);
-  if (PS < 512 || PS > 65536 || PS & (PS - 1)) return;
+  if (PS < 512 || PS > 65536 || PS & (PS - 1)) {
+    B.step(16, 2, t(`The page size at 0x10 is ${PS}, not a power of two from 512 to 65536. Without it no page can be found, so the walk stops here.`, `0x10 konumundaki sayfa boyutu ${PS}; 512 ile 65536 arasında ikinin bir kuvveti değil. O olmadan hiçbir sayfa bulunamaz, okuma burada durur.`));
+    return;
+  }
   const reserved = Number(h.res);
   const U = PS - reserved;
-  if (U < 480) return;
+  if (U < 480) {
+    B.step(16, 5, t(`The page size is ${PS} and ${reserved} bytes of each page are reserved (0x14). That leaves ${U}, below the 480 a page needs, so the walk stops here.`, `Sayfa boyutu ${PS}, her sayfanın ayrılmış alanı ${reserved} byte (0x14). Geriye ${U} byte kalır; bir sayfa en az 480 ister, okuma burada durur.`));
+    return;
+  }
   // a partial last page, or fewer pages than the header counts (when that count is valid): the file was cut
   if (n % PS || (vvf === Number(h.cc) && Number(h.pages) * PS > n)) B.short(n);
   // shortcut: the lock-byte page at 1 GiB is not special-cased, upgrade when such files load in the browser
@@ -134,25 +147,43 @@ export function sqlite(b: Uint8Array, B: Builder) {
     return by(sz);
   };
 
-  /** One SQLite record (header + values) inside the local part of a cell payload [p, z). */
-  const record = (p: number, z: number, schema: boolean) => {
+  /** The serial types of the record at p, at most `max`, and where its header ends; null when the header does not fit in [p, z). */
+  const serials = (p: number, z: number, max: number) => {
     const hs = varint(p, z);
-    if (!hs || hs[0] < hs[1] || p + hs[0] > z) {
-      if (z > p) B.add(p, z - p, 'dat', t('Payload', 'Yük'), by(z - p));
-      return;
-    }
+    if (!hs || hs[0] < hs[1] || p + hs[0] > z) return null;
     const types: number[] = [];
     let q = p + hs[1];
     const he = p + hs[0];
-    while (q < he && types.length < MAX_COLUMNS) {
+    while (q < he && types.length < max) {
       const v = varint(q, he);
       if (!v) break;
       types.push(v[0]);
       q += v[1];
     }
+    return { he, types };
+  };
+  /** The largest payload a cell keeps whole. */
+  const maxLocal = (table: boolean) => (table ? U - 35 : Math.floor(((U - 12) * 64) / 255) - 23);
+  /** Bytes of a payload of P kept in its cell; the rest goes to overflow pages. */
+  const localSize = (P: number, table: boolean) => {
+    const X = maxLocal(table);
+    if (P <= X) return P;
+    const M = Math.floor(((U - 12) * 32) / 255) - 23;
+    const K = M + ((P - M) % (U - 4));
+    return K <= X ? K : M;
+  };
+
+  /** One SQLite record (header + values) inside the local part of a cell payload [p, z). */
+  const record = (p: number, z: number, schema: boolean) => {
+    const rec = serials(p, z, MAX_COLUMNS);
+    if (!rec) {
+      if (z > p) B.add(p, z - p, 'dat', t('Payload', 'Yük'), by(z - p));
+      return;
+    }
+    const { he, types } = rec;
     work += 1 + types.length;
-    B.add(p, hs[0], 'hdr', t('Record header', 'Kayıt başlığı'), types.map(typeName).join(', '), t('Header size varint, then one serial type varint per column: it gives the column’s type and size.', 'Başlık boyutu varint’i, ardından her sütun için tür ve boyutu veren bir seri tür varint’i.'));
-    q = he;
+    B.add(p, he - p, 'hdr', t('Record header', 'Kayıt başlığı'), types.map(typeName).join(', '), t('Header size varint, then one serial type varint per column: it gives the column’s type and size.', 'Başlık boyutu varint’i, ardından her sütun için tür ve boyutu veren bir seri tür varint’i.'));
+    let q = he;
     for (let i = 0; i < types.length && q < z; i++) {
       const s = types[i]!;
       const sz = typeSize(s);
@@ -188,13 +219,7 @@ export function sqlite(b: Uint8Array, B: Builder) {
       q = B.add(q, v[1], 'hdr', t(`Cell ${i} · rowid`, `Hücre ${i} · rowid`), varintText(q, v), t('Varint: the 64-bit integer key of the table row.', 'Varint: tablo satırının 64-bit tam sayı anahtarı.'));
     }
     if (type === 5) return;
-    const X = table ? U - 35 : Math.floor(((U - 12) * 64) / 255) - 23;
-    const M = Math.floor(((U - 12) * 32) / 255) - 23;
-    let local = P;
-    if (P > X) {
-      const K = M + ((P - M) % (U - 4));
-      local = K <= X ? K : M;
-    }
+    const local = localSize(P, table);
     const z = Math.min(q + local, lim);
     record(q, z, schema && table);
     if (local < P && z + 4 <= lim) {
@@ -277,6 +302,327 @@ export function sqlite(b: Uint8Array, B: Builder) {
     const o = pageAt(pg) + U;
     if (reserved && o < n) B.add(o, reserved, 'dat', t('Reserved space', 'Ayrılmış alan'), by(reserved), t('Per-page bytes set aside by the header’s reserved-space field.', 'Başlıktaki ayrılmış alan değerince her sayfada ayrılan byte’lar.'));
   };
+
+  /** The read-order tour: the header, sqlite_schema from page 1, then one table scanned from its root down to its first leaf. */
+  const tour = () => {
+    const cells = (x: number) => t(x === 1 ? '1 cell' : `${x} cells`, `${x} hücre`);
+    const stop = t(' The walk stops here.', ' Okuma burada durur.');
+
+    B.step(16, 5, t(
+      `Read the page size at 0x10, ${size(t, PS)}${PS === 65536 ? ' (stored as 1)' : ''}, and the reserved space at 0x14, ${size(t, reserved)} at the end of each page. That leaves ${size(t, U)} usable. Page N starts at (N − 1) × ${PS}.`,
+      `0x10 konumundan sayfa boyutunu (${size(t, PS)}${PS === 65536 ? ', 1 olarak saklanır' : ''}), 0x14 konumundan her sayfanın sonundaki ayrılmış alanı (${size(t, reserved)}) oku: geriye kullanılabilir ${size(t, U)} kalır. N. sayfa (N − 1) × ${PS} konumunda başlar.`,
+    ));
+    const wv = b[18]!;
+    const rv = b[19]!;
+    const ro = wv > 2 && rv <= 2 ? t(' The write version is above 2, so the file can be read but not written.', ' Yazma sürümü 2’den büyük; dosya okunabilir ama yazılamaz.') : '';
+    B.step(18, 2, t(`Write version ${wv}, read version ${rv}: `, `Yazma sürümü ${wv}, okuma sürümü ${rv}: `) + (rv > 2
+      ? t('a reader that knows only 1 and 2 must refuse this file.', 'yalnızca 1 ve 2’yi bilen bir okuyucu bu dosyayı reddetmelidir.') + stop
+      : rv === 2
+        ? t('WAL mode. Newer pages may sit in a “-wal” file next to this one, and a reader looks there first; alone, this file lacks the changes no checkpoint has copied into it yet.', 'WAL kipi. Daha yeni sayfalar bu dosyanın yanındaki bir “-wal” dosyasında olabilir ve okuyucu önce oraya bakar; henüz checkpoint ile kopyalanmamış değişiklikler tek başına bu dosyada yoktur.')
+        : t('not WAL mode (that would be 2). Pages are read from this file alone, unless a crash left a “-journal” file to roll back first.', 'WAL kipi değil (2 olurdu). Sayfalar yalnızca bu dosyadan okunur; tek istisna, bir çökmeden kalan ve önce geri alınması gereken “-journal” dosyasıdır.')) + ro);
+    if (rv > 2) return;
+    const fractions = [b[21]!, b[22]!, b[23]!].join(', ');
+    if (fractions !== '64, 32, 32') {
+      B.step(21, 3, t(`The payload fractions at 0x15 are ${fractions}, but they must be 64, 32, 32: a reader refuses this file.`, `0x15 konumundaki yük oranları ${fractions}; 64, 32, 32 olmaları gerekir, okuyucu bu dosyayı reddeder.`) + stop);
+      return;
+    }
+    if (Number(h.sf) > 4) {
+      B.step(44, 4, t(`The schema format at 0x2C is ${h.sf}, but only 1 to 4 are defined: a reader should refuse this file.`, `0x2C konumundaki şema biçimi ${h.sf}; yalnızca 1 ile 4 arası tanımlıdır, okuyucu bu dosyayı reddetmelidir.`) + stop);
+      return;
+    }
+    const count = Number(h.pages);
+    const cc = Number(h.cc);
+    const last = count && vvf === cc ? Math.min(count, pages) : pages;
+    const inside = (p: number) => p >= 2 && p <= last;
+    B.step(24, 8, count && vvf === cc ? t(
+      `The page count at 0x1C is ${count}. It is valid, because the change counter at 0x18 and the version-valid-for number at 0x5C are both ${cc}: ${count} × ${PS} = ${size(t, count * PS)}${count * PS === n ? ', the size of the file' : `, but the file has ${size(t, n)}`}.`,
+      `0x1C konumundaki sayfa sayısı ${count}. Geçerlidir, çünkü 0x18 konumundaki değişiklik sayacı da 0x5C konumundaki geçerli sürüm numarası da ${cc}: ${count} × ${PS} = ${size(t, count * PS)}${count * PS === n ? ', yani dosyanın boyutu' : `, ama dosya ${size(t, n)}`}.`,
+    ) : t(
+      `Ignore the page count at 0x1C (${count}): it must not be 0, and the change counter at 0x18 (${cc}) must equal the version-valid-for number at 0x5C (${vvf}). Count from the file size instead: ${size(t, n)} / ${PS} = ${pages}${n % PS ? ', rounded up' : ''}.`,
+      `0x1C konumundaki sayfa sayısını (${count}) yok say: 0 olmamalı ve 0x18 konumundaki değişiklik sayacı (${cc}) 0x5C konumundaki geçerli sürüm numarasına (${vvf}) eşit olmalıdır. Bunun yerine dosya boyutundan say: ${size(t, n)} / ${PS} = ${pages}${n % PS ? ' (yukarı yuvarlanmış)' : ''}.`,
+    ));
+    if (Number(h.root)) B.step(52, 4, t(
+      `The largest root page is ${h.root}, not 0, so this is an ${Number(h.iv) ? 'incremental' : 'auto'}-vacuum database. `,
+      `En büyük kök sayfa 0 değil, ${h.root}; bu bir ${Number(h.iv) ? 'artımlı vacuum' : 'auto-vacuum'} veritabanıdır. `,
+    ) + (last > 1
+      ? t('Its pointer-map pages, the first of them page 2, record the parent of other pages; a scan never reads them.', 'İlki 2. sayfa olan işaretçi haritası sayfaları diğer sayfaların üst sayfasını tutar; bir tarama onları hiç okumaz.')
+      : t('With only one page it has no pointer-map page yet.', 'Tek sayfası olduğu için henüz işaretçi haritası sayfası yok.')));
+    const coding = ['UTF-8', 'UTF-16LE', 'UTF-16BE'][enc - 1];
+    B.step(56, 4, coding
+      ? t(`Text encoding ${enc} is ${coding}: decode every string this way, those of the schema included.`, `Metin kodlaması ${enc}, ${coding}: şemadakiler dahil her string bununla çözülür.`)
+      : enc
+        ? t(`Text encoding ${enc} is not defined: only 1 to 3 are.`, `Metin kodlaması ${enc} tanımlı değil: yalnızca 1 ile 3 arası tanımlıdır.`)
+        : t('Text encoding 0: not set, as in a database that never had a table.', 'Metin kodlaması 0: ayarlanmamış; hiç tablosu olmamış bir veritabanında olduğu gibi.'));
+
+    /** Names page p and where it starts, or says why a pointer to it cannot be followed. */
+    const point = (p: number, seen: Set<number>) => {
+      const ok = inside(p) && !seen.has(p);
+      return {
+        ok,
+        s: ok
+          ? t(`page ${p}, at (${p} − 1) × ${PS} = ${hx(pageAt(p))}.`, `${p}. sayfa, konumu (${p} − 1) × ${PS} = ${hx(pageAt(p))}.`)
+          : t(`page ${p}. `, `${p}. sayfa. `) + (p > last
+            ? t(`The last page is ${last}: the file is cut or damaged.`, `Son sayfa ${last}: dosya kesik ya da hasarlı.`)
+            : p < 2
+              ? t('No pointer may name that page: the file is damaged.', 'Hiçbir işaretçi o sayfayı gösteremez: dosya hasarlı.')
+              : t('It was already visited on this path: the file is damaged.', 'Bu yolda zaten geçildi: dosya hasarlı.')) + stop,
+      };
+    };
+    /** The whole cell at page offset entry i of a leaf, or null when its pointer or bytes leave the page or the file. */
+    const cellAt = (l: Leaf, i: number) => {
+      const co = l.base + r.u16(l.q + i * 2);
+      if (co < l.q + l.cnt * 2) return null;
+      const size = varint(co, l.pend);
+      if (!size) return null;
+      let p = co + size[1];
+      let rowid = '';
+      if (l.table) {
+        const v = varint(p, l.pend);
+        if (!v) return null;
+        rowid = varintText(p, v);
+        p += v[1];
+      }
+      const local = localSize(size[0], l.table);
+      const z = p + local;
+      const more = local < size[0];
+      return z + (more ? 4 : 0) > l.pend ? null : { co, P: size[0], rowid, p, local, z, ovf: more ? r.u32(z) : 0, more };
+    };
+    type Col = { s: number; o: number; n: number; sz: number };
+    const columns = (c: { p: number; z: number }, max: number) => {
+      const rec = serials(c.p, c.z, max);
+      if (!rec) return null;
+      let o = rec.he;
+      return { he: rec.he, cols: rec.types.map((s): Col => {
+        const sz = typeSize(s);
+        const col = { s, o, n: Math.max(0, Math.min(sz, c.z - o)), sz };
+        o += sz;
+        return col;
+      }) };
+    };
+    const show = ({ s, o, n, sz }: Col) => {
+      if (s === 0 || s === 8 || s === 9) return typeName(s);
+      if (s < 12) return s > 9 ? '?' : n < sz ? '…' : value(s, o, sz);
+      if (!(s & 1)) return `BLOB (${size(t, sz)})`;
+      const v = [...dec.decode(b.subarray(o, o + Math.min(n, PREVIEW)))];
+      return `“${v.slice(0, 40).join('')}${v.length > 40 || n < sz || n > PREVIEW ? '…' : ''}”`;
+    };
+
+    interface Leaf { base: number; h0: number; q: number; cnt: number; nc: number; pend: number; table: boolean; top: number; seen: Set<number> }
+    // one budget for both trees, so the last move always fits in MAX_STEPS
+    let levels = 7;
+    /** Walks from a root page to its left-most leaf; null when the tree is empty or the walk cannot go on. */
+    const descend = (root: number, name: string): Leaf | null => {
+      const seen = new Set<number>();
+      let table = root === 1 ? true : undefined;
+      let top = 0;
+      for (let pg = root; ; ) {
+        seen.add(pg);
+        const base = pageAt(pg);
+        const h0 = base + (pg === 1 ? 100 : 0);
+        const type = b[h0] ?? 0;
+        const interior = type === 2 || type === 5;
+        const q = h0 + (interior ? 12 : 8);
+        const go = pg === 1
+          ? t(`Page 1 is always the root of sqlite_schema, the table that lists all the others. Its b-tree header follows the 100-byte file header, at ${hx(h0)}`, `1. sayfa her zaman, diğer tüm tabloları listeleyen sqlite_schema’nın köküdür. B-tree başlığı 100 byte’lık dosya başlığının ardında, ${hx(h0)} konumundadır`)
+          : pg === root
+            ? t(`Jump to ${hx(base)}: page ${pg}, the root of “${name}”`, `${hx(base)} konumuna atla: ${pg}. sayfa, “${name}” tablosunun kökü`)
+            : t(`Go down to ${hx(base)}: page ${pg}`, `${hx(base)} konumuna in: ${pg}. sayfa`);
+        if (q > n) {
+          B.step(Math.min(h0, n - 1), q - h0, go + t(`. The file ends at ${hx(n)}, before that header is complete.`, `. Dosya ${hx(n)} konumunda, bu başlık tamamlanmadan biter.`) + stop);
+          return null;
+        }
+        if (!typeNames[type] || (table ?? (type === 5 || type === 13)) !== (type === 5 || type === 13)) {
+          B.step(h0, 1, go + t(`. Its type byte is ${type}, not a b-tree page that can stand here: the file is damaged.`, `. Tür byte’ı ${type}; burada olabilecek bir b-tree sayfası değil: dosya hasarlı.`) + stop);
+          return null;
+        }
+        table = type === 5 || type === 13;
+        const nc = r.u16(h0 + 3);
+        B.step(h0, q - h0, go + t(`. Type ${type} (${typeNames[type]}), ${cells(nc)}.`, `. Tür ${type} (${typeNames[type]}), ${cells(nc)}.`)
+          + (pg === root && !table ? t(' A table kept in an index b-tree is a WITHOUT ROWID table.', ' Dizin b-tree’sinde tutulan tablo, WITHOUT ROWID tablosudur.') : '')
+          + (nc || interior ? '' : pg === 1
+            ? t(' No cells: the schema is empty, there is no table to read and the walk ends here.', ' Hücre yok: şema boş, okunacak tablo yok ve okuma burada biter.')
+            : t(' No cells: there is no row to read and the walk ends here.', ' Hücre yok: okunacak satır yok ve okuma burada biter.')));
+        const pend = Math.min(base + U, n);
+        const cnt = Math.min(nc, Math.max(0, (pend - q) >> 1));
+        const off = cnt ? r.u16(q) : 0;
+        const co = base + off;
+        const lost = nc > 0 && (co < q + cnt * 2 || co + (interior ? 4 : 1) > pend);
+        if (!nc && !interior) return null;
+        if (lost) {
+          B.step(Math.min(q, n - 1), 2, t('Read the first cell pointer', 'İlk hücre işaretçisini oku') + (cnt
+            ? t(`, ${hx(off)}: it leads to ${hx(co)}, where this page has no room for a cell or the file has ended.`, `, ${hx(off)}: ${hx(co)} konumuna götürür; orada ya bu sayfada hücreye yer yoktur ya da dosya bitmiştir.`)
+            : t(': the file ends before it.', ': dosya ondan önce biter.')) + stop);
+          return null;
+        }
+        if (!interior) {
+          B.step(q, cnt * 2, t(
+            `Read the cell pointer array: ${cnt} two-byte ${cnt === 1 ? 'offset' : 'offsets'} in key order, counted from the start of the page${pg === 1 ? `, not from its header at ${hx(h0)}` : ''}. The first leads to ${hx(base)} + ${hx(off)} = ${hx(co)}.`,
+            `Hücre işaretçi dizisini oku: anahtar sırasında ${cnt} adet 2 byte’lık ofset; ${pg === 1 ? `${hx(h0)} konumundaki başlıktan değil, ` : ''}sayfanın başından sayılır. İlki ${hx(base)} + ${hx(off)} = ${hx(co)} konumuna götürür.`,
+          ) + (nc > cnt ? t(` The header counts ${nc}, but the page or the file ends first.`, ` Başlık ${nc} sayar, ama sayfa ya da dosya daha önce biter.`) : '')
+            + (root === 1 ? t(' Each cell is one row: type, name, tbl_name, rootpage, sql.', ' Her hücre bir satırdır: type, name, tbl_name, rootpage, sql.') : ''));
+          return { base, h0, q, cnt, nc, pend, table, top, seen };
+        }
+        // page 1 may keep a single child and no cell, when that child is too full to move into its smaller space
+        if (nc) top ||= pg;
+        const child = r.u32(nc ? co : h0 + 8);
+        const to = point(child, seen);
+        levels--;
+        B.step(nc ? co : h0 + 8, 4, (nc
+          ? t(`Cell pointer 0 is ${hx(off)}, so cell 0 is at ${hx(base)} + ${hx(off)} = ${hx(co)}. Its first 4 bytes name the left child, with the lowest keys: `, `0. hücre işaretçisi ${hx(off)}; 0. hücre ${hx(base)} + ${hx(off)} = ${hx(co)} konumundadır. İlk 4 byte’ı en küçük anahtarları tutan sol alt sayfayı verir: `)
+          : t('With no cells, the only child is the one named at the end of the header: ', 'Hücre olmadığı için tek alt sayfa, başlığın sonunda verilendir: '))
+          + to.s + (to.ok && !levels ? t(' This tour goes no deeper.', ' Bu tur daha derine inmez.') : ''));
+        if (!to.ok || !levels) return null;
+        pg = child;
+      }
+    };
+    const same = (a: number, z: number) =>
+      a > z ? '' : a === z ? t(`Cell ${a} is read the same way. `, `${a}. hücre de aynı biçimde okunur. `) : t(`Cells ${a}–${z} are read the same way. `, `${a}–${z} numaralı hücreler de aynı biçimde okunur. `);
+    /** The last move in a tree: the cells from `from` on, then the end of the leaf or the rest of the tree. */
+    const finish = (l: Leaf, from: number, name: string) => {
+      let i = from;
+      while (i < l.cnt && cellAt(l, i)) i++;
+      if (i < l.nc) {
+        B.step(Math.min(l.q + i * 2, n - 1), 2, same(from, i - 1) + t(`Cell ${i} cannot be read: its pointer or its bytes lie outside the cell area of the page or past the end of the file.`, `${i}. hücre okunamaz: işaretçisi ya da byte’ları sayfanın hücre alanının dışında ya da dosyanın sonundan ötededir.`) + stop);
+        return false;
+      }
+      if (!l.top) {
+        B.step(l.h0 + 3, 2, same(from, l.cnt - 1) + t(`The header counts ${cells(l.nc)} and this page is the only leaf, so “${name}” ends after cell ${l.nc - 1}.`, `Başlık ${cells(l.nc)} sayar ve bu sayfa tek yapraktır; “${name}” ${l.nc - 1}. hücreden sonra biter.`));
+        return true;
+      }
+      const o = pageAt(l.top) + (l.top === 1 ? 108 : 8);
+      const to = point(r.u32(o), l.seen);
+      B.step(o, 4, same(from, l.cnt - 1) + (l.table
+        ? t('At the end of this leaf a scan climbs back to the parent for the next child.', 'Bu yaprak bitince tarama, sıradaki alt sayfa için üst sayfaya çıkar.')
+        : t('At the end of this leaf a scan climbs back to the parent, reads the row in its cell, then takes the next child.', 'Bu yaprak bitince tarama üst sayfaya çıkar, oradaki hücrenin satırını okur, sonra sıradaki alt sayfaya geçer.'))
+        + t(` The last child of page ${l.top} is `, ` ${l.top}. sayfanın son alt sayfası: `) + to.s);
+      return to.ok;
+    };
+
+    const schema = descend(1, 'sqlite_schema');
+    if (!schema) return;
+    const KINDS: Record<string, [string, string]> = { table: ['table', 'tablosu'], index: ['index', 'dizini'], view: ['view', 'görünümü'], trigger: ['trigger', 'tetikleyicisi'] };
+    const bare = (s: string) => s.replace(/^“|”$/g, '');
+    const row = (i: number) => {
+      const c = cellAt(schema, i);
+      const cols = c && columns(c, 5)?.cols;
+      if (!c || !cols || cols.length < 4) return {
+        o: c ? c.co : schema.q + i * 2, n: c ? c.z - c.co : 2, root: 0, name: '', lost: true,
+        say: t(`Cell ${i} cannot be read as a schema row: it is damaged or cut.`, `${i}. hücre bir şema satırı olarak okunamaz: hasarlı ya da kesik.`) + stop,
+      };
+      const [type, name, on, rp] = cols.map(show) as [string, string, string, string];
+      const word = bare(type);
+      const kind = Object.hasOwn(KINDS, word) ? KINDS[word]! : undefined;
+      const s = cols[3]!.s;
+      const root = s === 8 ? 0 : s && s !== 7 && s < 10 ? Number(rp) : NaN;
+      const cut = c.more && cols[3]!.n < cols[3]!.sz;
+      const what = !kind ? t(`${name} of unknown type ${type}`, `${type} türü bilinmeyen ${name}`) : word === 'index' || word === 'trigger'
+        ? t(`${kind[0]} ${name} on ${on}`, `${name} ${kind[1]} (${on} üzerinde)`)
+        : t(`${kind[0]} ${name}`, `${name} ${kind[1]}`);
+      return {
+        o: c.co, n: c.z - c.co, name: bare(name), lost: false, root: word === 'table' && inside(root) ? root : 0,
+        say: cut ? t(`Cell ${i} at ${hx(c.co)}: ${what}. Its rootpage does not fit in this cell; it is on the overflow pages that start at page ${c.ovf}.`, `${hx(c.co)} konumundaki ${i}. hücre: ${what}. rootpage değeri bu hücreye sığmamış; ${c.ovf}. sayfadan başlayan taşma sayfalarındadır.`) : t(`Cell ${i} at ${hx(c.co)}: ${what}, rootpage ${rp}`, `${hx(c.co)} konumundaki ${i}. hücre: ${what}, rootpage ${rp}`) + (inside(root)
+          ? t(`, so its b-tree starts at (${root} − 1) × ${PS} = ${hx(pageAt(root))}.`, `; b-tree’si (${root} − 1) × ${PS} = ${hx(pageAt(root))} konumunda başlar.`)
+          : root === 0 || s === 0
+            ? word === 'table'
+              ? t(': a virtual table, which has no b-tree of its own.', ': kendi b-tree’si olmayan bir sanal tablo.')
+              : t(': it has no b-tree of its own, only this row.', ': kendi b-tree’si yok, yalnızca bu satır var.')
+            : t(`. That is no usable root: page 1 is sqlite_schema and the last page is ${last}.`, `. Kullanılabilir bir kök değil: 1. sayfa sqlite_schema’dır, son sayfa ise ${last}.`)),
+      };
+    };
+    // a table with rows shows more of the scan than an empty one
+    let pick = -1;
+    for (let i = 0; i < schema.cnt; i++) {
+      const { root } = row(i);
+      if (!root) continue;
+      const o = pageAt(root);
+      const rows = o + 5 <= n && (b[o] === 5 || b[o] === 2 || r.u16(o + 3) > 0);
+      if (pick < 0 || rows) pick = i;
+      if (rows) break;
+    }
+    const shown = Math.min(schema.cnt, TOUR_ROWS);
+    for (let i = 0; i < shown; i++) {
+      const x = row(i);
+      B.step(x.o, x.n, x.say);
+      if (x.lost) return;
+    }
+    if ((shown < schema.nc || schema.top) && !finish(schema, shown, 'sqlite_schema')) return;
+    if (pick < 0) {
+      B.step(schema.q, schema.cnt * 2, t('No row on this page gives the root page of a table to scan, so the walk ends here.', 'Bu sayfadaki hiçbir satır taranacak bir tablonun kök sayfasını vermiyor; okuma burada biter.')
+        + (schema.top ? t(' The other schema pages may still list tables.', ' Diğer şema sayfalarında yine de tablo bulunabilir.') : ''));
+      return;
+    }
+    const { name, root, ...entry } = row(pick);
+    if (pick >= shown) B.step(entry.o, entry.n, entry.say);
+
+    const leaf = descend(root, name);
+    if (!leaf) return;
+    const c = cellAt(leaf, 0);
+    if (!c) {
+      finish(leaf, 0, name);
+      return;
+    }
+    B.step(c.co, c.p - c.co, t(`Cell 0 at ${hx(c.co)} starts with a varint, the payload size: ${size(t, c.P)}.`, `${hx(c.co)} konumundaki 0. hücre bir varint ile başlar, yük boyutu: ${size(t, c.P)}.`)
+      + (leaf.table ? t(` A second varint is the rowid: ${c.rowid}.`, ` İkinci varint rowid’dir: ${c.rowid}.`) : ''));
+    const rec = columns(c, Infinity);
+    if (!rec) {
+      const hs = c.more ? varint(c.p, c.z) : null;
+      B.step(c.p, c.z - c.p, hs && hs[0] > c.local && hs[0] <= c.P
+        ? t(`The record header is ${size(t, hs[0])} long, more than this cell holds: it continues on the overflow pages.`, `Kayıt başlığı ${size(t, hs[0])}, bu hücrede duran kısımdan uzun: taşma sayfalarında sürer.`)
+        : t('There is no whole record header here: the row is damaged.', 'Burada tam bir kayıt başlığı yok: satır hasarlı.'));
+    }
+    else {
+      const list = (f: (x: Col) => string) => rec.cols.slice(0, TOUR_COLS).map(f).join(', ') + (rec.cols.length > TOUR_COLS ? ', …' : '');
+      const body = rec.cols.reduce((a, x) => a + x.sz, 0);
+      const room = c.P - (rec.he - c.p);
+      const end = body !== room
+        ? t(` The serial types add up to ${size(t, body)}, but the payload has ${room} after its header: the row is damaged.`, ` Seri türlerin toplamı ${size(t, body)}, ama yükte başlıktan sonra ${size(t, room)} var: satır hasarlı.`)
+        : c.more ? '' : t(` That is the first row of “${name}”.`, ` “${name}” tablosunun ilk satırı budur.`);
+      const vals = list(show);
+      B.step(c.p, rec.he - c.p, t(
+        `Read the record header (${size(t, rec.he - c.p)}): its own size, then a serial type per stored column, which gives type and length: `,
+        `Kayıt başlığını oku (${size(t, rec.he - c.p)}): önce kendi boyutu, sonra saklanan her sütun için tür ve uzunluk veren bir seri tür: `,
+      ) + list(({ s, sz }) => `${s} (${s === 8 || s === 9 ? `INTEGER ${s - 8}` : typeName(s)}${sz ? `, ${size(t, sz)}` : ''})`) + '.'
+        + (leaf.table && rec.cols.slice(0, TOUR_COLS).some((x) => !x.s) ? t(' In an INTEGER PRIMARY KEY column, NULL stands for the rowid.', ' INTEGER PRIMARY KEY sütununda NULL, rowid demektir.') : '')
+        + (rec.he < c.z ? '' : (body ? '' : t(' No value takes any bytes.', ' Hiçbir değer byte kaplamaz.')) + end));
+      if (rec.he < c.z) B.step(rec.he, c.z - rec.he, t(`Read the values in the same order: ${vals}.`, `Değerleri aynı sırayla oku: ${vals}.`) + end);
+    }
+
+    // the first cell that overflows shows the chain; a scan reads it on the way
+    let j = 0;
+    let big: ReturnType<typeof cellAt> = c;
+    while (big && !big.more) big = ++j < leaf.cnt ? cellAt(leaf, j) : null;
+    if (big) {
+      const seen = new Set<number>();
+      const to = point(big.ovf, seen);
+      B.step(j ? big.co : big.z, j ? big.z + 4 - big.co : 4, same(1, j - 1) + t(
+        `Cell ${j}${j ? ` at ${hx(big.co)}` : ''} has a payload of ${size(t, big.P)}, more than the ${maxLocal(leaf.table)} a cell may hold here: ${size(t, big.local)} stay and the 4 bytes after them say where it goes on: `,
+        `${j ? `${hx(big.co)} konumundaki ` : ''}${j}. hücrenin yükü ${size(t, big.P)}, bir hücrenin burada tutabileceği en çok ${size(t, maxLocal(leaf.table))}’ı aşar: ${size(t, big.local)} burada kalır, ardındaki 4 byte devamının yerini verir: `,
+      ) + to.s);
+      if (!to.ok) return;
+      let left = big.P - big.local;
+      for (let pg = big.ovf, hop = 0, end = false; !end; hop++) {
+        seen.add(pg);
+        const o = pageAt(pg);
+        const k = Math.min(left, U - 4);
+        const cut = o + 4 + k > n;
+        const next = cut ? 0 : r.u32(o);
+        if (!cut) left -= k;
+        end = !left || !inside(next) || seen.has(next);
+        if (!hop || end) B.step(o, 4 + k, (hop > 1 ? t(`${hop - 1} more ${hop === 2 ? 'page of the chain is' : 'pages of the chain are'} read the same way. `, `Zincirin ${hop - 1} sayfası daha aynı biçimde okunur. `) : '') + (cut
+          ? t(`Overflow page ${pg} at ${hx(o)} is cut: the file ends at ${hx(n)}.`, `${hx(o)} konumundaki ${pg}. sayfa (taşma) kesik: dosya ${hx(n)} konumunda biter.`) + stop
+          : t(`Overflow page ${pg} at ${hx(o)}: its first 4 bytes name the next page, ${next || '0 (none)'}, and ${size(t, k)} of the payload follow.`, `${hx(o)} konumundaki ${pg}. sayfa (taşma): ilk 4 byte’ı sonraki sayfayı verir, ${next || '0 (yok)'}; ardından yükün ${size(t, k)}’ı gelir.`)
+            + (!left
+              ? t(` That completes the ${size(t, big.P)}.`, ` Böylece ${size(t, big.P)} tamamlanır.`)
+              : !next
+                ? t(` ${size(t, left)} are still missing: the chain is damaged.`, ` ${size(t, left)} hâlâ eksik: zincir hasarlı.`) + stop
+                : end ? t(' Next: ', ' Sıradaki: ') + point(next, seen).s : '')));
+        pg = next;
+      }
+      if (left) return;
+    }
+    finish(leaf, big ? j + 1 : 1, name);
+  };
+  tour();
 
   for (let pg = 1; pg <= pages; pg++) {
     if (role[pg]) continue;
