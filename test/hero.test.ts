@@ -52,5 +52,7 @@ test('the home hero has a decorative canvas after the heading, hidden from assis
     const html = await homePage(lang);
     expect(html).toMatch(/<canvas class="tess" aria-hidden="true"[^>]*><\/canvas>/);
     expect(html.indexOf('<h1>')).toBeLessThan(html.indexOf('<canvas class="tess"'));
+    // chunks import "./main.js" with no query: the page must load that same URL, or main runs twice
+    expect(html).toMatch(/<script type="module" src="[^"?]*assets\/main\.js">/);
   }
 });
