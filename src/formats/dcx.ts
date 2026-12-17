@@ -29,6 +29,8 @@ const page = (B: Builder, base: number, prefix: string, last: boolean): Builder 
   group: (name) => B.group(prefix + name),
   bad: (eof) => B.bad(eof),
   bits: (spec, le) => B.bits(spec, le),
+  // a page's own read order is not the container's tour
+  step() {},
   short: (o) => last && B.short(base + o),
   trailing: () => last && B.trailing(),
   trait: (x) => B.trait({ ...x, o: base + x.o }),

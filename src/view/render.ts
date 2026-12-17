@@ -119,6 +119,19 @@ function scanNote(m: Model, t: (en: string, tr: string) => string, lang: Lang, r
   )}</p><button type=button class=pb data-scan>${t('Scan the whole file', 'Tüm dosyayı tara')}</button></div>`;
 }
 
+/** The read-order tour: how a reader walks the file, one button per step; '' when the format records none. */
+export function tourPanel(m: Model, lang: Lang) {
+  const steps = m.tour ?? [];
+  if (!steps.length) return '';
+  const t = translator(lang);
+  return `<p class="tnote mu">${t(
+    'How a reader walks this file, in the order this site’s parser reads it. Select a step to see its bytes; ↑ and ↓ move between steps.',
+    'Bir okuyucunun bu dosyada izlediği yol, bu sitenin ayrıştırıcısının okuduğu sırayla. Byte’larını görmek için bir adım seçin; ↑ ve ↓ adımlar arasında gezer.',
+  )}</p><ol class=tour role=list>${steps
+    .map((s, i) => `<li><button type=button class=tst data-si=${i} data-to=${s.o} data-tn=${s.n}><span class=tsn aria-hidden=true>${i + 1}</span><span class=tsb><span class=tss>${esc(s.say)}</span><span class=tso>${hx(s.o)} · ${by(s.n)}</span></span></button></li>`)
+    .join('')}</ol>`;
+}
+
 /**
  * The findings about how the file was made, grouped by kind; each button selects the bytes that prove it. '' when
  * there are none and the search for embedded files went through; `run` is the progress of a full scan (done when done = total).

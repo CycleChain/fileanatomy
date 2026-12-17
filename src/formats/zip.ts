@@ -1,7 +1,7 @@
 import { by, crc32, hx, pad, reader } from '../core/bytes';
 import type { Int } from '../core/bytes';
 import type { T } from '../core/i18n';
-import { seq } from '../core/model';
+import { seq, size } from '../core/model';
 import type { Bit, Builder, Spec } from '../core/model';
 
 const methods = (t: T): Record<number, string> => ({ 0: t('stored (uncompressed)', 'stored (sıkıştırmasız)'), 8: 'deflate', 9: 'deflate64', 12: 'bzip2', 14: 'LZMA', 93: 'zstd', 95: 'xz', 99: t('AES encrypted', 'AES şifreli') });
@@ -18,6 +18,8 @@ const dosDate = (x: Int) => {
 };
 
 const MAX_ENTRIES = 5000;
+/** Entries the read-order tour follows one by one; the rest are read the same way. */
+const TOUR_FILES = 3;
 
 export function zip(b: Uint8Array, B: Builder) {
   const { t } = B;
@@ -32,6 +34,8 @@ export function zip(b: Uint8Array, B: Builder) {
     return hx(f) + (a.length ? ' · ' + a.join(', ') : '');
   };
   const method = (x: Int) => x + ' · ' + (M[Number(x)] ?? t('unknown', 'bilinmiyor'));
+  const methodName = (m: number) => M[m] ?? t(`method ${m}`, `${m} numaralı yöntem`);
+  let toured = 0;
   const unixMode = (x: Int) => {
     const m = Number(x) >>> 16;
     return hx(x) + (m ? t(' · Unix mode ', ' · Unix izinleri ') + (m & 0o7777).toString(8) : '');
@@ -102,6 +106,17 @@ export function zip(b: Uint8Array, B: Builder) {
     q = B.add(q, nl, 'str', t('File name', 'Dosya adı'), r.utf(q, nl));
     if (xl) q = B.add(q, xl, 'dat', t('Extra field', 'Ek alan'), by(xl), t('Tag-length records: ZIP64 sizes, Unix timestamps, NTFS times.', 'Etiket-uzunluk kayıtları: ZIP64 boyutları, Unix zaman damgaları, NTFS zamanları.'));
     const m = Number(v.m);
+    if (toured < TOUR_FILES) {
+      toured++;
+      const sum = hx(Number(v.fl) & 8 ? crc : Number(v.crc));
+      B.step(p, q - p, t(
+        `Jump to the local header of “${name}” at ${hx(p)}. It repeats the name, method and sizes, and the file’s data starts right after it, at ${hx(q)}.`,
+        `“${name}” dosyasının ${hx(p)} konumundaki yerel başlığına atla. Adı, yöntemi ve boyutları tekrarlar; dosyanın verisi hemen ardından, ${hx(q)} konumunda başlar.`,
+      ));
+      if (cs) B.step(q, cs, m === 0
+        ? t(`Read the stored data (${size(t, cs)}) as it is and check it against the CRC-32 ${sum}.`, `Saklanan ${size(t, cs)} veriyi olduğu gibi oku ve CRC-32 ${sum} ile karşılaştır.`)
+        : t(`Read the ${methodName(m)} data (${size(t, cs)}), decompress it and check the result against the CRC-32 ${sum}.`, `${size(t, cs)} ${methodName(m)} verisini oku, aç ve sonucu CRC-32 ${sum} ile karşılaştır.`));
+    }
     let check = '';
     // encrypted data cannot be checked against the CRC of the plain data
     const good = m !== 0 || Number(v.fl) & 1 || q + cs > b.length || crc32(b, q, q + cs) === (Number(v.fl) & 8 ? crc : Number(v.crc));
@@ -127,12 +142,20 @@ export function zip(b: Uint8Array, B: Builder) {
   }
   if (e < 0) {
     // shortcut: no EOCD means a truncated or streamed ZIP; walk local headers in order instead
+    B.step(0, 4, t(
+      'No end of central directory record in the last 64 KiB: the archive is cut short or was never finished. Walk the local headers from offset 0 instead, one after another.',
+      'Son 64 KiB içinde merkezi dizin sonu kaydı yok: arşiv kesik ya da hiç tamamlanmamış. Bunun yerine yerel başlıkları 0. ofsetten başlayarak birbiri ardına oku.',
+    ));
     let p = 0;
     for (let k = 0; k < MAX_ENTRIES && p + 30 <= b.length && r.u32(p) === 0x04034b50; k++) p = local(p, r.u32(p + 18), r.u32(p + 14));
     B.short(Math.min(p, b.length));
     return;
   }
 
+  B.step(e, 22, t(
+    `Start at the end: search backwards from the last byte for PK 05 06. The end of central directory record is at ${hx(e)}, ${size(t, b.length - e)} before the end of the file. A reader cannot start at offset 0, because the file list is at the end and a comment of up to 65,535 bytes may follow it.`,
+    `Sondan başla: son byte’tan geriye doğru PK 05 06 ara. Merkezi dizin sonu kaydı ${hx(e)} konumunda, dosyanın sonundan ${size(t, b.length - e)} önce. Okuyucu 0. ofsetten başlayamaz, çünkü dosya listesi sondadır ve ardından 65.535 byte’a kadar bir yorum gelebilir.`,
+  ));
   // ZIP64: a locator just before the EOCD points at a record with the 64-bit count and directory offset
   const l = e - 20;
   const z64 = l >= 0 && r.u32(l) === 0x07064b50 ? Number(r.big(l + 8)) : -1;
@@ -141,6 +164,16 @@ export function zip(b: Uint8Array, B: Builder) {
   // shortcut: ZIP64 extra fields (0xFFFFFFFF sizes and offsets in an entry) are not followed yet
   const locals: [number, number, number][] = [];
   let p = has64 && r.u32(e + 16) === 0xffffffff ? Number(r.big(z64 + 48)) : r.u32(e + 16);
+  if (has64) B.step(l, 20, t(
+    `Just before it sits a ZIP64 locator (PK 06 07). Follow it to the ZIP64 record at ${hx(z64)}, which holds the 64-bit entry count and directory offset.`,
+    `Hemen önünde bir ZIP64 bulucusu (PK 06 07) durur. Onu izleyerek ${hx(z64)} konumundaki ZIP64 kaydına git; 64 bitlik kayıt sayısı ve dizin ofseti oradadır.`,
+  ));
+  const cdSize = has64 && r.u32(e + 12) === 0xffffffff ? Number(r.big(z64 + 40)) : r.u32(e + 12);
+  B.step(has64 ? z64 + 32 : e + 10, has64 ? 24 : 10, t(
+    `It counts ${count} entries and says the central directory is ${size(t, cdSize)} long, at ${hx(p)}. Jump there: the file list comes from the central directory, not from the local headers.`,
+    `${count} kayıt sayar ve merkezi dizinin ${hx(p)} konumunda, ${size(t, cdSize)} uzunluğunda olduğunu söyler. Oraya atla: dosya listesi yerel başlıklardan değil, merkezi dizinden gelir.`,
+  ));
+  let rest = -1;
   for (let k = 0; k < count && k < MAX_ENTRIES && p + 46 <= b.length && r.u32(p) === 0x02014b50; k++) {
     const nl = r.u16(p + 28);
     const xl = r.u16(p + 30);
@@ -161,8 +194,17 @@ export function zip(b: Uint8Array, B: Builder) {
     if (xl) q = B.add(q, xl, 'dat', t('Extra field', 'Ek alan'), by(xl));
     if (cl) q = B.add(q, cl, 'str', t('File comment', 'Dosya yorumu'), r.utf(q, cl));
     locals.push([Number(v.off), Number(v.cs), Number(v.crc)]);
+    if (k < TOUR_FILES) B.step(p, q - p, t(
+      `Central directory entry ${k + 1} of ${count}: “${r.utf(p + 46, nl)}”, ${methodName(Number(v.m))}, ${size(t, Number(v.cs))} compressed and ${size(t, Number(v.us))} uncompressed. Its local header is at ${hx(Number(v.off))}.`,
+      `Merkezi dizin kaydı ${k + 1}/${count}: “${r.utf(p + 46, nl)}”, ${methodName(Number(v.m))}, sıkıştırılmış ${size(t, Number(v.cs))}, açık ${size(t, Number(v.us))}. Yerel başlığı ${hx(Number(v.off))} konumunda.`,
+    ));
+    else if (k === TOUR_FILES) rest = p;
     p = q;
   }
+  if (rest >= 0) B.step(rest, p - rest, t(
+    `The other ${count - TOUR_FILES} entries are read the same way. That is the whole file list, read without touching any file data.`,
+    `Kalan ${count - TOUR_FILES} kayıt aynı biçimde okunur. Bu, hiçbir dosya verisine dokunmadan okunan dosya listesinin tamamıdır.`,
+  ));
 
   if (has64) {
     B.group(t('ZIP64 end of central directory', 'ZIP64 merkezi dizin sonu'));

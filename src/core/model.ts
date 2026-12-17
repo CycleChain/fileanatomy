@@ -78,6 +78,13 @@ export interface Trait {
   n: number;
 }
 
+/** One move of a reader through the file, in the order the parser makes it: the bytes it looks at and what it does with them. */
+export interface Step {
+  o: number;
+  n: number;
+  say: string;
+}
+
 export interface Model {
   fmt: string;
   err: string;
@@ -95,6 +102,8 @@ export interface Model {
   traits?: Trait[];
   /** The search for embedded files stopped at its work cap: `done` of the `total` bytes it would search were searched. */
   scan?: { done: number; total: number };
+  /** The read-order tour: how a reader walks this file, step by step; only formats that record it. */
+  tour?: Step[];
   fields: Field[];
   groups: Group[];
 }
@@ -132,7 +141,15 @@ export interface Builder {
   short(o: number): void;
   /** Records a finding about how the file was made; the evidence range must hold the proof. */
   trait(t: Trait): void;
+  /** Records the reader's next move for the read-order tour: it looks at bytes [o, o + n) and does what `say` tells. */
+  step(o: number, n: number, say: string): void;
 }
+
+/** A byte count for tour sentences: “1 byte”, “1,234 bytes”; Turkish keeps the singular. */
+export const size = (t: T, n: number) => t(n === 1 ? '1 byte' : `${n.toLocaleString('en')} bytes`, `${n.toLocaleString('tr')} byte`);
+
+/** Steps kept per file: the tour shows how a format is read, not every record of a long file. */
+export const MAX_STEPS = 40;
 
 export function builder(t: T) {
   const drafts: Draft[] = [];
@@ -140,6 +157,7 @@ export function builder(t: T) {
   let full = false;
   let short: number | undefined;
   const traits: Trait[] = [];
+  const tour: Step[] = [];
   const api: Builder = {
     t,
     group(name) {
@@ -175,9 +193,12 @@ export function builder(t: T) {
     trait(x) {
       if (traits.length < 64 && !traits.some((y) => y.kind === x.kind && y.name === x.name && y.o === x.o)) traits.push(x);
     },
+    step(o, n, say) {
+      if (tour.length < MAX_STEPS) tour.push({ o, n, say });
+    },
   };
   /** Sorts fields, drops overlaps (earliest offset wins) and fills holes with gap fields. */
-  function done(b: Uint8Array): Pick<Model, 'fields' | 'groups' | 'short' | 'traits'> & { full: boolean } {
+  function done(b: Uint8Array): Pick<Model, 'fields' | 'groups' | 'short' | 'traits' | 'tour'> & { full: boolean } {
     const sorted = drafts
       .filter((x) => x.n > 0 && x.o >= 0 && x.o < b.length)
       .map((x) => (x.o + x.n > b.length ? { ...x, n: b.length - x.o, cut: x.n } : x))
@@ -216,7 +237,9 @@ export function builder(t: T) {
       if (x.tail) f.tail = true;
       return f;
     });
-    return { fields, groups, full, short, ...(traits.length ? { traits: traits.filter((x) => x.o >= 0 && x.o < b.length) } : {}) };
+    // a step past the end (a pointer into nothing) is kept, clipped to the file, only when it still names bytes
+    const steps = tour.filter((x) => x.o >= 0 && x.o < b.length).map((x) => ({ ...x, n: Math.max(1, Math.min(x.n, b.length - x.o)) }));
+    return { fields, groups, full, short, ...(traits.length ? { traits: traits.filter((x) => x.o >= 0 && x.o < b.length) } : {}), ...(steps.length ? { tour: steps } : {}) };
   }
   return { ...api, done };
 }

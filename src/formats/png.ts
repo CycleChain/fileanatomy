@@ -1,5 +1,6 @@
 import { by, crc32, hx, reader } from '../core/bytes';
 import type { T } from '../core/i18n';
+import { size } from '../core/model';
 import type { Builder } from '../core/model';
 
 const chunkDesc = (t: T): Record<string, string> => ({
@@ -33,6 +34,41 @@ const caseNote = (s: string, t: T) =>
         `Harf büyüklüğü bit taşır: ${upper(s, 0) ? 'kritik' : 'yardımcı'} blok, ${upper(s, 1) ? 'standart' : 'özel'} tür, ${upper(s, 3) ? 'düzenlemeden sonra kopyalanmamalı' : 'güvenle kopyalanabilir'}.`,
       );
 
+/** Chunks the read-order tour describes one by one before it skips to IEND. */
+const TOUR_CHUNKS = 12;
+
+/** What a reader does with the chunk at `p`; a run of IDAT chunks is described as one. */
+function tourSay(b: Uint8Array, p: number, type: string, L: number, t: T, CH: Record<string, string>) {
+  const r = reader(b, false);
+  const at = hx(p);
+  if (type === 'IHDR' && L >= 13 && p + 21 <= b.length) {
+    const ct = b[p + 17]!;
+    const w = r.u32(p + 8), h = r.u32(p + 12), bd = b[p + 16]!, kind = colorTypes(t)[ct] ?? '?';
+    return t(
+      `Read the first chunk, which must be IHDR: a 4-byte length (${L}), the type, then the image header: ${w} × ${h} pixels, ${bd} bits per sample, colour type ${ct} (${kind}). Check its CRC-32, computed over the type and data.`,
+      `IHDR olmak zorunda olan ilk bloğu oku: 4 byte’lık uzunluk (${L}), tür, ardından görüntü başlığı: ${w} × ${h} piksel, örnek başına ${bd} bit, renk tipi ${ct} (${kind}). Tür ve veri üzerinden hesaplanan CRC-32’sini denetle.`,
+    );
+  }
+  if (type === 'IDAT') {
+    let q = p, n = 0, z = 0;
+    while (q + 8 <= b.length && r.str(q + 4, 4) === 'IDAT') {
+      const l = r.u32(q);
+      n++;
+      z += l;
+      q += 12 + l;
+    }
+    return n > 1
+      ? t(`${n} IDAT chunks from ${at}, ${size(t, z)} of compressed pixels in all. A decoder joins their data into one zlib stream, inflates it and undoes the filter at the start of each row.`, `${at} konumundan başlayan ${n} IDAT bloğu, toplam ${size(t, z)} sıkıştırılmış piksel. Çözücü verilerini tek bir zlib akışında birleştirir, açar ve her satırın başındaki filtreyi geri alır.`)
+      : t(`IDAT chunk at ${at}: ${size(t, z)} of compressed pixels. A decoder inflates the zlib stream and undoes the filter at the start of each row.`, `${at} konumundaki IDAT bloğu: ${size(t, z)} sıkıştırılmış piksel. Çözücü zlib akışını açar ve her satırın başındaki filtreyi geri alır.`);
+  }
+  if (type === 'IEND') return t(`IEND at ${at}: an empty chunk that ends the image. The reader stops here, whatever follows.`, `${at} konumundaki IEND: görüntüyü bitiren boş blok. Okuyucu, ardından ne gelirse gelsin burada durur.`);
+  const what = CH[type] ? ' ' + CH[type] : '';
+  // bit 5 of the first letter: lower case means ancillary
+  return (b[p + 4]! & 0x20)
+    ? t(`${type} chunk at ${at}, ${size(t, L)} of data.${what} It is ancillary (lower-case first letter): a decoder that does not need it skips it by its length.`, `${at} konumundaki ${type} bloğu, ${size(t, L)} veri.${what} Yardımcı bir bloktur (ilk harf küçük): ona ihtiyacı olmayan çözücü uzunluğuna bakarak atlar.`)
+    : t(`${type} chunk at ${at}, ${size(t, L)} of data.${what} It is critical (upper-case first letter): a decoder that does not know it must stop.`, `${at} konumundaki ${type} bloğu, ${size(t, L)} veri.${what} Kritik bir bloktur (ilk harf büyük): onu tanımayan çözücü durmak zorundadır.`);
+}
+
 export function png(b: Uint8Array, B: Builder) {
   const { t } = B;
   const CH = chunkDesc(t);
@@ -42,11 +78,23 @@ export function png(b: Uint8Array, B: Builder) {
     'Every PNG starts with these 8 bytes. 0x89 catches 7-bit transfers, \\r\\n and \\n catch line-ending conversion, 0x1A stops the DOS type command.',
     'Her PNG bu 8 byte ile başlar. 0x89 7-bit aktarımı, \\r\\n ve \\n satır sonu dönüşümlerini yakalar; 0x1A DOS’ta type komutunu durdurur.',
   ));
+  B.step(0, 8, t(
+    'Check the first 8 bytes against 89 50 4E 47 0D 0A 1A 0A. They say this is a PNG, and they would be damaged if a transfer had changed line endings or cleared the high bit.',
+    'İlk 8 byte’ı 89 50 4E 47 0D 0A 1A 0A ile karşılaştır. Bunlar dosyanın PNG olduğunu söyler; bir aktarım satır sonlarını değiştirmiş ya da en yüksek biti silmiş olsaydı bozulurlardı.',
+  ));
   let p = 8;
+  let prev = '';
+  let toured = 0;
   while (p + 12 <= b.length) {
     const L = r.u32(p);
     const type = r.str(p + 4, 4);
     const d = p + 8;
+    // one step per chunk, one for a run of IDAT chunks, and always the IEND that ends the walk
+    if (type === 'IEND' || (toured < TOUR_CHUNKS && !(type === 'IDAT' && prev === 'IDAT'))) {
+      toured++;
+      B.step(p, 12 + L, tourSay(b, p, type, L, t, CH));
+    }
+    prev = type;
     B.group(t(`${type} chunk`, `${type} bloğu`));
     B.add(p, 4, 'len', t('Length', 'Uzunluk'), by(L), t('Length of the data field (big-endian). Excludes the type and CRC.', 'Veri alanının uzunluğu (big-endian). Tür ve CRC alanlarını kapsamaz.'));
     B.add(p + 4, 4, 'hdr', t('Chunk type', 'Blok türü'), type, (CH[type] ?? t('A chunk type this site does not describe yet.', 'Bu sitede henüz açıklaması olmayan blok türü.')) + caseNote(type, t));

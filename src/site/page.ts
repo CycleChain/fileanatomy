@@ -21,7 +21,7 @@ import { decode, DEMO_INPUT, parseHex } from './decode';
 import { identify } from './identify';
 import { mapSvg } from '../view/map';
 import type { Model } from '../core/model';
-import { archiveTree, details, diagnosis, fieldList, hexView, legend, readout, ribbon, ruler, traitsPanel, zoomControls } from '../view/render';
+import { archiveTree, details, diagnosis, fieldList, hexView, legend, readout, ribbon, ruler, tourPanel, traitsPanel, zoomControls } from '../view/render';
 
 export { ogPath, pathOf, SITE };
 
@@ -186,6 +186,7 @@ function panels(lang: Lang, bytes?: Uint8Array, name = '', note = '') {
       readout: m && bytes ? readout(m, name, bytes.length, lang, note) : '',
       diag: m && bytes ? diagnosis(m, bytes, lang) : '',
       traits: m ? traitsPanel(m, lang) : '',
+      tour: m ? tourPanel(m, lang) : '',
       hex: m && bytes ? hexView(m, bytes, 0, 16, lang, sel) : '',
       details: m && bytes ? details(m, bytes, sel, lang) : '',
       list: m ? fieldList(m, lang, sel) : '',

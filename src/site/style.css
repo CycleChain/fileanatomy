@@ -205,7 +205,8 @@ main{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;
 .lstw{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0}
 .lstw>.lst{grid-row:2}
 .lstw>[hidden]{display:none}
-.vt{border-bottom:0;margin-bottom:-1px}
+.vt{border-bottom:0;margin-bottom:-1px;overflow-x:auto;scrollbar-width:none}
+.vt button{white-space:nowrap;flex:none}
 .vt[hidden]{display:none}
 .det{padding:16px 18px;overflow:auto}
 .dh{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;color:var(--mu)}
@@ -364,6 +365,15 @@ body:has(.ask){padding-bottom:132px}
 .tf{display:flex;justify-content:space-between;gap:12px;width:100%;padding:3px 6px;font:inherit;color:var(--ink);text-align:left;background:none;border:0;border-radius:6px;cursor:pointer}
 .tf .mu{flex:none}
 .tnote{padding:8px 12px;margin:0}
+.tour{list-style:none;margin:0;padding:0 8px 12px;display:grid;gap:2px}
+.tst{display:flex;align-items:flex-start;gap:10px;width:100%;padding:8px;font:inherit;color:var(--ink);text-align:left;background:none;border:0;border-radius:8px;cursor:pointer}
+.tst:hover{background:color-mix(in srgb,var(--sel) 10%,transparent)}
+.tst[aria-current]{background:color-mix(in srgb,var(--sel) 18%,transparent)}
+.tsn{flex:none;display:grid;place-items:center;width:24px;height:24px;margin-top:1px;border-radius:50%;border:1px solid var(--ln);font:500 12px 'Geist Mono',ui-monospace,monospace;color:var(--mu)}
+.tst[aria-current] .tsn{border-color:var(--sel);color:var(--ink)}
+.tsb{display:grid;gap:3px;min-width:0}
+.tss{font-size:14px;line-height:1.5}
+.tso{font:12px 'Geist Mono',ui-monospace,monospace;color:var(--mu)}
 .tree summary{display:flex;align-items:center;gap:6px}
 .tree summary .mu{margin-left:auto;font-size:12px}
 .tf{align-items:center}

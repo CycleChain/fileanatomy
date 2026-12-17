@@ -167,6 +167,7 @@ export function macho(b: Uint8Array, B0: Builder) {
     bits: (spec, le) => B0.bits(spec, le),
     short: (o) => B0.short(o),
     trailing: () => B0.trailing(),
+    step: (o, n, say) => B0.step(o, n, say),
     trait(x) {
       if (seen.has(x.kind + x.name)) return;
       seen.add(x.kind + x.name);

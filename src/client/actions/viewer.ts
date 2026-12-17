@@ -4,7 +4,7 @@ import { esc, H2, hx } from '../../core/bytes';
 import type { Lang } from '../../core/i18n';
 import { translator } from '../../core/i18n';
 import type { Model } from '../../core/model';
-import { archiveTree, details, diagnosis, fieldAt, findFields, hashList, hexNav, hexRowCount, hexRows, listItems, listRows, rangeDetails, readout, ribbon, ribbonStep, ruler, scanProgress, stringRows, traitsPanel, windowSize } from '../../view/render';
+import { archiveTree, details, diagnosis, fieldAt, findFields, hashList, hexNav, hexRowCount, hexRows, listItems, listRows, rangeDetails, readout, ribbon, ribbonStep, ruler, scanProgress, stringRows, tourPanel, traitsPanel, windowSize } from '../../view/render';
 import type { Strings } from '../../core/strings';
 import { virtual } from '../virtual';
 import type { Virtual } from '../virtual';
@@ -96,8 +96,8 @@ export async function showSelected() {
   $('hex').focus({ preventScroll: true });
 }
 
-/** Shows one of the side tabs (Fields, Contents or Strings). */
-function showTab(id: 'lst' | 'arc' | 'str') {
+/** Shows one of the side tabs (Fields, Read order, Contents or Strings). */
+function showTab(id: 'lst' | 'tour' | 'arc' | 'str') {
   for (const b of $('vtabs').querySelectorAll('[role=tab]')) {
     const on = b.getAttribute('aria-controls') === id;
     b.setAttribute('aria-selected', String(on));
@@ -206,6 +206,9 @@ function show(m: Model, b: Uint8Array, entries: ArchiveEntry[] | null, name: str
   $('diag').innerHTML = diagnosis(m, b, l);
   stopScan();
   drawTraits(m);
+  $('tour').innerHTML = tourPanel(m, l);
+  $('tab-tour').hidden = !m.tour;
+  if (!m.tour && !$('tour').hidden) showTab('lst');
   $('rib').innerHTML = ribbon(m);
   $('ruler').innerHTML = ruler(b.length, l);
   syncRibbon();
@@ -591,6 +594,28 @@ function evidence(o: number, n: number, show = true) {
   $('hex').focus({ preventScroll: true });
 }
 
+/** Shows the bytes of a read-order step and marks it as the step being looked at. */
+function tourGo(step: HTMLElement) {
+  evidence(Number(step.dataset.to), Number(step.dataset.tn), false);
+  $('tour').querySelector('[aria-current]')?.removeAttribute('aria-current');
+  step.setAttribute('aria-current', 'step');
+}
+
+/** ↑ and ↓ (Home, End) move between the steps of the read-order tour and show each one's bytes. */
+export function tourKeys({ event, target }: Context) {
+  const key = (event as KeyboardEvent).key;
+  const at = (target as Element).closest<HTMLElement>('#tour [data-si]');
+  if (!at || !S) return;
+  const all = [...$('tour').querySelectorAll<HTMLElement>('[data-si]')];
+  const i = all.indexOf(at);
+  const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: all.length - 1 }[key];
+  if (to === undefined) return;
+  event!.preventDefault();
+  const next = all[Math.max(0, Math.min(all.length - 1, to))]!;
+  next.focus();
+  tourGo(next);
+}
+
 /** Draws the Findings panel; `run` is the progress of a full scan under way. */
 function drawTraits(m: Model, run?: ScanProgress) {
   const el = $('traits');
@@ -839,6 +864,8 @@ export async function pick({ event, target }: Context) {
   if (row) return select(Number(row.dataset.f), 'list');
   const dg = t.closest<HTMLElement>('#diag [data-f]');
   if (dg) return select(Number(dg.dataset.f));
+  const step = t.closest<HTMLElement>('#tour [data-si]');
+  if (step) return tourGo(step);
   const ev = t.closest<HTMLElement>('#traits [data-to]');
   if (ev) return evidence(Number(ev.dataset.to), Number(ev.dataset.tn));
   const emb = t.closest<HTMLElement>('#traits [data-emb]');

@@ -1,7 +1,7 @@
 import { by, hx, reader } from '../core/bytes';
 import type { Int } from '../core/bytes';
 import type { T } from '../core/i18n';
-import { seq } from '../core/model';
+import { seq, size } from '../core/model';
 import type { Bit, Builder } from '../core/model';
 import { authenticode, debugDir, dotnet, entropy, imphash, ordName, packers, richEntry } from './pe-traits';
 import type { Sec } from './pe-traits';
@@ -144,6 +144,9 @@ function peChecksum(b: Uint8Array, field: number) {
   return ((s & 0xffff) + (s >>> 16) + b.length) >>> 0;
 }
 
+/** Import descriptors the read-order tour describes; the rest are read the same way. */
+const TOUR_DLLS = 3;
+
 export function pe(b: Uint8Array, B0: Builder) {
   const { t } = B0;
   const r = reader(b, true);
@@ -158,6 +161,7 @@ export function pe(b: Uint8Array, B0: Builder) {
     short: (o) => B0.short(o),
     trait: (x) => B0.trait(x),
     trailing: () => B0.trailing(),
+    step: (o, n, say) => B0.step(o, n, say),
     add(o, n, k, name, val, desc) {
       if (n > 0) spans.push([o, o + n]);
       return B0.add(o, n, k, name, val, desc);
@@ -259,6 +263,12 @@ export function pe(b: Uint8Array, B0: Builder) {
     B.add(64, stubEnd - 64, 'dat', t('DOS stub program', 'DOS saplama programı'), msg || by(stubEnd - 64), t('Tiny real-mode program that prints a message when the file is run under MS-DOS.', 'Dosya MS-DOS altında çalıştırıldığında bir mesaj yazdıran küçük gerçek mod programı.'));
   }
 
+  B.step(0, 2, t('Check MZ (4D 5A) at offset 0: every PE file is also an MS-DOS executable.', '0. ofsetteki MZ’yi (4D 5A) denetle: her PE dosyası aynı zamanda bir MS-DOS çalıştırılabilir dosyasıdır.'));
+  B.step(60, 4, isPE
+    ? t(`Skip the rest of the DOS header and read e_lfanew at offset 0x3C: ${hx(lfanew)}. Windows ignores everything in between, the DOS stub included.`, `DOS başlığının kalanını atla ve 0x3C ofsetindeki e_lfanew’i oku: ${hx(lfanew)}. Windows aradaki her şeyi, DOS saplaması dahil, yok sayar.`)
+    : t(`Read e_lfanew at offset 0x3C: ${hx(lfanew)} does not lead to a PE signature, so this is a plain MS-DOS program and the walk ends here.`, `0x3C ofsetindeki e_lfanew’i oku: ${hx(lfanew)} bir PE imzasına çıkmıyor; bu düz bir MS-DOS programı, okuma burada biter.`));
+  if (isPE) B.step(lfanew, 4, t(`Jump to ${hx(lfanew)} and check the signature PE\\0\\0 (50 45 00 00).`, `${hx(lfanew)} konumuna atla ve PE\\0\\0 (50 45 00 00) imzasını denetle.`));
+
   B.group(t('PE signature', 'PE imzası'));
   B.add(lfanew, 4, 'sig', t('Signature', 'İmza'), 'PE\\0\\0', t('“PE” followed by two zero bytes. The COFF file header follows.', '“PE” ardından iki sıfır byte. Ardından COFF dosya başlığı gelir.'));
 
@@ -275,6 +285,11 @@ export function pe(b: Uint8Array, B0: Builder) {
   if ('chars' in c) B.bits(fileBits(t));
   const optStart = lfanew + 24;
   const optSize = Number(c.optsz ?? 0);
+  if (isPE) B.step(lfanew + 4, 20, t(
+    `Read the 20-byte COFF header: machine ${named(MACHINE)(c.machine ?? 0)}, ${c.nsec ?? 0} sections and an optional header of ${size(t, optSize)}.`,
+    `20 byte’lık COFF başlığını oku: makine ${named(MACHINE)(c.machine ?? 0)}, ${c.nsec ?? 0} bölüm ve ${size(t, optSize)} isteğe bağlı başlık.`,
+  ));
+  let entry = 0;
   const optEnd = Math.min(L, optStart + optSize);
   const ends = [optEnd];
 
@@ -297,6 +312,7 @@ export function pe(b: Uint8Array, B0: Builder) {
       ['entry', 4, 'len', 'AddressOfEntryPoint', hx, t('RVA where execution starts.', 'Çalışmanın başladığı RVA.')],
       ['boc', 4, 'len', 'BaseOfCode', hx],
     ]);
+    entry = Number(std.entry ?? 0);
     let p = std._end;
     if (A === 4) p = seq(ro, B, p, [['bod', 4, 'len', 'BaseOfData', hx]])._end;
     const w = seq(ro, B, p, [
@@ -341,6 +357,10 @@ export function pe(b: Uint8Array, B0: Builder) {
       const q = o._end + i * 8;
       if (q + 8 <= L) dirs.push([r.u32(q), r.u32(q + 4)]);
     }
+    if (isPE) B.step(optStart, optSize, t(
+      `Read the optional header. Its magic, ${hx(magic)} (${magic === 0x20b ? 'PE32+, 64-bit' : 'PE32, 32-bit'}), sets the width of the fields after it. It gives the entry point RVA ${hx(entry)}, the image base ${hx(w.base ?? 0)} and ${dirs.length} data directories: the RVA and size of the imports, resources, relocations and the rest.`,
+      `İsteğe bağlı başlığı oku. Sihirli değeri ${hx(magic)} (${magic === 0x20b ? 'PE32+, 64 bit' : 'PE32, 32 bit'}) sonraki alanların genişliğini belirler. Giriş noktası RVA’sını (${hx(entry)}), görüntü tabanını (${hx(w.base ?? 0)}) ve ${dirs.length} veri dizinini verir: içe aktarımların, kaynakların, yer değiştirmelerin ve diğerlerinin RVA’sı ile boyutu.`,
+    ));
   }
 
   // section table
@@ -389,6 +409,13 @@ export function pe(b: Uint8Array, B0: Builder) {
     }
   }
   ends.push(st + nsec * 40);
+  if (isPE && nsec) {
+    const names = all.slice(0, 8).map((x) => x.name || '?').join(', ') + (all.length > 8 ? ', …' : '');
+    B.step(st, nsec * 40, t(
+      `The section table follows at ${hx(st)}: ${nsec} headers of 40 bytes (${names}). Each maps a range of RVAs to its bytes in the file, and every step after this one needs that map.`,
+      `Bölüm tablosu ${hx(st)} konumunda gelir: 40 byte’lık ${nsec} başlık (${names}). Her biri bir RVA aralığını dosyadaki byte’larına eşler; bundan sonraki her adım bu eşlemeye ihtiyaç duyar.`,
+    ));
+  }
 
   const rva = (x: number) => {
     for (const s of secs) if (x >= s.va && x - s.va < s.rs) return s.rp + (x - s.va);
@@ -400,6 +427,11 @@ export function pe(b: Uint8Array, B0: Builder) {
   const imported: [string, string][] = [];
   if (imp && imp[0]) {
     let q = rva(imp[0]);
+    const home = secs.find((x) => imp[0] >= x.va && imp[0] - x.va < x.rs);
+    if (home) B.step(q, 20, t(
+      `Data directory 1 gives the imports at RVA ${hx(imp[0])}. That RVA falls in section ${home.name} (VirtualAddress ${hx(home.va)}, PointerToRawData ${hx(home.rp)}), so the file offset is ${hx(imp[0])} − ${hx(home.va)} + ${hx(home.rp)} = ${hx(q)}.`,
+      `1 numaralı veri dizini içe aktarımları ${hx(imp[0])} RVA’sında verir. Bu RVA ${home.name} bölümüne düşer (VirtualAddress ${hx(home.va)}, PointerToRawData ${hx(home.rp)}); dosya ofseti ${hx(imp[0])} − ${hx(home.va)} + ${hx(home.rp)} = ${hx(q)} olur.`,
+    ));
     const seen = new Set<number>();
     let thunks = 0;
     for (let i = 0; i < MAX_IMPORT_DLLS && q >= 0 && q + 20 <= L; i++, q += 20) {
@@ -413,6 +445,10 @@ export function pe(b: Uint8Array, B0: Builder) {
       }
       const no = rva(nameRva);
       const dll = no >= 0 ? cstr(no) : '?';
+      if (i < TOUR_DLLS) B.step(q, 20, t(
+        `Import descriptor for ${dll}: the names of the functions to import are listed at RVA ${hx(ilt)}, and at load time the loader writes their addresses into the table at RVA ${hx(iat)}.`,
+        `${dll} için içe aktarım tanımlayıcısı: içe aktarılacak fonksiyonların adları ${hx(ilt)} RVA’sında listelenir; yükleyici yükleme sırasında adreslerini ${hx(iat)} RVA’sındaki tabloya yazar.`,
+      ));
       B.group(t('Import · ', 'İçe aktarım · ') + dll);
       seq(r, B, q, [
         ['ilt', 4, 'len', 'OriginalFirstThunk', hx, t('RVA of the import lookup table (names to resolve).', 'İçe aktarım arama tablosunun RVA’sı (çözülecek adlar).')],
@@ -463,6 +499,11 @@ export function pe(b: Uint8Array, B0: Builder) {
       }
     }
   }
+  const eo = entry ? rva(entry) : -1;
+  if (isPE && eo >= 0) B.step(eo, Math.min(16, L - eo), t(
+    `Last, the entry point: RVA ${hx(entry)} is at file offset ${hx(eo)}. Once the sections are mapped and the import addresses filled in, the loader starts running code here.`,
+    `Son olarak giriş noktası: ${hx(entry)} RVA’sı ${hx(eo)} dosya ofsetindedir. Bölümler eşlenip içe aktarım adresleri doldurulduktan sonra yükleyici kodu buradan çalıştırmaya başlar.`,
+  ));
   // shortcut: exports, resources and relocations stay inside their section field, upgrade when users ask for them
   const clr = dirs[14];
   if (clr && clr[0]) dotnet(b, B, r, rva(clr[0]), rva);
