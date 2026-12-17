@@ -2,6 +2,8 @@ import { by, hx, reader } from '../core/bytes';
 import type { Int, Reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { seq } from '../core/model';
+import { BGR, RGB555 } from '../core/raster';
+import type { Masks } from '../core/raster';
 import type { Builder, Spec } from '../core/model';
 
 const compressions = (t: T): Record<number, string> => ({
@@ -35,6 +37,10 @@ export interface Dib {
   sizeImage: number;
   /** First byte after the header, masks and colour table. */
   end: number;
+  /** A negative height: rows are stored from the top. */
+  top: boolean;
+  /** Where the colour table starts, its entries and their size (3 bytes in the old core header, else 4). */
+  pal?: { o: number; n: number; es: number };
 }
 
 /**
@@ -121,6 +127,7 @@ export function dib(b: Uint8Array, B: Builder, r: Reader, p: number, ico: boolea
   // bpp 0 means the JPEG/PNG stream carries its own colours, so there is no table
   const n = Math.min(used || (bpp >= 1 && bpp <= 8 ? 2 ** bpp : 0), 2 ** 24);
   const es = core ? 3 : 4;
+  const pal = n && q < lim ? { o: q, n: Math.min(n, Math.floor((lim - q) / es)), es } : undefined;
   if (n && q < lim) {
     const size = Math.min(n * es, lim - q);
     if (n <= MAX_PALETTE) {
@@ -130,7 +137,7 @@ export function dib(b: Uint8Array, B: Builder, r: Reader, p: number, ico: boolea
       }
     } else q = B.add(q, size, 'dat', t('Colour table', 'Renk tablosu'), n + t(' entries', ' kayıt'), t('Palette entries stored as blue, green, red, reserved.', 'Palet kayıtları; mavi, yeşil, kırmızı, ayrılmış sırasıyla.'));
   }
-  return { w, h, bpp, comp, sizeImage: Number(v.si ?? 0), end: q };
+  return { w, h, bpp, comp, sizeImage: Number(v.si ?? 0), end: q, top: !core && (Number(v.h ?? 0) | 0) < 0, ...(pal ? { pal } : {}) };
 }
 
 export function bmp(b: Uint8Array, B: Builder) {
@@ -169,6 +176,13 @@ export function bmp(b: Uint8Array, B: Builder) {
     B.group(t('Pixel data', 'Piksel verisi'));
     const raw = [0, 3, 6, 11].includes(d.comp);
     const row = stride(d.w, d.bpp);
+    // BI_RGB and BI_(ALPHA)BITFIELDS hold plain pixels; their masks sit right after the 40-byte header in every version
+    const fields = d.comp === 3 || d.comp === 6;
+    const masks: Masks | null = fields
+      ? (b.length >= 70 ? [r.u32(54), r.u32(58), r.u32(62), d.comp === 6 || hs >= 56 ? r.u32(66) : 0] : null)
+      : d.bpp === 16 ? RGB555 : d.bpp >= 24 ? BGR : null;
+    if ((d.comp === 0 || (fields && (d.bpp === 16 || d.bpp === 32))) && [1, 2, 4, 8, 16, 24, 32].includes(d.bpp))
+      if (d.bpp > 8 ? masks : d.pal) B.raster?.({ w: d.w, h: d.h, o: off, stride: row, bpp: d.bpp, top: d.top, ...(d.bpp > 8 ? { enc: 'masks', m: masks! } : { enc: 'pal', pal: { ...d.pal!, m: BGR } }) });
     const size = raw ? row * d.h : d.sizeImage || b.length - off;
     B.add(off, size, 'dat', t('Pixel array', 'Piksel dizisi'), by(size) + (raw ? ' · ' + d.h + t(' rows × ', ' satır × ') + by(row) : ''), raw
       ? t('Rows padded to a multiple of 4 bytes, each pixel stored as B, G, R (or a palette index).', 'Satırlar 4 byte’ın katına doldurulur; her piksel B, G, R (ya da palet indeksi) olarak saklanır.')

@@ -2,6 +2,8 @@ import { at, by, hx, reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import type { Builder } from '../core/model';
 import { seq } from '../core/model';
+import { BGR, BGRA, RGB555 } from '../core/raster';
+import type { Masks } from '../core/raster';
 
 /** RLE packets mapped one by one; the rest of the pixel data is one field. */
 const MAX_PACKETS = 2_000;
@@ -85,6 +87,7 @@ export function tga(b: Uint8Array, B: Builder) {
       p = B.add(p, n, 'str', t('Image ID', 'Görüntü kimliği'), r.str(p, n).replace(/\0+$/, ''), t('Free-form text such as a name or serial number.', 'Ad ya da seri numarası gibi serbest metin.'));
     }
   }
+  const cmAt = p;
   if (h.cm === 1 && cmLen) {
     const n = Math.min(cmLen * Math.ceil(cmBits! / 8), footer - p);
     if (n > 0) {
@@ -119,6 +122,13 @@ export function tga(b: Uint8Array, B: Builder) {
       if ((over || px < total) && limit === b.length) B.short(b.length);
       if (rest >= 0) B.add(rest, p - rest, 'dat', t('More RLE packets', 'Diğer RLE paketleri'), by(p - rest), t(`Only the first ${MAX_PACKETS} packets are mapped one by one.`, `Yalnızca ilk ${MAX_PACKETS} paket tek tek gösterilir.`));
     } else {
+      const desc = Number(h.desc);
+      // 16-bit pixels keep alpha in the top bit and 32-bit ones in the top byte only when the descriptor counts alpha bits
+      const masks = (bits: number): Masks => (bits === 32 ? (desc & 15 ? BGRA : BGR) : bits === 24 ? BGR : bits === 16 && desc & 15 ? [0x7c00, 0x3e0, 0x1f, 0x8000] : RGB555);
+      const base = { w: w!, h: ht!, o: p, stride: w! * bpp, bpp: depth!, top: !!(desc & 0x20), ...(desc & 0x10 ? { rtl: true } : {}) };
+      if (type === 2) B.raster?.({ ...base, enc: 'masks', m: masks(depth!) });
+      else if (type === 3) B.raster?.({ ...base, enc: 'grey' });
+      else if (type === 1 && h.cm === 1 && cmLen) B.raster?.({ ...base, enc: 'pal', pal: { o: cmAt, es: Math.ceil(cmBits! / 8), n: cmLen, m: masks(cmBits!), first: Number(h.cmFirst) } });
       if (total * bpp > limit - p && limit === b.length) B.short(b.length);
       p = B.add(p, Math.min(total * bpp, limit - p), 'dat', t('Pixels', 'Pikseller'), t(`${w} × ${ht} × ${bpp} byte`, `${w} × ${ht} × ${bpp} byte`), t('Uncompressed pixels, row by row in the order the descriptor gives.', 'Tanımlayıcının verdiği sırayla satır satır sıkıştırmasız pikseller.'));
     }

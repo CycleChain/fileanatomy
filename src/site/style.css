@@ -365,6 +365,14 @@ body:has(.ask){padding-bottom:132px}
 .tf{display:flex;justify-content:space-between;gap:12px;width:100%;padding:3px 6px;font:inherit;color:var(--ink);text-align:left;background:none;border:0;border-radius:6px;cursor:pointer}
 .tf .mu{flex:none}
 .tnote{padding:8px 12px;margin:0}
+.pxbox{position:relative;width:min(100% - 24px,calc(var(--ar) * 46vh));aspect-ratio:var(--ar);margin:0 auto;cursor:crosshair;background:repeating-conic-gradient(var(--ln) 0 25%,transparent 0 50%) 0 0/12px 12px;border:1px solid var(--ln);touch-action:none}
+.pxbox:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.pxbox canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+.pxc{position:absolute;pointer-events:none;min-width:3px;min-height:3px;box-sizing:border-box;border-radius:1px}
+.pxh{outline:2px solid var(--sel);box-shadow:0 0 0 3px var(--pn)}
+.pxs{outline:2px dashed var(--acc);box-shadow:0 0 0 3px var(--pn)}
+@media(min-width:901px){.pxw{container-type:size}.pxbox{width:min(100cqw - 24px,max((100cqh - 140px) * var(--ar),160px * var(--ar)))}}
+.pxr{min-height:2.6em;margin:8px 12px 12px;font:12px/1.4 'Geist Mono',ui-monospace,monospace;overflow-wrap:anywhere}
 .tour{list-style:none;margin:0;padding:0 8px 12px;display:grid;gap:2px}
 .tst{display:flex;align-items:flex-start;gap:10px;width:100%;padding:8px;font:inherit;color:var(--ink);text-align:left;background:none;border:0;border-radius:8px;cursor:pointer}
 .tst:hover{background:color-mix(in srgb,var(--sel) 10%,transparent)}

@@ -1,5 +1,6 @@
 import type { Int, Reader } from './bytes';
 import type { T } from './i18n';
+import type { Raster } from './raster';
 
 /** Colour class of a field; the viewer gives each kind its own hue. */
 export type Kind = 'sig' | 'hdr' | 'len' | 'dat' | 'chk' | 'str' | 'gap';
@@ -104,6 +105,8 @@ export interface Model {
   scan?: { done: number; total: number };
   /** The read-order tour: how a reader walks this file, step by step; only formats that record it. */
   tour?: Step[];
+  /** Layout of an uncompressed image, so the viewer can draw it and link each pixel to its bytes. */
+  raster?: Raster;
   fields: Field[];
   groups: Group[];
 }
@@ -143,6 +146,8 @@ export interface Builder {
   trait(t: Trait): void;
   /** Records the reader's next move for the read-order tour: it looks at bytes [o, o + n) and does what `say` tells. */
   step(o: number, n: number, say: string): void;
+  /** Describes the image's uncompressed pixels; builders that shift offsets (an embedded image) leave it out. */
+  raster?(r: Raster): void;
 }
 
 /** A byte count for tour sentences: “1 byte”, “1,234 bytes”; Turkish keeps the singular. */
@@ -158,6 +163,7 @@ export function builder(t: T) {
   let short: number | undefined;
   const traits: Trait[] = [];
   const tour: Step[] = [];
+  let raster: Raster | undefined;
   const api: Builder = {
     t,
     group(name) {
@@ -196,9 +202,12 @@ export function builder(t: T) {
     step(o, n, say) {
       if (tour.length < MAX_STEPS) tour.push({ o, n, say });
     },
+    raster(x) {
+      raster = x;
+    },
   };
   /** Sorts fields, drops overlaps (earliest offset wins) and fills holes with gap fields. */
-  function done(b: Uint8Array): Pick<Model, 'fields' | 'groups' | 'short' | 'traits' | 'tour'> & { full: boolean } {
+  function done(b: Uint8Array): Pick<Model, 'fields' | 'groups' | 'short' | 'traits' | 'tour' | 'raster'> & { full: boolean } {
     const sorted = drafts
       .filter((x) => x.n > 0 && x.o >= 0 && x.o < b.length)
       .map((x) => (x.o + x.n > b.length ? { ...x, n: b.length - x.o, cut: x.n } : x))
@@ -239,7 +248,7 @@ export function builder(t: T) {
     });
     // a step past the end (a pointer into nothing) is kept, clipped to the file, only when it still names bytes
     const steps = tour.filter((x) => x.o >= 0 && x.o < b.length).map((x) => ({ ...x, n: Math.max(1, Math.min(x.n, b.length - x.o)) }));
-    return { fields, groups, full, short, ...(traits.length ? { traits: traits.filter((x) => x.o >= 0 && x.o < b.length) } : {}), ...(steps.length ? { tour: steps } : {}) };
+    return { fields, groups, full, short, ...(traits.length ? { traits: traits.filter((x) => x.o >= 0 && x.o < b.length) } : {}), ...(steps.length ? { tour: steps } : {}), ...(raster && raster.w > 0 && raster.h > 0 && raster.o < b.length ? { raster } : {}) };
   }
   return { ...api, done };
 }

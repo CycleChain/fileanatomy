@@ -4,7 +4,7 @@ import { esc, H2, hx } from '../../core/bytes';
 import type { Lang } from '../../core/i18n';
 import { translator } from '../../core/i18n';
 import type { Model } from '../../core/model';
-import { archiveTree, details, diagnosis, fieldAt, findFields, hashList, hexNav, hexRowCount, hexRows, listItems, listRows, rangeDetails, readout, ribbon, ribbonStep, ruler, scanProgress, stringRows, tourPanel, traitsPanel, windowSize } from '../../view/render';
+import { archiveTree, details, diagnosis, fieldAt, findFields, hashList, hexNav, hexRowCount, hexRows, listItems, listRows, rangeDetails, readout, ribbon, ribbonStep, ruler, scanProgress, pixelPanel, stringRows, tourPanel, traitsPanel, windowSize } from '../../view/render';
 import type { Strings } from '../../core/strings';
 import { virtual } from '../virtual';
 import type { Virtual } from '../virtual';
@@ -16,6 +16,7 @@ import { mapSvg } from '../../view/map';
 import { bitfield, flip, intHex } from '../../view/bits';
 import { dirNow, reset as resetMap } from './map';
 import { clear as clearViz, drawBlocks, drawEntropy, drawMap } from './viz';
+import { drawPixels, pointAt, selectedAt } from './pixels';
 
 export interface State {
   m: Model;
@@ -97,7 +98,7 @@ export async function showSelected() {
 }
 
 /** Shows one of the side tabs (Fields, Read order, Contents or Strings). */
-function showTab(id: 'lst' | 'tour' | 'arc' | 'str') {
+function showTab(id: 'lst' | 'tour' | 'px' | 'arc' | 'str') {
   for (const b of $('vtabs').querySelectorAll('[role=tab]')) {
     const on = b.getAttribute('aria-controls') === id;
     b.setAttribute('aria-selected', String(on));
@@ -209,6 +210,9 @@ function show(m: Model, b: Uint8Array, entries: ArchiveEntry[] | null, name: str
   $('tour').innerHTML = tourPanel(m, l);
   $('tab-tour').hidden = !m.tour;
   if (!m.tour && !$('tour').hidden) showTab('lst');
+  $('px').innerHTML = pixelPanel(m, l);
+  $('tab-px').hidden = !m.raster;
+  if (!m.raster && !$('px').hidden) showTab('lst');
   $('rib').innerHTML = ribbon(m);
   $('ruler').innerHTML = ruler(b.length, l);
   syncRibbon();
@@ -236,6 +240,8 @@ function show(m: Model, b: Uint8Array, entries: ArchiveEntry[] | null, name: str
   lazy($('ent'), () => drawEntropy(s));
   lazy($('bmap'), () => drawMap(s));
   lazy($('bsz'), () => drawBlocks(s));
+  const pxb = document.getElementById('pxb');
+  if (pxb) lazy(pxb, () => drawPixels(s));
   renderHex();
   select(Math.min(1, m.fields.length - 1));
   if (!observed.has(hex)) {
@@ -526,6 +532,7 @@ function selectRange(from: number, to: number, scroll = false) {
   if (scroll) cellAt(focus)?.scrollIntoView({ block: 'nearest' });
   const [lo, hi] = bounds(s.range);
   $('det').innerHTML = rangeDetails(s.m, s.b, lo, hi, lang());
+  selectedAt(s, lo);
 }
 
 /** Selects field `fi` of the file shown (the pictures under the map pick fields this way). */
@@ -541,6 +548,7 @@ function select(fi: number, from?: 'hex' | 'list') {
     s.range = null;
     markRange();
   }
+  selectedAt(s, -1);
   const ctx = document.getElementById('ctx'); // the AI dock names the field it will explain
   if (ctx) ctx.textContent = f.name;
   const hex = $('hex');
@@ -592,6 +600,14 @@ function evidence(o: number, n: number, show = true) {
   if (!show) return;
   $('viewer').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   $('hex').focus({ preventScroll: true });
+}
+
+/** Selects bytes [o, o + n) without scrolling the page (the Pixels tab selects a pixel's bytes this way). */
+export const selectBytes = (o: number, n: number) => S && evidence(o, n, false);
+
+/** Paints bytes [o, o + n) as hovered in the hex view, or clears that when n is 0. */
+export function hoverBytes(o: number, n: number) {
+  if (S) paint('hov', o, o + n);
 }
 
 /** Shows the bytes of a read-order step and marks it as the step being looked at. */
@@ -980,6 +996,7 @@ export async function hover({ target }: Context) {
   if (!s) return;
   hovered = fieldAt(s.m, i);
   mark('hov', hovered);
+  pointAt(s, i);
 }
 
 export function out({ event, element }: Context) {
@@ -987,6 +1004,7 @@ export function out({ event, element }: Context) {
   if (next && element.contains(next)) return;
   hovered = -1;
   mark('hov', -1);
+  pointAt(S, -1);
 }
 
 const STEPS: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };

@@ -132,6 +132,18 @@ export function tourPanel(m: Model, lang: Lang) {
     .join('')}</ol>`;
 }
 
+/** The Pixels tab: the image drawn from the file's own bytes (the viewer paints it), linked pixel by pixel to the hex view. */
+export function pixelPanel(m: Model, lang: Lang) {
+  const r = m.raster;
+  if (!r) return '';
+  const t = translator(lang);
+  const order = r.top ? t('top row first', 'önce üst satır') : t('bottom row first', 'önce alt satır');
+  return `<p class="tnote mu">${t(
+    `${r.w} × ${r.h} pixels drawn from this file’s bytes (${r.bpp} bit, ${order}). Point at or select a pixel to see its bytes; arrow keys move, Enter selects.`,
+    `Bu dosyanın byte’larından çizilen ${r.w} × ${r.h} piksel (${r.bpp} bit, ${order}). Byte’larını görmek için bir pikselin üzerine gelin ya da seçin; ok tuşları gezer, Enter seçer.`,
+  )}</p><div class=pxbox id=pxb tabindex=0 role=group style="--ar:${r.w / r.h}" aria-label="${t('Image pixels', 'Görüntü pikselleri')}" aria-describedby=pxr cw-action="pixels#pick" cw-on-pointermove="pixels#hover" cw-on-pointerout="pixels#out" cw-on-keydown="pixels#keys"><canvas role=img aria-label="${t(`${r.w} × ${r.h} image`, `${r.w} × ${r.h} görüntü`)}" width=${r.w} height=${r.h}></canvas><i class="pxc pxh" hidden></i><i class="pxc pxs" hidden></i></div><p class="pxr mu" id=pxr aria-live=polite></p>`;
+}
+
 /**
  * The findings about how the file was made, grouped by kind; each button selects the bytes that prove it. '' when
  * there are none and the search for embedded files went through; `run` is the progress of a full scan (done when done = total).

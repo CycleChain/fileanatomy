@@ -19,6 +19,7 @@ start({
     blog: () => import('./actions/blog'),
     compare: () => import('./actions/compare'),
     viz: () => import('./actions/viz'),
+    pixels: () => import('./actions/pixels'),
     preset: () => import('./actions/preset'),
     disasm: () => import('./actions/disasm'),
     identify: () => import('./actions/identify'),

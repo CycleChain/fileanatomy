@@ -16,11 +16,13 @@
       <div class="tabs vt" role="tablist" id="vtabs">
         <button type="button" role="tab" id="tab-lst" aria-controls="lst" aria-selected="true" cw-action="code#tab">{{ t('Fields', 'Alanlar') }}</button>
         <button type="button" role="tab" id="tab-tour" aria-controls="tour" aria-selected="false" cw-action="code#tab" {{{ panels.tour ? '' : 'hidden' }}}>{{ t('Read order', 'Okuma sırası') }}</button>
+        <button type="button" role="tab" id="tab-px" aria-controls="px" aria-selected="false" cw-action="code#tab" {{{ panels.pixels ? '' : 'hidden' }}}>{{ t('Pixels', 'Pikseller') }}</button>
         <button type="button" role="tab" id="tab-arc" aria-controls="arc" aria-selected="false" cw-action="code#tab" {{{ panels.tree ? '' : 'hidden' }}}>{{ t('Contents', 'İçerik') }}</button>
         <button type="button" role="tab" id="tab-str" aria-controls="str" aria-selected="false" cw-action="viewer#strTab">{{ t('Strings', 'Metinler') }}</button>
       </div>
       <div class="pn lst" id="lst" role="tabpanel" aria-labelledby="tab-lst"><table aria-label="{{ t('Fields', 'Alanlar') }}"><tbody id="tb" cw-action="viewer#pick" cw-on-keydown="viewer#keys">{{{ panels.list }}}</tbody></table></div>
       <div class="pn lst tourw" id="tour" role="tabpanel" aria-labelledby="tab-tour" hidden cw-action="viewer#pick" cw-on-keydown="viewer#tourKeys">{{{ panels.tour }}}</div>
+      <div class="pn lst pxw" id="px" role="tabpanel" aria-labelledby="tab-px" hidden>{{{ panels.pixels }}}</div>
       <div class="pn lst arc" id="arc" role="tabpanel" aria-labelledby="tab-arc" hidden cw-action="viewer#pick">{{{ panels.tree }}}</div>
       <div class="pn lst str" id="str" role="tabpanel" aria-labelledby="tab-str" hidden cw-action="viewer#pick" cw-on-keydown="viewer#strKeys">
         <div class="fq"><input type="search" aria-label="{{ t('Filter strings', 'Metinleri süz') }}" placeholder="{{ t('Filter strings', 'Metinleri süz') }}"><output role="status"></output></div>
