@@ -204,17 +204,21 @@ function show(m: Model, b: Uint8Array, entries: ArchiveEntry[] | null, name: str
   shown = { name: name ?? $('read').querySelector('b')?.textContent ?? '', note: note ?? '' };
   const parent = parents[parents.length - 1];
   if (parent) $('read').insertAdjacentHTML('afterbegin', `<button type=button class=pb cw-action="viewer#back">${esc(translator(l)(`← Back to ${parent.name}`, `← ${parent.name} dosyasına dön`))}</button>`);
-  $('diag').innerHTML = diagnosis(m, b, l);
   stopScan();
-  drawTraits(m);
-  $('tour').innerHTML = tourPanel(m, l);
-  $('tab-tour').hidden = !m.tour;
-  if (!m.tour && !$('tour').hidden) showTab('lst');
-  $('px').innerHTML = pixelPanel(m, l);
-  $('tab-px').hidden = !m.raster;
-  if (!m.raster && !$('px').hidden) showTab('lst');
-  $('rib').innerHTML = ribbon(m);
-  $('ruler').innerHTML = ruler(b.length, l);
+  // The page comes with these panels drawn from its sample. Redrawing them would detach the element whose click
+  // started the load, and pick() could no longer tell what was clicked.
+  if (name !== null) {
+    $('diag').innerHTML = diagnosis(m, b, l);
+    drawTraits(m);
+    $('tour').innerHTML = tourPanel(m, l);
+    $('tab-tour').hidden = !m.tour;
+    if (!m.tour && !$('tour').hidden) showTab('lst');
+    $('px').innerHTML = pixelPanel(m, l);
+    $('tab-px').hidden = !m.raster;
+    if (!m.raster && !$('px').hidden) showTab('lst');
+    $('rib').innerHTML = ribbon(m);
+    $('ruler').innerHTML = ruler(b.length, l);
+  }
   syncRibbon();
   const lst = $('lst');
   if (lst.hidden) lazy(lst, () => drawList(m));
@@ -627,10 +631,10 @@ function tourGo(step: HTMLElement) {
 const TOUR_BYTES = 24;
 
 /** ↑ and ↓ (Home, End) move between the steps of the read-order tour and show each one's bytes. */
-export function tourKeys({ event, target }: Context) {
+export async function tourKeys({ event, target }: Context) {
   const key = (event as KeyboardEvent).key;
   const at = (target as Element).closest<HTMLElement>('#tour [data-si]');
-  if (!at || !S) return;
+  if (!at) return;
   const all = [...$('tour').querySelectorAll<HTMLElement>('[data-si]')];
   const i = all.indexOf(at);
   const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: all.length - 1 }[key];
@@ -638,7 +642,7 @@ export function tourKeys({ event, target }: Context) {
   event!.preventDefault();
   const next = all[Math.max(0, Math.min(all.length - 1, to))]!;
   next.focus();
-  tourGo(next);
+  if (await state()) tourGo(next);
 }
 
 /** Draws the Findings panel; `run` is the progress of a full scan under way. */

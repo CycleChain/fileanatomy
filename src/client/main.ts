@@ -48,7 +48,7 @@ if (location.hash === '#open' && document.getElementById('viewer') && 'caches' i
   });
 }
 
-// a format page's pictures under the map need its sample parsed: start that when they come near
+// a format page's pictures (under the map, and in the Pixels tab) need its sample parsed: start that when they come near
 const vizb = document.querySelector('.vizb');
 if (vizb && document.querySelector('#viewer[data-src]')) {
   const io = new IntersectionObserver(
@@ -60,6 +60,8 @@ if (vizb && document.querySelector('#viewer[data-src]')) {
     { rootMargin: '300px' },
   );
   io.observe(vizb);
+  const pxb = document.getElementById('pxb');
+  if (pxb) io.observe(pxb);
 }
 // links that name a preset or the two samples to compare
 if (document.getElementById('presets') && new URLSearchParams(location.search).has('preset')) void import('./actions/preset').then((p) => p.fromUrl());
