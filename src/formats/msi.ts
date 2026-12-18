@@ -2,6 +2,7 @@ import { at, by, hx, reader } from '../core/bytes';
 import type { ArchiveEntry } from '../core/archive';
 import { ENTRIES_MAX } from '../core/archive';
 import type { T } from '../core/i18n';
+import { size } from '../core/model';
 import type { Builder } from '../core/model';
 
 // Windows Installer packages are Compound File Binary (CFB) files: a little FAT file system of
@@ -206,12 +207,20 @@ function strings(pool: Uint8Array, data: Uint8Array) {
 export function msi(b: Uint8Array, B: Builder) {
   const { t } = B;
   B.group(t('Header', 'Başlık'));
+  const len = b.length;
+  B.step(0, 8, len < 8
+    ? t(`The file has only ${size(t, len)}; the 8-byte signature D0 CF 11 E0 A1 B1 1A E1 is not all here, so there is nothing to read.`, `Dosya yalnızca ${size(t, len)}; 8 byte’lık D0 CF 11 E0 A1 B1 1A E1 imzası tam değil, okunacak bir şey yok.`)
+    : at(b, 0, SIG) ? t('Check the first 8 bytes: D0 CF 11 E0 A1 B1 1A E1 marks a compound file, a small FAT file system whose streams hold the MSI tables.', 'İlk 8 byte’ı denetle: D0 CF 11 E0 A1 B1 1A E1 bir bileşik dosyayı belirtir; MSI tablolarını akışlarında tutan küçük bir FAT dosya sistemi.')
+    : t('Check the first 8 bytes: they are not D0 CF 11 E0 A1 B1 1A E1, so this is not a compound file and nothing more can be read.', 'İlk 8 byte’ı denetle: D0 CF 11 E0 A1 B1 1A E1 değiller; bu bir bileşik dosya değil, başka bir şey okunamaz.'));
   if (b.length < 8) return;
   B.add(0, 8, 'sig', t('Signature', 'İmza'), 'D0 CF 11 E0 A1 B1 1A E1', t('Compound File Binary signature, read as "DOCFILE".', '"DOCFILE" diye okunan Compound File Binary imzası.'));
   let F: ReturnType<typeof cfb>;
   try {
     F = cfb(b);
   } catch {
+    if (!at(b, 0, SIG)) return;
+    if (len < 512) B.step(len > 8 ? 8 : 0, len > 8 ? len - 8 : 8, t(`The header is 512 bytes, but the file ends at ${hx(len)}: it is cut, so no sector can be found.`, `Başlık 512 byte, ama dosya ${hx(len)} konumunda bitiyor: başlık yarıda kesilmiş, hiçbir sektör bulunamaz.`));
+    else B.step(30, 2, t(`The sector shift is ${b[30]! | (b[31]! << 8)}, but the format allows only 9 (version 3) or 12 (version 4): without a sector size no sector can be found.`, `Sektör kaydırması ${b[30]! | (b[31]! << 8)}, ama biçim yalnızca 9 (sürüm 3) ya da 12 (sürüm 4) kabul eder: sektör boyutu olmadan hiçbir sektör bulunamaz.`));
     return;
   }
   const { r, ss } = F;
@@ -283,79 +292,236 @@ export function msi(b: Uint8Array, B: Builder) {
   const named = (d: Dir) => F.paths.get(d.i) ?? msiName(d.name);
   const pool = F.dirs.find((d) => named(d) === '!_StringPool');
   const sdata = F.dirs.find((d) => named(d) === '!_StringData');
-  const strs = pool && sdata ? strings(F.read(pool), F.read(sdata)) : [];
-  const value = (d: Dir) => {
-    const n = named(d);
-    if (n === '[5]SummaryInformation') return summary(F.read(d)) || by(d.size);
-    if (n === '!_StringData') return strs.slice(1, 12).map((s) => JSON.stringify(s)).join(', ') + (strs.length > 12 ? ' …' : '');
-    if (n === '!_StringPool') return t(`${strs.length - 1} strings`, `${strs.length - 1} dize`);
-    if (n === '!_Tables') {
-      const x = F.read(d);
-      return Array.from({ length: x.length >> 1 }, (_, i) => strs[x[2 * i]! | (x[2 * i + 1]! << 8)] ?? '?').join(', ');
-    }
-    if (n === '!Property') {
-      // two string columns stored one after the other: Property ids, then Value ids
-      const x = F.read(d);
-      const rows = x.length >> 2;
-      const id = (i: number) => strs[x[2 * i]! | (x[2 * i + 1]! << 8)] ?? '?';
-      return Array.from({ length: Math.min(rows, 20) }, (_, i) => `${id(i)} = ${id(rows + i)}`).join(', ');
-    }
-    return by(d.size);
-  };
-  const DESC: Record<string, string> = {
-    '[5]SummaryInformation': t('Summary information property set: title, subject, author, template (platform and languages), package code, schema.', 'Özet bilgi özellik kümesi: başlık, konu, yazar, şablon (platform ve diller), paket kodu, şema.'),
-    '!_StringPool': t('String pool: code page, then a length and reference count for every string the tables use.', 'Dize havuzu: kod sayfası, ardından tabloların kullandığı her dize için uzunluk ve başvuru sayısı.'),
-    '!_StringData': t('The characters of all strings, back to back in pool order.', 'Tüm dizelerin karakterleri, havuz sırasıyla art arda.'),
-    '!_Tables': t('The list of tables, as string pool indexes.', 'Tablo listesi; dize havuzu dizinleri olarak.'),
-    '!_Columns': t('Column definitions of every table.', 'Her tablonun sütun tanımları.'),
-  };
-  const cov: [number, number][] = [];
-  for (const d of F.dirs) {
-    if (d.type !== 2 || !d.size) continue;
-    const n = named(d);
-    const rs = F.runs(d);
-    // a stream whose sector chain ends before its size: its sectors are past the end of the file
-    if (rs.reduce((a, [, n]) => a + n, 0) < d.size) B.short(b.length);
-    if (d.size >= F.cutoff) for (const s of F.chain(d.start)) used.add(s);
-    B.group(t(`Stream ${n}`, `Akış ${n}`));
-    rs.forEach(([o, len], i) => B.add(o, len, 'dat', i ? t('Stream data (continued)', 'Akış verisi (devam)') : n, i ? by(len) : value(d), i ? '' : DESC[n] ?? (n.startsWith('!') ? t('An MSI table, stored column by column; string columns hold string pool indexes.', 'Sütun sütun saklanan bir MSI tablosu; dize sütunları dize havuzu dizinlerini tutar.') : '')));
-    const tail = rs[rs.length - 1];
-    if (d.size >= F.cutoff && tail) {
-      const end = Math.min(Math.ceil((tail[0] + tail[1]) / ss) * ss, b.length);
-      if (end > tail[0] + tail[1]) B.add(tail[0] + tail[1], end - tail[0] - tail[1], 'dat', t('Sector padding', 'Sektör dolgusu'), by(end - tail[0] - tail[1]), t('The rest of the stream’s last sector.', 'Akışın son sektörünün kalanı.'));
-    }
-    if (d.size < F.cutoff) for (const [o, len] of rs) {
-      const end = Math.ceil((o + len) / F.mss) * F.mss;
-      if (end > o + len) B.add(o + len, end - o - len, 'hdr', t('Mini sector padding', 'Mini sektör dolgusu'), by(end - o - len));
-      cov.push([o, end]);
-    }
-  }
-  const root = F.dirs[0];
-  if (root?.type === 5) {
-    B.group(t('Mini stream container', 'Mini akış kapsayıcısı'));
-    // the root entry's stream holds the mini sectors; the parts no small stream uses are mapped here
-    cov.sort((x, y) => x[0] - y[0]);
-    let first = true;
-    for (const s of F.container) {
-      used.add(s);
-      const a = F.at_(s);
-      let p = a;
-      for (const [o, e] of cov) {
-        if (e <= p || o >= a + ss) continue;
-        if (o > p) B.add(p, o - p, 'dat', t('Unused mini sectors', 'Kullanılmayan mini sektörler'), by(o - p), first ? t('Mini sectors of the root entry’s stream that no small stream uses.', 'Kök kaydın akışında hiçbir küçük akışın kullanmadığı mini sektörler.') : '');
-        first = false;
-        p = Math.max(p, e);
+  let strs: string[] = [];
+  // a damaged stream can stop the mapping below; the tour still runs to its last move
+  try {
+    strs = pool && sdata ? strings(F.read(pool), F.read(sdata)) : [];
+    const value = (d: Dir) => {
+      const n = named(d);
+      if (n === '[5]SummaryInformation') return summary(F.read(d)) || by(d.size);
+      if (n === '!_StringData') return strs.slice(1, 12).map((s) => JSON.stringify(s)).join(', ') + (strs.length > 12 ? ' …' : '');
+      if (n === '!_StringPool') return t(`${strs.length - 1} strings`, `${strs.length - 1} dize`);
+      if (n === '!_Tables') {
+        const x = F.read(d);
+        return Array.from({ length: x.length >> 1 }, (_, i) => strs[x[2 * i]! | (x[2 * i + 1]! << 8)] ?? '?').join(', ');
       }
-      if (p < a + ss) B.add(p, a + ss - p, 'dat', t('Unused mini sectors', 'Kullanılmayan mini sektörler'), by(a + ss - p));
+      if (n === '!Property') {
+        // two string columns stored one after the other: Property ids, then Value ids
+        const x = F.read(d);
+        const rows = x.length >> 2;
+        const id = (i: number) => strs[x[2 * i]! | (x[2 * i + 1]! << 8)] ?? '?';
+        return Array.from({ length: Math.min(rows, 20) }, (_, i) => `${id(i)} = ${id(rows + i)}`).join(', ');
+      }
+      return by(d.size);
+    };
+    const DESC: Record<string, string> = {
+      '[5]SummaryInformation': t('Summary information property set: title, subject, author, template (platform and languages), package code, schema.', 'Özet bilgi özellik kümesi: başlık, konu, yazar, şablon (platform ve diller), paket kodu, şema.'),
+      '!_StringPool': t('String pool: code page, then a length and reference count for every string the tables use.', 'Dize havuzu: kod sayfası, ardından tabloların kullandığı her dize için uzunluk ve başvuru sayısı.'),
+      '!_StringData': t('The characters of all strings, back to back in pool order.', 'Tüm dizelerin karakterleri, havuz sırasıyla art arda.'),
+      '!_Tables': t('The list of tables, as string pool indexes.', 'Tablo listesi; dize havuzu dizinleri olarak.'),
+      '!_Columns': t('Column definitions of every table.', 'Her tablonun sütun tanımları.'),
+    };
+    const cov: [number, number][] = [];
+    for (const d of F.dirs) {
+      if (d.type !== 2 || !d.size) continue;
+      const n = named(d);
+      const rs = F.runs(d);
+      // a stream whose sector chain ends before its size: its sectors are past the end of the file
+      if (rs.reduce((a, [, n]) => a + n, 0) < d.size) B.short(b.length);
+      if (d.size >= F.cutoff) for (const s of F.chain(d.start)) used.add(s);
+      B.group(t(`Stream ${n}`, `Akış ${n}`));
+      rs.forEach(([o, len], i) => B.add(o, len, 'dat', i ? t('Stream data (continued)', 'Akış verisi (devam)') : n, i ? by(len) : value(d), i ? '' : DESC[n] ?? (n.startsWith('!') ? t('An MSI table, stored column by column; string columns hold string pool indexes.', 'Sütun sütun saklanan bir MSI tablosu; dize sütunları dize havuzu dizinlerini tutar.') : '')));
+      const tail = rs[rs.length - 1];
+      if (d.size >= F.cutoff && tail) {
+        const end = Math.min(Math.ceil((tail[0] + tail[1]) / ss) * ss, b.length);
+        if (end > tail[0] + tail[1]) B.add(tail[0] + tail[1], end - tail[0] - tail[1], 'dat', t('Sector padding', 'Sektör dolgusu'), by(end - tail[0] - tail[1]), t('The rest of the stream’s last sector.', 'Akışın son sektörünün kalanı.'));
+      }
+      if (d.size < F.cutoff) for (const [o, len] of rs) {
+        const end = Math.ceil((o + len) / F.mss) * F.mss;
+        if (end > o + len) B.add(o + len, end - o - len, 'hdr', t('Mini sector padding', 'Mini sektör dolgusu'), by(end - o - len));
+        cov.push([o, end]);
+      }
     }
+    const root = F.dirs[0];
+    if (root?.type === 5) {
+      B.group(t('Mini stream container', 'Mini akış kapsayıcısı'));
+      // the root entry's stream holds the mini sectors; the parts no small stream uses are mapped here
+      cov.sort((x, y) => x[0] - y[0]);
+      let first = true;
+      for (const s of F.container) {
+        used.add(s);
+        const a = F.at_(s);
+        let p = a;
+        for (const [o, e] of cov) {
+          if (e <= p || o >= a + ss) continue;
+          if (o > p) B.add(p, o - p, 'dat', t('Unused mini sectors', 'Kullanılmayan mini sektörler'), by(o - p), first ? t('Mini sectors of the root entry’s stream that no small stream uses.', 'Kök kaydın akışında hiçbir küçük akışın kullanmadığı mini sektörler.') : '');
+          first = false;
+          p = Math.max(p, e);
+        }
+        if (p < a + ss) B.add(p, a + ss - p, 'dat', t('Unused mini sectors', 'Kullanılmayan mini sektörler'), by(a + ss - p));
+      }
+    }
+    // sectors of big streams are mapped above; the rest are free or unreferenced
+    B.group(t('Other sectors', 'Diğer sektörler'));
+    for (let s = 0; F.at_(s) < b.length; s++) {
+      if (used.has(s)) continue;
+      const o = F.at_(s);
+      const next = s < (F.fatSectors.length * ss) / 4 ? F.fat(s) : FREE;
+      B.add(o, Math.min(ss, b.length - o), 'dat', next === FREE ? t('Free sector', 'Boş sektör') : t('Sector', 'Sektör'), t(`sector ${s}`, `sektör ${s}`));
+    }
+  } finally {
+    tour(b, B, F, pool?.type === 2 && F.paths.has(pool.i) ? pool : undefined, strs.length - 1);
   }
-  // sectors of big streams are mapped above; the rest are free or unreferenced
-  B.group(t('Other sectors', 'Diğer sektörler'));
-  for (let s = 0; F.at_(s) < b.length; s++) {
-    if (used.has(s)) continue;
-    const o = F.at_(s);
-    const next = s < (F.fatSectors.length * ss) / 4 ? F.fat(s) : FREE;
-    B.add(o, Math.min(ss, b.length - o), 'dat', next === FREE ? t('Free sector', 'Boş sektör') : t('Sector', 'Sektör'), t(`sector ${s}`, `sektör ${s}`));
+}
+
+/** The read-order tour: header, DIFAT, FAT, the directory chain, the root and its tree, then the string pool and the first big stream to their bytes. */
+function tour(b: Uint8Array, B: Builder, F: ReturnType<typeof cfb>, pool: Dir | undefined, nStrings: number) {
+  const { t } = B;
+  const { r, ss, at_, valid } = F;
+  const len = b.length;
+  const shift = r.u16(30);
+  const major = r.u16(26);
+  const sec = (s: number) => `(${s} + 1) << ${shift} = ${hx(at_(s))}`;
+  const name = (d: Dir) => F.paths.get(d.i) ?? msiName(d.name);
+  const bo = r.u16(28);
+  B.step(24, 6, t(`Read the versions and byte order: minor ${hx(r.u16(24))}, major ${major}, byte order ${hx(bo)}.`, `Sürümleri ve byte sırasını oku: alt sürüm ${hx(r.u16(24))}, ana sürüm ${major}, byte sırası ${hx(bo)}.`)
+    + (bo === 0xfffe ? t(' FFFE means little-endian, as the format requires.', ' FFFE, biçimin gerektirdiği gibi little-endian demek.') : t(' The format requires FFFE (little-endian); this reading goes on as if it were.', ' Biçim FFFE (little-endian) ister; bu okuma öyleymiş gibi sürer.')));
+  const ms = r.u16(32);
+  B.step(30, 4, t(`Sector shift ${shift}: 1 << ${shift} = ${ss}-byte sectors, and sector n starts at (n + 1) << ${shift}, as the header takes the place of sector −1. `, `Sektör kaydırması ${shift}: 1 << ${shift} = ${ss} byte’lık sektörler; başlık −1. sektörün yerini tuttuğu için n. sektör (n + 1) << ${shift} konumunda başlar. `)
+    + ((major === 3 && shift === 9) || (major === 4 && shift === 12) ? '' : t(`The format pairs shift 9 with version 3 and 12 with version 4, but this is version ${major}. `, `Biçim 9 kaydırmasını sürüm 3 ile, 12’yi sürüm 4 ile eşler, ama bu dosya sürüm ${major}. `))
+    + (ms === 6 ? t('Mini sector shift 6: 1 << 6 = 64-byte mini sectors.', 'Mini sektör kaydırması 6: 1 << 6 = 64 byte’lık mini sektörler.') : t(`Mini sector shift ${ms}, but the format requires 6 (64-byte mini sectors).`, `Mini sektör kaydırması ${ms}, ama biçim 6 ister (64 byte’lık mini sektörler).`)));
+
+  // DIFAT: the header's 109 slots, then DIFAT sectors
+  const nFat = r.u32(44);
+  const nDifat = r.u32(72);
+  if (!nFat) B.step(44, 4, F.fatSectors.length
+    ? t(`The header counts 0 FAT sectors, yet its DIFAT at 0x4C names ${F.fatSectors.length} sector${F.fatSectors.length === 1 ? '' : 's'} in the file; this reading uses ${F.fatSectors.length === 1 ? 'it' : 'them'} as the FAT.`, `Başlık 0 FAT sektörü sayıyor, ama 0x4C konumundaki DIFAT’ı dosyada ${F.fatSectors.length} sektör adlandırıyor; bu okuma ${F.fatSectors.length === 1 ? 'onu' : 'onları'} FAT olarak kullanır.`)
+    : t('The header counts 0 FAT sectors: there is no FAT, so no chain can be followed past its first sector.', 'Başlık 0 FAT sektörü sayıyor: FAT yok, hiçbir zincir ilk sektöründen öteye izlenemez.'));
+  else {
+    B.step(44, 4, t(`The header counts ${nFat} FAT sector${nFat === 1 ? '' : 's'} and ${nDifat} DIFAT sector${nDifat === 1 ? '' : 's'}. `, `Başlık ${nFat} FAT sektörü ve ${nDifat} DIFAT sektörü sayıyor. `) + (nFat <= 109
+      ? t('The header itself has 109 slots for FAT sector numbers, from 0x4C, so no DIFAT sector is needed.', 'Başlığın kendisinde 0x4C konumundan başlayan 109 FAT sektör numarası yeri var; DIFAT sektörüne gerek yok.')
+      : t(`The header itself lists the first 109 from 0x4C; DIFAT sectors list the other ${nFat - 109}.`, `Başlık ilk 109 tanesini 0x4C konumundan başlayarak kendisi listeler; kalan ${nFat - 109} tanesini DIFAT sektörleri listeler.`)));
+    const k = Math.min(nFat, 109);
+    const raw = Array.from({ length: k }, (_, i) => r.u32(76 + 4 * i));
+    const shown = raw.slice(0, 8).map((v) => (v < 0xfffffffa ? v : hx(v))).join(', ') + (k > 8 ? ' …' : '');
+    const inFile = raw.filter(valid).length;
+    B.step(76, 4 * k, (k === 1 ? t(`The DIFAT at 0x4C names the one FAT sector: ${shown}.`, `0x4C konumundaki DIFAT tek FAT sektörünü adlandırır: ${shown}.`) : t(`The DIFAT at 0x4C names the ${k} FAT sectors: ${shown}.`, `0x4C konumundaki DIFAT ${k} FAT sektörünü adlandırır: ${shown}.`))
+      + (k === 1 && !inFile ? t(` That is not a sector inside the file, which ends at ${hx(len)}.`, ` Bu, ${hx(len)} konumunda biten dosyanın içindeki bir sektör değil.`) : inFile < k ? t(` Only ${inFile} of them name a sector inside the file, which ends at ${hx(len)}.`, ` Bunlardan yalnızca ${inFile} tanesi ${hx(len)} konumunda biten dosyanın içindeki bir sektörü adlandırır.`) : ''));
+    const d0 = F.difatSectors[0];
+    if (d0 !== undefined) B.step(at_(d0), ss, t(`The DIFAT goes on in sector ${d0}: ${sec(d0)}. Each DIFAT sector holds ${ss / 4 - 1} more FAT sector numbers and links to the next in its last 4 bytes; ${F.difatSectors.length} are read, for ${F.fatSectors.length} FAT sectors in all.`, `DIFAT, sektör ${d0} içinde sürer: ${sec(d0)}. Her DIFAT sektörü ${ss / 4 - 1} FAT sektör numarası daha tutar ve son 4 byte’ında sonrakine bağlanır; ${F.difatSectors.length} tanesi okunur, toplam ${F.fatSectors.length} FAT sektörü.`));
+    else if (nDifat && nFat > 109) B.step(68, 8, t(`The first DIFAT sector, ${hx(r.u32(68))}, is not in the file: the FAT sectors past the first 109 cannot be found.`, `İlk DIFAT sektörü (${hx(r.u32(68))}) dosyada yok: ilk 109’dan sonraki FAT sektörleri bulunamaz.`));
+  }
+  const f0 = F.fatSectors[0];
+  if (f0 !== undefined) {
+    const k = F.fatSectors.length;
+    B.step(at_(f0), ss, t(`Load the FAT, sector ${f0} at ${sec(f0)}. Each of its ${ss / 4} four-byte entries gives the next sector of a chain; ${k} FAT sector${k === 1 ? '' : 's'} cover${k === 1 ? 's' : ''} sectors 0 to ${(k * ss) / 4 - 1}.`, `FAT’ı yükle: sektör ${f0}, ${sec(f0)}. ${ss / 4} adet 4 byte’lık kaydın her biri bir zincirin sonraki sektörünü verir; ${k} FAT sektörü 0 ile ${(k * ss) / 4 - 1} arasındaki sektörleri kapsar.`)
+      + (k < nFat ? t(` The header counts ${nFat}, but only ${k} are found in the file.`, ` Başlık ${nFat} sayıyor, ama dosyada yalnızca ${k} tanesi bulunuyor.`) : ''));
+  }
+
+  /** Steps onto the FAT entry of chain[i] and says where the chain goes from there. */
+  const fatAt = (s: number) => {
+    const f = F.fatSectors[Math.floor((s * 4) / ss)];
+    return f === undefined ? -1 : at_(f) + ((s * 4) % ss);
+  };
+  const link = (chain: number[], i: number, extra = '') => {
+    const s = chain[i]!;
+    const o = fatAt(s);
+    if (o < 0) return B.step(at_(s), ss, t(`No FAT sector covers sector ${s}, so a reader cannot tell where the chain goes next and ends it there.`, `Sektör ${s} için FAT kaydı yok; okuyucu zincirin nereye gittiğini bilemez ve onu orada bitirir.`) + extra);
+    const v = r.u32(o);
+    const head = t(`FAT entry ${s} at ${hx(o)} holds `, `${hx(o)} konumundaki ${s}. FAT kaydı `);
+    B.step(o, 4, head + (i + 1 < chain.length ? t(`${v}: the chain goes on in sector ${v}, ${sec(v)}.`, `${v} tutar: zincir sektör ${v} ile sürer, ${sec(v)}.`)
+      : v === EOC ? t('FFFFFFFE: the chain ends here.', 'FFFFFFFE tutar: zincir burada biter.')
+      : chain.includes(v) ? t(`${v}, a sector already in the chain: it loops, so a reader stops after ${chain.length} sectors.`, `${v} tutar; bu sektör zincirde zaten var: zincir döngüye girer, okuyucu ${chain.length} sektörden sonra durur.`)
+      : v < 0xfffffffa && !valid(v) ? t(`${v}, but that sector at ${hx(at_(v))} is not all in the file, which ends at ${hx(len)}.`, `${v} tutar, ama ${hx(at_(v))} konumundaki o sektör ${hx(len)} konumunda biten dosyaya sığmıyor.`)
+      : v < 0xfffffffa ? t(`${v}; this walk stops after ${chain.length} sectors.`, `${v} tutar; bu okuma ${chain.length} sektörden sonra durur.`)
+      : t(`${hx(v)}, which is not a next sector: the chain is broken here.`, `${hx(v)} tutar; bu bir sonraki sektör değil, zincir burada kopuk.`)) + extra);
+  };
+
+  const ds = r.u32(48);
+  if (!F.dirSectors.length) return B.step(48, 4, ds >= 0xfffffffa
+    ? t(`The first directory sector is ${hx(ds)}, not a sector number: there is no directory, so no stream can be found.`, `İlk dizin sektörü ${hx(ds)}; bu bir sektör numarası değil: dizin yok, hiçbir akış bulunamaz.`)
+    : t(`The directory starts at sector ${ds}: ${sec(ds)}, but that sector is not all in the file, which ends at ${hx(len)}. There is no directory to read.`, `Dizin sektör ${ds} ile başlar: ${sec(ds)}; ama o sektör ${hx(len)} konumunda biten dosyaya sığmıyor. Okunacak dizin yok.`));
+  B.step(48, 4, t(`The directory starts at sector ${ds}: ${sec(ds)}. Its 128-byte entries name every storage and stream.`, `Dizin sektör ${ds} ile başlar: ${sec(ds)}. 128 byte’lık kayıtları her depolamayı ve akışı adlandırır.`));
+  const dn = F.dirSectors.length;
+  const sum = t(` The directory is ${dn} sector${dn === 1 ? '' : 's'}: ${F.dirs.length} entries of 128 bytes.`, ` Dizin ${dn} sektör: 128 byte’lık ${F.dirs.length} kayıt.`);
+  link(F.dirSectors, 0, dn === 1 ? sum : '');
+  if (dn > 1) link(F.dirSectors, dn - 1, dn > 2 ? t(` After ${dn - 2} more link${dn === 3 ? '' : 's'}, this is the last sector.`, ` ${dn - 2} bağlantı daha izlendikten sonra bu son sektör.`) + sum : sum);
+
+  const root = F.dirs[0]!;
+  if (root.type !== 5) return B.step(root.o, 128, t(`Entry 0 at ${hx(root.o)} should be the root entry, type 5, but its type is ${root.type}: there is no root, so no stream can be found.`, `${hx(root.o)} konumundaki 0. kayıt tür 5 olan kök kayıt olmalı, ama türü ${root.type}: kök yok, hiçbir akış bulunamaz.`));
+  const hasChild = root.child < F.dirs.length;
+  B.step(root.o, 128, t(`Read entry 0 at ${hx(root.o)}, the root entry “${root.name}”, type 5. `, `${hx(root.o)} konumundaki 0. kaydı oku: “${root.name}” kök kaydı, tür 5. `)
+    + (root.size ? t(`Its own stream, ${size(t, root.size)} from sector ${root.start < 0xfffffffa ? root.start : hx(root.start)}, is the mini stream that holds the small streams. `, `Kendi akışı (sektör ${root.start < 0xfffffffa ? root.start : hx(root.start)} ile başlayan ${size(t, root.size)}) küçük akışları tutan mini akıştır. `) : t('Its own stream, the mini stream for small streams, has size 0. ', 'Küçük akışları tutacak mini akış olan kendi akışının boyutu 0. '))
+    + (hasChild ? t(`Its child is entry ${root.child}.`, `Çocuğu ${root.child}. kayıt.`) : root.child === FREE ? t('It has no child, so the package lists no streams.', 'Çocuğu yok; paket hiçbir akış listelemiyor.') : root.child < 0xfffffffa ? t(`Its child is entry ${root.child}, but the directory read here holds only ${F.dirs.length} entries: the streams cannot be found.`, `Çocuğu ${root.child}. kayıt, ama burada okunan dizinde yalnızca ${F.dirs.length} kayıt var: akışlar bulunamaz.`)
+      : t(`Its child, ${hx(root.child)}, is not an entry number, so the package lists no streams.`, `Çocuğu ${hx(root.child)}; bu bir kayıt numarası değil, paket hiçbir akış listelemiyor.`)));
+  if (!hasChild) return;
+  const c = F.dirs[root.child]!;
+  const all = [...F.paths.keys()].map((i) => F.dirs[i]!);
+  const streams = all.filter((d) => d.type === 2);
+  const storages = all.filter((d) => d.type === 1).length;
+  const names = streams.slice(0, 6).map((d) => `“${name(d)}”`).join(', ') + (streams.length > 6 ? ' …' : '');
+  B.step(c.o, 128, t(`Entry ${c.i} at ${hx(c.o)}, “${name(c)}”, is the top of the root’s red-black tree: left and right lead to its siblings, ordered by name length, then by upper-case name. Walking it, and any storage under it, finds ${streams.length} stream${streams.length === 1 ? '' : 's'} and ${storages} storage${storages === 1 ? '' : 's'}${names ? `: ${names}` : ''}.`, `${hx(c.o)} konumundaki ${c.i}. kayıt (“${name(c)}”) kökün kırmızı-siyah ağacının tepesi: sol ve sağ bağlantılar kardeşlerine gider; sıra önce ad uzunluğuna, sonra büyük harfli ada göre. Ağaç ve altındaki depolamalar gezilince ${streams.length} akış ve ${storages} depolama bulunur${names ? `: ${names}` : ''}.`));
+
+  const big = streams.find((d) => d.size >= F.cutoff);
+  const target = pool ?? streams.find((d) => d.size > 0);
+  let said = false;
+  if (target) follow(target);
+  if (big && big !== target) follow(big);
+
+  function follow(d: Dir) {
+    const n = name(d);
+    const open = d === pool
+      ? t(`Find “${n}” in the tree: entry ${d.i}. Tables store their strings as indexes into this pool, so a reader needs it before any table.`, `Ağaçta “${n}” akışını bul: ${d.i}. kayıt. Tablolar dizelerini bu havuzdaki dizinler olarak saklar; okuyucu her tablodan önce ona gerek duyar.`)
+      : t(`Follow entry ${d.i}, “${n}”.`, `${d.i}. kaydı (“${n}”) izle.`);
+    const small = d.size < F.cutoff;
+    const cut = t(`${F.cutoff.toLocaleString('en')}-byte cutoff`, `${F.cutoff.toLocaleString('tr')} byte’lık sınır`);
+    const odd = F.cutoff === 4096 || said ? '' : t(' The format requires a cutoff of 4,096.', ' Biçim 4.096 byte’lık bir sınır ister.');
+    said = true;
+    B.step(d.o + 116, 12, open + (!d.size ? t(' Its size is 0: there is nothing to read.', ' Boyutu 0: okunacak bir şey yok.')
+      : small ? t(` Start ${d.start}, size ${size(t, d.size)}: under the ${cut} at 0x38, so it lives in the mini stream, from mini sector ${d.start}.`, ` Başlangıç ${d.start}, boyut ${size(t, d.size)}: 0x38 konumundaki ${cut}ın altında, bu yüzden mini akışta durur; ilk mini sektörü ${d.start}.`) + odd
+      : t(` Start ${d.start}, size ${size(t, d.size)}: at least the ${cut} at 0x38, so it lives in regular sectors chained by the FAT, from sector ${d.start}.`, ` Başlangıç ${d.start}, boyut ${size(t, d.size)}: 0x38 konumundaki ${cut}dan küçük değil, bu yüzden FAT ile zincirlenen normal sektörlerde durur; ilk sektörü ${d.start}.`) + odd));
+    if (!d.size) return;
+    if (small) return mini(d);
+    const chain = F.chain(d.start);
+    if (!chain.length) return B.step(d.o + 116, 4, t(`Sector ${d.start} is not all in the file, which ends at ${hx(len)}: the stream’s bytes are missing.`, `Sektör ${d.start}, ${hx(len)} konumunda biten dosyaya sığmıyor: akışın byte’ları eksik.`));
+    const need = Math.ceil(d.size / ss);
+    if (chain.length > 1 || need === 1) link(chain, 0);
+    B.step(at_(chain[0]!), Math.min(ss, d.size), t(`Sector ${chain[0]} at ${sec(chain[0]!)} holds the first ${size(t, Math.min(ss, d.size))} of the stream.`, `${sec(chain[0]!)} konumundaki sektör ${chain[0]}, akışın ilk ${size(t, Math.min(ss, d.size))}’ını tutar.`));
+    if (need < 2) return;
+    if (chain.length < need) return link(chain, chain.length - 1, t(` The stream needs ${need} sectors of ${ss}, but its chain gives only ${chain.length}.`, ` Akış ${ss} byte’lık ${need} sektör gerektirir, ama zinciri yalnızca ${chain.length} tane veriyor.`));
+    const last = chain[need - 1]!;
+    const rest = d.size - (need - 1) * ss;
+    B.step(at_(last), rest, t(`The stream takes ${need} sectors; the last, sector ${last} at ${sec(last)}, holds the final ${d.size} − ${need - 1} × ${ss} = ${size(t, rest)}.`, `Akış ${need} sektör kaplar; sonuncusu, ${sec(last)} konumundaki sektör ${last}, son ${d.size} − ${need - 1} × ${ss} = ${size(t, rest)}’ı tutar.`));
+  }
+
+  function mini(d: Dir) {
+    const mss = F.mss;
+    if (ms > shift) return B.step(32, 2, t(`Mini sectors of 1 << ${ms} bytes do not fit in a ${ss}-byte sector, so the mini stream cannot be read.`, `1 << ${ms} byte’lık mini sektörler ${ss} byte’lık bir sektöre sığmaz; mini akış okunamaz.`));
+    const m = d.start;
+    const need = Math.ceil(d.size / mss);
+    const mf = F.miniFatSectors;
+    const mo = mf[Math.floor((m * 4) / ss)];
+    if (mo === undefined) B.step(60, 8, t(`The first mini FAT sector is ${hx(r.u32(60))}, but the mini FAT in the file has no entry ${m}: the mini sector chain cannot be followed.`, `İlk mini FAT sektörü ${hx(r.u32(60))}, ama dosyadaki mini FAT’ta ${m}. kayıt yok: mini sektör zinciri izlenemez.`));
+    else {
+      const o = at_(mo) + ((m * 4) % ss);
+      const v = r.u32(o);
+      B.step(o, 4, t(`The mini FAT starts at sector ${mf[0]}, ${sec(mf[0]!)}. Its entry ${m} at ${hx(o)} holds `, `Mini FAT sektör ${mf[0]} ile başlar, ${sec(mf[0]!)}. ${hx(o)} konumundaki ${m}. kayıt `)
+        + (v === EOC ? (need === 1 ? t('FFFFFFFE: one mini sector holds the whole stream.', 'FFFFFFFE tutar: akışın tamamı tek mini sektörde.') : t(`FFFFFFFE, but the stream needs ${need} mini sectors of ${mss}: its chain is cut short.`, `FFFFFFFE tutar, ama akış ${mss} byte’lık ${need} mini sektör gerektirir: zinciri erken bitiyor.`))
+        : v < 0xfffffffa && need === 1 ? t(`${v}, but one mini sector already holds the whole stream, so a reader stops here.`, `${v} tutar, ama akışın tamamı zaten tek mini sektörde; okuyucu burada durur.`)
+        : v < 0xfffffffa ? t(`${v}: the stream goes on in mini sector ${v}, and needs ${need} of ${mss} bytes in all.`, `${v} tutar: akış mini sektör ${v} ile sürer; toplam ${mss} byte’lık ${need} mini sektör gerektirir.`)
+        : t(`${hx(v)}, which is not a next mini sector: the chain is broken.`, `${hx(v)} tutar; bu bir sonraki mini sektör değil, zincir kopuk.`)));
+    }
+    const cont = F.container;
+    if (!cont.length) return B.step(root.o + 116, 4, root.start >= 0xfffffffa ? t(`The root’s stream starts at ${hx(root.start)}, not a sector: there is no mini stream, so small streams cannot be read.`, `Kökün akışı ${hx(root.start)} ile başlar; bu bir sektör değil: mini akış yok, küçük akışlar okunamaz.`) : t(`The root’s stream starts at sector ${root.start}, which is not all in the file: there is no mini stream, so small streams cannot be read.`, `Kökün akışı sektör ${root.start} ile başlar, ama o sektör dosyaya sığmıyor: mini akış yok, küçük akışlar okunamaz.`));
+    B.step(at_(cont[0]!), ss, t(`The mini stream is the root’s stream: sector ${cont[0]} at ${sec(cont[0]!)}, ${cont.length} sector${cont.length === 1 ? '' : 's'} in its FAT chain, cut into ${mss}-byte mini sectors.`, `Mini akış kökün akışıdır: ${sec(cont[0]!)} konumundaki sektör ${cont[0]}; FAT zincirinde ${cont.length} sektör, ${mss} byte’lık mini sektörlere bölünür.`));
+    const pos = m * mss;
+    const k = Math.floor(pos / ss);
+    const s = cont[k];
+    if (s === undefined) return B.step(root.o + 120, 8, t(`Mini sector ${m} is ${m} × ${mss} = ${pos} bytes into the mini stream, past the ${cont.length * ss} bytes its chain holds: the stream’s bytes are missing.`, `Mini sektör ${m}, mini akışın başından ${m} × ${mss} = ${pos} byte ötede; zincirin tuttuğu ${cont.length * ss} byte’ın dışında: akışın byte’ları eksik.`));
+    const o = at_(s) + (pos % ss);
+    const n = Math.min(mss, d.size);
+    B.step(o, n, t(`Mini sector ${m} is ${m} × ${mss} = ${pos} bytes into the mini stream: in ${k ? `sector ${s}, number ${k + 1} in its chain` : `its first sector, ${s}`}, at ${hx(at_(s))} + ${hx(pos % ss)} = ${hx(o)}. Read ${size(t, n)}${need > 1 ? ` of ${size(t, d.size)}` : ''}.`, `Mini sektör ${m}, mini akışın başından ${m} × ${mss} = ${pos} byte ötede: ${k ? `zincirinin ${k + 1}. sektörü olan sektör ${s}` : `ilk sektörü olan sektör ${s}`} içinde, ${hx(at_(s))} + ${hx(pos % ss)} = ${hx(o)} konumunda. ${need > 1 ? `${size(t, d.size)} içinden ` : ''}${size(t, n)} oku.`)
+      + (d === pool && nStrings > 0 ? t(` The pool starts with a code page, then a length and reference count for each of its ${nStrings} strings.`, ` Havuz bir kod sayfasıyla başlar, ardından ${nStrings} dizesinin her biri için uzunluk ve başvuru sayısı gelir.`) : ''));
   }
 }
 

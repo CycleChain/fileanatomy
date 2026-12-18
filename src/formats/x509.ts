@@ -2,7 +2,9 @@
 // with certificate fields named, OIDs resolved, and the key, signature and encryption algorithms
 // summed up. PEM text is decoded and every DER field is mapped back to the base64 characters that
 // carry it, so the byte map still points into the file as it is on disk.
+import { hx } from '../core/bytes';
 import type { T } from '../core/i18n';
+import { size } from '../core/model';
 import type { Builder, Kind } from '../core/model';
 
 /** Object identifiers worth a name: algorithms, curves, name attributes, extensions. */
@@ -530,9 +532,10 @@ export function x509(b: Uint8Array, B: Builder) {
   // a DER certificate may carry "-----BEGIN " in a name; matched PEM never starts with 0x30
   if (b[0] === 0x30 || !/-----BEGIN /.test(head)) {
     // binary DER: one element, mapped one to one
-    const root = node(b, 0, b.length);
     const isCert = x509Match(b);
     const id: Place = (a, z) => [a, z];
+    tourDer(b, B, id, true, isCert ? 'cert' : 'other');
+    const root = node(b, 0, b.length);
     const s = summary(walkDer(b, dry(t), id, root, isCert, true), isCert ? 'CERTIFICATE' : '', t);
     B.group(isCert ? t('Certificate', 'Sertifika') : 'DER');
     B.add(root.o, root.vs - root.o, 'len', isCert ? t('Certificate · DER', 'Sertifika · DER') : 'DER', s || `SEQUENCE · ${root.ve - root.vs} byte`, t('Binary DER encoding; the value sums up the key and signature algorithms found inside.', 'İkili DER kodlaması; değer, içinde bulunan anahtar ve imza algoritmalarını özetler.'));
@@ -540,6 +543,7 @@ export function x509(b: Uint8Array, B: Builder) {
     if (root.ve < b.length) {
       B.group(t('Trailing data', 'Artık veri'));
       B.add(root.ve, b.length - root.ve, 'dat', t('Trailing data', 'Artık veri'), b.length - root.ve + ' byte');
+      B.step(root.ve, b.length - root.ve, t(`The DER element ends at ${hx(root.ve)}: the ${size(t, b.length - root.ve)} after it are not part of it.`, `DER öğesi ${hx(root.ve)} konumunda bitiyor: ardından gelen ${size(t, b.length - root.ve)} ona ait değil.`));
       B.trailing();
     }
     return;
@@ -549,6 +553,8 @@ export function x509(b: Uint8Array, B: Builder) {
   // BEGIN lines found by regex, their END by indexOf: a backreferencing regex went quadratic on BEGINs without END
   const begin = /-----BEGIN ([A-Z0-9 ]+)-----[ \t]*\r?\n/g;
   const noEnd = new Set<string>();
+  const later: { start: number; end: number; label: string; der: Uint8Array; isCert: boolean; cut: boolean; legacy: string }[] = [];
+  let first: Uint8Array | null = null;
   let m: RegExpExecArray | null;
   let n = 0;
   while ((m = begin.exec(str)) && n < 64) {
@@ -629,12 +635,60 @@ export function x509(b: Uint8Array, B: Builder) {
     else {
       B.add(b64Start, endLine - b64Start, 'dat', legacy ? t('Encrypted key (base64)', 'Şifreli anahtar (base64)') : t('Base64 body', 'Base64 gövde'), `${der.length} byte` + (why ? ' · ' + why : ''), legacy ? t('Ciphertext: the DER key encrypted with the cipher named in DEK-Info.', 'Şifreli metin: DEK-Info’da adı geçen şifreyle şifrelenmiş DER anahtar.') : '');
     }
+    if (n > 1) later.push({ start, end: blockEnd, label, der, isCert, cut, legacy });
+    else {
+      if (isCert) first = der;
+      const kind: TourKind = isCert ? 'cert' : /CERTIFICATE REQUEST$/.test(label) ? 'csr' : label === 'PRIVATE KEY' ? 'p8' : 'other';
+      const [en, tr] = ({ cert: ['one DER certificate', 'tek bir DER sertifika'], csr: ['a PKCS#10 certificate request', 'bir PKCS#10 sertifika isteği'], p8: ['a PKCS#8 private key', 'bir PKCS#8 özel anahtar'], other: ['DER data', 'DER verisi'] } as const)[kind];
+      B.step(start, beginEnd - start, t(`Find the armour line “-----BEGIN ${label}-----” at ${hx(start)}: the label says the base64 up to the END line with the same label holds ${en}.`, `${hx(start)} konumundaki “-----BEGIN ${label}-----” zırh satırını bul: etiket, aynı etiketli END satırına kadar olan base64’ün ${tr} taşıdığını söyler.`));
+      if (hdr) B.step(bodyStart, hdr[0].length, !legacy ? t('Skip the header lines before the blank line: there is no DEK-Info, so the body is plain base64 DER.', 'Boş satırdan önceki başlık satırlarını geç: DEK-Info yok, yani gövde düz base64 DER.') : t(`Read the header lines before the blank line: Proc-Type and DEK-Info say the body is encrypted with ${legacy || 'a cipher not named'}. Without the password the DER inside cannot be read.`, `Boş satırdan önceki başlık satırlarını oku: Proc-Type ve DEK-Info, gövdenin ${legacy || 'adı verilmemiş bir şifreyle'}${legacy ? ' ile' : ''} şifrelendiğini söyler. Parola olmadan içerideki DER okunamaz.`));
+      B.step(b64Start, endLine - b64Start, t(`Decode the base64 body from ${hx(b64Start)} to ${hx(endLine)}: ${pos.length} characters, skipping line breaks and anything outside the base64 alphabet, give ${size(t, der.length)}, 3 bytes for every 4 characters.`, `${hx(b64Start)} ile ${hx(endLine)} arasındaki base64 gövdeyi çöz: satır sonları ve base64 alfabesi dışındaki her şey atlanınca kalan ${pos.length} karakter ${size(t, der.length)} verir; her 4 karakter 3 byte taşır.`) + (legacy ? '' : t(' Each DER step below selects the characters that carry its bytes.', ' Aşağıdaki her DER adımı, byte’larını taşıyan karakterleri seçer.')));
+      if (!legacy) tourDer(der, B, place, false, kind);
+      B.step(Math.min(endLine, b.length - 1), blockEnd - endLine, !cut
+        ? t(`Find the END line “-----END ${label}-----” at ${hx(endLine)}: the same label as the BEGIN line, so the block is complete.`, `${hx(endLine)} konumundaki “-----END ${label}-----” satırını bul: BEGIN satırıyla aynı etiket, yani blok tamam.`)
+        : next >= 0
+          ? t(`No END line for ${label} comes before the next BEGIN line at ${hx(next)}: the block is cut. RFC 7468 requires an END line with the same label.`, `${hx(next)} konumundaki sonraki BEGIN satırından önce ${label} için END satırı yok: blok yarıda kesilmiş. RFC 7468 aynı etiketli bir END satırı ister.`)
+          : t(`The file ends at ${hx(b.length)} with no END line for ${label}: the block is cut. RFC 7468 requires an END line with the same label.`, `Dosya ${hx(b.length)} konumunda, ${label} için END satırı olmadan bitiyor: blok yarıda kesilmiş. RFC 7468 aynı etiketli bir END satırı ister.`));
+    }
     B.group(grp);
     B.add(endLine, blockEnd - endLine, 'sig', t('PEM end', 'PEM sonu'), cut ? t(`${label} · END line missing`, `${label} · END satırı yok`) : label);
     if (cut && next < 0) B.short(b.length);
   }
+  // later blocks in one step each: a chain reader checks that each subject is the issuer of the block before
+  let prev = first ? certNames(first) : null;
+  let prevDer = first;
+  for (const [i, x] of later.slice(0, 6).entries()) {
+    const nm = x.isCert ? certNames(x.der) : null;
+    let say = x.legacy
+      ? t(`PEM block ${i + 2} at ${hx(x.start)}: ${x.label}, encrypted with ${x.legacy}; without the password its DER cannot be read.`, `${hx(x.start)} konumunda ${i + 2}. PEM bloğu: ${x.label}, ${x.legacy} ile şifrelenmiş; parola olmadan DER’i okunamaz.`)
+      : t(`PEM block ${i + 2} at ${hx(x.start)}: ${x.label}, ${size(t, x.der.length)} of DER, read the same way.`, `${hx(x.start)} konumunda ${i + 2}. PEM bloğu: ${x.label}, ${size(t, x.der.length)} DER; aynı biçimde okunur.`);
+    if (nm) {
+      const ns = (n: Node) => {
+        try {
+          return nameOf(x.der, n).s;
+        } catch {
+          return t('unreadable', 'okunamıyor');
+        }
+      };
+      say += t(` Subject ${ns(nm.sub)}; issuer ${ns(nm.iss)}.`, ` Konu ${ns(nm.sub)}; düzenleyen ${ns(nm.iss)}.`);
+      if (prev && prevDer) say += same(x.der, nm.sub, prevDer, prev.iss)
+        ? t(` Its subject is byte for byte the issuer of block ${i + 1}, so a chain reader checks block ${i + 1}’s signature with its public key; this page does not.`, ` Konusu, ${i + 1}. bloğun düzenleyeniyle byte byte aynı; yani zincir okuyucu ${i + 1}. bloğun imzasını bunun açık anahtarıyla doğrular; bu sayfa doğrulamaz.`)
+        : t(` Its subject is not the issuer of block ${i + 1}.`, ` Konusu, ${i + 1}. bloğun düzenleyeni değil.`);
+      if (same(x.der, nm.sub, x.der, nm.iss)) say += t(' Subject and issuer are identical: it is self-issued.', ' Konu ve düzenleyen aynı: kendi kendine düzenlenmiş.');
+    }
+    if (x.isCert && !nm) say += t(' Its DER does not decode as far as the subject, so a reader rejects it.', ' DER’i konuya kadar çözülemiyor; okuyucu reddeder.');
+    if (x.cut) say += t(' It has no END line: the block is cut.', ' END satırı yok: blok yarıda kesilmiş.');
+    B.step(x.start, x.end - x.start, say);
+    prev = nm;
+    prevDer = x.der;
+  }
+  if (later.length > 6) {
+    const rest = later.slice(6);
+    B.step(rest[0]!.start, rest.at(-1)!.end - rest[0]!.start, t(`${rest.length} more PEM block${rest.length > 1 ? 's follow' : ' follows'} up to ${hx(rest.at(-1)!.end)}, each read the same way.`, `${hx(rest.at(-1)!.end)} konumuna kadar ${rest.length} PEM bloğu daha gelir; her biri aynı biçimde okunur.`));
+  }
   if (!n) {
     const p = str.indexOf('-----BEGIN ');
+    B.step(p, b.length - p, t(`Look for a BEGIN line at ${hx(p)}: “-----BEGIN ” is there, but no complete “-----BEGIN LABEL-----” line with a line break, so a reader finds no block.`, `${hx(p)} konumunda bir BEGIN satırı ara: “-----BEGIN ” var, ama satır sonuyla biten eksiksiz bir “-----BEGIN ETİKET-----” satırı yok; okuyucu blok bulamaz.`));
     B.add(p, b.length - p, 'sig', t('PEM begin (incomplete)', 'PEM başlangıcı (eksik)'), str.slice(p, p + 64).trim());
   }
 }
@@ -644,3 +698,304 @@ const dry = (t: T): Builder => ({ t, group() {}, add: (o, n) => o + n, bad() {},
 
 /** Maps the DER certificate at [o, end) of `d` to fields at the same offsets, e.g. one inside a PKCS#7 blob of a larger file. */
 export const x509CertAt = (d: Uint8Array, B: Builder, o: number, end: number) => walkDer(d, B, (a, z) => [a, z], node(d, o, end), true);
+
+const WHY: Record<string, string> = {
+  'truncated ASN.1 header': 'ASN.1 başlığı yarıda kesilmiş',
+  'bad ASN.1 tag': 'ASN.1 etiketi bozuk',
+  'truncated ASN.1 length': 'ASN.1 uzunluğu yarıda kesilmiş',
+  'indefinite length is not DER': 'belirsiz uzunluk DER’de yasak',
+  'bad ASN.1 length': 'ASN.1 uzunluğu bozuk',
+  'ASN.1 value runs past its parent': 'ASN.1 değeri üst öğesinin sonunu aşıyor',
+};
+
+type TourKind = 'cert' | 'csr' | 'p8' | 'other';
+
+/** A certificate's issuer and subject Name elements, or null when the DER does not get that far. */
+function certNames(d: Uint8Array) {
+  try {
+    const plain = children(d, children(d, node(d, 0, d.length))[0]!).filter((x) => x.cls === 0);
+    return plain[4] ? { iss: plain[2]!, sub: plain[4] } : null;
+  } catch {
+    return null;
+  }
+}
+const same = (d: Uint8Array, a: Node, e: Uint8Array, b: Node) => a.ve - a.o === b.ve - b.o && d.subarray(a.o, a.ve).every((x, i) => x === e[b.o + i]);
+
+/** “C = TR, O = File Anatomy, CN = fileanatomy.com”, at most 8 RDNs. */
+function nameOf(d: Uint8Array, n: Node) {
+  const rdns = children(d, n);
+  const s = rdns.slice(0, 8).map((rdn) =>
+    children(d, rdn).map((atv) => {
+      const [o, v] = children(d, atv);
+      const id = o?.tag === 6 ? oidOf(d, o) : '';
+      return `${OID[id] ?? id} = ${v ? text(d, v) : ''}`;
+    }).join(' + '),
+  ).join(', ');
+  return { count: rdns.length, s: s + (rdns.length > 8 ? ', …' : '') };
+}
+
+/** Records how a DER reader walks one object: a certificate, a PKCS#10 request, a PKCS#8 key, or any other DER element by its top-level parts. */
+function tourDer(d: Uint8Array, B: Builder, at: Place, raw: boolean, kind: TourKind) {
+  const { t } = B;
+  const lim = d.length;
+  const st = (a: number, z: number, say: string) => {
+    const [o, e] = at(a, Math.min(Math.max(a + 1, z), lim));
+    if (e > o) B.step(o, e - o, say);
+  };
+  const where = (x: number) => (raw ? t(`at ${hx(x)}`, `${hx(x)} konumunda`) : t(`at DER offset ${hx(x)}`, `DER’de ${hx(x)} konumunda`));
+  const what = { cert: t('certificate', 'sertifika'), csr: t('request', 'istek'), p8: t('key', 'anahtar'), other: t('element', 'öğe') }[kind];
+  const algo = (n: Node) => {
+    const c = children(d, n);
+    const id = c[0]?.tag === 6 ? oidOf(d, c[0]) : '';
+    const p = c[1]?.tag === 6 ? oidOf(d, c[1]) : '';
+    return { id, word: OID[id] ?? id, s: (OID[id] ? `${OID[id]} (${id})` : id || t('no OID', 'OID yok')) + (p ? t(', with parameter ', ', parametresi ') + (OID[p] ?? p) : '') };
+  };
+  /** One element of DER that is not a certificate, request or PKCS#8 key, by its tag. */
+  const part = (x: Node) => {
+    const tag = x.cls === 0 ? (UNIVERSAL[x.tag] ?? `tag ${x.tag}`) : `[${x.tag}]`;
+    let s = '';
+    if (x.cls === 0 && x.tag === 16) {
+      const c0 = children(d, x)[0];
+      if (c0?.tag === 6) s = t(`, an algorithm: ${algo(x).s}`, `, bir algoritma: ${algo(x).s}`);
+    } else if (x.cls === 0 && x.tag === 6) s = `: ${OID[oidOf(d, x)] ?? oidOf(d, x)}`;
+    else if (x.cls === 0 && x.tag === 2 && x.ve - x.vs === 1) s = `: ${d[x.vs]}`;
+    st(x.o, x.ve, t(`Read the ${tag} ${where(x.o)}, ${size(t, x.ve - x.vs)}${s}.`, `${where(x.o)} ${tag} öğesini oku, ${size(t, x.ve - x.vs)}${s}.`));
+  };
+
+  // the outer header, read leniently so a cut file still says how far it claims to go
+  if (lim < 2) return st(0, lim, t(`The DER is only ${size(t, lim)} long: no room for a tag and a length.`, `DER yalnızca ${size(t, lim)}: bir etiket ve uzunluğa yer yok.`));
+  // other PEM labels may hold a bare element, such as the OID of EC PARAMETERS
+  if (d[0] !== 0x30 && kind === 'other') {
+    try {
+      return part(node(d, 0, lim));
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      return st(0, lim, t(`Read the first DER element: ${why}, so a DER reader stops here.`, `İlk DER öğesini oku: ${WHY[why] ?? why}; DER okuyucu burada durur.`));
+    }
+  }
+  if (d[0] !== 0x30) return st(0, 1, t(`Read the first DER byte, ${hx(d[0]!)}: not 0x30 (SEQUENCE), so a reader rejects the file as no ${what}.`, `İlk DER byte’ını oku: ${hx(d[0]!)}; 0x30 (SEQUENCE) değil, bu yüzden okuyucu dosyayı reddeder.`));
+  const L = d[1]!;
+  const k = L & 0x7f;
+  if (L === 0x80 || (L > 0x80 && (k > 4 || 2 + k > lim)))
+    return st(0, Math.min(lim, 2 + k), t(`Read 0x30 (SEQUENCE), then the length byte ${hx(L)}: ${L === 0x80 ? 'indefinite length, which DER forbids' : k > 4 ? `${k} length bytes, more than any file needs` : 'its length bytes are cut'}, so a reader stops here.`, `0x30’ı (SEQUENCE), ardından uzunluk byte’ını oku: ${hx(L)}; ${L === 0x80 ? 'belirsiz uzunluk, DER bunu yasaklar' : k > 4 ? `${k} uzunluk byte’ı, hiçbir dosyanın gerekmediği kadar çok` : 'uzunluk byte’ları yarıda kesilmiş'}; okuyucu burada durur.`));
+  let len = L;
+  if (L > 0x80) {
+    len = 0;
+    for (let i = 0; i < k; i++) len = len * 256 + d[2 + i]!;
+  }
+  const vs = L > 0x80 ? 2 + k : 2;
+  const lenBytes = Array.from(d.subarray(2, vs), (x) => x.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+  const form = L < 0x80
+    ? t(`the length byte ${hx(L)} is below 0x80, a short-form length of ${len}`, `uzunluk byte’ı ${hx(L)} 0x80’in altında: kısa biçim, ${len}`)
+    : t(`the length byte ${hx(L)} is long form: its low 7 bits say ${k} length byte${k > 1 ? 's follow' : ' follows'}, ${lenBytes} = ${len}`, `uzunluk byte’ı ${hx(L)} uzun biçim: alt 7 biti ardından ${k} uzunluk byte’ı geldiğini söyler, ${lenBytes} = ${len}`)
+      + (len < 0x80 || d[2] === 0 ? t(', longer than needed, which DER forbids (X.690 10.1)', '; gerekenden uzun, DER bunu yasaklar (X.690 10.1)') : '');
+  const ve = vs + len;
+  if (ve > lim)
+    return st(0, vs, t(`Read the first DER byte, 0x30, a SEQUENCE; ${form}. The ${what} would run to ${hx(ve - 1)}, but the DER has only ${size(t, lim)}: it is cut, and a reader rejects it before reading on.`, `İlk DER byte’ını oku: 0x30, bir SEQUENCE; ${form}. Değer ${hx(ve - 1)} konumuna kadar sürmeliydi, ama DER yalnızca ${size(t, lim)}: yarıda kesilmiş, okuyucu daha ileri okumadan reddeder.`));
+  st(0, vs, t(`Read the first DER byte, 0x30, a SEQUENCE; ${form}. ${len ? `Its value fills ${hx(vs)} to ${hx(ve - 1)}.` : 'Its value is empty.'}`, `İlk DER byte’ını oku: 0x30, bir SEQUENCE; ${form}. ${len ? `Değeri ${hx(vs)}–${hx(ve - 1)} arasını doldurur.` : 'Değeri boş.'}`));
+  const root: Node = { o: 0, vs, ve, cls: 0, cons: true, tag: 16 };
+
+  let cur = root;
+  let curName = t('the outer SEQUENCE', 'dış SEQUENCE');
+  const enter = (n: Node, en: string, tr: string) => ((cur = n), (curName = t(en, tr)));
+  const name = (n: Node, en: string, tr: string, also = '') => {
+    enter(n, `the ${en} Name`, `${tr} adı`);
+    const { count, s } = nameOf(d, n);
+    st(n.o, n.ve, (count
+      ? t(`Read the ${en} Name ${where(n.o)}: ${count} RDN set${count > 1 ? 's' : ''} of attribute OIDs and values: ${s}.`, `${where(n.o)} ${tr} adını (Name) oku: öznitelik OID’leri ve değerlerinden oluşan ${count} RDN kümesi: ${s}.`)
+      : t(`Read the ${en} Name ${where(n.o)}: it is empty, with no RDN sets.`, `${where(n.o)} ${tr} adını (Name) oku: boş, hiç RDN kümesi yok.`)) + also);
+  };
+  const spki = (n: Node) => {
+    enter(n, 'SubjectPublicKeyInfo', 'SubjectPublicKeyInfo');
+    const [ka, key] = children(d, n);
+    const a = ka?.cons ? algo(ka) : null;
+    st(n.o, ka ? ka.ve : n.ve, a ? t(`Enter SubjectPublicKeyInfo ${where(n.o)} and read its algorithm: ${a.s}.`, `${where(n.o)} SubjectPublicKeyInfo’ya gir ve algoritmasını oku: ${a.s}.`) : t(`Enter SubjectPublicKeyInfo ${where(n.o)}: it has no algorithm SEQUENCE, so a reader cannot tell the key type.`, `${where(n.o)} SubjectPublicKeyInfo’ya gir: algoritma SEQUENCE’i yok, okuyucu anahtar türünü bilemez.`));
+    if (!a || !key) return;
+    if (key.tag !== 3 || key.ve <= key.vs) return st(key.o, key.ve, t(`The key ${where(key.o)} should be a BIT STRING (0x03) and is not, so a reader rejects it.`, `${where(key.o)} anahtar bir BIT STRING (0x03) olmalı ama değil; okuyucu reddeder.`));
+    const body = key.ve - key.vs - 1;
+    let more = '';
+    if (a.word === 'rsaEncryption' || a.word === 'RSASSA-PSS') {
+      try {
+        const [m, e] = children(d, node(d, key.vs + 1, key.ve));
+        if (m?.tag === 2 && e?.tag === 2) more = t(` Inside, a SEQUENCE of the modulus, ${bits(d, m.vs, m.ve)} bits, and the public exponent ${integer(d, e)}.`, ` İçinde, modül (${bits(d, m.vs, m.ve)} bit) ve açık üs (${integer(d, e)}) taşıyan bir SEQUENCE var.`);
+      } catch {
+        more = t(' The RSA SEQUENCE of modulus and exponent inside does not parse.', ' İçerideki modül ve üs SEQUENCE’i çözülemiyor.');
+      }
+    } else if (a.word === 'ecPublicKey' && body > 0) {
+      const f = d[key.vs + 1]!;
+      more = f === 4
+        ? t(` The key’s first byte, 0x04, marks an uncompressed point: X and Y of ${(body - 1) >> 1} bytes each.`, ` Anahtarın ilk byte’ı, 0x04, sıkıştırılmamış bir noktayı belirtir: her biri ${(body - 1) >> 1} byte olan X ve Y.`)
+        : f === 2 || f === 3
+          ? t(` The key’s first byte, ${hx(f)}, marks a compressed point: X only, ${body - 1} bytes, and the parity of Y.`, ` Anahtarın ilk byte’ı, ${hx(f)}, sıkıştırılmış bir noktayı belirtir: yalnızca ${body - 1} byte’lık X ve Y’nin tek/çift bilgisi.`)
+          : t(` The key’s first byte, ${hx(f)}, is not 02, 03 or 04, the point forms SEC 1 defines for a public key.`, ` Anahtarın ilk byte’ı, ${hx(f)}, SEC 1’in açık anahtar için tanımladığı nokta biçimlerinden (02, 03, 04) biri değil.`);
+    } else if (/^(Ed|X)(25519|448)$/.test(a.word)) more = t(' They are the key itself, with no inner structure (RFC 8410).', ' Bunlar iç yapısı olmayan anahtarın kendisidir (RFC 8410).');
+    st(key.o, key.ve, t(`Read the public key BIT STRING ${where(key.o)}: its first byte, ${hx(d[key.vs]!)}, counts the unused bits of the last byte, then ${size(t, body)} of key follow.`, `${where(key.o)} açık anahtar BIT STRING’ini oku: ilk byte’ı (${hx(d[key.vs]!)}) son byte’ın kullanılmayan bit sayısıdır, ardından ${size(t, body)} anahtar gelir.`) + more);
+  };
+  const ver = (v: Node | undefined, names: string[]) => (v?.tag === 2 && v.ve - v.vs === 1 && names[d[v.vs]!] ? names[d[v.vs]!]! : '');
+  /** signatureAlgorithm and signatureValue after the signed part, whose DER bytes they cover. */
+  const after = (x: number) => Math.min(x, ve - 1);
+  const signature = (signed: Node, inner: Node | undefined, sa: Node | undefined, sv: Node | undefined, en: string, tr: string, key: [string, string]) => {
+    enter(root, 'the outer SEQUENCE', 'dış SEQUENCE');
+    if (sa && !sa.cons) return st(sa.o, sa.ve, t(`Read signatureAlgorithm ${where(sa.o)}: tag ${hx(d[sa.o]!)} is not a SEQUENCE, so a reader rejects the ${what}.`, `${where(sa.o)} signatureAlgorithm’i oku: ${hx(d[sa.o]!)} etiketi bir SEQUENCE değil; okuyucu reddeder.`));
+    if (!sa) return st(after(signed.ve), ve, t(`The ${what} ends at ${hx(ve)} with no signatureAlgorithm after ${en}, so a reader rejects it.`, `Öğe ${hx(ve)} konumunda, ${tr} sonrasında signatureAlgorithm olmadan bitiyor; okuyucu reddeder.`));
+    const a = algo(sa);
+    const eq = inner ? same(d, inner, d, sa) : true;
+    st(sa.o, sa.ve, t(`Read signatureAlgorithm ${where(sa.o)}: ${a.s}.`, `${where(sa.o)} signatureAlgorithm’i oku: ${a.s}.`) + (inner ? (eq
+      ? t(` Its DER bytes equal the copy inside ${en}, as RFC 5280 requires.`, ` DER byte’ları ${tr} içindeki kopyayla aynı; RFC 5280 bunu şart koşar.`)
+      : t(` Its DER bytes differ from the copy inside ${en}; RFC 5280 requires them to be equal, so the ${what} is invalid.`, ` DER byte’ları ${tr} içindeki kopyadan farklı; RFC 5280 aynı olmalarını şart koşar, bu yüzden geçersiz.`)) : ''));
+    if (sv && (d[sv.o] !== 3 || sv.ve <= sv.vs)) return st(sv.o, sv.ve, t(`Read signatureValue ${where(sv.o)}: ${d[sv.o] === 3 ? 'an empty BIT STRING' : `tag ${hx(d[sv.o]!)} is not a BIT STRING`}, so there is nothing to verify and a reader rejects the ${what}.`, `${where(sv.o)} signatureValue’yu oku: ${d[sv.o] === 3 ? 'boş bir BIT STRING' : `${hx(d[sv.o]!)} etiketi bir BIT STRING değil`}; doğrulanacak bir şey yok, okuyucu reddeder.`));
+    if (!sv) return st(after(sa.ve), ve, t(`No signatureValue BIT STRING follows ${where(sa.ve)}, so there is nothing to verify and a reader rejects the ${what}.`, `${where(sa.ve)} signatureValue BIT STRING’i yok; doğrulanacak bir şey yok, okuyucu reddeder.`));
+    let rs = '';
+    try {
+      const [r, s] = /ecdsa|^SM2|^DSA|dsa-/.test(a.word) ? children(d, node(d, sv.vs + 1, sv.ve)) : [];
+      if (r?.tag === 2 && s?.tag === 2) rs = t(` For ${a.word} they are a DER SEQUENCE of two INTEGERs, r (${size(t, r.ve - r.vs)}) and s (${size(t, s.ve - s.vs)}).`, ` ${a.word} için bunlar iki INTEGER’dan oluşan bir DER SEQUENCE’tir: r (${size(t, r.ve - r.vs)}) ve s (${size(t, s.ve - s.vs)}).`);
+    } catch {
+      // not an (r, s) SEQUENCE: plain signature bytes
+    }
+    st(sv.o, sv.ve, t(`Read signatureValue ${where(sv.o)}: a BIT STRING whose first byte, ${hx(d[sv.vs]!)}, counts unused bits, then ${size(t, sv.ve - sv.vs - 1)} of signature.`, `${where(sv.o)} signatureValue’yu oku: ilk byte’ı (${hx(d[sv.vs]!)}) kullanılmayan bit sayısı olan bir BIT STRING, ardından ${size(t, sv.ve - sv.vs - 1)} imza.`) + rs
+      + t(` A reader verifies it over the DER bytes of ${en}, ${hx(signed.o)} to ${hx(signed.ve - 1)}, with ${key[0]}; this page does not check it.`, ` Okuyucu imzayı ${tr} DER byte’ları (${hx(signed.o)}–${hx(signed.ve - 1)}) üzerinde, ${key[1]} doğrular; bu sayfa doğrulamaz.`));
+  };
+
+  try {
+    const top = children(d, root);
+    if (kind === 'cert') {
+      const [tbs, sa, sv] = top;
+      if (!tbs?.cons) return st(0, ve, t('The outer SEQUENCE holds no tbsCertificate SEQUENCE, so a reader rejects it.', 'Dış SEQUENCE bir tbsCertificate SEQUENCE’i taşımıyor; okuyucu reddeder.'));
+      enter(tbs, 'tbsCertificate', 'tbsCertificate');
+      const parts = children(d, tbs);
+      st(tbs.o, tbs.vs, t(`Enter tbsCertificate ${where(tbs.o)}: a SEQUENCE of ${size(t, tbs.ve - tbs.vs)}. The issuer’s signature covers exactly its DER bytes, ${hx(tbs.o)} to ${hx(tbs.ve - 1)}.`, `${where(tbs.o)} tbsCertificate’e gir: ${size(t, tbs.ve - tbs.vs)} tutan bir SEQUENCE. Düzenleyenin imzası tam olarak onun DER byte’larını (${hx(tbs.o)}–${hx(tbs.ve - 1)}) kapsar.`));
+      const v0 = parts[0]?.cls === 2 && parts[0].tag === 0 ? parts[0] : undefined;
+      const v = v0 && children(d, v0)[0];
+      const vn = ver(v, ['v1', 'v2', 'v3']);
+      if (v0) st(v0.o, v0.ve, vn ? t(`Read the [0] EXPLICIT tag ${hx(d[v0.o]!)} and the INTEGER inside: ${d[v!.vs]}, meaning ${vn}${vn === 'v3' ? ', the only version that may carry extensions' : ''}.`, `[0] EXPLICIT etiketini (${hx(d[v0.o]!)}) ve içindeki INTEGER’ı oku: ${d[v!.vs]}, yani ${vn}${vn === 'v3' ? '; uzantı taşıyabilen tek sürüm' : ''}.`) : t(`Read the [0] EXPLICIT version tag ${hx(d[v0.o]!)}: what it holds is not version 0, 1 or 2, which RFC 5280 defines.`, `[0] EXPLICIT sürüm etiketini (${hx(d[v0.o]!)}) oku: içindeki, RFC 5280’in tanımladığı 0, 1 ya da 2 sürümü değil.`));
+      const plain = parts.filter((x) => x.cls === 0);
+      const [serial, alg, issuer, validity, subject, key] = plain;
+      const missing = (x: Node | undefined, en: string, tr: string) => x
+        ? st(x.o, x.ve, t(`Read the ${en} ${where(x.o)}: tag ${hx(d[x.o]!)} is not the type RFC 5280 requires there, so a reader rejects the certificate.`, `${where(x.o)} ${tr} alanını oku: ${hx(d[x.o]!)} etiketi, RFC 5280’in orada istediği tür değil; okuyucu sertifikayı reddeder.`))
+        : st(tbs.o, tbs.ve, t(`tbsCertificate ends at ${hx(tbs.ve)} before the ${en}, so a reader rejects the certificate.`, `tbsCertificate ${hx(tbs.ve)} konumunda, ${tr} gelmeden bitiyor; okuyucu sertifikayı reddeder.`));
+      if (serial?.tag !== 2) return missing(serial, 'serial number', 'seri numarası');
+      const sn = serial.ve - serial.vs;
+      st(serial.o, serial.ve, (v0 ? '' : t('There is no [0] tag, so the version is v1 and no extensions may follow. ', '[0] etiketi yok, yani sürüm v1 ve uzantı gelemez. ')) + t(`Read the serial number ${where(serial.o)}: an INTEGER of ${size(t, sn)}, ${hexOf(d, serial.vs, serial.ve)}.`, `${where(serial.o)} seri numarasını oku: ${size(t, sn)} tutan bir INTEGER, ${hexOf(d, serial.vs, serial.ve)}.`) + (sn > 20 ? t(' RFC 5280 allows at most 20 bytes.', ' RFC 5280 en çok 20 byte’a izin verir.') : ''));
+      if (!alg?.cons) return missing(alg, 'signature algorithm', 'imza algoritması');
+      enter(alg, 'the signature AlgorithmIdentifier', 'imza AlgorithmIdentifier’ı');
+      st(alg.o, alg.ve, t(`Read the signature algorithm ${where(alg.o)}: ${algo(alg).s}. It names how the issuer signed this certificate.`, `${where(alg.o)} imza algoritmasını oku: ${algo(alg).s}. Düzenleyenin bu sertifikayı nasıl imzaladığını adlandırır.`));
+      if (!issuer?.cons) return missing(issuer, 'issuer', 'düzenleyen');
+      name(issuer, 'issuer', 'düzenleyen');
+      if (!validity?.cons) return missing(validity, 'validity', 'geçerlilik');
+      enter(validity, 'the validity', 'geçerlilik');
+      const times = children(d, validity);
+      for (const [i, n] of times.slice(0, 2).entries()) {
+        const s = latin(d, n.vs, n.ve).slice(0, 32).replace(/[^\x20-\x7e]/g, '·');
+        const ok = n.tag === 23 || n.tag === 24 ? time(d, n) : '';
+        const field = i ? 'notAfter' : 'notBefore';
+        const yy = s.slice(0, 2);
+        if (!ok) return st(n.o, n.ve, t(`Read ${field} ${where(n.o)}: tag ${hx(d[n.o]!)} is neither UTCTime (0x17) nor GeneralizedTime (0x18), so a reader rejects the certificate.`, `${where(n.o)} ${field} alanını oku: ${hx(d[n.o]!)} etiketi ne UTCTime (0x17) ne de GeneralizedTime (0x18); okuyucu sertifikayı reddeder.`));
+        st(n.o, n.ve, !ok.endsWith(' UTC')
+            ? t(`Read ${field} ${where(n.o)}: “${s}” does not have the ${n.tag === 23 ? 'YYMMDDHHMMSSZ' : 'YYYYMMDDHHMMSSZ'} form RFC 5280 requires.`, `${where(n.o)} ${field} alanını oku: “${s}”, RFC 5280’in istediği ${n.tag === 23 ? 'YYMMDDHHMMSSZ' : 'YYYYMMDDHHMMSSZ'} biçiminde değil.`)
+            : n.tag === 23
+              ? t(`Read ${field} ${where(n.o)}: UTCTime (0x17) “${s}”. The two-digit year ${yy} is ${+yy < 50 ? 'below 50, so it means 20' : '50 or more, so it means 19'}${yy} (RFC 5280): ${ok}.`, `${where(n.o)} ${field} alanını oku: UTCTime (0x17) “${s}”. İki haneli yıl ${yy}, ${+yy < 50 ? '50’nin altında, yani 20' : '50 ya da üstünde, yani 19'}${yy} (RFC 5280): ${ok}.`)
+              : +ok.slice(0, 4) >= 2050
+                ? t(`Read ${field} ${where(n.o)}: GeneralizedTime (0x18) “${s}”, a four-digit year, which RFC 5280 requires from 2050 on: ${ok}.`, `${where(n.o)} ${field} alanını oku: GeneralizedTime (0x18) “${s}”, dört haneli yıl; RFC 5280 bunu 2050’den itibaren şart koşar: ${ok}.`)
+                : t(`Read ${field} ${where(n.o)}: GeneralizedTime (0x18) “${s}”, a four-digit year: ${ok}. RFC 5280 requires UTCTime for dates before 2050, so this encoding does not conform.`, `${where(n.o)} ${field} alanını oku: GeneralizedTime (0x18) “${s}”, dört haneli yıl: ${ok}. RFC 5280, 2050’den önceki tarihler için UTCTime ister; bu kodlama uyumlu değil.`));
+      }
+      if (times.length < 2) return st(validity.o, validity.ve, t(`The validity SEQUENCE holds ${times.length} of its 2 times, so a reader rejects the certificate.`, `Geçerlilik SEQUENCE’i 2 zamanın yalnızca ${times.length} tanesini taşıyor; okuyucu sertifikayı reddeder.`));
+      if (!subject?.cons) return missing(subject, 'subject', 'konu');
+      name(subject, 'subject', 'konu', same(d, issuer, d, subject) ? t(' Its DER bytes equal the issuer’s, so the certificate is self-issued.', ' DER byte’ları düzenleyeninkiyle aynı, yani sertifika kendi kendine düzenlenmiş (self-issued).') : '');
+      if (!key?.cons) return missing(key, 'subject public key', 'konu açık anahtarı');
+      spki(key);
+      // RFC 5280 defines [1] and [2] unique identifiers and one [3]; anything past four tagged parts is summed up
+      const tagged = parts.filter((p) => p.cls === 2 && p.tag !== 0);
+      let ext3 = false;
+      for (const x of tagged.slice(0, 4)) {
+        const uid = x.tag === 1 ? 'issuerUniqueID' : x.tag === 2 ? 'subjectUniqueID' : '';
+        if (uid) {
+          st(x.o, x.ve, t(`Skip the [${x.tag}] ${uid} ${where(x.o)}: ${size(t, x.ve - x.vs)}.`, `${where(x.o)} [${x.tag}] ${uid} alanını geç: ${size(t, x.ve - x.vs)}.`));
+          continue;
+        }
+        if (x.tag !== 3 || !x.cons || ext3)
+          return st(x.o, x.ve, x.tag !== 3
+            ? t(`Read the [${x.tag}] element ${where(x.o)}, ${size(t, x.ve - x.vs)}: tbsCertificate has no such field in RFC 5280, so a reader rejects the certificate.`, `${where(x.o)} [${x.tag}] öğesini oku, ${size(t, x.ve - x.vs)}: RFC 5280’de tbsCertificate’in böyle bir alanı yok; okuyucu sertifikayı reddeder.`)
+            : ext3
+              ? t(`Read a second [3] ${where(x.o)}: RFC 5280 allows one extensions field, so a reader rejects the certificate.`, `${where(x.o)} ikinci bir [3] öğesini oku: RFC 5280 tek bir uzantılar alanına izin verir; okuyucu sertifikayı reddeder.`)
+              : t(`Read the [3] tag ${hx(d[x.o]!)} ${where(x.o)}: it is primitive, but the extensions field is a constructed [3] EXPLICIT, so a reader rejects the certificate.`, `${where(x.o)} [3] etiketini (${hx(d[x.o]!)}) oku: ilkel, oysa uzantılar alanı yapılandırılmış bir [3] EXPLICIT olmalı; okuyucu sertifikayı reddeder.`));
+        ext3 = true;
+        enter(x, 'the extensions', 'uzantılar');
+        const list = children(d, x)[0];
+        const exts = list?.cons ? children(d, list) : [];
+        st(x.o, list ? list.vs : x.ve, t(`Read the [3] EXPLICIT tag ${hx(d[x.o]!)}: the extensions, ${exts.length} in a SEQUENCE of ${size(t, list ? list.ve - list.vs : 0)}. Each is an OID, an optional critical flag, and its value in an OCTET STRING; a reader that does not know a critical one must reject the certificate (RFC 5280).`, `[3] EXPLICIT etiketini (${hx(d[x.o]!)}) oku: ${size(t, list ? list.ve - list.vs : 0)} tutan bir SEQUENCE içinde ${exts.length} uzantı. Her biri bir OID, isteğe bağlı bir kritik bayrağı ve bir OCTET STRING içindeki değerden oluşur; kritik bir uzantıyı tanımayan okuyucu sertifikayı reddetmelidir (RFC 5280).`) + (vn && vn !== 'v3' ? t(` This is ${vn}, which may not carry extensions.`, ` Bu ${vn}; uzantı taşıyamaz.`) : ''));
+        for (const e of exts.slice(0, 10)) {
+          const c = e.cons ? children(d, e) : [];
+          const id = c[0]?.tag === 6 ? oidOf(d, c[0]) : '';
+          const nm = OID[id] ?? (id || '?');
+          const crit = c.find((y) => y.cls === 0 && y.tag === 1);
+          const oct = c.at(-1);
+          const val = oct?.tag === 4 ? extValue(d, nm, oct) : '';
+          const isCrit = !!crit && d[crit.vs] !== 0;
+          st(e.o, e.ve, t(`Read the extension ${nm} (${id || 'no OID'})${isCrit ? ', critical' : ''}: ${val || (oct?.tag === 4 ? size(t, oct.ve - oct.vs) + ' of value' : 'no OCTET STRING value')}.`, `${nm} (${id || 'OID yok'}) uzantısını oku${isCrit ? ', kritik' : ''}: ${val || (oct?.tag === 4 ? size(t, oct.ve - oct.vs) + ' değer' : 'OCTET STRING değeri yok')}.`));
+        }
+        if (exts.length > 10) {
+          const rest = exts.slice(10);
+          st(rest[0]!.o, list!.ve, t(`${rest.length} more extension${rest.length > 1 ? 's follow' : ' follows'} up to ${hx(list!.ve)}; a reader reads each the same way.`, `${hx(list!.ve)} konumuna kadar ${rest.length} uzantı daha gelir; okuyucu her birini aynı biçimde okur.`));
+        }
+      }
+      if (tagged.length > 4) st(tagged[4]!.o, tagged.at(-1)!.ve, t(`${tagged.length - 4} more tagged element${tagged.length > 5 ? 's follow' : ' follows'} up to ${hx(tagged.at(-1)!.ve)}.`, `${hx(tagged.at(-1)!.ve)} konumuna kadar ${tagged.length - 4} etiketli öğe daha gelir.`));
+      return signature(tbs, alg, sa, sv, 'tbsCertificate', 'tbsCertificate', ['the issuer’s public key', 'düzenleyenin açık anahtarıyla']);
+    }
+    if (kind === 'csr') {
+      const [info, sa, sv] = top;
+      if (!info?.cons) return st(0, ve, t('The outer SEQUENCE holds no certificationRequestInfo SEQUENCE, so a reader rejects it.', 'Dış SEQUENCE bir certificationRequestInfo SEQUENCE’i taşımıyor; okuyucu reddeder.'));
+      enter(info, 'certificationRequestInfo', 'certificationRequestInfo');
+      const [v, subject, key, attrs] = children(d, info);
+      const vn = ver(v, ['v1']);
+      st(info.o, v ? v.ve : info.vs, t(`Enter certificationRequestInfo ${where(info.o)}, ${size(t, info.ve - info.vs)}, and read its version: ${vn ? '0, meaning v1, the only one PKCS#10 defines' : 'not 0 (v1), the only version PKCS#10 defines'}.`, `${where(info.o)} certificationRequestInfo’ya (${size(t, info.ve - info.vs)}) gir ve sürümünü oku: ${vn ? '0, yani PKCS#10’un tanımladığı tek sürüm olan v1' : 'PKCS#10’un tanımladığı tek sürüm olan 0 (v1) değil'}.`));
+      if (subject?.cons) name(subject, 'subject', 'konu');
+      if (key?.cons) spki(key);
+      if (attrs?.cls === 2 && attrs.tag === 0) {
+        enter(attrs, 'the [0] attributes', '[0] öznitelikleri');
+        const list = children(d, attrs);
+        const said = list.slice(0, 4).map((a) => {
+          const [o, set] = a.cons ? children(d, a) : [];
+          const id = o?.tag === 6 ? oidOf(d, o) : '';
+          const nm = OID[id] ?? id;
+          if (nm !== 'extensionRequest' || !set?.cons) return nm;
+          const exts = children(d, set)[0];
+          const names = exts?.cons ? children(d, exts).map((e) => { const o2 = e.cons ? children(d, e)[0] : undefined; const i2 = o2?.tag === 6 ? oidOf(d, o2) : ''; return OID[i2] ?? i2; }) : [];
+          return `${nm} (${names.slice(0, 6).join(', ')}${names.length > 6 ? ', …' : ''})`;
+        });
+        st(attrs.o, attrs.ve, t(`Read the [0] attributes ${where(attrs.o)}: ${list.length === 1 ? '1 attribute' : `${list.length} attributes`}${list.length ? ', ' + said.join('; ') + (list.length > 4 ? '; …' : '') : ''}. An extensionRequest lists the extensions the requester asks the CA to put in the certificate.`, `${where(attrs.o)} [0] özniteliklerini oku: ${list.length} öznitelik${list.length ? ', ' + said.join('; ') + (list.length > 4 ? '; …' : '') : ''}. extensionRequest, isteyenin CA’dan sertifikaya koymasını istediği uzantıları listeler.`));
+      }
+      return signature(info, undefined, sa, sv, 'certificationRequestInfo', 'certificationRequestInfo', ['the public key inside the request', 'isteğin içindeki açık anahtarla']);
+    }
+    if (kind === 'p8') {
+      const [v, alg, key, ...rest] = top;
+      const vn = ver(v, ['v1', 'v2']);
+      st(vs, v ? v.ve : vs + 1, vn ? t(`Read the version INTEGER ${where(vs)}: ${d[v!.vs]}, meaning ${vn}${vn === 'v2' ? ', which may carry the public key in [1] (RFC 5958)' : ''}.`, `${where(vs)} sürüm INTEGER’ını oku: ${d[v!.vs]}, yani ${vn}${vn === 'v2' ? '; açık anahtarı [1] içinde taşıyabilir (RFC 5958)' : ''}.`) : t(`Read the version ${where(vs)}: not the INTEGER 0 or 1 that PKCS#8 defines, so a reader rejects the key.`, `${where(vs)} sürümü oku: PKCS#8’in tanımladığı 0 ya da 1 INTEGER’ı değil; okuyucu anahtarı reddeder.`));
+      if (!vn) return;
+      if (!alg?.cons) return st(after(v!.ve), ve, t('No privateKeyAlgorithm SEQUENCE follows, so a reader rejects the key.', 'Ardından privateKeyAlgorithm SEQUENCE’i gelmiyor; okuyucu anahtarı reddeder.'));
+      enter(alg, 'the privateKeyAlgorithm', 'privateKeyAlgorithm');
+      const a = algo(alg);
+      st(alg.o, alg.ve, t(`Read privateKeyAlgorithm ${where(alg.o)}: ${a.s}.`, `${where(alg.o)} privateKeyAlgorithm’i oku: ${a.s}.`));
+      if (key?.tag !== 4) return st(after(alg.ve), ve, t('No privateKey OCTET STRING follows, so a reader rejects the key.', 'Ardından privateKey OCTET STRING’i gelmiyor; okuyucu anahtarı reddeder.'));
+      let inner = '';
+      try {
+        const x = node(d, key.vs, key.ve);
+        if (x.ve === key.ve) {
+          if (/^(Ed|X)(25519|448)$/.test(a.word) && x.tag === 4) inner = t(` It wraps another OCTET STRING of ${size(t, x.ve - x.vs)}: the private key itself (RFC 8410).`, ` İçinde ${size(t, x.ve - x.vs)} tutan bir OCTET STRING daha var: özel anahtarın kendisi (RFC 8410).`);
+          else if (a.word === 'rsaEncryption' && x.cons) inner = t(' It wraps the PKCS#1 RSAPrivateKey SEQUENCE.', ' İçinde PKCS#1 RSAPrivateKey SEQUENCE’i var.');
+          else if (a.word === 'ecPublicKey' && x.cons) inner = t(' It wraps the SEC 1 ECPrivateKey SEQUENCE.', ' İçinde SEC 1 ECPrivateKey SEQUENCE’i var.');
+        }
+      } catch {
+        // not DER inside: the key bytes as they are
+      }
+      st(key.o, key.ve, t(`Read the privateKey OCTET STRING ${where(key.o)}: ${size(t, key.ve - key.vs)}.`, `${where(key.o)} privateKey OCTET STRING’ini oku: ${size(t, key.ve - key.vs)}.`) + inner + t(' These are secret bytes: whoever has them can use the key.', ' Bunlar gizli byte’lardır: elinde olan anahtarı kullanabilir.'));
+      for (const x of rest.slice(0, 4)) st(x.o, x.ve, x.cls === 2 && x.tag < 2 ? t(`Read [${x.tag}] ${where(x.o)}: ${x.tag ? 'the public key' : 'the attributes'}, ${size(t, x.ve - x.vs)}.`, `${where(x.o)} [${x.tag}] alanını oku: ${x.tag ? 'açık anahtar' : 'öznitelikler'}, ${size(t, x.ve - x.vs)}.`) : t(`Skip an element PKCS#8 does not define ${where(x.o)}: ${size(t, x.ve - x.o)}.`, `${where(x.o)} PKCS#8’in tanımlamadığı bir öğeyi geç: ${size(t, x.ve - x.o)}.`));
+      return;
+    }
+    // any other DER: its top-level parts by tag
+    top.slice(0, 8).forEach(part);
+    if (top.length > 8) st(top[8]!.o, ve, t(`${top.length - 8} more element${top.length > 9 ? 's follow' : ' follows'} up to ${hx(ve)}.`, `${hx(ve)} konumuna kadar ${top.length - 8} öğe daha gelir.`));
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    st(cur.o, cur.ve, t(`Read on inside ${curName}: ${why}. A DER reader stops and rejects the ${what} here.`, `${curName} içinde okumayı sürdür: ${WHY[why] ?? why}. DER okuyucu burada durur ve reddeder.`));
+  }
+}

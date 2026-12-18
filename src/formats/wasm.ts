@@ -1,7 +1,7 @@
 import { by, hx } from '../core/bytes';
 import type { T } from '../core/i18n';
 import type { Builder, Kind } from '../core/model';
-import { FB, HEAP, RELOC, RELOC_ADDEND, SHORT, VAL, wasmCode, wasmNames, wasmRelocs } from './wasm-ops';
+import { FB, FC, FD, FE, HEAP, ONE, RELOC, RELOC_ADDEND, SHORT, VAL, wasmCode, wasmNames, wasmRelocs } from './wasm-ops';
 
 const sectionNames = (t: T): Record<number, [string, string]> => ({
   0: ['custom', t('Named extra data; engines ignore it (debug names, producers, source maps).', 'Adı olan ek veri; çalışma ortamları yok sayar (hata ayıklama adları, üretici bilgisi, kaynak haritaları).')],
@@ -36,9 +36,11 @@ const MAX_INSNS = 100_000;
 
 class Stop {}
 const STOP = new Stop();
+const HALT = new Stop();
 
 export function wasm(b: Uint8Array, B: Builder) {
   const { t } = B;
+  tour(b, B);
   const SN = sectionNames(t);
   let q = 0;
   let end = b.length;
@@ -441,4 +443,423 @@ export function wasm(b: Uint8Array, B: Builder) {
     B.group(t('More sections (not listed)', 'Diğer bölümler (listelenmedi)'));
     B.add(p, b.length - p, 'dat', t('Sections', 'Bölümler'), by(b.length - p));
   }
+}
+
+/** Position of each non-custom section in the order the spec requires; a decoder rejects a section that does not come later than the last one. */
+const RANK: Record<number, number> = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 13: 6, 6: 7, 7: 8, 8: 9, 9: 10, 12: 11, 10: 12, 11: 13 };
+const POW = ['', ' × 128', ' × 128²', ' × 128³', ' × 128⁴'];
+/** Past this many custom sections, each run of them is skipped in one step, so the tour still reaches its last section. */
+const MAX_CUSTOM_STEPS = 12;
+
+/** Records how a decoder reads the module: the header, each section in the required order, one export followed to its body. */
+function tour(b: Uint8Array, B: Builder) {
+  const { t } = B;
+  const len = b.length;
+  const SN = sectionNames(t);
+  const num = (x: number | bigint) => t(x.toLocaleString('en'), x.toLocaleString('tr'));
+  /** “1 table”, “2 tables”: English only, Turkish keeps the singular after a number. */
+  const pl = (n: number | bigint, one: string, many: string) => `${num(n)} ${Number(n) === 1 ? one : many}`;
+  const hex = (o: number, n: number) => Array.from(b.subarray(o, o + n), (x) => x.toString(16).toUpperCase().padStart(2, '0')).join(' ');
+  let q = 0;
+  let z = 0;
+  const u8 = () => {
+    if (q >= z) throw STOP;
+    return b[q++]!;
+  };
+  const leb = (max = 5) => {
+    let x = 0;
+    let mul = 1;
+    for (let i = 0; ; i++) {
+      if (q >= z || i >= max) throw STOP;
+      const c = b[q++]!;
+      if (i === 4 && c > 0x0f) throw STOP;
+      x += (c & 0x7f) * mul;
+      mul *= 128;
+      if (!(c & 0x80)) return x;
+    }
+  };
+  const leb64 = (max: number) => {
+    let x = 0n;
+    for (let i = 0; ; i++) {
+      if (q >= z || i >= max) throw STOP;
+      const c = b[q++]!;
+      x |= BigInt(c & 0x7f) << BigInt(7 * i);
+      if (!(c & 0x80)) return x;
+    }
+  };
+  const str = () => {
+    const n = leb();
+    if (q + n > z) throw STOP;
+    const s = UTF8.decode(b.subarray(q, q + Math.min(n, 60))).replace(/[\0-\x1f\x7f]/g, '·') + (n > 60 ? '…' : '');
+    q += n;
+    return s;
+  };
+  /** A value or reference type: one byte, or ref / ref null and a heap type. */
+  const valtype = () => {
+    const c = u8();
+    if (c === 0x63 || c === 0x64) {
+      for (let i = 0; u8() & 0x80; i++) if (i >= 4) throw STOP;
+      return 'ref';
+    }
+    return VAL[c] ?? SHORT[c] ?? (HEAP[c] ? HEAP[c] + 'ref' : hx(c));
+  };
+  let halt = { o: 0, f: 0 };
+  /** Limits at q: flags, minimum and, with bit 0, a maximum; flags this page does not know stop the walk. */
+  const limits = () => {
+    const o = q;
+    const f = u8();
+    if (f & ~7) throw ((halt = { o, f }), HALT);
+    const w = f & 4 ? 10 : 5;
+    const min = leb64(w);
+    const max = f & 1 ? leb64(w) : undefined;
+    return { o, n: q - o, f, min, max };
+  };
+  type Limits = ReturnType<typeof limits>;
+  const pages = (x: bigint) => t(`${num(x)} × 64 KiB = ${num(x * 65536n)} bytes`, `${num(x)} × 64 KiB = ${num(x * 65536n)} byte`);
+  const memSay = ({ o, f, min, max }: Limits, en: string, tr: string) => {
+    return t(`Read the limits flags of ${en} at ${hx(o)}: ${hx(f)}.`, `${tr} ${hx(o)} konumundaki sınır bayraklarını oku: ${hx(f)}.`) + t(
+      ` Bit 0 is ${f & 1 ? 'set, so a maximum follows the minimum' : 'clear, so there is no maximum'}; bit 1 is ${f & 2 ? 'set: the memory is shared between threads' : 'clear: not shared'}; bit 2 is ${f & 4 ? 'set: memory64, so the limits are 64-bit LEB128 and addresses are i64' : 'clear: 32-bit addresses'}. Minimum ${pages(min)}${max === undefined ? '' : `, maximum ${pages(max)}`}.`,
+      ` Bit 0 ${f & 1 ? 'açık: alt sınırı bir üst sınır izliyor' : 'kapalı: üst sınır yok'}; bit 1 ${f & 2 ? 'açık: bellek iş parçacıkları arasında paylaşımlı' : 'kapalı: paylaşımlı değil'}; bit 2 ${f & 4 ? 'açık: memory64; sınırlar 64 bitlik LEB128, adresler i64' : 'kapalı: 32 bitlik adresler'}. Alt sınır ${pages(min)}${max === undefined ? '' : `, üst sınır ${pages(max)}`}.`,
+    ) + (f & 2 && !(f & 1) ? t(' A shared memory must declare a maximum, so this one is invalid.', ' Paylaşımlı bellek bir üst sınır bildirmek zorunda; bu bellek geçersiz.') : '')
+      + (max !== undefined && max < min ? t(' The maximum is below the minimum, so the limits are invalid.', ' Üst sınır alt sınırdan küçük; sınırlar geçersiz.') : '');
+  };
+
+  /** Past the module's own functions, an index names no function at all. */
+  const oob = (x: number) => x - imported >= Math.max(fns, 0)
+    ? t(` But only ${pl(Math.max(fns, 0), 'function is', 'functions are')} defined here, so the index is out of range and the module is invalid.`, ` Ama burada yalnızca ${num(Math.max(fns, 0))} fonksiyon tanımlı; indeks aralık dışında, modül geçersiz.`)
+    : '';
+  const magic = len >= 4 && b[0] === 0 && b[1] === 0x61 && b[2] === 0x73 && b[3] === 0x6d;
+  if (!magic) return B.step(0, Math.min(4, len), len < 4
+    ? t(`The file is only ${num(len)} bytes long, shorter than the 4-byte magic “\\0asm”: there is no module to read.`, `Dosya yalnızca ${num(len)} byte; 4 byte’lık “\\0asm” imzasından kısa: okunacak modül yok.`)
+    : t(`The first 4 bytes are ${hex(0, 4)}, not 00 61 73 6D (“\\0asm”): a decoder rejects the file at once.`, `İlk 4 byte ${hex(0, 4)}; 00 61 73 6D (“\\0asm”) değil: çözücü dosyayı hemen reddeder.`));
+  B.step(0, 4, t('Check the magic: 00 61 73 6D, “\\0asm”. Every WebAssembly binary starts with it.', 'İmzayı denetle: 00 61 73 6D, yani “\\0asm”. Her WebAssembly ikilisi bununla başlar.'));
+  if (len < 8) return B.step(4, len - 4, t(`The 4-byte version should follow, but the file ends at ${hx(len)}: the module is cut.`, `Ardından 4 byte’lık sürüm gelmeli, ama dosya ${hx(len)} konumunda bitiyor: modül yarıda kesilmiş.`));
+  const ver = (b[4]! | (b[5]! << 8) | (b[6]! << 16) | (b[7]! << 24)) >>> 0;
+  if (b[6] === 1 && b[7] === 0) return B.step(4, 4, t(
+    `Read the version: ${hex(4, 4)}. The last two bytes, 01 00, are layer 1: a component-model binary, not a core module. A core decoder requires version 1 and rejects it, and its sections are not walked here.`,
+    `Sürümü oku: ${hex(4, 4)}. Son iki byte (01 00) katman 1 demek: çekirdek modül değil, bileşen modeli ikilisi. Çekirdek çözücü sürüm 1 ister ve bunu reddeder; bölümleri burada gezilmiyor.`,
+  ));
+  if (ver !== 1) return B.step(4, 4, t(`Read the version: ${hex(4, 4)} = ${num(ver)}. The core spec requires 1 (01 00 00 00), so a decoder rejects the module here.`, `Sürümü oku: ${hex(4, 4)} = ${num(ver)}. Çekirdek belirtim 1 (01 00 00 00) ister; çözücü modülü burada reddeder.`));
+  B.step(4, 4, t(
+    'Read the version: 01 00 00 00 = 1, little-endian, a core module. The rest is a list of sections, each an id byte, a LEB128 size and that many bytes.',
+    'Sürümü oku: 01 00 00 00 = 1 (little-endian), çekirdek modül. Gerisi bir bölüm listesidir: her biri bir kimlik byte’ı, LEB128 boyut ve o kadar byte.',
+  ));
+
+  interface Sec { id: number; p: number; s: number; n: number }
+  const secs: Sec[] = [];
+  let p = 8;
+  let cutSize = false;
+  while (p < len && secs.length < MAX_SECTIONS) {
+    q = p + 1;
+    z = len;
+    let n: number;
+    try {
+      n = leb();
+    } catch {
+      cutSize = true;
+      break;
+    }
+    secs.push({ id: b[p]!, p, s: q, n });
+    p = q + n;
+  }
+  const tail = p;
+  const many = secs.filter((x) => x.id === 0).length > MAX_CUSTOM_STEPS;
+  const sname = (id: number) => SN[id]?.[0] ?? hx(id);
+
+  let rank = 0;
+  let prev = '';
+  let imported = 0;
+  let fns = -1;
+  let fsec: Sec | undefined;
+  let code = false;
+  let dc = -1;
+  let firstCustom = true;
+  let target: { name: string; x: number; o: number; n: number } | undefined;
+  let clean = true;
+  for (let i = 0; i < secs.length; i++) {
+    const sec = secs[i]!;
+    const { id, p, s, n } = sec;
+    const e = s + n;
+    if (id) {
+      const r = RANK[id];
+      if (r === undefined) {
+        B.step(p, 1, t(`The next section at ${hx(p)} has id ${id}, which is not a known section id, so a decoder rejects the module here.`, `${hx(p)} konumundaki sonraki bölümün kimliği ${id}; bilinen bir bölüm kimliği değil, çözücü modülü burada reddeder.`));
+        clean = false;
+        break;
+      }
+      if (r <= rank) {
+        B.step(p, 1, t(
+          `Section ${id} (${sname(id)}) at ${hx(p)} comes after the ${prev} section. Each non-custom section may appear once, in the order type, import, function, table, memory, tag, global, export, start, element, datacount, code, data, so a decoder rejects the module here.`,
+          `${hx(p)} konumundaki ${id} kimlikli bölüm (${sname(id)}), ${prev} bölümünden sonra geliyor. Özel olmayan her bölüm bir kez ve type, import, function, table, memory, tag, global, export, start, element, datacount, code, data sırasıyla gelebilir; çözücü modülü burada reddeder.`,
+        ));
+        clean = false;
+        break;
+      }
+      rank = r;
+      prev = sname(id);
+    } else if (many) {
+      let j = i;
+      while (j + 1 < secs.length && secs[j + 1]!.id === 0) j++;
+      // the very last section keeps its own step, so the tour ends on the real last move
+      const upto = j === secs.length - 1 && !cutSize && tail >= len ? j - 1 : j;
+      if (upto > i) {
+        const zz = Math.min(len, secs[upto]!.s + secs[upto]!.n);
+        B.step(p, zz - p, t(
+          `Skip ${num(upto - i + 1)} custom sections from ${hx(p)} to ${hx(zz)} by their sizes: custom sections play no part in running the module.`,
+          `${hx(p)} ile ${hx(zz)} arasındaki ${num(upto - i + 1)} özel bölümü boyutlarına bakarak geç: özel bölümlerin modülün çalışmasında payı yok.`,
+        ));
+        i = upto;
+        continue;
+      }
+    }
+
+    const lb = hex(p + 1, s - p - 1);
+    const sz = i === 0
+      ? t(`Read the first section at ${hx(p)}: id ${id} (${sname(id)}), then its size as LEB128, where each byte gives 7 bits, lowest first, and a set top bit means another byte follows. `, `${hx(p)} konumundaki ilk bölümü oku: kimlik ${id} (${sname(id)}), ardından LEB128 boyut; her byte 7 bit verir, en düşük önce gelir, üst bitin açık olması bir byte daha geldiğini gösterir. `)
+        + (s - p === 2
+          ? t(`${lb} has its top bit clear, so the size is ${num(n)}.`, `${lb} byte’ının üst biti kapalı; boyut ${num(n)}.`)
+          : `${lb}: ${Array.from(b.subarray(p + 1, s), (c, k) => (c & 0x7f) + POW[k]!).join(' + ')} = ${num(n)}.`)
+      : t(`Section ${id} (${sname(id)}) at ${hx(p)}, size ${num(n)}.`, `${hx(p)} konumunda ${id} kimlikli bölüm (${sname(id)}), boyut ${num(n)}.`);
+    const span = t(` Its contents run ${hx(s)} + ${num(n)} = ${hx(e)}${e === len ? ', the end of the file' : ''}.`, ` İçeriği ${hx(s)} konumundan ${hx(s)} + ${num(n)} = ${hx(e)} konumuna dek uzanır${e === len ? '; burası dosyanın sonu' : ''}.`);
+    if (e > len) {
+      B.step(p, len - p, sz + span + t(` That is past the end of the file at ${hx(len)}: the section is cut, and a decoder stops with an unexpected end.`, ` Bu, dosyanın ${hx(len)} konumundaki sonunu aşıyor: bölüm yarıda kesilmiş; çözücü beklenmedik sonla durur.`));
+      clean = false;
+      break;
+    }
+
+    q = s;
+    z = e;
+    let more = '';
+    let named = false;
+    const after: [number, number, string][] = [];
+    try {
+      if (id === 1) {
+        const c = leb();
+        more = c
+          ? t(` It lists ${pl(c, 'type', 'types')} (a GC recursion group counts as one).`, ` ${num(c)} tür listeliyor (GC özyineleme grubu tek sayılır).`)
+          : t(' It lists 0 types.', ' 0 tür listeliyor.');
+        if (c && q < z) {
+          const f = b[q]!;
+          if (f === 0x60) {
+            u8();
+            const list = () => {
+              const k = leb();
+              const xs: string[] = [];
+              for (let j = 0; j < k && j < MAX_LISTED_TYPES; j++) {
+                const v = VAL[u8()];
+                if (!v) return undefined;
+                xs.push(v);
+              }
+              return k > MAX_LISTED_TYPES ? undefined : xs.join(', ');
+            };
+            const ps = list();
+            const rs = ps === undefined ? undefined : list();
+            more += rs === undefined
+              ? t(' Type 0 is 0x60, a function signature.', ' Tür 0: 0x60, fonksiyon imzası.')
+              : t(` Type 0 is 0x60, a function: (${ps}) → (${rs}).`, ` Tür 0: 0x60, fonksiyon: (${ps}) → (${rs}).`);
+          } else if (f === 0x4e) more += t(' Type 0 opens a recursion group (0x4E, GC).', ' Tür 0 bir özyineleme grubu açıyor (0x4E, GC).');
+          else if (f >= 0x4f && f <= 0x5f) more += t(` Type 0 starts with ${hx(f)}, a GC type form.`, ` Tür 0 ${hx(f)} ile başlıyor; GC tür biçimi.`);
+          else more += t(` Type 0 starts with ${hx(f)}, not a type form the spec defines, so the module is invalid.`, ` Tür 0 ${hx(f)} ile başlıyor; belirtimin tanımladığı bir tür biçimi değil, modül geçersiz.`);
+        }
+      } else if (id === 2) {
+        const c = leb();
+        const kinds = [0, 0, 0, 0, 0];
+        let first = '';
+        let mem: Limits | undefined;
+        let k = 0;
+        for (; k < c && q < z; k++) {
+          const mod = str();
+          const nm = str();
+          const kd = u8();
+          let ty = -1;
+          if (kd === 0) ty = leb();
+          else if (kd === 1) (valtype(), limits());
+          else if (kd === 2) {
+            const L = limits();
+            mem ??= L;
+          }
+          else if (kd === 3) (valtype(), u8());
+          else if (kd === 4) (u8(), leb());
+          else throw STOP;
+          kinds[kd]!++;
+          if (!k) first = t(`“${mod}.${nm}”, ${['a function with signature type ' + ty, 'a table', 'a memory', 'a global', 'a tag'][kd]}`, `“${mod}.${nm}”: ${['imza türü ' + ty + ' olan bir fonksiyon', 'tablo', 'bellek', 'global', 'etiket'][kd]}`);
+        }
+        if (k < c) throw STOP;
+        imported = kinds[0]!;
+        const EN = [['function', 'functions'], ['table', 'tables'], ['memory', 'memories'], ['global', 'globals'], ['tag', 'tags']];
+        const TR = ['fonksiyon', 'tablo', 'bellek', 'global', 'etiket'];
+        const list = kinds.map((x, j) => (x ? t(`${num(x)} ${EN[j]![x === 1 ? 0 : 1]}`, `${num(x)} ${TR[j]}`) : '')).filter(Boolean).join(', ');
+        more = t(` ${pl(c, 'import', 'imports')}${c ? ': ' + list : ''}.`, ` ${num(c)} içe aktarım${c ? ': ' + list : ''}.`)
+          + (c ? t(` The first is ${first}.`, ` İlki ${first}.`) : '')
+          + (imported
+            ? t(` Imported functions come first in the function index space: they take ${imported === 1 ? 'index 0' : `indexes 0–${num(imported - 1)}`}, so the module’s own functions start at ${num(imported)}.`, ` İçe aktarılan fonksiyonlar fonksiyon indeks uzayında önce gelir: ${imported === 1 ? '0 indeksini' : `0–${num(imported - 1)} indekslerini`} alırlar; modülün kendi fonksiyonları ${num(imported)} indeksinden başlar.`)
+            : t(' None is a function, so the module’s own functions start at index 0.', ' Hiçbiri fonksiyon değil; modülün kendi fonksiyonları 0 indeksinden başlar.'));
+        if (mem) after.push([mem.o, mem.n, kinds[2]! > 1 ? memSay(mem, 'the first imported memory', 'İlk içe aktarılan belleğin') : memSay(mem, 'the imported memory', 'İçe aktarılan belleğin')]);
+      } else if (id === 3) {
+        fns = leb();
+        fsec = sec;
+        more = !fns
+          ? t(' It declares 0 functions.', ' 0 fonksiyon bildiriyor.')
+          : fns === 1
+            ? t(` It gives the type index of the one function defined here, which gets index ${num(imported)}.`, ` Burada tanımlanan tek fonksiyonun tür indeksini veriyor; bu fonksiyon ${num(imported)} indeksini alır.`)
+            : t(` It gives the type index of each of ${num(fns)} functions defined here; they get indexes ${num(imported)}–${num(imported + fns - 1)}.`, ` Burada tanımlanan ${num(fns)} fonksiyonun her birinin tür indeksini veriyor; bu fonksiyonlar ${num(imported)}–${num(imported + fns - 1)} indekslerini alır.`);
+      } else if (id === 4) {
+        const c = leb();
+        more = t(` ${pl(c, 'table', 'tables')}.`, ` ${num(c)} tablo.`);
+        if (c && b[q] !== 0x40) {
+          const ty = valtype();
+          const L = limits();
+          more += t(` Table 0 holds ${ty}, at least ${pl(L.min, 'entry', 'entries')}${L.max === undefined ? '' : `, at most ${num(L.max)}`}.`, ` Tablo 0 ${ty} tutuyor; en az ${num(L.min)}${L.max === undefined ? '' : `, en çok ${num(L.max)}`} girdi.`);
+        }
+      } else if (id === 5) {
+        const c = leb();
+        more = t(` ${pl(c, 'memory', 'memories')}.`, ` ${num(c)} bellek.`);
+        if (c) {
+          const L = limits();
+          after.push([L.o, L.n, memSay(L, 'memory 0', 'Bellek 0’ın')]);
+        }
+      } else if (id === 6) {
+        const c = leb();
+        more = t(` ${pl(c, 'global', 'globals')}; a global is a value type, a mutability byte and a constant initializer ending in 0B.`, ` ${num(c)} global. Her global bir değer türü, bir değiştirilebilirlik byte’ı ve 0B ile biten sabit bir ilk değerden oluşur.`);
+      } else if (id === 7) {
+        const c = leb();
+        let k = 0;
+        for (; k < c && q < z; k++) {
+          const o = q;
+          const nm = str();
+          const kd = u8();
+          const x = leb();
+          if (kd === 0 && (!target || (target.x < imported && x >= imported))) target = { name: nm, x, o, n: q - o };
+        }
+        if (k < c) throw STOP;
+        more = t(` ${pl(c, 'export', 'exports')}; an export is a name, a kind byte and an index.`, ` ${num(c)} dışa aktarım. Her dışa aktarım bir ad, bir tür byte’ı ve bir indeksten oluşur.`) + (target ? '' : t(' None is a function.', ' Hiçbiri fonksiyon değil.'));
+        if (target) {
+          const { name, x, o, n } = target;
+          after.push([o, n, t(`Follow export “${name}”: kind 0, a function, index ${num(x)}. `, `“${name}” dışa aktarımını izle: tür 0, fonksiyon, indeks ${num(x)}. `) + (x >= imported
+            ? t(`Imported functions come first in the index space, so ${num(x)} − ${num(imported)} imported = body ${num(x - imported)} of the code section.`, `İndeks uzayında içe aktarılan fonksiyonlar önce gelir; bu yüzden ${num(x)} − ${num(imported)} içe aktarılan = code bölümündeki ${num(x - imported)} numaralı gövde.`) + oob(x)
+            : t(`That is below ${num(imported)}, the number of imported functions, so it names an import, which has no body in this file.`, `Bu, içe aktarılan fonksiyon sayısı olan ${num(imported)} değerinden küçük; yani bir içe aktarımı gösteriyor ve bu dosyada gövdesi yok.`))]);
+        }
+      } else if (id === 8) {
+        const x = leb();
+        more = t(` Function ${num(x)} runs once the module is instantiated`, ` ${num(x)} numaralı fonksiyon modül örneklenince çalışır`) + (x >= imported
+          ? t(`: ${num(x)} − ${num(imported)} imported = body ${num(x - imported)}.`, `: ${num(x)} − ${num(imported)} içe aktarılan = ${num(x - imported)} numaralı gövde.`) + oob(x)
+          : t(': an imported function.', ': içe aktarılan bir fonksiyon.'));
+      } else if (id === 9) {
+        const c = leb();
+        more = t(` ${pl(c, 'element segment', 'element segments')}; element segments fill tables with function references.`, ` Tabloları fonksiyon referanslarıyla dolduran ${num(c)} öğe segmenti.`);
+      } else if (id === 12) {
+        dc = leb();
+        more = t(` It announces ${pl(dc, 'data segment', 'data segments')} before the code, so memory.init and data.drop in the bodies can be checked in one pass.`, ` Koddan önce ${num(dc)} veri segmenti bildiriyor; böylece gövdelerdeki memory.init ve data.drop tek geçişte denetlenebilir.`);
+      } else if (id === 13) {
+        const c = leb();
+        more = t(` ${pl(c, 'exception tag', 'exception tags')}.`, ` ${num(c)} istisna etiketi.`);
+      } else if (id === 10) {
+        code = true;
+        const c = leb();
+        const f = Math.max(fns, 0);
+        more = t(` ${pl(c, 'function body', 'function bodies')}; a body is a size, local declarations and instructions ending in 0B (end).`, ` ${num(c)} fonksiyon gövdesi. Her gövde bir boyut, yerel değişken bildirimleri ve 0B (end) ile biten komutlardan oluşur.`)
+          + (c !== f ? t(` The function section declared ${num(f)}, and the two counts must match, so the module is invalid.`, ` function bölümü ${num(f)} bildirmişti; iki sayı eşit olmalı, modül geçersiz.`) : '');
+        if (c) {
+          const k = target && target.x >= imported && target.x - imported < c ? target.x - imported : 0;
+          for (let j = 0; j < k; j++) {
+            const n = leb();
+            if (q + n > z) throw STOP;
+            q += n;
+          }
+          const bo = q;
+          const bn = leb();
+          const be = q + bn;
+          if (be > z) throw STOP;
+          z = be;
+          const decls = leb();
+          const ls: string[] = [];
+          for (let j = 0; j < decls; j++) {
+            const r = leb();
+            const ty = valtype();
+            if (j < 4) ls.push(`${num(r)} × ${ty}`);
+          }
+          const io = q;
+          const why = target && k === target.x - imported ? t(`, the body export “${target.name}” runs`, `; “${target.name}” dışa aktarımının çalıştırdığı gövde bu`) : '';
+          const endOk = b[be - 1] === 0x0b;
+          if (!endOk) clean = false;
+          after.push([bo, be - bo, (k
+            ? t(`Skip ${pl(k, 'body', 'bodies')} by ${k === 1 ? 'its size' : 'their sizes'} to reach body ${num(k)} at ${hx(bo)}`, `${num(k)} gövdeyi ${k === 1 ? 'boyutuna' : 'boyutlarına'} bakarak geç ve ${hx(bo)} konumundaki ${num(k)} numaralı gövdeye var`)
+            : t(`Body 0 starts at ${hx(bo)}`, `0 numaralı gövde ${hx(bo)} konumunda başlıyor`)) + why + t(
+            `. Its size, ${num(bn)}, ends it at ${hx(be)}; ${decls ? `it declares ${pl(decls, 'local group', 'local groups')}: ${ls.join(', ')}${decls > 4 ? ', …' : ''}` : 'it declares no locals beyond the parameters'}. `,
+            `. Boyutu ${num(bn)}; gövde ${hx(be)} konumunda biter. ${decls ? `${num(decls)} yerel değişken grubu bildiriyor: ${ls.join(', ')}${decls > 4 ? ', …' : ''}` : 'Parametreler dışında yerel değişken bildirmiyor'}. `,
+          ) + (endOk
+            ? t(`Its last byte, at ${hx(be - 1)}, is 0B (end).`, `Gövdenin ${hx(be - 1)} konumundaki son byte’ı 0B (end).`)
+            : t(`Its last byte, ${hx(b[be - 1]!)} at ${hx(be - 1)}, is not 0B (end), which every body must end with, so the body is malformed.`, `Gövdenin ${hx(be - 1)} konumundaki son byte’ı ${hx(b[be - 1]!)}; her gövdenin bitmesi gereken 0B (end) değil, gövde bozuk.`))]);
+          if (io < be) {
+            const op = u8();
+            const PRE: Record<number, (x: number) => string | undefined> = { 0xfb: (x) => FB[x]?.[0], 0xfc: (x) => FC[x]?.[0], 0xfd: (x) => FD[x]?.[0], 0xfe: (x) => FE[x] };
+            let mn: string | undefined = ONE[op]?.[0];
+            if (PRE[op]) {
+              try {
+                mn = PRE[op](leb());
+              } catch {
+                q = io + 1;
+              }
+            }
+            after.push([io, q - io, mn
+              ? t(`The first instruction, at ${hx(io)}, is ${hex(io, q - io)}: ${mn}.`, `${hx(io)} konumundaki ilk komut ${hex(io, q - io)}: ${mn}.`)
+              : t(`The first instruction, at ${hx(io)}, starts with ${hex(io, q - io)}, an opcode this page’s table does not name.`, `${hx(io)} konumundaki ilk komut ${hex(io, q - io)} ile başlıyor; bu sayfanın tablosunun adlandırmadığı bir işlem kodu.`)]);
+          }
+        }
+      } else if (id === 11) {
+        const c = leb();
+        more = t(` ${pl(c, 'data segment', 'data segments')}`, ` ${num(c)} veri segmenti`);
+        if (c) {
+          const m = leb();
+          more += [t(': segment 0 is active, copied into memory 0 at instantiation', '; segment 0 aktif, örnekleme anında bellek 0’a kopyalanır'), t(': segment 0 is passive, copied only by memory.init', '; segment 0 pasif, yalnızca memory.init ile kopyalanır'), t(': segment 0 is active with an explicit memory index', '; segment 0 aktif ve bellek indeksini kendisi belirtir')][m] ?? t(`: segment 0 has mode ${num(m)}, which the spec does not define`, `; segment 0’ın modu ${num(m)}, belirtim bunu tanımlamıyor`);
+        }
+        more += '.' + (dc >= 0 && dc !== c ? t(` The datacount section said ${num(dc)}, and the two must match, so the module is invalid.`, ` datacount bölümü ${num(dc)} demişti; ikisi eşit olmalı, modül geçersiz.`) : '');
+      } else {
+        const nm = str();
+        named = true;
+        more = t(` Custom section “${nm}”`, ` “${nm}” özel bölümü`);
+        if (nm === 'name') {
+          const ids: string[] = [];
+          for (let k = 0; k < NAME_SUB.length && q < z; k++) {
+            const x = u8();
+            const n = leb();
+            if (q + n > z) break;
+            q += n;
+            ids.push(`${x} (${NAME_SUB[x] ?? '?'})`);
+          }
+          more += t(`: debug names, in subsections ${ids.join(', ') || 'none'}.`, `: hata ayıklama adları; alt bölümler: ${ids.join(', ') || 'yok'}.`);
+        } else if (nm === 'linking') {
+          const v = leb();
+          more += t(`, version ${num(v)}: symbol and segment data for a linker (WebAssembly tool conventions). The file is a relocatable object, meant to be linked, not run as is.`, `, sürüm ${num(v)}: bağlayıcı için sembol ve segment bilgisi (WebAssembly araç kuralları). Dosya yer değiştirilebilir bir nesne; olduğu gibi çalıştırılmak için değil, bağlanmak için.`);
+        } else if (nm.startsWith('reloc.')) {
+          const ts = leb();
+          const c = leb();
+          const tg = secs[ts];
+          more += t(`: ${num(c)} places in section ${num(ts)} (${tg ? sname(tg.id) : 'missing'}) that the linker patches.`, `: bağlayıcının düzelttiği, ${num(ts)} numaralı bölümde (${tg ? sname(tg.id) : 'yok'}) ${num(c)} yer.`);
+        } else more += t(': its contents are defined by the tool that wrote it.', ': içeriğini onu yazan araç tanımlar.');
+        if (firstCustom) more += t(' Custom sections may appear anywhere, and errors inside one must not make the module invalid.', ' Özel bölümler her yerde bulunabilir; içlerindeki hatalar modülü geçersiz kılmamalı.');
+        firstCustom = false;
+      }
+    } catch (x) {
+      if (x === HALT) more += t(` The limits flags at ${hx(halt.o)} are ${hx(halt.f)}: bits ${hx(halt.f & ~7)} are outside the three this page decodes, so the walk stops here.`, ` ${hx(halt.o)} konumundaki sınır bayrakları ${hx(halt.f)}: ${hx(halt.f & ~7)} bitleri bu sayfanın çözdüğü üç bayrağın dışında; okuma burada duruyor.`);
+      else if (!(x instanceof Stop)) throw x;
+      else if (named) {
+        more += t(`: its contents cannot be read past ${hx(q)}. Errors inside a custom section do not make the module invalid, so a decoder skips it by its size.`, `: içeriği ${hx(q)} konumundan öteye okunamıyor. Özel bölümdeki hatalar modülü geçersiz kılmaz; çözücü bölümü boyutuna bakarak geçer.`);
+        firstCustom = false;
+      } else more += t(` Reading its entries fails at ${hx(q)}: the section is malformed, and a decoder rejects the module there.`, ` Kayıtları ${hx(q)} konumunda okunamıyor: bölüm bozuk; çözücü modülü orada reddeder.`);
+      if (!named) clean = false;
+    }
+    B.step(p, e - p, sz + span + more);
+    for (const [o, n, say] of after) B.step(o, n, say);
+    if (!clean) break;
+  }
+  if (cutSize && clean) B.step(p, len - p, t(
+    `A section starts at ${hx(p)} with id ${b[p]}, but its LEB128 size ${len - p - 1 >= 5 ? 'is not a valid u32 (longer than 5 bytes, or 2³² or more)' : 'runs to the end of the file'}: ${len - p - 1 >= 5 ? 'the module is malformed' : 'the module is cut'} here.`,
+    `${hx(p)} konumunda ${b[p]} kimlikli bir bölüm başlıyor, ama LEB128 boyutu ${len - p - 1 >= 5 ? 'geçerli bir u32 değil (5 byte’tan uzun ya da 2³² veya üstü)' : 'dosya sonuna kadar sürüyor'}: modül burada ${len - p - 1 >= 5 ? 'bozuk' : 'yarıda kesilmiş'}.`,
+  ));
+  else if (clean && p < len) B.step(p, len - p, t(`${num(MAX_SECTIONS)} sections are walked; the rest, from ${hx(p)}, are not.`, `${num(MAX_SECTIONS)} bölüm gezildi; ${hx(p)} konumundan sonrakiler gezilmedi.`));
+  else if (clean && fns > 0 && !code && fsec) B.step(fsec.p, fsec.s + fsec.n - fsec.p, t(
+    `Back to the function section at ${hx(fsec.p)}: it declared ${pl(fns, 'function', 'functions')}, but no code section followed, so their bodies are missing and a decoder rejects the module.`,
+    `${hx(fsec.p)} konumundaki function bölümüne dön: ${num(fns)} fonksiyon bildirmişti, ama ardından code bölümü gelmedi; gövdeler eksik, çözücü modülü reddeder.`,
+  ));
 }

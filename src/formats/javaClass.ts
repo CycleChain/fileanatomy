@@ -1,9 +1,9 @@
-import { by, hx, reader } from '../core/bytes';
+import { H2, by, hx, reader } from '../core/bytes';
 import type { Int, Reader } from '../core/bytes';
 import type { T } from '../core/i18n';
-import { seq } from '../core/model';
+import { seq, size } from '../core/model';
 import type { Bit, Builder } from '../core/model';
-import { jvmCode } from './jvm-ops';
+import { JVM, jvmCode } from './jvm-ops';
 import { floatText } from './wasm-ops';
 
 const TAG: Record<number, string> = { 1: 'Utf8', 3: 'Integer', 4: 'Float', 5: 'Long', 6: 'Double', 7: 'Class', 8: 'String', 9: 'Fieldref', 10: 'Methodref', 11: 'InterfaceMethodref', 12: 'NameAndType', 15: 'MethodHandle', 16: 'MethodType', 17: 'Dynamic', 18: 'InvokeDynamic', 19: 'Module', 20: 'Package' };
@@ -112,6 +112,7 @@ export function javaClass(b: Uint8Array, B: Builder) {
     ['n', 2, 'len', 'constant_pool_count', (x) => x + t(' (entries 1 to count−1)', ' (kayıtlar 1’den count−1’e)'), t('Pool size plus one; index 0 is never used.', 'Havuz boyutunun bir fazlası; 0. indeks hiç kullanılmaz.')],
   ]);
   if (h.n === undefined) {
+    tour(b, B);
     B.short(b.length);
     return;
   }
@@ -166,6 +167,7 @@ export function javaClass(b: Uint8Array, B: Builder) {
   // one level only: a method handle points at a member ref, never at another handle
   const show2 = (i: number) => (tagAt(i) === 15 ? '?' : show(i));
   const ref = (x: Int) => '#' + x + ' → ' + show(Number(x));
+  tour(b, B, { n, cpo, complete, cpEnd, tagAt, utf, show });
 
   B.group(t('Constant pool', 'Sabit havuzu'));
   for (let i = 1; i < n; i++) {
@@ -307,4 +309,263 @@ export function javaClass(b: Uint8Array, B: Builder) {
   if (p + 2 > b.length) return B.short(p);
   B.group(t('Class attributes', 'Sınıf öznitelikleri'));
   attributes(p, b.length, 0);
+}
+
+/** What the parser learned about the constant pool, for the read-order tour. */
+type Pool = { n: number; cpo: Int32Array; complete: boolean; cpEnd: number; tagAt: (i: number) => number; utf: (i: number) => string; show: (i: number) => string };
+/** One field or method as the tour walks it: where it starts and ends, and its Code attribute, -1 if none. */
+type Member = { o: number; af: number; ni: number; di: number; code: number; end: number };
+/** Operand bytes after the opcode for the fixed layouts of jvm-ops; switches and wide vary and end the decode. */
+const IMM: Record<string, number> = { '': 0, b: 1, s: 2, l: 1, c: 1, C: 2, i: 2, j: 2, J: 4, I: 4, D: 4, n: 1, M: 3 };
+const LISTED = 6;
+
+/** The read-order tour: header, the pool walk, the class name chased through the pool, the members, the first bytecode, the class attributes. */
+function tour(b: Uint8Array, B: Builder, P?: Pool) {
+  const { t } = B;
+  const len = b.length;
+  const r = reader(b, false);
+  const num = (x: number) => t(x.toLocaleString('en'), x.toLocaleString('tr'));
+  const clip = (s: string) => (s.length > 60 ? s.slice(0, 60) + '…' : s);
+  const hex = (o: number, n: number) => Array.from(b.subarray(o, o + n), (x) => H2[x]).join(' ');
+  const list = (xs: string[], total: number) => xs.join(', ') + (total > xs.length ? ', …' : '');
+  /** The file ends inside the structure at s, or before it when none of it is there: `tr` is [inside, before]. */
+  const cut = (s: number, en: string, tr: [string, string]) => B.step(s < len ? s : len - 1, s < len ? len - s : 1, t(
+    `The file ends at ${hx(len)} ${s < len ? 'inside' : 'before'} ${en}: the class is cut, and the format forbids a truncated class file.`,
+    `Dosya ${hx(len)} konumunda ${tr[s < len ? 0 : 1]} bitiyor: sınıf yarıda kesilmiş; biçim kesik bir sınıf dosyasına izin vermez.`,
+  ));
+  const cutField = (s: number, name: string) => cut(s, name, [name + ' alanının içinde', name + ' alanından önce']);
+  const dot = (s: string) => (s.endsWith('…') ? s : s + '.');
+
+  if (len < 4) return cut(0, 'the 4-byte magic', ['4 byte’lık imzanın içinde', '4 byte’lık imzadan önce']);
+  if (r.u32(0) !== 0xcafebabe) return B.step(0, 4, t(`The first 4 bytes are ${hex(0, 4)}, not CA FE BA BE: this is not a class file.`, `İlk 4 byte ${hex(0, 4)}; CA FE BA BE değil: bu bir sınıf dosyası değil.`));
+  B.step(0, 4, t('Check the first 4 bytes: CA FE BA BE, the magic every class file starts with.', 'İlk 4 byte’ı denetle: CA FE BA BE, her sınıf dosyasının başladığı imza.'));
+  if (len < 8) return cut(4, 'the version fields', ['sürüm alanlarının içinde', 'sürüm alanlarından önce']);
+  const minor = r.u16(4);
+  const major = r.u16(6);
+  const jv = javaVersion(major);
+  B.step(4, 4, t(`Read minor_version ${minor} and major_version ${major}: version ${major}.${minor}`, `minor_version (${minor}) ve major_version (${major}) değerlerini oku: sürüm ${major}.${minor}`)
+    + (jv === '?' ? t(', which this page does not map to a Java release.', '; bu sayfa bu sürümü bir Java sürümüyle eşleştirmiyor.') : t(`, the class file version of ${jv}. A JVM loads only the versions it supports.`, `, yani ${jv} sınıf dosyası sürümü. Bir JVM yalnızca desteklediği sürümlerdeki sınıf dosyalarını yükler.`))
+    + (major >= 56 && minor === 0xffff ? t(' minor_version 65535 marks a class that uses preview features and loads only on exactly this release, with preview features enabled.', ' minor_version 65535, önizleme özelliklerini kullanan ve yalnızca tam bu sürümde ve önizleme özellikleri açıkken yüklenen bir sınıfı belirtir.') : ''));
+  if (len < 10) return cutField(8, 'constant_pool_count');
+  const count = r.u16(8);
+  B.step(8, 2, count > 1
+    ? t(`Read constant_pool_count: ${num(count)}, so the pool holds entries #1 to #${count - 1}; index 0 is never used.`, `constant_pool_count değerini oku: ${num(count)}; havuz #1 ile #${count - 1} arasındaki kayıtları tutar, 0. indeks hiç kullanılmaz.`)
+    : t(`Read constant_pool_count: ${count}, so the pool has no entries.`, `constant_pool_count değerini oku: ${count}; havuzda hiç kayıt yok.`));
+  if (!P) return;
+
+  const { n, cpo, tagAt, utf, show } = P;
+  let entries = 0;
+  let last = 0;
+  let wide = 0;
+  const tally = new Map<number, number>();
+  for (let i = 1; i < n; i++) {
+    const g = cpo[i]! < 0 ? 0 : b[cpo[i]!]!;
+    if (!g) continue;
+    entries++;
+    last = i;
+    tally.set(g, (tally.get(g) ?? 0) + 1);
+    if (!wide && (g === 5 || g === 6)) wide = i;
+  }
+  /** The index the walk would read next. */
+  const next = last ? last + (b[cpo[last]!] === 5 || b[cpo[last]!] === 6 ? 2 : 1) : 1;
+  let p = P.cpEnd;
+  if (p > 10) {
+    const tags = [...tally].sort((x, y) => y[1] - x[1]).map(([g, k]) => num(k) + ' ' + TAG[g]).join(', ');
+    B.step(10, p - 10, t(
+      `Walk the pool tag by tag from ${hx(10)} to ${hx(p)}: the tag byte fixes each entry’s size, and a Utf8 entry carries its own 2-byte length. ${num(entries)} entries fill ${num(next - 1)} slots: ${tags}.`,
+      `Havuzu ${hx(10)} ile ${hx(p)} arasında etiket etiket gez: etiket byte’ı her kaydın boyutunu belirler, Utf8 kaydı ise kendi 2 byte’lık uzunluğunu taşır. ${num(entries)} kayıt ${num(next - 1)} yuva kaplar: ${tags}.`,
+    ) + (wide ? '' : t(' There is no Long or Double, so each entry takes one slot.', ' Long ya da Double yok; her kayıt tek yuva kaplar.')));
+  }
+  if (wide) {
+    const o = cpo[wide]!;
+    const g = b[o]!;
+    B.step(o, 9, t(
+      `Entry #${wide} at ${hx(o)} is a ${TAG[g]} (tag ${g}), ${show(wide)}: its 8-byte value takes two slots, #${wide} and #${wide + 1}`,
+      `${hx(o)} konumundaki #${wide} kaydı bir ${TAG[g]} (etiket ${g}), değeri ${show(wide)}: 8 byte’lık bu değer iki yuva kaplar, #${wide} ve #${wide + 1}`,
+    ) + (wide + 2 < n ? t(`, so the next entry is #${wide + 2}.`, `; bu yüzden sonraki kayıt #${wide + 2}.`) : '.'));
+  }
+  if (!P.complete) {
+    const g = p < len ? b[p]! : 0;
+    if (p < len && g !== 1 && !BODY[g]) return B.step(p, 1, t(
+      `Entry #${next} at ${hx(p)} has tag ${g}, which the class file format does not define: its size is unknown, so nothing after it can be found.`,
+      `${hx(p)} konumundaki #${next} kaydının etiketi ${g}; sınıf dosyası biçimi bu etiketi tanımlamaz: boyutu bilinmediği için ardından gelen hiçbir şey bulunamaz.`,
+    ));
+    return cut(p, `pool entry #${next}`, [`#${next} havuz kaydının içinde`, `#${next} havuz kaydından önce`]);
+  }
+
+  const nm = (i: number) => (tagAt(i) === 1 ? clip(utf(i)) : '?');
+  const cls = (i: number) => (tagAt(i) === 7 ? `#${i} → ${clip(show(i))}` : t(`#${i}, not a Class entry`, `#${i}, Class kaydı değil`));
+  if (p + 2 > len) return cutField(p, 'access_flags');
+  const af = r.u16(p);
+  const fl = CLASS_FLAGS.filter(([m]) => af & m).map(([, x]) => x).join(' ');
+  B.step(p, 2, t(`Right after the pool, at ${hx(p)}, read access_flags: ${hx(af)}`, `Havuzun hemen ardından, ${hx(p)} konumunda access_flags değerini oku: ${hx(af)}`)
+    + (fl ? ` (${fl}).` : t(', no flags set.', '; hiçbir bayrak açık değil.')) + (af & 0x200 ? t(' This is an interface.', ' Bu bir arayüz.') : ''));
+  if (p + 4 > len) return cutField(p + 2, 'this_class');
+  const tc = r.u16(p + 2);
+  if (tagAt(tc) !== 7) B.step(p + 2, 2, t(`Read this_class: #${tc}. It does not point at a Class entry, so the class has no usable name.`, `this_class değerini oku: #${tc}. Bir Class kaydını göstermiyor; sınıfın kullanılabilir bir adı yok.`));
+  else {
+    const o = cpo[tc]!;
+    const ni = r.u16(o + 1);
+    B.step(p + 2, 2, t(`Read this_class: #${tc}. A JVM finds the class name through the pool, so follow the index.`, `this_class değerini oku: #${tc}. JVM sınıfın adını havuz üzerinden bulur; indeksi izle.`));
+    B.step(o, 3, t(`Entry #${tc} at ${hx(o)}: tag 7, Class, with name_index #${ni}.`, `${hx(o)} konumundaki #${tc} kaydı: etiket 7, Class; name_index #${ni}.`));
+    if (tagAt(ni) !== 1) B.step(o + 1, 2, t(`#${ni} is not a Utf8 entry, so the name cannot be read.`, `#${ni} bir Utf8 kaydı değil; ad okunamıyor.`));
+    else {
+      const o2 = cpo[ni]!;
+      const L = r.u16(o2 + 1);
+      B.step(o2, 3 + L, t(
+        `Entry #${ni} at ${hx(o2)}: tag 1, Utf8, ${size(t, L)}: “${nm(ni)}”. That is the class name in internal form: package parts, if any, are separated by /.`,
+        `${hx(o2)} konumundaki #${ni} kaydı: etiket 1, Utf8, ${size(t, L)}: “${nm(ni)}”. Sınıfın iç biçimdeki adı budur: varsa paket parçaları / ile ayrılır.`,
+      ));
+    }
+  }
+  if (p + 6 > len) return cutField(p + 4, 'super_class');
+  const sc = r.u16(p + 4);
+  B.step(p + 4, 2, sc === 0
+    ? t('Read super_class: 0, no superclass; only java/lang/Object and module-info may have none.', 'super_class değerini oku: 0, üst sınıf yok; yalnızca java/lang/Object ve module-info’da üst sınıf olmayabilir.')
+    : tagAt(sc) === 7 ? t(`Read super_class: ${cls(sc)}, resolved the same way.`, `super_class değerini oku: ${cls(sc)}; aynı yoldan çözülür.`)
+      : t(`Read super_class: #${sc}, which is not a Class entry.`, `super_class değerini oku: #${sc}; bu bir Class kaydı değil.`));
+  if (p + 8 > len) return cutField(p + 6, 'interfaces_count');
+  const ic = r.u16(p + 6);
+  p += 8;
+  if (p + 2 * ic > len) return cut(p, 'the interfaces table', ['arayüz tablosunun içinde', 'arayüz tablosundan önce']);
+  const ifs = Array.from({ length: Math.min(ic, 4) }, (_, i) => cls(r.u16(p + 2 * i)));
+  B.step(p - 2, 2 + 2 * ic, ic
+    ? t(`Read interfaces_count: ${num(ic)}, then ${num(ic)} pool ${ic === 1 ? 'index' : 'indexes'} of 2 bytes: ${dot(list(ifs, ic))}`, `interfaces_count değerini oku: ${num(ic)}; ardından 2 byte’lık ${num(ic)} havuz indeksi gelir: ${dot(list(ifs, ic))}`)
+    : t('Read interfaces_count: 0, so no interfaces are listed.', 'interfaces_count değerini oku: 0; hiçbir arayüz listelenmez.'));
+  p += 2 * ic;
+
+  /** Walks the member table at q by its lengths only; `cut` is the member the file ends in, or -1. */
+  const walk = (q: number) => {
+    const count = r.u16(q);
+    const ms: Member[] = [];
+    let s = q + 2;
+    for (let i = 0; i < count; i++) {
+      if (s + 8 > len) return { count, ms, end: s, cut: i };
+      const m: Member = { o: s, af: r.u16(s), ni: r.u16(s + 2), di: r.u16(s + 4), code: -1, end: 0 };
+      const na = r.u16(s + 6);
+      let e = s + 8;
+      for (let k = 0; k < na && e <= len; k++) {
+        if (e + 6 > len) return { count, ms, end: s, cut: i };
+        if (m.code < 0 && nm(r.u16(e)) === 'Code') m.code = e;
+        e += 6 + r.u32(e + 2);
+      }
+      if (e > len) return { count, ms, end: s, cut: i };
+      m.end = s = e;
+      ms.push(m);
+    }
+    return { count, ms, end: s, cut: -1 };
+  };
+  const names = (ms: Member[], total: number) => list(ms.slice(0, LISTED).map((m) => nm(m.ni) + ' ' + nm(m.di)), total);
+
+  if (p + 2 > len) return cutField(p, 'fields_count');
+  const F = walk(p);
+  B.step(p, 2, t(`Read fields_count at ${hx(p)}: ${num(F.count)}.`, `${hx(p)} konumunda fields_count değerini oku: ${num(F.count)}.`) + (F.count ? '' : t(' The class declares no fields.', ' Sınıf hiç alan bildirmez.')));
+  if (F.cut >= 0) return cut(F.end, `field #${F.cut}`, [`#${F.cut} alanının içinde`, `#${F.cut} alanından önce`]);
+  if (F.count) B.step(p + 2, F.end - p - 2, t(
+    `Walk the ${num(F.count)} field${F.count === 1 ? '' : 's'} (${names(F.ms, F.count)}): each starts with 8 bytes (access_flags, name_index, descriptor_index, attributes_count), then its attributes.`,
+    `${num(F.count)} alanı (${names(F.ms, F.count)}) gez: her biri 8 byte’la (access_flags, name_index, descriptor_index, attributes_count) başlar, ardından öznitelikleri gelir.`,
+  ));
+  p = F.end;
+
+  if (p + 2 > len) return cutField(p, 'methods_count');
+  const M = walk(p);
+  B.step(p, 2, t(`Read methods_count at ${hx(p)}: ${num(M.count)}.`, `${hx(p)} konumunda methods_count değerini oku: ${num(M.count)}.`) + (M.count ? '' : t(' The class declares no methods.', ' Sınıf hiç metot bildirmez.')));
+  const m0 = M.ms[0];
+  const k = M.ms.findIndex((m) => m.code >= 0);
+  if (m0) {
+    const mf = METHOD_FLAGS.filter(([m]) => m0.af & m).map(([, x]) => x).join(' ');
+    B.step(m0.o, 8, t(
+      `Read the first method at ${hx(m0.o)}: access_flags ${hx(m0.af)}${mf ? ` (${mf})` : ''}, name_index #${m0.ni} → “${nm(m0.ni)}”, descriptor_index #${m0.di} → “${nm(m0.di)}”.`,
+      `${hx(m0.o)} konumundaki ilk metodu oku: access_flags ${hx(m0.af)}${mf ? ` (${mf})` : ''}, name_index #${m0.ni} → “${nm(m0.ni)}”, descriptor_index #${m0.di} → “${nm(m0.di)}”.`,
+    ) + (m0.code >= 0 ? '' : m0.af & 0x500
+      ? t(' It has no Code attribute: it is abstract or native, and the format forbids Code on such a method.', ' Code özniteliği yok: metot abstract ya da native; biçim böyle bir metotta Code özniteliğine izin vermez.')
+      : t(' It has no Code attribute.', ' Code özniteliği yok.')));
+    const cm = M.ms[k];
+    if (cm && k > 0) B.step(cm.o, 8, t(`Method #${k} at ${hx(cm.o)}, ${nm(cm.ni)} ${nm(cm.di)}, is the first with a Code attribute.`, `${hx(cm.o)} konumundaki #${k} metodu, ${nm(cm.ni)} ${nm(cm.di)}, Code özniteliği olan ilk metot.`));
+    if (cm) {
+      const a = cm.code;
+      const L = r.u32(a + 2);
+      const z = a + 6 + L;
+      B.step(a, 6, t(`Its attribute at ${hx(a)} is Code (name_index #${r.u16(a)}), ${size(t, L)} long: the method’s bytecode and what the JVM needs to run it.`, `Metodun ${hx(a)} konumundaki özniteliği Code (name_index #${r.u16(a)}); uzunluğu ${size(t, L)}: metodun bayt kodu ve JVM’in onu çalıştırmak için gerekenler.`));
+      if (L < 8) B.step(a + 2, 4, t(`${size(t, L)} is too short for max_stack, max_locals and code_length.`, `${size(t, L)}, max_stack, max_locals ve code_length için fazla kısa.`));
+      else {
+        const cl = r.u32(a + 10);
+        const c0 = a + 14;
+        const e = c0 + cl;
+        B.step(a + 6, 8, t(
+          `Read max_stack ${r.u16(a + 6)}, max_locals ${r.u16(a + 8)} and code_length ${num(cl)}: the first two size the operand stack and the local variables of the method’s frame.`,
+          `max_stack (${r.u16(a + 6)}), max_locals (${r.u16(a + 8)}) ve code_length (${num(cl)}) değerlerini oku: ilk ikisi metot çerçevesindeki operand yığınının ve yerel değişkenlerin boyutunu verir.`,
+        ) + (cl === 0 ? t(' code_length 0 holds no bytecode, which the format forbids.', ' code_length 0 hiç bayt kodu tutmaz; biçim buna izin vermez.')
+          : e > z ? t(` The code would end at ${hx(e)}, past the attribute’s end at ${hx(z)}.`, ` Kod ${hx(e)} konumunda biterdi; bu, özniteliğin ${hx(z)} konumundaki sonunu aşıyor.`) : ''));
+        if (cl && e <= z) {
+          const ins: string[] = [];
+          let q = c0;
+          for (let i = 0; i < 3 && q < e; i++) {
+            const j = JVM[b[q]!];
+            const w = j ? IMM[j[1]] : undefined;
+            if (!j || w === undefined || q + 1 + w > e) {
+              ins.push(H2[b[q]!] + ' ' + (j ? j[0] : t('(no such opcode)', '(böyle bir komut yok)')));
+              q++;
+              break;
+            }
+            const ix = j[1] === 'c' ? b[q + 1]! : j[1] && 'CID'.includes(j[1]) ? r.u16(q + 1) : -1;
+            const to = ix >= 0 ? show(ix) : '?';
+            ins.push(hex(q, 1 + w) + ' ' + j[0] + (ix >= 0 ? ` #${ix}` + (to === '?' ? '' : ` → ${clip(to)}`) : ''));
+            q += 1 + w;
+          }
+          B.step(c0, q - c0, t(`Decode the bytecode from ${hx(c0)} with the JVM opcode table: ${ins.join(', ')}${q < e ? ', …' : '.'}`, `${hx(c0)} konumundan başlayan bayt kodunu JVM komut tablosuyla çöz: ${ins.join(', ')}${q < e ? ', …' : '.'}`));
+        }
+      }
+    }
+  }
+  if (M.cut >= 0) return cut(M.end, `method #${M.cut}`, [`#${M.cut} metodunun içinde`, `#${M.cut} metodundan önce`]);
+  // a second method already shown for its Code is not walked again
+  const from = k === 1 ? 2 : 1;
+  const rest = M.ms.slice(from);
+  const left = M.count - from;
+  if (rest.length) B.step(rest[0]!.o, M.end - rest[0]!.o, left === 1
+    ? t(`Walk the last method the same way: ${dot(names(rest, left))}`, `Son metodu aynı şekilde gez: ${dot(names(rest, left))}`)
+    : k > 1 ? t(`Walk methods #1 to #${M.count - 1} the same way: ${dot(names(rest, left))}`, `#1 ile #${M.count - 1} arasındaki metotları aynı şekilde gez: ${dot(names(rest, left))}`)
+      : t(`Walk the remaining ${num(left)} methods the same way: ${dot(names(rest, left))}`, `Kalan ${num(left)} metodu aynı şekilde gez: ${dot(names(rest, left))}`));
+  p = M.end;
+
+  if (p + 2 > len) return cutField(p, 'attributes_count');
+  const ac = r.u16(p);
+  const seen: string[] = [];
+  const aname = (o: number) => (tagAt(r.u16(o)) === 1 ? nm(r.u16(o)) : '#' + r.u16(o));
+  let src = -1;
+  let lastA = -1;
+  let q = p + 2;
+  let broken = -1;
+  for (let i = 0; i < ac; i++) {
+    if (q + 6 > len) {
+      broken = i;
+      break;
+    }
+    const o = q;
+    const s = nm(r.u16(o));
+    if (seen.length < LISTED) seen.push(aname(o));
+    q += 6 + r.u32(o + 2);
+    if (q > len) {
+      broken = i;
+      q = o;
+      break;
+    }
+    if (src < 0 && s === 'SourceFile') src = o;
+    lastA = o;
+  }
+  const end = q === len ? t(`The class ends at ${hx(q)}, the end of the file.`, `Sınıf ${hx(q)} konumunda, dosyanın sonunda biter.`)
+    : t(`The class ends at ${hx(q)}, but ${size(t, len - q)} follow; the format allows no extra bytes after it.`, `Sınıf ${hx(q)} konumunda biter, ama ardından ${size(t, len - q)} daha geliyor; biçim sınıftan sonra fazladan byte’a izin vermez.`);
+  B.step(p, 2, t(`Read attributes_count at ${hx(p)}: ${num(ac)}`, `${hx(p)} konumunda attributes_count değerini oku: ${num(ac)}`) + (seen.length ? ` (${list(seen, ac)}).` : ac ? '.' : '. ' + end));
+  const sf = src >= 0 && r.u32(src + 2) === 2;
+  if (sf) {
+    const i = r.u16(src + 6);
+    B.step(src, 8, (tagAt(i) === 1
+      ? t(`Read SourceFile at ${hx(src)}: sourcefile_index #${i} → “${nm(i)}”, the name of the source file the class was compiled from.`, `${hx(src)} konumundaki SourceFile’ı oku: sourcefile_index #${i} → “${nm(i)}”, sınıfın derlendiği kaynak dosyanın adı.`)
+      : t(`Read SourceFile at ${hx(src)}: sourcefile_index #${i} is not a Utf8 entry, so the source file name cannot be read.`, `${hx(src)} konumundaki SourceFile’ı oku: sourcefile_index #${i} bir Utf8 kaydı değil; kaynak dosyanın adı okunamıyor.`))
+      + (src === lastA && broken < 0 ? ' ' + end : ''));
+  }
+  if (broken >= 0) return cut(q, `class attribute #${broken}`, [`#${broken} sınıf özniteliğinin içinde`, `#${broken} sınıf özniteliğinden önce`]);
+  // SourceFile read last already said where the class ends
+  if (ac && !(sf && src === lastA)) B.step(lastA, q - lastA, t(`Skip the last attribute, ${aname(lastA)}, and its ${size(t, q - lastA - 6)} of data. `, `${size(t, q - lastA - 6)} veri taşıyan son özniteliği (${aname(lastA)}) geç. `) + end);
 }

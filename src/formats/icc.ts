@@ -1,6 +1,6 @@
 import { at, by, hx, reader } from '../core/bytes';
 import type { T } from '../core/i18n';
-import type { Builder, Kind } from '../core/model';
+import { size as bytesOf, type Builder, type Kind } from '../core/model';
 import { md5 } from './pe-traits';
 
 const HDR = 128;
@@ -8,6 +8,8 @@ const HDR = 128;
 const MAX_TAGS = 1_000;
 /** Profiles larger than this are not hashed for the profile ID check. */
 const MD5_MAX = 8 << 20;
+/** Tag data elements the tour follows one by one; the rest are summed up in one step. */
+const TOUR_TAGS = 20;
 
 const fx = (x: number) => (x / 65536).toFixed(4);
 
@@ -165,6 +167,7 @@ export function icc(b: Uint8Array, B: Builder) {
   const idHex = Array.from(b.subarray(84, 100), (x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
   let idVal = t('not computed (all zero)', 'hesaplanmamış (tümü sıfır)');
   let idBad = false;
+  let got = '';
   if (fits(84, 16) && /[^0]/.test(idHex)) {
     if (size > b.length || size < HDR || size > MD5_MAX) idVal = `${idHex} · ${t('not checked', 'denetlenmedi')}`;
     else {
@@ -172,13 +175,14 @@ export function icc(b: Uint8Array, B: Builder) {
       c.fill(0, 44, 48).fill(0, 64, 68).fill(0, 84, 100);
       let s = '';
       for (let i = 0; i < c.length; i += 8192) s += String.fromCharCode(...c.subarray(i, i + 8192));
-      const got = md5(s).toUpperCase();
+      got = md5(s).toUpperCase();
       idBad = got !== idHex;
       idVal = idBad ? `${idHex} · ${t(`does not match (computed ${got})`, `eşleşmiyor (hesaplanan ${got})`)}` : `${idHex} · ${t('valid', 'geçerli')}`;
     }
   }
   B.add(84, 16, 'chk', t('Profile ID', 'Profil kimliği'), idVal, t('MD5 of the whole profile with the flags, the rendering intent and this field set to zero; all zero when it was not computed (always in version 2).', 'Bayraklar, görüntü oluşturma amacı ve bu alan sıfırlanmış olarak tüm profilin MD5 özeti; hesaplanmadıysa tümü sıfır (sürüm 2’de her zaman).'));
   if (idBad) B.bad();
+  tour();
   B.add(100, 28, 'hdr', t('Reserved', 'Ayrılmış'), t('28 zero bytes', '28 sıfır byte'), t('Reserved for future versions; must be zero.', 'Gelecek sürümlere ayrılmıştır; sıfır olmalıdır.'));
   if (b.length < HDR + 4) {
     if (b.length > HDR) B.add(HDR, 4, 'len', t('Tag count', 'Etiket sayısı'));
@@ -316,5 +320,222 @@ export function icc(b: Uint8Array, B: Builder) {
     }
     put(z - q, 'dat', t('Tag data', 'Etiket verisi'), by(z - q), t('The element’s body; this type is not decoded field by field.', 'Öğenin gövdesi; bu tür alan alan çözülmez.'));
     return z;
+  }
+
+  /** Records how a reader takes the profile in: the header field by field, the tag table, then each tag’s data. */
+  function tour() {
+    const len = b.length;
+    const num = (x: number) => t(x.toLocaleString('en'), x.toLocaleString('tr'));
+    const q4 = (o: number) => (u32(o) === 0 ? t('0 (none)', '0 (yok)') : `“${printable(r.str(o, 4))}”`);
+    const sx = (v: number) => (v < 0 ? '-' + hx(-v) : hx(v));
+    if (len < HDR + 4) return B.step(0, len, t(
+      `The file is only ${bytesOf(t, len)}: an ICC profile needs its 128-byte header and the 4-byte tag count, so there is no tag table to read.`,
+      `Dosya yalnızca ${bytesOf(t, len)}: bir ICC profili 128 byte’lık başlığını ve 4 byte’lık etiket sayısını gerektirir; okunacak etiket tablosu yok.`,
+    ));
+    const magic = printable(r.str(36, 4));
+    if (magic !== 'acsp') return B.step(36, 4, t(`Check offset 0x24 first: it holds “${magic}”, not “acsp”, so this is not an ICC profile.`, `Önce 0x24 ofsetine bak: orada “acsp” değil “${magic}” var; bu bir ICC profili değil.`));
+    B.step(36, 4, t('Check offset 0x24 first: it holds “acsp”, the signature every ICC profile carries there.', 'Önce 0x24 ofsetine bak: orada her ICC profilinin taşıdığı “acsp” imzası var.'));
+    B.step(0, 4, t(`Read the profile size at 0x0: ${bytesOf(t, size)}`, `0x0 konumundaki profil boyutunu oku: ${bytesOf(t, size)}`) + (size === len
+      ? t(', exactly the length of the file.', '; dosyanın uzunluğuyla tam olarak aynı.')
+      : size < HDR + 4
+        ? t(', too small to hold the 128-byte header and the tag count, so the rest is read up to the end of the file.', '; 128 byte’lık başlığı ve etiket sayısını tutamayacak kadar küçük, bu yüzden geri kalanı dosyanın sonuna dek okunur.')
+        : size < len
+          ? t(`; the file has ${num(len)}, so the ${bytesOf(t, len - size)} after ${hx(size)} are not part of the profile.`, `; dosya ${num(len)} byte, bu yüzden ${hx(size)} sonrasındaki ${bytesOf(t, len - size)} profile ait değil.`)
+          : t(`, but the file has only ${num(len)}: the last ${bytesOf(t, size - len)} of the profile are missing.`, `, ama dosyada yalnızca ${num(len)} byte var: profilin son ${bytesOf(t, size - len)}’ı eksik.`)));
+    B.step(4, 4, t(`Preferred CMM ${q4(4)}: only a preference; any colour management module may read the profile.`, `Tercih edilen CMM ${q4(4)}: yalnızca bir tercih; profili herhangi bir renk yönetimi modülü okuyabilir.`));
+    const [v0, v1] = [b[8]!, b[9]!];
+    const vb = Array.from(b.subarray(8, 12), (x) => x.toString(16).padStart(2, '0').toUpperCase()).join(' ');
+    const ver = `${v0}.${v1 >> 4}.${v1 & 15}`;
+    B.step(8, 4, t(
+      `Read the version bytes ${vb}: major version ${v0}, and ${hx(v1)} splits into minor ${v1 >> 4} and bug-fix ${v1 & 15}, so version ${ver}.`,
+      `Sürüm byte’larını oku: ${vb}. Ana sürüm ${v0}; ${hx(v1)} ise alt sürüm ${v1 >> 4} ve hata düzeltme ${v1 & 15} olarak ayrılır: sürüm ${ver}.`,
+    ));
+    const known = CLASS[cls];
+    B.step(12, 4, known
+      ? t(`Device class “${cls}”: ${/^[aeiou]/.test(known[0]) ? 'an' : 'a'} ${known[0]} profile.`, `Aygıt sınıfı “${cls}”: ${cls === 'abst' ? 'soyut profil' : known[1] + ' profili'}.`)
+      : t(`Device class “${printable(cls)}”: not one of the seven classes the spec defines.`, `Aygıt sınıfı “${printable(cls)}”: belirtimin tanımladığı yedi sınıftan biri değil.`));
+    const [cs, pcs] = [printable(r.str(16, 4).trim()), printable(r.str(20, 4).trim())];
+    B.step(16, 8, t(`The data colour space at 0x10 is “${cs}”, the profile connection space at 0x14 “${pcs}”.`, `Veri renk uzayı 0x10 konumunda “${cs}”, profil bağlantı uzayı 0x14 konumunda “${pcs}”.`)
+      + (cls !== 'link' && pcs !== 'XYZ' && pcs !== 'Lab' ? t(' “' + pcs + '” is neither XYZ nor Lab, the only connection spaces the spec allows.', ' “' + pcs + '” ne XYZ ne de Lab; belirtim yalnızca bu iki bağlantı uzayına izin verir.') : ''));
+    const d = [0, 1, 2, 3, 4, 5].map((i) => u16(24 + i * 2));
+    const two = (x: number) => String(x).padStart(2, '0');
+    const when = `${d[0]}-${two(d[1]!)}-${two(d[2]!)} ${two(d[3]!)}:${two(d[4]!)}:${two(d[5]!)}`;
+    const valid = d[1]! >= 1 && d[1]! <= 12 && d[2]! >= 1 && d[2]! <= 31 && d[3]! < 24 && d[4]! < 60 && d[5]! < 60;
+    B.step(24, 12, valid
+      ? t(`Creation date: six 16-bit values ${d.join(', ')}, so ${when} UTC.`, `Oluşturma tarihi: altı 16 bitlik değer ${d.join(', ')}; yani ${when} UTC.`)
+      : t(`Creation date: six 16-bit values ${d.join(', ')}, which do not form a valid date and time.`, `Oluşturma tarihi: altı 16 bitlik değer ${d.join(', ')}; bunlar geçerli bir tarih ve saat oluşturmuyor.`));
+    const plat = r.str(40, 4);
+    B.step(40, 4, t('Primary platform ', 'Birincil platform ') + (PLATFORM[plat] ? `“${plat}” (${PLATFORM[plat]}).` : q4(40) + '.'));
+    const f = u32(44);
+    B.step(44, 4, t(
+      `Flags ${hx(f)}: bit 0 is ${f & 1 ? 'set, so the profile is embedded in a file' : 'clear, so the profile is not embedded in a file'}; bit 1 is ${f & 2 ? 'set: it must not be used apart from the embedded colour data' : 'clear: it may be used on its own'}.`,
+      `Bayraklar ${hx(f)}: bit 0 ${f & 1 ? 'açık, profil bir dosyaya gömülü' : 'kapalı, profil bir dosyaya gömülü değil'}; bit 1 ${f & 2 ? 'açık, gömülü renk verisinden ayrı kullanılamaz' : 'kapalı, tek başına kullanılabilir'}.`,
+    ));
+    B.step(48, 8, t(`Device manufacturer ${q4(48)}, model ${q4(52)}.`, `Aygıt üreticisi ${q4(48)}, modeli ${q4(52)}.`));
+    const attr = u32(60);
+    const attrs = [attr & 1 ? t('transparent', 'saydam') : t('reflective', 'yansıtıcı'), attr & 2 ? t('matte', 'mat') : t('glossy', 'parlak'), attr & 4 ? t('negative', 'negatif') : t('positive', 'pozitif'), attr & 8 ? t('black and white', 'siyah beyaz') : t('colour', 'renkli')].join(', ');
+    B.step(56, 8, t(`Device attributes: the low 32 bits are ${hx(attr)}, so the media is ${attrs}.`, `Aygıt öznitelikleri: alt 32 bit ${hx(attr)}, yani ortam ${attrs}.`));
+    B.step(64, 4, INTENT[intent]
+      ? t(`Rendering intent ${intent}: ${INTENT[intent]![0]}.`, `Görüntü oluşturma amacı ${intent}: ${INTENT[intent]![1]}.`)
+      : t(`Rendering intent ${num(intent)}: outside 0 to 3, the only values the spec defines.`, `Görüntü oluşturma amacı ${num(intent)}: belirtimin tanımladığı 0-3 aralığının dışında.`));
+    const ill = [68, 72, 76].map((o, i) => `${'XYZ'[i]} = ${sx(s32(o))} ÷ 65536 = ${fx(s32(o))}`).join(', ');
+    const d50 = u32(68) === 0xf6d6 && u32(72) === 0x10000 && u32(76) === 0xd32d;
+    B.step(68, 12, t(`PCS illuminant as three s15Fixed16 numbers: ${ill}. `, `PCS aydınlatıcısı, üç s15Fixed16 sayı: ${ill}. `) + (d50
+      ? t('That is D50, as the spec requires.', 'Belirtimin istediği gibi D50.')
+      : t('That is not the D50 white (0xF6D6, 0x10000, 0xD32D) the spec requires.', 'Belirtimin istediği D50 beyazı (0xF6D6, 0x10000, 0xD32D) değil.')));
+    B.step(80, 4, t(`Profile creator ${q4(80)}.`, `Profili oluşturan ${q4(80)}.`));
+    B.step(84, 16, !/[^0]/.test(idHex)
+      ? t('Profile ID: all 16 bytes are zero, so no MD5 was stored and there is nothing to check.', 'Profil kimliği: 16 byte’ın tümü sıfır; MD5 saklanmamış, denetlenecek bir şey yok.')
+      : !got
+        ? t(`Profile ID ${idHex}: not checked here, because ${size > len ? 'the profile is cut short' : size < HDR ? 'the profile size is too small' : 'the profile is over 8 MiB'}.`, `Profil kimliği ${idHex}: burada denetlenmedi, çünkü ${size > len ? 'profil yarıda kesilmiş' : size < HDR ? 'profil boyutu çok küçük' : 'profil 8 MiB’ı aşıyor'}.`)
+        : t(`Profile ID ${idHex}: the MD5 of the ${bytesOf(t, size)} with the flags, the rendering intent and this field set to zero is `, `Profil kimliği ${idHex}: bayraklar, görüntü oluşturma amacı ve bu alan sıfırlanınca ${num(size)} byte’lık profilin MD5’i `)
+          + (idBad ? t(`${got}, which differs: the bytes do not match the ID.`, `${got}; farklı: byte’lar kimlikle eşleşmiyor.`) : t('the same value, so the bytes are as written.', 'de bu değer; byte’lar yazıldığı gibi.')));
+
+    const end = size >= HDR + 4 && size <= len ? size : len;
+    const count = u32(HDR);
+    const tEnd = HDR + 4 + count * 12;
+    const fit = Math.floor((end - HDR - 4) / 12);
+    B.step(HDR, 4, count === 0
+      ? t('Read the tag count at 0x80: 0. The profile has no tags, so there is nothing to look up.', '0x80 konumundaki etiket sayısını oku: 0. Profilde etiket yok; aranacak bir şey yok.')
+      : t(`Read the tag count at 0x80: ${num(count)}. The table takes ${num(count)} × 12 = ${num(count * 12)} bytes from 0x84, up to ${hx(tEnd)}.`, `0x80 konumundaki etiket sayısını oku: ${num(count)}. Tablo 0x84 konumundan başlayarak ${num(count)} × 12 = ${num(count * 12)} byte tutar, ${hx(tEnd)} konumuna dek.`)
+        + (tEnd > end ? t(` That is past the profile end at ${hx(end)}: only ${num(fit)} whole ${fit === 1 ? 'entry fits' : 'entries fit'}.`, ` Bu, ${hx(end)} konumundaki profil sonunu aşıyor: yalnızca ${num(fit)} tam girdi sığıyor.`) : ''));
+    const nE = Math.min(count, fit, MAX_TAGS);
+    type Tag = { e: number; o: number; n: number; sigs: string[] };
+    const tags: Tag[] = [];
+    const seen = new Map<string, Tag>();
+    const sigs: string[] = [];
+    for (let i = 0; i < nE; i++) {
+      const e = HDR + 4 + i * 12;
+      const [sig, o, n] = [printable(r.str(e, 4)), u32(e + 4), u32(e + 8)];
+      sigs.push(sig);
+      const old = seen.get(`${o}:${n}`);
+      if (old) old.sigs.push(sig);
+      else {
+        const g = { e, o, n, sigs: [sig] };
+        seen.set(`${o}:${n}`, g);
+        tags.push(g);
+      }
+    }
+    const list = (xs: string[], k: number) => xs.slice(0, k).join(', ') + (xs.length > k ? t(` and ${xs.length - k} more`, ` ve ${xs.length - k} tane daha`) : '');
+    if (nE) {
+      const shared = tags.filter((g) => g.sigs.length > 1).slice(0, 3);
+      B.step(HDR + 4, nE * 12, t(`Read the ${num(nE)} entries of 12 bytes, each a signature, an offset and a size: ${list(sigs, 12)}.`, `Her biri 12 byte olan ${num(nE)} girdiyi oku; her girdi bir imza, bir ofset ve bir boyut tutar: ${list(sigs, 12)}.`)
+        + shared.map((g) => t(` ${g.sigs.join(', ')} share the data at ${hx(g.o)}.`, ` ${g.sigs.join(', ')} ${hx(g.o)} konumundaki veriyi paylaşıyor.`)).join('')
+        + (nE < Math.min(count, fit) ? t(` Only the first ${num(MAX_TAGS)} are followed here.`, ` Burada yalnızca ilk ${num(MAX_TAGS)} girdi izlenir.`) : ''));
+    }
+
+    const follow = (g: Tag) => {
+      const { o, n } = g;
+      const who = g.sigs.length > 1 ? g.sigs.join(', ') : `${g.sigs[0]} (${tagName(g.sigs[0]!)})`;
+      const head = t(`Follow ${who} to ${hx(o)}, ${bytesOf(t, n)}`, `${who} için ${hx(o)} konumuna git, ${bytesOf(t, n)}`);
+      if (!n) return B.step(g.e + 4, 8, head + t(': an empty tag, with no data to read.', ': boş bir etiket; okunacak veri yok.'));
+      if (o >= len) return B.step(g.e + 4, 8, head + t(`: that is past the end of the file at ${hx(len)}, so there is nothing to read.`, `: bu, ${hx(len)} konumundaki dosya sonunun ötesinde; okunacak bir şey yok.`));
+      if (n < 8) return B.step(o, n, head + t(': too small for the 8-byte type signature and reserved field.', ': 8 byte’lık tür imzası ve ayrılmış alan için çok küçük.'));
+      let note = '';
+      const pe = tags.reduce((m, x) => (x.o < o && x.o + x.n > m ? x.o + x.n : m), tEnd);
+      const pad = o % 4 === 0 && o > pe && o - pe < 4 && b.subarray(pe, o).every((x) => x === 0)
+        ? t(`, past ${o - pe} zero bytes at ${hx(pe)} that pad the previous tag to a 4-byte boundary`, `; öncesinde ${hx(pe)} konumunda önceki etiketi 4 byte sınırına tamamlayan ${o - pe} sıfır byte var`)
+        : '';
+      if (o % 4) note += t(` The spec wants tag data on a 4-byte boundary; ${hx(o)} is not.`, ` Belirtim etiket verisinin 4 byte sınırında başlamasını ister; ${hx(o)} öyle değil.`);
+      if (o + n <= HDR) note += t(' It lies inside the 128-byte header, which the spec does not allow.', ' 128 byte’lık başlığın içinde kalıyor; belirtim buna izin vermez.');
+      else if (o < tEnd) note += t(' It overlaps the tag table, which the spec does not allow.', ' Etiket tablosuyla örtüşüyor; belirtim buna izin vermez.');
+      if (o + n > len) note += t(` It runs past the end of the file at ${hx(len)}: only ${bytesOf(t, len - o)} are here.`, ` Dosyanın ${hx(len)} konumundaki sonunu aşıyor: yalnızca ${bytesOf(t, len - o)}’ı burada.`);
+      else if (o + n > end) note += t(` It runs past the profile end at ${hx(end)}.`, ` ${hx(end)} konumundaki profil sonunu aşıyor.`);
+      B.step(o, n, head + pad + '. ' + body(o, Math.min(o + n, len)) + note);
+    };
+
+    /** One sentence on what the tag’s type holds, from the bytes in [a, z) only. */
+    function body(a: number, z: number) {
+      const cut = t('Its data is cut before the type’s fields end.', 'Verisi türün alanları bitmeden kesilmiş.');
+      if (a + 8 > z) return cut;
+      const ty = r.str(a, 4);
+      const ascii = (o: number, k: number) => {
+        const s = r.str(o, Math.min(k, z - o, 80)).replace(/\0[\s\S]*$/, '');
+        return printable(s) + (k > 80 && s.length === 80 ? '…' : '');
+      };
+      switch (ty) {
+        case 'mluc': {
+          if (a + 16 > z) return cut;
+          const [nrec, rs] = [u32(a + 8), u32(a + 12)];
+          let s = t(`Type “mluc”: ${num(nrec)} ${nrec === 1 ? 'record' : 'records'} of ${bytesOf(t, rs)}.`, `Tür “mluc”: ${num(nrec)} kayıt, her biri ${bytesOf(t, rs)}.`);
+          if (!nrec || rs < 12) return s;
+          if (a + 28 > z) return s + ' ' + cut;
+          const lc = printable(r.str(a + 16, 2)) + printable(r.str(a + 18, 2));
+          const [sl, so] = [u32(a + 20), u32(a + 24)];
+          const tp = a + so;
+          s += t(` The first, ${lc}, gives ${bytesOf(t, sl)} at ${hx(a)} + ${hx(so)} = ${hx(tp)}`, ` İlki, ${lc}, ${hx(a)} + ${hx(so)} = ${hx(tp)} konumunda ${bytesOf(t, sl)} gösteriyor`);
+          if (!sl) return s + t(': an empty text.', ': boş bir metin.');
+          if (tp + sl > z) return s + t(', outside this tag’s data.', '; bu, etiketin verisinin dışında.');
+          const txt = new TextDecoder('utf-16be').decode(b.subarray(tp, tp + Math.min(sl, 160))).replace(/\0+$/, '').replace(/[\0-\x1f]/g, '.');
+          return s + `: “${txt}${sl > 160 ? '…' : ''}”.`;
+        }
+        case 'desc': {
+          if (a + 12 > z) return cut;
+          const n1 = u32(a + 8);
+          const s = t(`Type “desc” (textDescriptionType): the ASCII count at ${hx(a + 8)} is ${num(n1)}`, `Tür “desc” (textDescriptionType): ${hx(a + 8)} konumundaki ASCII sayısı ${num(n1)}`);
+          if (a + 12 + n1 > z) return s + t(`, more than the ${bytesOf(t, z - a - 12)} left in the tag.`, `; etikette kalan ${bytesOf(t, z - a - 12)}’tan fazla.`);
+          const u = a + 12 + n1;
+          const s1 = s + t(`, so the text runs to ${hx(u)}: “${ascii(a + 12, n1)}”.`, `; metin ${hx(u)} konumuna dek sürer: “${ascii(a + 12, n1)}”.`);
+          // after the ASCII text: Unicode language and count, the UTF-16 text, then 2 + 1 + 67 bytes of ScriptCode
+          const n2 = u + 8 <= z ? u32(u + 4) : -1;
+          const ue = u + 8 + n2 * 2 + 70;
+          if (n2 < 0 || ue > z) return s1 + t(' The tag ends before the Unicode and ScriptCode parts the type requires.', ' Etiket, türün gerektirdiği Unicode ve ScriptCode kısımlarından önce bitiyor.');
+          const uni = n2 ? t(`the Unicode part with ${num(n2)} characters`, `${num(n2)} karakterlik Unicode kısmı`) : t('an empty Unicode part', 'boş Unicode kısmı');
+          return s1 + t(` Then come ${uni} and the 70-byte ScriptCode part, up to ${hx(ue)}.`, ` Ardından ${uni} ve 70 byte’lık ScriptCode kısmı gelir, ${hx(ue)} konumuna dek.`);
+        }
+        case 'text':
+          return t(`Type “text”: “${ascii(a + 8, z - a - 8)}”.`, `Tür “text”: “${ascii(a + 8, z - a - 8)}”.`);
+        case 'XYZ ': {
+          const k = Math.floor((z - a - 8) / 12);
+          if (!k) return cut;
+          return t(`Type “XYZ”: ${xyz(a + 8)}${k > 1 ? ` and ${num(k - 1)} more values` : ''}.`, `Tür “XYZ”: ${xyz(a + 8)}${k > 1 ? ` ve ${num(k - 1)} değer daha` : ''}.`);
+        }
+        case 'curv': {
+          if (a + 12 > z) return cut;
+          const c = u32(a + 8);
+          if (c === 0) return t('Type “curv” with 0 entries: the identity curve, output equals input.', 'Tür “curv”, 0 girdi: birim eğri, çıktı girdiye eşit.');
+          if (c === 1) {
+            if (a + 14 > z) return cut;
+            const g = u16(a + 12);
+            const v = (g / 256).toFixed(2);
+            return t(`Type “curv” with 1 entry: the u8Fixed8 gamma ${hx(g)} ÷ 256 = ${v}, so Y = X^${v}.`, `Tür “curv”, 1 girdi: u8Fixed8 gama ${hx(g)} ÷ 256 = ${v}; yani Y = X^${v}.`);
+          }
+          if (a + 12 + c * 2 > z) return t(`Type “curv” with ${num(c)} entries: they need ${num(c * 2)} bytes, but only ${bytesOf(t, z - a - 12)} remain in the tag.`, `Tür “curv”, ${num(c)} girdi: ${num(c * 2)} byte gerekir, ama etikette yalnızca ${bytesOf(t, z - a - 12)} kalıyor.`);
+          const [lo, hi] = [u16(a + 12), u16(a + 12 + (c - 1) * 2)];
+          return t(`Type “curv” with ${num(c)} entries: 16-bit outputs for evenly spaced inputs, from ${lo} to ${hi} of 65535.`, `Tür “curv”, ${num(c)} girdi: eşit aralıklı girdiler için 16 bitlik çıktılar, 65535 üzerinden ${lo} ile ${hi} arası.`);
+        }
+        case 'para': {
+          if (a + 12 > z) return cut;
+          const fn = u16(a + 8);
+          const spec = PARA[fn];
+          if (!spec) return t(`Type “para” with function type ${fn}: the spec defines only 0 to 4.`, `Tür “para”, fonksiyon türü ${fn}: belirtim yalnızca 0-4 arasını tanımlar.`);
+          const k = spec[0];
+          if (a + 12 + k * 4 > z) return t(`Type “para”, function ${fn}: its ${k} parameters need ${k * 4} bytes, but only ${bytesOf(t, z - a - 12)} remain.`, `Tür “para”, fonksiyon ${fn}: ${k} parametresi ${k * 4} byte gerektirir, ama yalnızca ${bytesOf(t, z - a - 12)} kalıyor.`);
+          const g = s32(a + 12);
+          return t(`Type “para”, function ${fn} (${spec[1]}) with ${k} s15Fixed16 parameters; the gamma g = ${sx(g)} ÷ 65536 = ${fx(g)}.`, `Tür “para”, fonksiyon ${fn} (${spec[2]}), ${k} s15Fixed16 parametre; gama g = ${sx(g)} ÷ 65536 = ${fx(g)}.`);
+        }
+        case 'sf32': {
+          const k = Math.floor((z - a - 8) / 4);
+          const vals = Array.from({ length: Math.min(k, 9) }, (_, i) => fx(s32(a + 8 + i * 4))).join(' ') + (k > 9 ? ' …' : '');
+          return t(`Type “sf32”: ${num(k)} s15Fixed16 numbers${k ? ': ' + vals : ''}.`, `Tür “sf32”: ${num(k)} s15Fixed16 sayı${k ? ': ' + vals : ''}.`);
+        }
+        case 'sig ':
+          return a + 12 > z ? cut : t(`Type “sig”: “${printable(r.str(a + 8, 4))}”.`, `Tür “sig”: “${printable(r.str(a + 8, 4))}”.`);
+      }
+      const name = `“${printable(ty.trim()) || '-'}”${TYPES[ty] ? ` (${TYPES[ty]})` : ''}`;
+      return t(`Type ${name}: its body is not decoded here.`, `Tür ${name}: gövdesi burada çözülmüyor.`);
+    }
+
+    const k = tags.length > TOUR_TAGS ? TOUR_TAGS - 2 : tags.length;
+    tags.slice(0, k).forEach(follow);
+    if (k < tags.length) {
+      const skip = tags.slice(k, -1);
+      const [e0, e1] = [skip[0]!.e, skip.at(-1)!.e];
+      B.step(e0, e1 + 12 - e0, t(`The next ${num(skip.length)} tags, ${list(skip.flatMap((g) => g.sigs), 6)}, are found the same way: each entry’s offset and size lead to its data.`, `Sonraki ${num(skip.length)} etiket (${list(skip.flatMap((g) => g.sigs), 6)}) aynı biçimde bulunur: her girdinin ofseti ve boyutu verisini gösterir.`));
+      follow(tags.at(-1)!);
+    }
+    const last = tags.reduce((m, x) => (x.o < end ? Math.max(m, x.o + x.n) : m), tEnd);
+    if (last < end && end - last < 4 && end % 4 === 0 && b.subarray(last, end).every((x) => x === 0)) B.step(last, end - last, t(`The last ${bytesOf(t, end - last)} at ${hx(last)} are zero padding that brings the profile to a multiple of 4, ${hx(end)}.`, `${hx(last)} konumundaki son ${bytesOf(t, end - last)}, profili 4’ün katı olan ${hx(end)} uzunluğuna tamamlayan sıfır dolgu.`));
+    if (size >= HDR + 4 && size < len) B.step(size, len - size, t(`The profile ends at ${hx(size)}, as its size says; the ${bytesOf(t, len - size)} after it are not part of it.`, `Profil, boyutunun söylediği gibi ${hx(size)} konumunda biter; ardındaki ${bytesOf(t, len - size)} ona ait değil.`));
   }
 }

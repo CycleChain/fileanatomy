@@ -1,6 +1,7 @@
 import { at, by, hx, reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import type { Bit, Builder, Kind } from '../core/model';
+import { size } from '../core/model';
 
 /** Directory entries and lump records mapped one by one; the rest of a longer table or lump is one field. */
 const MAX_ROWS = 20_000;
@@ -24,6 +25,11 @@ const name8 = (b: Uint8Array, o: number) => {
   return s;
 };
 
+/** The lumps of a Doom-format map, in the fixed order after its marker; Hexen adds BEHAVIOR. */
+const MAP_LUMPS = ['THINGS', 'LINEDEFS', 'SIDEDEFS', 'VERTEXES', 'SEGS', 'SSECTORS', 'NODES', 'SECTORS', 'REJECT', 'BLOCKMAP'];
+/** Directory entries the tour walks one by one before it summarises the rest. */
+const TOUR_ENTRIES = 12;
+
 const s16 = (b: Uint8Array, o: number) => ((b[o]! | (b[o + 1]! << 8)) << 16) >> 16;
 
 /** Value of a flags word: hex, then the names of the set bits. */
@@ -41,15 +47,39 @@ export function wad(b: Uint8Array, B: Builder) {
   const spans: [number, number][] = [];
   const add = (...a: Parameters<Builder['add']>) => (spans.push([a[0], Math.min(a[0] + a[1], b.length)]), B.add(...a));
 
+  const len = b.length;
+  const num = (x: number) => t(x.toLocaleString('en'), x.toLocaleString('tr'));
+
   B.group(t('Header', 'Başlık'));
-  if (b.length < 4) return B.short(b.length), void add(0, b.length, 'sig', t('Identification', 'Tanımlama'), r.str(0, b.length));
+  if (b.length < 4) {
+    B.step(0, len, t(`The file is only ${size(t, len)} long: a WAD starts with a 4-byte identification, so there is nothing to read.`, `Dosya yalnızca ${size(t, len)}: WAD 4 byte’lık bir tanımlamayla başlar, bu yüzden okunacak bir şey yok.`));
+    return B.short(b.length), void add(0, b.length, 'sig', t('Identification', 'Tanımlama'), r.str(0, b.length));
+  }
   const id = r.str(0, 4);
+  B.step(0, 4, id === 'IWAD'
+    ? t('Check the first 4 bytes: “IWAD”, a complete game data file that the engine loads first.', 'İlk 4 byte’ı denetle: “IWAD”, motorun önce yüklediği eksiksiz oyun verisi dosyası.')
+    : id === 'PWAD'
+      ? t('Check the first 4 bytes: “PWAD”, a patch WAD whose lumps replace or add to those of the IWAD loaded before it.', 'İlk 4 byte’ı denetle: “PWAD”, lump’ları kendinden önce yüklenen IWAD’ınkilerin yerine geçen ya da onlara eklenen bir yama WAD’ı.')
+      : t(`Check the first 4 bytes: “${name8(b, 0).slice(0, 4)}”, neither IWAD nor PWAD, so this is not a WAD file.`, `İlk 4 byte’ı denetle: “${name8(b, 0).slice(0, 4)}”; ne IWAD ne PWAD, yani bu bir WAD dosyası değil.`));
   add(0, 4, 'sig', t('Identification', 'Tanımlama'), id === 'IWAD' ? t('IWAD (internal WAD)', 'IWAD (dahili WAD)') : id === 'PWAD' ? t('PWAD (patch WAD)', 'PWAD (yama WAD)') : id, t('IWAD marks a complete game data file that the engine loads first; PWAD a patch WAD whose lumps replace or add to it, such as user-made maps.', 'IWAD, motorun önce yüklediği eksiksiz oyun verisi dosyasını işaretler; PWAD ise lump’ları onun yerine geçen ya da ona eklenen yama WAD’ıdır, örneğin kullanıcı yapımı haritalar.'));
-  if (b.length < 8) return B.short(b.length), void add(4, b.length - 4, 'len', t('Lump count', 'Lump sayısı'), '');
+  const cut = (o: number, en: string, tr: string) => B.step(o, len - o, t(
+    `The ${en} at ${hx(o)} needs 4 bytes, but only ${size(t, len - o)} are left: the header is cut, so no lump can be found.`,
+    `${hx(o)} konumundaki ${tr} 4 byte ister, ama yalnızca ${size(t, len - o)} kaldı: başlık kesik, bu yüzden hiçbir lump bulunamaz.`,
+  ));
+  if (b.length < 8) return cut(4, 'lump count', 'lump sayısı'), B.short(b.length), void add(4, b.length - 4, 'len', t('Lump count', 'Lump sayısı'), '');
   const n = r.u32(4);
+  B.step(4, 4, t(`Read the lump count at 0x4: ${num(n)}. The directory holds ${num(n)} × 16 = ${size(t, n * ENTRY)}.`, `0x4 konumundaki lump sayısını oku: ${num(n)}. Dizin ${num(n)} × 16 = ${size(t, n * ENTRY)} tutar.`));
   add(4, 4, 'len', t('Lump count', 'Lump sayısı'), t(`${n} lumps`, `${n} lump`), t('Number of 16-byte entries in the directory. Each entry names one lump, a block of data such as a map part, a graphic or a sound.', 'Dizindeki 16 byte’lık girdi sayısı. Her girdi bir lump’ı, yani harita parçası, grafik ya da ses gibi bir veri bloğunu adlandırır.'));
-  if (b.length < HDR) return B.short(b.length), void add(8, b.length - 8, 'len', t('Directory offset', 'Dizin ofseti'), '');
+  if (b.length < HDR) return cut(8, 'directory offset', 'dizin ofseti'), B.short(b.length), void add(8, b.length - 8, 'len', t('Directory offset', 'Dizin ofseti'), '');
   const dir = r.u32(8);
+  B.step(8, 4, t(`Read the directory offset at 0x8: ${hx(dir)}.`, `0x8 konumundaki dizin ofsetini oku: ${hx(dir)}.`) + (
+    !n ? t(' With 0 lumps the directory is empty: there is nothing more to read.', ' Lump sayısı 0 olduğu için dizin boş: okunacak başka bir şey yok.')
+    : dir < HDR ? t(' That points into the 12-byte header, where no directory can be: the file is damaged.', ' Bu, 12 byte’lık başlığın içini gösteriyor; orada dizin olamaz: dosya bozuk.')
+    : dir >= len ? t(` That points to or past the end of the file at ${hx(len)}: there is no directory, so no lump can be found.`, ` Bu, dosyanın ${hx(len)} konumundaki sonunu ya da ötesini gösteriyor: dizin yok, bu yüzden hiçbir lump bulunamaz.`)
+    : t(' Jump there first: lumps are found only through the directory.', ' Önce oraya atla: lump’lar yalnızca dizin üzerinden bulunur.') + (
+      dir === HDR ? t(' It starts right after the header, so here the directory comes before the lumps.', ' Dizin başlığın hemen ardından başlıyor; bu dosyada lump’lardan önce geliyor.')
+      : dir + n * ENTRY === len ? t(` ${hx(dir)} + ${num(n * ENTRY)} = ${hx(len)}, the end of the file: the directory comes last, after the lumps.`, ` ${hx(dir)} + ${num(n * ENTRY)} = ${hx(len)}, yani dosyanın sonu: dizin lump’lardan sonra, en sonda geliyor.`)
+      : '')));
   add(8, 4, 'len', t('Directory offset', 'Dizin ofseti'), hx(dir), t('Where the directory starts, from the start of the file. It is usually after the lumps, but may come anywhere.', 'Dizinin dosya başından itibaren başladığı yer. Genellikle lump’lardan sonradır ama herhangi bir yerde olabilir.'));
   if (dir < HDR || dir > b.length) B.bad(dir > b.length);
 
@@ -116,6 +146,169 @@ export function wad(b: Uint8Array, B: Builder) {
     { at: 9, name: t('Pass use', 'Kullanımı geçir'), desc: t('Boom extension: a use action passes through to lines behind.', 'Boom uzantısı: kullanma eylemi arkadaki çizgilere geçer.') },
   ];
   const sidedef = (x: number) => (x === 0xffff ? t('none', 'yok') : String(x));
+
+  if (n && dir >= HDR && dir < len) tour();
+
+  /** The read order: the directory entry by entry, then the first map or the first lump with data, then every lump against the file. */
+  function tour() {
+    const ent = (i: number) => ents[i] ?? { p: dir + i * ENTRY, off: r.u32(dir + i * ENTRY), size: r.u32(dir + i * ENTRY + 4), name: name8(b, dir + i * ENTRY + 8) };
+    const label = (s: string) => s || t('(no name)', '(adsız)');
+    const name = (o: number) => tex(o) || t('(empty)', '(boş)');
+    B.step(dir, fit < n ? len - dir : fit * ENTRY, fit < n
+      ? t(`Read the directory: ${num(n)} entries of 16 bytes from ${hx(dir)}. Only ${num(fit)} fit before the end of the file at ${hx(len)}, so the directory is cut.`, `Dizini oku: ${hx(dir)} konumundan başlayan 16 byte’lık ${num(n)} girdi. Dosyanın ${hx(len)} konumundaki sonundan önce yalnızca ${num(fit)} tanesi sığıyor; dizin kesik.`)
+      : t(`Read the directory in one go: ${num(n)} ${n === 1 ? 'entry' : 'entries'} × 16 bytes, from ${hx(dir)} to ${hx(dirEnd)}. Each gives a lump’s offset (4 bytes), size (4 bytes) and name (8 bytes, NUL-padded).`, `Dizini tek seferde oku: ${num(n)} girdi × 16 byte, ${hx(dir)} konumundan ${hx(dirEnd)} konumuna. Her girdi bir lump’ın ofsetini (4 byte), boyutunu (4 byte) ve adını (NUL ile doldurulmuş 8 byte) verir.`));
+    if (!fit) return;
+
+    const what = (i: number, e: ReturnType<typeof ent>) => {
+      if (!e.size) {
+        if (/^(E\dM\d|MAP\d\d)$/.test(e.name)) return t(`${e.name}, size 0: a map marker. The map’s lumps follow it in the directory.`, `${e.name}, boyut 0: harita işaretçisi. Haritanın lump’ları dizinde onu izler.`);
+        const m = /^([A-Z]+)_(START|END)$/.exec(e.name);
+        if (m) {
+          const ns = { S: ['sprite', 'sprite'], F: ['flat', 'flat'], P: ['patch', 'patch'] }[m[1]![0]!] ?? [m[1]!, m[1]!];
+          return m[2] === 'START'
+            ? t(`${e.name}, size 0: a marker that opens the ${ns[0]} namespace.`, `${e.name}, boyut 0: ${ns[1]} ad alanını açan işaretçi.`)
+            : t(`${e.name}, size 0: a marker that closes the ${ns[0]} namespace.`, `${e.name}, boyut 0: ${ns[1]} ad alanını kapatan işaretçi.`);
+        }
+        return t(`${label(e.name)}, size 0: a marker with no data.`, `${label(e.name)}, boyut 0: verisi olmayan işaretçi.`);
+      }
+      const end = e.off + e.size;
+      let say = t(`${label(e.name)}: ${size(t, e.size)} at ${hx(e.off)}, up to ${hx(end)}.`, `${label(e.name)}: ${hx(e.off)} konumunda ${size(t, e.size)}, ${hx(end)} konumuna kadar.`);
+      if (e.off >= len) return say + t(` That starts past the end of the file at ${hx(len)}: none of its bytes exist.`, ` Bu, dosyanın ${hx(len)} konumundaki sonundan sonra başlıyor: byte’larının hiçbiri yok.`);
+      if (end > len) say += t(` The file ends at ${hx(len)}, so only ${size(t, len - e.off)} of it are there.`, ` Dosya ${hx(len)} konumunda bitiyor; lump’ın yalnızca ${size(t, len - e.off)} kadarı mevcut.`);
+      if (e.off < HDR) say += t(' It overlaps the 12-byte header.', ' 12 byte’lık başlıkla çakışıyor.');
+      if (e.off < dirEnd && end > dir) say += t(' It overlaps the directory.', ' Dizinle çakışıyor.');
+      const j = ents.findIndex((x, k) => k !== i && x.size && x.off < Math.min(end, len) && x.off + x.size > e.off);
+      if (j >= 0) {
+        const x = ents[j]!;
+        say += x.off === e.off && x.size === e.size
+          ? t(` Entry ${j + 1}, ${label(x.name)}, names the same bytes.`, ` ${j + 1}. girdi (${label(x.name)}) aynı byte’ları gösteriyor.`)
+          : t(` It shares bytes with entry ${j + 1}, ${label(x.name)}.`, ` ${j + 1}. girdiyle (${label(x.name)}) byte paylaşıyor.`);
+      }
+      return say;
+    };
+    const one = fit <= TOUR_ENTRIES + 2 ? fit : TOUR_ENTRIES;
+    for (let i = 0; i < one; i++) {
+      const e = ent(i);
+      B.step(e.p, ENTRY, t(`Entry ${i + 1} at ${hx(e.p)}: `, `${hx(e.p)} konumundaki ${i + 1}. girdi: `) + what(i, e));
+    }
+    if (one < fit) {
+      const top = Math.min(fit - 1, ents.length);
+      const k = ents.slice(one, top).filter((x) => !x.size).length;
+      const counts = top === fit - 1
+        ? t(`: ${num(k)} markers and ${num(top - one - k)} lumps with data.`, `: ${num(k)} işaretçi ve ${num(top - one - k)} veri içeren lump.`)
+        : t(`; of the first ${num(top - one)}, ${num(k)} are markers and ${num(top - one - k)} lumps with data.`, `; ilk ${num(top - one)} tanesinden ${num(k)} tanesi işaretçi, ${num(top - one - k)} tanesi veri içeren lump.`);
+      if (fit - 1 > one) B.step(dir + one * ENTRY, (fit - 1 - one) * ENTRY, t(`Entries ${num(one + 1)} to ${num(fit - 1)} follow the same layout`, `${num(one + 1)}–${num(fit - 1)}. girdiler aynı düzende`) + counts);
+      const e = ent(fit - 1);
+      B.step(e.p, ENTRY, t(`Entry ${num(fit)} at ${hx(e.p)}, the last: `, `${hx(e.p)} konumundaki ${num(fit)}. girdi, sonuncusu: `) + what(fit - 1, e));
+    }
+
+    // the first map, lump by lump; otherwise the first lump with data
+    const mi = ents.findIndex((e) => !e.size && /^(E\dM\d|MAP\d\d)$/.test(e.name));
+    if (mi >= 0) {
+      const block: typeof ents = [];
+      for (let j = mi + 1; j < ents.length && j <= mi + MAP_LUMPS.length + 1 && (MAP_LUMPS.includes(ents[j]!.name) || ents[j]!.name === 'BEHAVIOR'); j++) block.push(ents[j]!);
+      const names = block.map((e) => e.name);
+      const missing = MAP_LUMPS.filter((x) => !names.includes(x));
+      const doom = names.filter((x) => x !== 'BEHAVIOR');
+      const inOrder = doom.every((x, k) => !k || MAP_LUMPS.indexOf(x) > MAP_LUMPS.indexOf(doom[k - 1]!));
+      const placed = doom.every((x, k) => x === MAP_LUMPS[k]);
+      const hx2 = names.includes('BEHAVIOR');
+      const m = ents[mi]!;
+      B.step(m.p, (block.length + 1) * ENTRY, t(
+        `Load ${m.name}: the lumps after its marker belong to it, ${names.length ? names.join(', ') : 'none here'}. A Doom-format map has ten, found by position after the marker: ${MAP_LUMPS.join(', ')}.`,
+        `${m.name} haritasını yükle: işaretçisinden sonraki lump’lar ona ait; ${names.length ? names.join(', ') : 'burada hiç yok'}. Doom biçimli bir harita, işaretçiden sonraki konumlarıyla bulunan on lump içerir: ${MAP_LUMPS.join(', ')}.`,
+      ) + (missing.length ? t(` Missing here: ${missing.join(', ')}.`, ` Burada eksik olanlar: ${missing.join(', ')}.`) : '')
+        + (!inOrder ? t(' The lumps here are not in that order.', ' Buradaki lump’lar bu sırada değil.') : '')
+        + (doom.length && !placed ? t(' Some are not at their position, so a reader that counts positions from the marker would miss them; this page finds them by name.', ' Bazıları kendi konumunda değil; işaretçiden konum sayan bir okuyucu onları kaçırır, bu sayfa ise adlarıyla bulur.') : '')
+        + (hx2 ? t(' BEHAVIOR marks the Hexen format, whose THINGS and LINEDEFS records are longer; this page does not decode those two.', ' BEHAVIOR Hexen biçimini işaretler; onun THINGS ve LINEDEFS kayıtları daha uzundur ve bu sayfa ikisini çözmez.') : ''));
+      const get = (x: string) => block.find((e) => e.name === x);
+      const cnt = (x: string, w: number) => {
+        const e = get(x);
+        return e ? Math.floor(Math.max(0, Math.min(e.off + e.size, len) - e.off) / w) : -1;
+      };
+      const vc = cnt('VERTEXES', 4);
+      const sc = cnt('SECTORS', 26);
+      const ref = (v: number, c: number, en: string, tr: string) => (c < 0 ? ['', ''] : v < c ? [` (of the ${num(c)} in ${en})`, ` (${tr} içindeki ${num(c)} taneden)`] : [`, but ${en} has only ${num(c)}: the reference is broken`, `; ama ${tr} içinde yalnızca ${num(c)} tane var: başvuru bozuk`]);
+      const recs: [string, number, (at: string, k: string, one: boolean) => string, (at: string, k: string) => string, (o: number) => [string, string]][] = [
+        ['VERTEXES', 4, (at, k, one) => `Read VERTEXES at ${at} before the lines, since lines refer to vertices by number: ${k} ${one ? 'vertex' : 'vertices'}.`, (at, k) => `Çizgiler köşelere numarayla başvurduğu için ${at} konumundaki VERTEXES’i çizgilerden önce oku: ${k} köşe.`, (o) => [`The first is ${xy(o)}.`, `İlki ${xy(o)}.`]],
+        ['SECTORS', 26, (at, k, one) => `Read SECTORS at ${at}, since sides refer to sectors by number: ${k} ${one ? 'sector' : 'sectors'}.`, (at, k) => `Yan tanımları sektörlere numarayla başvurduğu için ${at} konumundaki SECTORS’ı oku: ${k} sektör.`, (o) => [
+          `The first has floor ${s16(b, o)}, ceiling ${s16(b, o + 2)}, flats ${name(o + 4)} and ${name(o + 12)}, light ${s16(b, o + 20)}.`,
+          `İlki: zemin ${s16(b, o)}, tavan ${s16(b, o + 2)}, dokular ${name(o + 4)} ve ${name(o + 12)}, ışık ${s16(b, o + 20)}.`]],
+        ['SIDEDEFS', 30, (at, k, one) => `Read SIDEDEFS at ${at}: ${k} ${one ? 'sidedef' : 'sidedefs'}.`, (at, k) => `${at} konumundaki SIDEDEFS’i oku: ${k} yan tanımı.`, (o) => {
+          const s = r.u16(o + 28);
+          const [re, rt] = ref(s, sc, 'SECTORS', 'SECTORS');
+          return [`The first has textures upper ${name(o + 4)}, lower ${name(o + 12)}, middle ${name(o + 20)}, and faces sector ${s}${re}.`, `İlkinin dokuları: üst ${name(o + 4)}, alt ${name(o + 12)}, orta ${name(o + 20)}; ${s} numaralı sektöre bakıyor${rt}.`];
+        }],
+        ['LINEDEFS', 14, (at, k, one) => `Read LINEDEFS at ${at}: ${k} ${one ? 'linedef' : 'linedefs'}.`, (at, k) => `${at} konumundaki LINEDEFS’i oku: ${k} çizgi.`, (o) => {
+          const [v1, v2] = [r.u16(o), r.u16(o + 2)];
+          const [re, rt] = ref(Math.max(v1, v2), vc, 'VERTEXES', 'VERTEXES');
+          return [`The first runs from vertex ${v1} to ${v2}${re}, with right sidedef ${sidedef(r.u16(o + 10))} and left ${sidedef(r.u16(o + 12))}.`, `İlki ${v1} numaralı köşeden ${v2} numaralı köşeye gider${rt}; sağ yan tanımı ${sidedef(r.u16(o + 10))}, sol ${sidedef(r.u16(o + 12))}.`];
+        }],
+        ['THINGS', 10, (at, k, one) => `Read THINGS at ${at} last, once the map geometry exists: ${k} ${one ? 'thing' : 'things'}.`, (at, k) => `Harita geometrisi kurulunca en son ${at} konumundaki THINGS’i oku: ${k} nesne.`, (o) => {
+          const k = r.u16(o + 6);
+          const ty = k >= 1 && k <= 4 ? t(`${k} (player ${k} start)`, `${k} (oyuncu ${k} başlangıcı)`) : String(k);
+          return [`The first is type ${ty} at ${xy(o)}, facing ${s16(b, o + 4)}°.`, `İlki, ${xy(o)} konumunda ${s16(b, o + 4)}° yöne bakan ${ty} türü.`];
+        }],
+      ];
+      for (const [x, w, en, tr, first] of recs) {
+        const e = get(x);
+        if (!e || !e.size || e.off >= len || (hx2 && (x === 'THINGS' || x === 'LINEDEFS'))) continue;
+        const k = Math.floor(e.size / w);
+        const z = Math.min(e.off + e.size, len);
+        const gone = z < e.off + e.size && k && e.off + w <= len ? t(` The file ends at ${hx(len)}: only ${num(Math.floor((z - e.off) / w))} of them are there.`, ` Dosya ${hx(len)} konumunda bitiyor: yalnızca ${num(Math.floor((z - e.off) / w))} tanesi mevcut.`) : '';
+        const left = e.size % w ? t(` ${size(t, e.size % w)} are left over: the size is not a multiple of ${w} bytes.`, ` ${size(t, e.size % w)} artıyor: boyut ${w} byte’ın katı değil.`) : '';
+        const head = t(en(hx(e.off), `${num(e.size)} / ${w} = ${num(k)}`, k === 1), tr(hx(e.off), `${num(e.size)} / ${w} = ${num(k)}`));
+        if (!k || e.off + w > len) {
+          B.step(e.off, Math.min(e.size, len - e.off), head + (k ? t(' The file ends before the first record is complete.', ' Dosya ilk kayıt tamamlanmadan bitiyor.') : t(` That is less than one ${w}-byte record.`, ` Bu, ${w} byte’lık bir kayıttan az.`)) + left);
+          continue;
+        }
+        const [fe, ft] = first(e.off);
+        B.step(e.off, w, head + ' ' + t(fe, ft) + left + gone);
+      }
+    } else {
+      const i = ents.findIndex((e) => e.size && e.off < len);
+      const e = ents[i];
+      if (e && e.name === 'PLAYPAL') {
+        const k = Math.floor(e.size / 768);
+        const head = t(`Follow PLAYPAL to ${hx(e.off)}: palettes of 256 colours × 3 bytes = 768 bytes each, and ${num(e.size)} / 768 = ${num(k)}.`, `PLAYPAL’ı ${hx(e.off)} konumuna izle: paletler 256 renk × 3 byte = 768 byte; ${num(e.size)} / 768 = ${num(k)}.`)
+          + (e.size % 768 ? t(` ${size(t, e.size % 768)} are left over.`, ` ${size(t, e.size % 768)} artıyor.`) : '');
+        if (e.size < 3) B.step(e.off, e.size, head + t(' That is less than one 3-byte colour.', ' Bu, 3 byte’lık bir renkten az.'));
+        else if (e.off + 3 > len) B.step(e.off, len - e.off, head + t(' The file ends before the first colour is complete.', ' Dosya ilk renk tamamlanmadan bitiyor.'));
+        else {
+          const c = [b[e.off]!, b[e.off + 1]!, b[e.off + 2]!];
+          B.step(e.off, 3, head + t(` The first colour of the first palette is #${c.map((x) => x.toString(16).padStart(2, '0')).join('').toUpperCase()} (${c.join(', ')}).`, ` İlk paletin ilk rengi #${c.map((x) => x.toString(16).padStart(2, '0')).join('').toUpperCase()} (${c.join(', ')}).`));
+        }
+      } else if (e) {
+        let ns = '';
+        for (let j = i - 1; j >= 0 && !ns; j--) if (/_(START|END)$/.test(ents[j]!.name)) ns = ents[j]!.name.endsWith('_START') ? ents[j]!.name : '-';
+        const sprite = /^S+_START$/.test(ns);
+        B.step(e.off, e.size, t(`Follow the first lump with data, ${label(e.name)}, to ${hx(e.off)}: ${size(t, e.size)}.`, `Veri içeren ilk lump’ı, ${label(e.name)}, ${hx(e.off)} konumuna izle: ${size(t, e.size)}.`)
+          + (sprite ? t(` It comes after ${ns}: lumps between S_START and S_END are sprites, stored as pictures. This page does not decode pictures.`, ` ${ns} işaretçisinden sonra geliyor: S_START ile S_END arasındaki lump’lar resim olarak saklanan sprite’lardır. Bu sayfa resimleri çözmez.`)
+            : t(' This page does not decode this lump type.', ' Bu sayfa bu lump türünü çözmez.')));
+      }
+    }
+
+    // every lump against the file: past the end, overlaps, and bytes nothing points to
+    const live = ents.filter((e) => e.size && e.off < len).map((e) => ({ e, o: e.off, z: Math.min(e.off + e.size, len) }));
+    if (!live.length) return;
+    const past = ents.filter((e) => e.size && e.off + e.size > len).length;
+    const spansAll = [{ o: 0, z: HDR }, { o: dir, z: Math.min(dirEnd, len) }, ...live].sort((a, c) => a.o - c.o || a.z - c.z);
+    let top = 0;
+    let ov = 0;
+    let gap = 0;
+    for (const s of spansAll) {
+      if (s.o < top) ov++;
+      else gap += s.o - top;
+      top = Math.max(top, s.z);
+    }
+    const lastL = live.reduce((a, c) => (c.z > a.z ? c : a));
+    B.step(lastL.o, lastL.z - lastL.o, t(`Check every lump against the file: the one that ends last is ${label(lastL.e.name)}, at ${hx(lastL.z)}, in a file of ${size(t, len)}.`, `Her lump’ı dosyayla karşılaştır: en son biten ${label(lastL.e.name)}, ${hx(lastL.z)} konumunda; dosya ${size(t, len)}.`)
+      + (fit > ents.length ? t(` Only the first ${num(ents.length)} entries are checked.`, ` Yalnızca ilk ${num(ents.length)} girdi denetlenir.`) : '')
+      + (past ? t(` ${num(past)} ${past === 1 ? 'lump runs' : 'lumps run'} past the end of the file.`, ` ${num(past)} lump dosyanın sonunu aşıyor.`) : t(' No lump runs past the end of the file.', ' Hiçbir lump dosyanın sonunu aşmıyor.'))
+      + (ov ? t(` Lumps, the header and the directory overlap in ${num(ov)} ${ov === 1 ? 'place' : 'places'}.`, ` Lump’lar, başlık ve dizin ${num(ov)} yerde çakışıyor.`) : t(' None overlaps the header, the directory or another lump.', ' Hiçbiri başlıkla, dizinle ya da başka bir lump’la çakışmıyor.'))
+      + (gap ? t(` ${size(t, gap)} between them belong to nothing.`, ` Aralarındaki ${size(t, gap)} hiçbir şeye ait değil.`) : ''));
+    if (top < len) B.step(top, len - top, t(`The last ${size(t, len - top)}, from ${hx(top)}, belong to no lump and lie outside the directory: nothing in the WAD points to them.`, `${hx(top)} konumundan başlayan son ${size(t, len - top)} hiçbir lump’a ait değil ve dizinin dışında: WAD içinde hiçbir şey onlara işaret etmiyor.`));
+  }
 
   for (const e of lumps) {
     const z = Math.min(e.off + e.size, b.length);
