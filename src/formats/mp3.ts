@@ -1,6 +1,8 @@
-import { at, by, hx, reader } from '../core/bytes';
+import { H2, at, by, hx, reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import type { Builder } from '../core/model';
+import { size } from '../core/model';
+import { nums } from './bmp';
 
 const MAX_TAG_FRAMES = 2000;
 /** MPEG frames mapped one by one; later frames are counted and shown as one field. */
@@ -355,4 +357,301 @@ export function mp3(b: Uint8Array, B: Builder) {
     } else B.add(o + 97, 30, 'str', t('Comment', 'Yorum'), s(o + 97, 30));
     B.add(o + 127, 1, 'hdr', t('Genre', 'Tür'), b[o + 127] === 255 ? t('255 · none', '255 · yok') : b[o + 127], t('Index into the fixed ID3v1 genre list; 255 means none.', 'Sabit ID3v1 tür listesinde indeks; 255 yok demektir.'));
   }
+  tour(b, B);
+}
+
+/** The read-order tour: skip ID3v2, find where the audio stops at the end, read the first header bit by bit and its Xing/Info header, then walk frame to frame by length. */
+function tour(b: Uint8Array, B: Builder) {
+  const { t } = B;
+  const r = reader(b, false);
+  const len = b.length;
+  const num = nums(t);
+  const bytes = (o: number, n: number) => Array.from(b.subarray(o, o + n), (x) => H2[x]).join(' ');
+  const secs = (x: number) => {
+    const v = Number(x.toPrecision(4));
+    const f = (l: string) => v.toLocaleString(l, { maximumFractionDigits: 20 });
+    return `${v === x ? '=' : '≈'} ${t(f('en'), f('tr'))} ${t('s', 'saniye')}`;
+  };
+  const spf = (f: Frame) => (f.layer === 1 ? 384 : f.layer === 3 && f.ver !== 1 ? 576 : 1152);
+  const st: [number, number, string][] = [];
+  const done = () => { for (const [o, n, say] of st) B.step(o, n, say); };
+
+  // the same ID3v2 skip as the field map: the body, then a 2.4 footer when it fits
+  let p = 0;
+  if (at(b, 0, 'ID3')) {
+    if (len < 10) {
+      st.push([0, len, t(`The file starts with “ID3” but ends after ${size(t, len)}, inside the 10-byte ID3v2 header: there is no audio.`, `Dosya “ID3” ile başlıyor ama ${size(t, len)} sonra, 10 byte’lık ID3v2 başlığının içinde bitiyor: ses yok.`)]);
+      return done();
+    }
+    const n = syncsafe(b, 6);
+    const foot = b[3]! >= 4 && b[5]! & 0x10 ? 10 : 0;
+    const tag = 10 + n + foot;
+    p = Math.min(len, tag);
+    const bad = (b[6]! | b[7]! | b[8]! | b[9]!) & 0x80;
+    st.push([0, 10, t(
+      `Check for “ID3” at 0x0: an ID3v2.${b[3]}.${b[4]} tag comes before the audio. Its size at 0x6, ${bytes(6, 4)}, is synchsafe, 7 bits per byte: ${num(n)}.${bad ? ' One of those bytes has its top bit set, which synchsafe forbids.' : ''} Skip it: 10 + ${num(n)}${foot ? ' + 10 for the footer' : ''} = ${num(tag)}, so the first frame should be at ${hx(tag)}.`,
+      `0x0 konumunda “ID3” var mı diye bak: sesten önce bir ID3v2.${b[3]}.${b[4]} etiketi geliyor. 0x6 konumundaki boyutu ${bytes(6, 4)} synchsafe, byte başına 7 bit: ${num(n)}.${bad ? ' Bu byte’lardan birinin üst biti 1; synchsafe buna izin vermez.' : ''} Etiketi atla: 10 + ${num(n)}${foot ? ' + alt bilgi için 10' : ''} = ${num(tag)}; ilk çerçeve ${hx(tag)} konumunda olmalı.`,
+    ) + (tag > len ? t(` That is past the end of the file at ${hx(len)}: no audio follows.`, ` Bu, ${hx(len)} konumundaki dosya sonunu aşıyor: ardından ses gelmiyor.`)
+      : tag === len ? t(' That is the end of the file: no audio follows.', ' Bu, dosyanın sonu: ardından ses gelmiyor.') : '')]);
+    if (p >= len) return done();
+  }
+
+  // the audio stops before an ID3v1 tag, and before an APEv2 tag in front of it
+  const v1 = len >= 128 && at(b, len - 128, 'TAG') && len - 128 >= p;
+  let end = v1 ? len - 128 : len;
+  let endName = v1 ? t('where the ID3v1 tag starts', 'ID3v1 etiketinin başladığı yerde') : t('the end of the file', 'dosyanın sonunda');
+  if (v1) {
+    const title = r.str(len - 125, 30).replace(/[\0-\x1f\x7f]/g, '').trim();
+    st.push([len - 128, 128, t(`Before the frames, check the last 128 bytes: they start with “TAG”, an ID3v1 tag${title ? `, title “${title}”` : ''}. It is not audio, so the frames stop at ${hx(end)}.`, `Çerçevelere geçmeden önce son 128 byte’a bak: “TAG” ile başlıyorlar, bu bir ID3v1 etiketi${title ? `, başlık “${title}”` : ''}. Ses değil; çerçeveler ${hx(end)} konumunda biter.`)]);
+  } else st.push([Math.max(0, len - 128), Math.min(128, len), len < 128
+    ? t(`Before the frames, check the end: the file is ${size(t, len)} long, too short for a 128-byte ID3v1 tag after the audio.`, `Çerçevelere geçmeden önce sona bak: dosya ${size(t, len)}; sesten sonra 128 byte’lık bir ID3v1 etiketine yer yok.`)
+    : at(b, len - 128, 'TAG')
+      ? t(`Before the frames, check the last 128 bytes: they start with “TAG”, but inside the ID3v2 tag, so they are not an ID3v1 tag after the audio.`, `Çerçevelere geçmeden önce son 128 byte’a bak: “TAG” ile başlıyorlar ama ID3v2 etiketinin içinde; sesten sonra gelen bir ID3v1 etiketi değiller.`)
+      : t('Before the frames, check the last 128 bytes: they do not start with “TAG”, so there is no ID3v1 tag and the frames run to the end of the file.', 'Çerçevelere geçmeden önce son 128 byte’a bak: “TAG” ile başlamıyorlar; ID3v1 etiketi yok, çerçeveler dosyanın sonuna kadar sürer.')]);
+  if (end - 32 >= p && at(b, end - 32, 'APETAGEX')) {
+    // APEv2 footer: size at +12 counts the items and the footer; flags bit 31 adds a 32-byte header in front
+    const le = reader(b, true);
+    const n = le.u32(end - 20);
+    const head = le.u32(end - 12) >>> 31 ? 32 : 0;
+    const start = end - n - head;
+    const sum = `${hx(end)} − ${num(n)}${head ? ' − 32' : ''} = ${start < 0 ? '−' + hx(-start) : hx(start)}`;
+    const ok = n >= 32 && start >= p;
+    st.push([end - 32, 32, t(
+      `Just before that, “APETAGEX” at ${hx(end - 32)} is the footer of an APEv2 tag. Its size field at ${hx(end - 20)}, ${num(n)}, counts the items and this 32-byte footer${head ? ', and its flags say a 32-byte header comes first' : ''}: ${sum}.`,
+      `Hemen önünde, ${hx(end - 32)} konumundaki “APETAGEX” bir APEv2 etiketinin alt bilgisi. ${hx(end - 20)} konumundaki boyut alanı ${num(n)}; öğeleri ve bu 32 byte’lık alt bilgiyi sayar${head ? ', bayrakları da önde 32 byte’lık bir başlık olduğunu söylüyor' : ''}: ${sum}.`,
+    ) + (ok ? t(` The frames stop there. This site does not map the tag’s items.`, ` Çerçeveler orada biter. Bu site etiketin öğelerini göstermez.`)
+      : n < 32 ? t(` The size is smaller than the 32-byte footer itself, so it is wrong and the frames are read on to ${hx(end)}.`, ` Boyut, 32 byte’lık alt bilginin kendisinden küçük; yanlış, çerçeveler ${hx(end)} konumuna kadar okunur.`)
+      : t(` That is before ${hx(p)}, where the audio starts, so the size is wrong and the frames are read on to ${hx(end)}.`, ` Bu, sesin başladığı ${hx(p)} konumundan önce; boyut yanlış, çerçeveler ${hx(end)} konumuna kadar okunur.`))]);
+    if (ok) [end, endName] = [start, t('where the APEv2 tag starts', 'APEv2 etiketinin başladığı yerde')];
+  }
+
+  /** The next offset at or after q where 11 sync bits start a valid header, or `end`. */
+  const sync = (q: number) => {
+    while (q + 4 <= end && !(b[q] === 0xff && frameAt(b, q))) q++;
+    return q + 4 <= end ? q : end;
+  };
+  /** n < 4 bytes at o that begin like a frame header. */
+  const part = (o: number, n: number) => n < 4 && b[o] === 0xff && (n < 2 || (b[o + 1]! & 0xe0) === 0xe0);
+  const free = p + 4 <= end && !frameAt(b, p) && b[p] === 0xff && (b[p + 1]! & 0xe0) === 0xe0 && ((b[p + 1]! >> 3) & 3) !== 1 && ((b[p + 1]! >> 1) & 3) !== 0 && b[p + 2]! >> 4 === 0 && ((b[p + 2]! >> 2) & 3) !== 3;
+  if (free) {
+    st.push([p, 4, t(`The frame header at ${hx(p)}, ${bytes(p, 4)}, has bitrate index 0: free format. The header then gives no bitrate, so the frame length follows only from the distance to the next header. This site does not work that out, so the tour stops here.`, `${hx(p)} konumundaki çerçeve başlığı ${bytes(p, 4)}, bit hızı indeksi 0: serbest biçim. Başlık bu durumda bit hızı vermez; çerçeve uzunluğu ancak sonraki başlığa olan uzaklıktan çıkar. Bu site onu hesaplamaz; tur burada biter.`)]);
+    return done();
+  }
+  const f0 = p + 4 <= end && frameAt(b, p) ? p : sync(p + 1);
+  if (f0 >= end) {
+    if (p < end) st.push([p, end - p, part(p, end - p)
+      ? t(`The audio ends ${size(t, end - p)} into the first frame header, which takes 4: there is no audio.`, `Ses, 4 byte’lık ilk çerçeve başlığının yalnızca ${size(t, end - p)}’ını içeriyor: ses yok.`)
+      : t(`No 11 sync bits start a valid frame header at ${hx(p)}, and scanning on to ${hx(end)} finds none: there is no audio.`, `${hx(p)} konumunda geçerli bir çerçeve başlığı başlatan 11 eşleme biti yok; ${hx(end)} konumuna kadar taramak da bulmuyor: ses yok.`)]);
+    return done();
+  }
+  if (f0 > p) st.push([p, f0 - p, t(
+    `No valid frame header at ${hx(p)}. The format’s rule for lost sync is to scan ahead for 11 sync bits, all set, that start a valid header: the first is at ${hx(f0)}, ${size(t, f0 - p)} on.`,
+    `${hx(p)} konumunda geçerli bir çerçeve başlığı yok. Biçimin eşzamanı yeniden bulma kuralı, ileride geçerli bir başlık başlatan 11 eşleme bitini (hepsi 1) aramaktır: ilki ${size(t, f0 - p)} ileride, ${hx(f0)} konumunda.`,
+  )]);
+
+  const f = frameAt(b, f0)!;
+  const L = ['I', 'II', 'III'][f.layer - 1];
+  const ver = `MPEG-${f.ver}`;
+  /** “k × bitrate / rate + padding = length bytes”, the length formula for this frame. */
+  const formula = (g: Frame) => {
+    const k = g.layer === 1 ? 12 : g.layer === 3 && g.ver !== 1 ? 72 : 144;
+    const exact = (k * g.kbps * 1000) % g.hz === 0;
+    const core = `${k} × ${num(g.kbps * 1000)} / ${num(g.hz)}`;
+    return (g.layer === 1 ? `(${core} + ${g.pad}) × 4` : `${core} + ${g.pad}`) + ` = ${size(t, g.len)}` + (exact ? '' : t(' (the division rounded down)', ' (bölme aşağı yuvarlanır)'));
+  };
+  const cutBy = (o: number, n: number) => (o + n > end ? t(` But the audio stops at ${hx(end)}, ${size(t, o + n - end)} short of that: this frame is cut.`, ` Ama ses ${hx(end)} konumunda, bunun ${size(t, o + n - end)} gerisinde bitiyor: bu çerçeve kesik.`) : '');
+  /** main_data_begin of the Layer III frame at o: the first 9 (MPEG-1) or 8 bits of its side information. */
+  const mdb = (o: number, g: Frame, first: boolean) => {
+    const s = o + 4 + (g.crc ? 2 : 0);
+    if (g.layer !== 3 || s + 2 > end) return '';
+    const v = g.ver === 1 ? r.u16(s) >> 7 : b[s]!;
+    return t(` Its main_data_begin, the first ${g.ver === 1 ? 9 : 8} bits of the side information, is ${num(v)}: `, ` main_data_begin değeri, yan bilginin ilk ${g.ver === 1 ? 9 : 8} biti, ${num(v)}: `) + (!v
+      ? t('its main data starts right after the side information.', 'ana verisi yan bilginin hemen ardından başlar.')
+      : first ? t(`its main data would start ${size(t, v)} back, but no frame comes before this one to hold it.`, `ana verisi ${size(t, v)} geride başlamalı, ama bundan önce onu taşıyacak bir çerçeve yok.`)
+      : t(`its main data starts ${size(t, v)} back, in bytes the frames before it left free (headers and side information not counted).`, `ana verisi ${size(t, v)} geride, önceki çerçevelerin boş bıraktığı byte’larda başlar (başlıklar ve yan bilgi sayılmaz).`));
+  };
+
+  const [b1, b2, b3] = [b[f0 + 1]!, b[f0 + 2]!, b[f0 + 3]!];
+  const bin = (x: number) => x.toString(2).padStart(2, '0');
+  st.push([f0, 2, t(
+    `Read the frame header at ${hx(f0)}: ${bytes(f0, 2)} starts with 11 sync bits, all set. Then version ${bin((b1 >> 3) & 3)}, ${ver}; layer ${bin((b1 >> 1) & 3)}, Layer ${L}; protection bit ${b1 & 1}, so ${f.crc ? 'a CRC-16 follows' : 'no CRC follows'} the 4-byte header.`,
+    `${hx(f0)} konumundaki çerçeve başlığını oku: ${bytes(f0, 2)}, hepsi 1 olan 11 eşleme bitiyle başlıyor. Ardından sürüm ${bin((b1 >> 3) & 3)}, ${ver}; katman ${bin((b1 >> 1) & 3)}, Layer ${L}; koruma biti ${b1 & 1}, yani 4 byte’lık başlığın ardından ${f.crc ? 'CRC-16 gelir' : 'CRC gelmez'}.`,
+  )]);
+  const table = f.ver === 1 ? `MPEG-1 Layer ${L}` : f.layer === 1 ? 'MPEG-2/2.5 Layer I' : 'MPEG-2/2.5 Layer II/III';
+  const si = (b2 >> 2) & 3;
+  const hz = f.ver === 1 ? num(f.hz) : `${num(RATES[si]!)} / ${f.ver === 2 ? 2 : 4} = ${num(f.hz)}`;
+  st.push([f0 + 2, 1, t(
+    `Next byte, 0x${H2[b2]}: bitrate index ${b2 >> 4}, ${f.kbps} kbps in the ${table} table; sample rate index ${si}, ${hz} Hz; padding ${f.pad}; private bit ${b2 & 1}. The frame length, header included, is ${formula(f)}, so the next frame is at ${hx(f0)} + ${num(f.len)} = ${hx(f0 + f.len)}.`,
+    `Sonraki byte 0x${H2[b2]}: bit hızı indeksi ${b2 >> 4}, ${table} tablosunda ${f.kbps} kbps; örnekleme hızı indeksi ${si}, ${hz} Hz; dolgu ${f.pad}; özel bit ${b2 & 1}. Başlık dahil çerçeve uzunluğu ${formula(f)}; sonraki çerçeve ${hx(f0)} + ${num(f.len)} = ${hx(f0 + f.len)} konumunda.`,
+  ) + cutBy(f0, f.len)]);
+  const MODES = ['stereo', t('joint stereo', 'birleşik stereo'), t('dual channel', 'çift kanal'), 'mono'];
+  st.push([f0 + 3, 1, t(
+    `Next byte, 0x${H2[b3]}: channel mode ${f.mode}, ${MODES[f.mode]}; mode extension ${(b3 >> 4) & 3}; copyright ${(b3 >> 3) & 1}; original ${(b3 >> 2) & 1}; emphasis ${b3 & 3}${b3 & 3 ? '' : ', none'}.`,
+    `Sonraki byte 0x${H2[b3]}: kanal kipi ${f.mode}, ${MODES[f.mode]}; kip uzantısı ${(b3 >> 4) & 3}; telif ${(b3 >> 3) & 1}; orijinal ${(b3 >> 2) & 1}; vurgu ${b3 & 3}${b3 & 3 ? '' : ', yok'}.`,
+  )]);
+
+  const fe = Math.min(end, f0 + f.len);
+  let q = f0 + 4;
+  if (f.crc) {
+    if (q + 2 > fe) {
+      // q >= fe only when the end of the audio cuts the header itself, which the length step says
+      if (q < fe) st.push([q, fe - q, t(`The CRC-16 at ${hx(q)} is cut: the frame’s bytes stop at ${hx(fe)}.`, `${hx(q)} konumundaki CRC-16 kesik: çerçevenin byte’ları ${hx(fe)} konumunda bitiyor.`)]);
+    } else {
+      const c = r.u16(q);
+      const calc = f.layer === 3 && q + 2 + f.side <= fe ? mpegCrc(b, f0, f.side) : -1;
+      st.push([q, 2, t(`Read the CRC-16 at ${hx(q)}: ${hx(c)}. `, `${hx(q)} konumundaki CRC-16’yı oku: ${hx(c)}. `) + (calc < 0
+        ? (f.layer === 3 ? t(`It covers header bytes 3 and 4 and the ${f.side}-byte side information, which the frame’s bytes do not hold in full.`, `Başlığın 3. ve 4. byte’larını ve ${f.side} byte’lık yan bilgiyi kapsar; çerçevenin byte’ları yan bilgiyi tam içermiyor.`)
+          : t('This site checks it only for Layer III.', 'Bu site onu yalnızca Layer III için denetler.'))
+        : t(`It covers header bytes 3 and 4 and the ${f.side}-byte side information; computed over them it is ${hx(calc)}`, `Başlığın 3. ve 4. byte’larını ve ${f.side} byte’lık yan bilgiyi kapsar; bunlar üzerinden hesaplanınca ${hx(calc)} çıkar`)
+          + (calc === c ? t(', a match.', '; eşleşiyor.') : t(', so the frame is damaged.', '; çerçeve bozuk.')))]);
+    }
+    q += 2;
+  }
+  // Xing/Info sits right after the side information; VBRI 32 bytes after the header
+  const xing = (at(b, q + f.side, 'Xing') || at(b, q + f.side, 'Info')) && q + f.side + 8 <= fe;
+  const vbri = !xing && f.layer === 3 && f0 + 40 <= fe && at(b, f0 + 36, 'VBRI');
+  if (f.side) {
+    const mono = f.ver === 1 ? 17 : 9;
+    const sideSay = t(
+      `Skip the side information at ${hx(q)}: in ${f.ver === 1 ? 'MPEG-1' : 'MPEG-2 and 2.5'} Layer III it takes ${mono} bytes for mono and ${f.ver === 1 ? 32 : 17} for the other modes, here ${f.side}. It ends at ${hx(q)} + ${f.side} = ${hx(q + f.side)}, where a Xing or Info header would start.`,
+      `${hx(q)} konumundaki yan bilgiyi atla: ${f.ver === 1 ? 'MPEG-1' : 'MPEG-2 ve 2.5'} Layer III’te yan bilgi mono için ${mono}, diğer kiplerde ${f.ver === 1 ? 32 : 17} byte tutar; burada ${f.side}. ${hx(q)} + ${f.side} = ${hx(q + f.side)} konumunda biter; Xing ya da Info başlığı varsa orada başlar.`,
+    );
+    if (q + f.side > fe) {
+      if (q < fe) st.push([q, fe - q, sideSay + t(` But the frame’s bytes stop at ${hx(fe)}.`, ` Ama çerçevenin byte’ları ${hx(fe)} konumunda bitiyor.`)]);
+    } else st.push([q, f.side, sideSay + (xing ? '' : vbri
+      ? t(` None is there, so check ${hx(f0)} + 36 = ${hx(f0 + 36)}, 32 bytes after the header, for VBRI.`, ` Orada yok; VBRI için başlıktan 32 byte sonrasına, ${hx(f0)} + 36 = ${hx(f0 + 36)} konumuna bak.`)
+      : t(` None is there, and no “VBRI” at ${hx(f0)} + 36 = ${hx(f0 + 36)} either: this first frame is audio.`, ` Orada yok, ${hx(f0)} + 36 = ${hx(f0 + 36)} konumunda “VBRI” de yok: bu ilk çerçeve ses taşır.`) + mdb(f0, f, true))]);
+  }
+
+  // walk every frame: each header is O(1), so the walk is linear in the file
+  let w = f0, count = 0, samples = 0, mixed = false, gaps = 0, gapBytes = 0, gap = -1, gapEnd = 0, last = f0, cut = false, rest = -1;
+  while (w < end) {
+    const m = w + 4 <= end ? frameAt(b, w) : null;
+    if (!m) {
+      const s = sync(w + 1);
+      if (s >= end) {
+        rest = w;
+        break;
+      }
+      gaps++;
+      gapBytes += s - w;
+      if (gap < 0) [gap, gapEnd] = [w, s];
+      w = s;
+      continue;
+    }
+    last = w;
+    if (w + m.len > end) {
+      cut = true;
+      break;
+    }
+    count++;
+    samples += spf(m);
+    if (m.hz !== f.hz) mixed = true;
+    w += m.len;
+  }
+  // the Xing, Info or VBRI frame decodes to no audio
+  const head = (xing || vbri) && count > 0;
+  const audio = count - (head ? 1 : 0);
+  if (head) samples -= spf(f);
+
+  let xFrames = -1;
+  if (xing) {
+    const tag = r.str(q + f.side, 4);
+    let o = q + f.side;
+    const xf = r.u32(o + 4);
+    const names = [t('frame count', 'çerçeve sayısı'), t('byte count', 'byte sayısı'), t('seek TOC', 'arama tablosu'), t('quality', 'kalite')].filter((_, k) => xf & (1 << k));
+    st.push([o, 8, t(
+      `There is “${tag}” at ${hx(o)}: this frame holds no audio, only stream totals for players. Xing marks a VBR stream, Info a CBR one. Its flags, ${hx(xf)}, say ${names.length ? names.join(', ') + (names.length > 1 ? ' follow' : ' follows') : 'no fields follow'}.`,
+      `${hx(o)} konumunda “${tag}” var: bu çerçeve ses taşımaz, yalnızca oynatıcılar için akış toplamlarını taşır. Xing VBR, Info CBR akışı işaretler. Bayrakları ${hx(xf)}: ${names.length ? 'ardından ' + names.join(', ') + ' gelir' : 'ardından alan gelmez'}.`,
+    )]);
+    o += 8;
+    const room = (n: number) => {
+      if (o + n <= fe) return true;
+      st.push([Math.min(o, fe - 1), Math.max(1, fe - o), t(`The flags promise more fields, but the frame’s bytes stop at ${hx(fe)}.`, `Bayraklar başka alanlar da vaat ediyor, ama çerçevenin byte’ları ${hx(fe)} konumunda bitiyor.`)]);
+      return false;
+    };
+    const fields = () => {
+      if (xf & 1) {
+        if (!room(4)) return;
+        xFrames = r.u32(o);
+        const s = xFrames * spf(f);
+        st.push([o, 4, t(`Frame count ${num(xFrames)}`, `Çerçeve sayısı ${num(xFrames)}`) + (xFrames
+          ? t(`: at ${num(spf(f))} samples per frame and ${num(f.hz)} Hz, the duration is ${num(xFrames)} × ${num(spf(f))} / ${num(f.hz)} ${secs(s / f.hz)}, known without walking the frames.`, `: çerçeve başına ${num(spf(f))} örnek ve ${num(f.hz)} Hz ile süre ${num(xFrames)} × ${num(spf(f))} / ${num(f.hz)} ${secs(s / f.hz)}; çerçeveleri gezmeden bilinir.`)
+          : t(': no duration follows from it.', ': ondan bir süre çıkmaz.'))]);
+        o += 4;
+      }
+      if (xf & 2) {
+        if (!room(4)) return;
+        const bc = r.u32(o);
+        // the walk stops at the end of the last whole frame
+        st.push([o, 4, t(`Byte count ${num(bc)}: ${hx(f0)} + ${num(bc)} = ${hx(f0 + bc)}, `, `Byte sayısı ${num(bc)}: ${hx(f0)} + ${num(bc)} = ${hx(f0 + bc)}; `) + (f0 + bc === w
+          ? t('where the whole frames stop.', 'tam çerçeveler orada biter.')
+          : t(`but the whole frames stop at ${hx(w)}.`, `ama tam çerçeveler ${hx(w)} konumunda bitiyor.`))]);
+        o += 4;
+      }
+      if (xf & 4) {
+        if (!room(100)) return;
+        const v = b[o + 50]!;
+        st.push([o, 100, t(`Seek TOC: 100 entries, one per percent of the duration, each the byte position there in 256ths of the byte count. The entry for 50 % is ${v}: halfway through the duration lies ${v}/256 of the byte count after ${hx(f0)}.`, `Arama tablosu: sürenin her yüzdesi için bir tane olmak üzere 100 kayıt; her biri oradaki byte konumunu byte sayısının 256’da biri cinsinden verir. %50 kaydı ${v}: sürenin yarısı, ${hx(f0)} konumundan itibaren byte sayısının ${v}/256’sı kadar ileride.`)]);
+        o += 100;
+      }
+      if (xf & 8) {
+        if (!room(4)) return;
+        st.push([o, 4, t(`Quality indicator ${num(r.u32(o))}, as the encoder set it.`, `Kalite göstergesi ${num(r.u32(o))}, kodlayıcının koyduğu gibi.`)]);
+        o += 4;
+      }
+      if (o + 36 <= fe && /^[\x20-\x7e]{4}/.test(r.str(o, 4))) {
+        const enc = r.str(o, 9).replace(/[\0-\x1f\x7f-\xff]+/g, ' ').trim();
+        st.push([o, 36, t(`“${enc}” at ${hx(o)} starts a LAME extension: 9 bytes of encoder name, then 27 bytes of tag fields (VBR method, replay gain, encoder delay and padding, music length, CRCs). This site does not decode them.`, `${hx(o)} konumundaki “${enc}” bir LAME ekini başlatır: 9 byte kodlayıcı adı, ardından 27 byte etiket alanı (VBR yöntemi, replay gain, kodlayıcı gecikmesi ve dolgusu, müzik uzunluğu, CRC’ler). Bu site onları çözmez.`)]);
+      }
+    };
+    fields();
+  }
+  if (vbri) st.push([f0 + 36, 4, t(`There is “VBRI” at ${hx(f0 + 36)}: this frame holds no audio, only a VBRI header with stream totals. This site does not read its fields.`, `${hx(f0 + 36)} konumunda “VBRI” var: bu çerçeve ses taşımaz, yalnızca akış toplamlarını taşıyan bir VBRI başlığı içerir. Bu site alanlarını okumaz.`)]);
+  else if (!xing && q + f.side < fe) st.push([q + f.side, fe - q - f.side, t(
+    `The other ${size(t, fe - q - f.side)} up to ${hx(fe)} are ${f.layer === 3 ? 'main data: scale factors and Huffman-coded spectral values' : 'quantised subband samples'}. This site does not decode them.`,
+    `${hx(fe)} konumuna kadar kalan ${size(t, fe - q - f.side)} ${f.layer === 3 ? 'ana veri: ölçek çarpanları ve Huffman kodlu spektral değerler' : 'nicemlenmiş alt bant örnekleri'}. Bu site onları çözmez.`,
+  )]);
+
+  const f2 = f0 + f.len;
+  const g = f2 + 4 <= end ? frameAt(b, f2) : null;
+  if (g) {
+    const diff = ([[g.ver !== f.ver, t('version', 'sürüm')], [g.layer !== f.layer, t('layer', 'katman')], [g.hz !== f.hz, t('sample rate', 'örnekleme hızı')], [g.mode !== f.mode, t('channel mode', 'kanal kipi')]] as const).filter((x) => x[0]).map((x) => x[1]);
+    st.push([f2, 4, t(
+      `Go to ${hx(f2)}: ${bytes(f2, 4)} is the next header. Read it the same way: ${diff.length ? `its ${diff.join(', ')} ${diff.length > 1 ? 'differ' : 'differs'} from the first frame’s` : 'version, layer, sample rate and channel mode repeat the first frame’s'}; bitrate ${g.kbps} kbps, padding ${g.pad}, so it is ${formula(g)} and the next is at ${hx(f2 + g.len)}.`,
+      `${hx(f2)} konumuna git: ${bytes(f2, 4)} sonraki başlık. Onu da aynı biçimde oku: ${diff.length ? `${diff.join(', ')} ilk çerçeveninkinden farklı` : 'sürüm, katman, örnekleme hızı ve kanal kipi ilk çerçeveninkiyle aynı'}; bit hızı ${g.kbps} kbps, dolgu ${g.pad}; uzunluğu ${formula(g)}, sonraki ${hx(f2 + g.len)} konumunda.`,
+    ) + cutBy(f2, g.len) + (xing || vbri ? mdb(f2, g, false) : '')]);
+  }
+  if (gap >= 0) st.push([gap, gapEnd - gap, t(
+    `${hx(gap)} holds ${bytes(gap, 2)}, not a valid frame header: sync is lost. The format’s rule is to scan ahead for 11 sync bits, all set, that start a valid header: the next is at ${hx(gapEnd)}, ${size(t, gapEnd - gap)} on.`,
+    `${hx(gap)} konumunda ${bytes(gap, 2)} var, geçerli bir çerçeve başlığı değil: eşzaman kayboldu. Biçimin kuralı, ileride geçerli bir başlık başlatan 11 eşleme bitini (hepsi 1) aramaktır: sonraki ${size(t, gapEnd - gap)} ileride, ${hx(gapEnd)} konumunda.`,
+  )]);
+
+  const lf = frameAt(b, last)!;
+  const tally = (audio > 0
+    ? t(` Whole audio frames${head ? ` after the ${xing ? r.str(q + f.side, 4) : 'VBRI'} frame` : ''}: ${num(audio)}`, ` ${head ? `${xing ? r.str(q + f.side, 4) : 'VBRI'} çerçevesinden sonraki tam` : 'Tam'} ses çerçevesi sayısı: ${num(audio)}`)
+      + (xFrames >= 0 ? (xFrames === audio ? t(', as its frame count says', '; başlıktaki çerçeve sayısıyla aynı') : t(`, but its frame count says ${num(xFrames)}`, `; ama başlıktaki çerçeve sayısı ${num(xFrames)} diyor`)) : '')
+      + t(`; ${num(samples)} samples per channel.`, `; kanal başına ${num(samples)} örnek.`)
+      + (mixed ? t(' The sample rate changes between frames, so no single duration follows.', ' Örnekleme hızı çerçeveden çerçeveye değişiyor; tek bir süre çıkmaz.')
+        : t(` Duration: ${num(samples)} / ${num(f.hz)} ${secs(samples / f.hz)}.`, ` Süre: ${num(samples)} / ${num(f.hz)} ${secs(samples / f.hz)}.`))
+    : t(' There is no whole audio frame, so no duration follows.', ' Tam ses çerçevesi yok; süre çıkmaz.'))
+    + (gaps ? t(` On the way, ${num(gaps)} stretch${gaps === 1 ? '' : 'es'} of non-audio data, ${size(t, gapBytes)} in all, ${gaps === 1 ? 'was' : 'were'} skipped.`, ` Yol üzerinde toplam ${size(t, gapBytes)} tutan ${num(gaps)} ses dışı veri parçası atlandı.`) : '');
+  const ends = cut
+    ? (last === f0 ? '' : t(` It needs ${size(t, lf.len)}, but only ${size(t, end - last)} are left: it is cut and not counted.`, ` ${size(t, lf.len)} gerekiyor, ama yalnızca ${size(t, end - last)} kaldı: kesik, sayılmaz.`))
+    : last + lf.len === end ? t(` This frame ends at ${hx(end)}, ${endName}.`, ` Bu çerçeve ${hx(end)} konumunda, ${endName} biter.`) : t(` This frame ends at ${hx(last + lf.len)}.`, ` Bu çerçeve ${hx(last + lf.len)} konumunda biter.`);
+  if (last !== f0 && !(g && last === f2 && !gaps)) st.push([last, 4, t(
+    'Walk the other frames the same way, each at the one before plus its length. ',
+    'Diğer çerçeveleri de aynı biçimde oku; her birinin yeri, öncekinin konumuna onun uzunluğu eklenerek bulunur. ',
+  ) + t(`The last is at ${hx(last)}.`, `Sonuncusu ${hx(last)} konumunda.`) + ends + tally]);
+  else st.at(-1)![2] += (last === f0 && rest < 0 && !cut ? t(' This is the only frame.', ' Tek çerçeve bu.') : '') + ends + tally;
+
+  if (rest >= 0) {
+    const n = end - rest;
+    st.push([rest, n, at(b, rest, 'TAG') && end === len && n < 128
+      ? t(`“TAG” at ${hx(rest)} with only ${size(t, n)} left: an ID3v1 tag cut short, not audio.`, `${hx(rest)} konumunda “TAG” var ve yalnızca ${size(t, n)} kalmış: yarıda kesilmiş bir ID3v1 etiketi, ses değil.`)
+      : part(rest, n)
+        ? t(`The audio ends ${size(t, n)} into another frame header, which takes 4: that frame is cut off.`, `Ses, 4 byte’lık bir sonraki çerçeve başlığının yalnızca ${size(t, n)}’ını içeriyor: o çerçeve kesik.`)
+        : t(`No valid frame header starts at ${hx(rest)}, and scanning on finds none: the last ${size(t, n)} before ${hx(end)} are not audio.`, `${hx(rest)} konumunda geçerli bir çerçeve başlığı yok; ileriye taramak da bulmuyor: ${hx(end)} öncesindeki son ${size(t, n)} ses değil.`)]);
+  }
+  done();
 }

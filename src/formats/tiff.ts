@@ -1,6 +1,8 @@
-import { at, by, hx, reader } from '../core/bytes';
+import { H2, at, by, hx, reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import type { Builder, Kind } from '../core/model';
+import { MAX_STEPS, size } from '../core/model';
+import { nums } from './bmp';
 import { TAGS, TIFF_TYPES, tiffValue } from './jpeg';
 
 const MAX_IFDS = 64;
@@ -233,5 +235,270 @@ export function tiff(b: Uint8Array, B: Builder) {
       B.add(end, len - end, 'dat', t('Data after the last structure', 'Son yapıdan sonraki veri'), by(len - end), t('Bytes past everything the IFDs point to: appended data that TIFF readers ignore.', 'IFD’lerin işaret ettiği her şeyin ötesindeki byte’lar: TIFF okuyucularının yok saydığı eklenmiş veri.'));
       B.trailing();
     }
+  }
+  tour(b, B);
+}
+
+/** The entries the tour stops at: the image tags a reader needs to find and size the pixels, and the pointers out of the directory. */
+const KEY = new Set([0x0100, 0x0101, 0x0102, 0x0103, 0x0106, 0x0111, 0x0116, 0x0117, 0x0142, 0x0143, 0x0144, 0x0145, 0x0201, 0x0202, 0x8769, 0x8825]);
+/** Key tags whose values are arrays, read at their offset as a step of their own. */
+const ARRAY = new Set([0x0102, 0x0111, 0x0117, 0x0144, 0x0145]);
+// directories walked in a summary step: a next-IFD chain that long is a damaged or hostile file
+const MAX_CHAIN = 10_000;
+type Entry = { e: number; type: number; count: number; p: number };
+
+/** How a reader opens a TIFF: the header, then each directory in the next-IFD chain, its image tags, and its first and last strip or tile. */
+function tour(b: Uint8Array, B: Builder) {
+  const { t } = B;
+  const len = b.length;
+  const num = nums(t);
+  /** A count with its English noun, singular for 1 (Turkish nouns stay singular after a number). */
+  const many = (n: number, noun: string) => `${num(n)} ${noun}${n === 1 ? '' : 's'}`;
+  const s = at(b, 0, EXIF) ? 6 : 0;
+  let used = 0;
+  const step = (o: number, n: number, say: string) => {
+    used++;
+    B.step(o, n, say);
+  };
+  /** An offset from the TIFF header, with its file position when the two differ. */
+  const pos = (off: number) => (s ? t(`${hx(off)} (${hx(s + off)} in the file)`, `${hx(off)} (dosyada ${hx(s + off)})`) : hx(off));
+  if (s) step(0, 6, t('The file starts with “Exif” and two zero bytes: a JPEG APP1 Exif payload without its JPEG. A TIFF structure follows, and every offset in it counts from 0x6.', 'Dosya “Exif” ve iki sıfır byte ile başlıyor: JPEG’i olmadan bir JPEG APP1 Exif yükü. Ardından bir TIFF yapısı gelir ve içindeki her ofset 0x6 konumundan sayılır.'));
+  if (len < s + 8) return step(s < len ? s : 0, len, t(`The TIFF header needs 8 bytes from ${hx(s)}, but the file ends at ${hx(len)}: there is no IFD offset to follow.`, `TIFF başlığı ${hx(s)} konumundan itibaren 8 byte ister, ama dosya ${hx(len)} konumunda bitiyor: izlenecek IFD ofseti yok.`));
+  const le = at(b, s, 'II');
+  const pair = (o: number) => `${H2[b[o]!]} ${H2[b[o + 1]!]}`;
+  if (!le && !at(b, s, 'MM')) return step(s, 2, t(`The byte order at ${hx(s)} is ${pair(s)}, neither II nor MM, so no number after it can be read.`, `${hx(s)} konumundaki byte sırası ${pair(s)}; ne II ne MM, bu yüzden ardından gelen hiçbir sayı okunamaz.`));
+  const R = reader(b, le);
+  const endian = le ? 'little-endian' : 'big-endian';
+  step(s, 2, le ? t('Read the byte order first: II (Intel), so every number in the file is little-endian.', 'Önce byte sırasını oku: II (Intel), yani dosyadaki her sayı little-endian.') : t('Read the byte order first: MM (Motorola), so every number in the file is big-endian.', 'Önce byte sırasını oku: MM (Motorola), yani dosyadaki her sayı big-endian.'));
+  const magic = R.u16(s + 2);
+  if (magic !== 42) return step(s + 2, 2, magic === 43
+    ? t(`The next two bytes, ${pair(s + 2)}, read ${endian} give 43: a BigTIFF, whose directories use 8-byte offsets. This walk reads only classic TIFF, so it stops here.`, `Sonraki iki byte, ${pair(s + 2)}, ${endian} okununca 43 eder: dizinleri 8 byte’lık ofset kullanan bir BigTIFF. Bu okuma yalnızca klasik TIFF’i izler, burada durur.`)
+    : t(`The next two bytes, ${pair(s + 2)}, read ${endian} give ${magic}, not 42: this is not a TIFF header, so there is nothing to follow.`, `Sonraki iki byte, ${pair(s + 2)}, ${endian} okununca 42 değil ${magic} eder: bu bir TIFF başlığı değil, izlenecek bir şey yok.`));
+  step(s + 2, 2, t(`The next two bytes, ${pair(s + 2)}, read ${endian} give 42: a classic TIFF with 4-byte offsets.`, `Sonraki iki byte, ${pair(s + 2)}, ${endian} okununca 42 eder: 4 byte’lık ofsetli klasik bir TIFF.`));
+  const first = R.u32(s + 4);
+  const ifd0 = t(`The IFD0 offset at ${hx(s + 4)} is ${pos(first)}`, `${hx(s + 4)} konumundaki IFD0 ofseti ${pos(first)}`);
+  if (first < 8) return step(s + 4, 4, ifd0 + t(', inside the 8-byte header: there is no directory to read.', '; 8 byte’lık başlığın içinde: okunacak dizin yok.'));
+  if (s + first + 2 > len) return step(s + 4, 4, ifd0 + t(`, but the file ends at ${hx(len)}: IFD0 is missing, and with it every image tag.`, `, ama dosya ${hx(len)} konumunda bitiyor: IFD0 ve onunla birlikte tüm görüntü etiketleri eksik.`));
+  step(s + 4, 4, ifd0 + t(': jump there. A directory may sit anywhere in the file, even after the pixels.', ': oraya atla. Bir dizin dosyanın herhangi bir yerinde, piksellerden sonra bile durabilir.'));
+
+  const cname = (n: number) => (n === 1 ? t('none', 'yok') : n === 6 ? t('old JPEG', 'eski JPEG') : COMPRESSION[n] ?? t('unknown', 'bilinmiyor'));
+  const pname = (n: number) => (n === 3 ? t('palette', 'palet') : n === 4 ? t('transparency mask', 'saydamlık maskesi') : PHOTOMETRIC[n] ?? t('unknown', 'bilinmiyor'));
+  /** Value i of an entry, when it is a SHORT, LONG or IFD inside the file. */
+  const get = (x: Entry | undefined, i: number) => {
+    if (!x || i >= x.count || ![3, 4, 13].includes(x.type)) return undefined;
+    const w = x.type === 3 ? 2 : 4;
+    const q = x.p + i * w;
+    if (q < 0 || q + w > len) return undefined;
+    return w === 2 ? R.u16(q) : R.u32(q);
+  };
+  const seen = new Set<number>();
+
+  /** One directory's steps, and the offset of the next one to read, if the chain goes on. */
+  function ifd(off: number, k: number) {
+    const out: [number, number, string][] = [];
+    const name = `IFD${k}`;
+    const q = s + off;
+    const cnt = R.u16(q);
+    const n = Math.min(cnt, Math.floor((len - q - 2) / 12));
+    const nx = q + 2 + cnt * 12;
+    out.push([q, 2, cnt
+      ? t(`${name} at ${hx(q)} starts with its entry count, ${num(cnt)}: entries of 12 bytes each (tag, type, count, then the value or an offset to it) run from ${hx(q + 2)} to ${hx(nx)}.`, `${hx(q)} konumundaki ${name} girdi sayısıyla başlar: ${num(cnt)}. Her biri 12 byte’lık girdiler (etiket, tür, adet, sonra değer ya da değerin ofseti) ${hx(q + 2)} ile ${hx(nx)} arasında durur.`)
+        + (n < cnt ? t(` But the file ends at ${hx(len)}: only ${num(n)} whole entr${n === 1 ? 'y is' : 'ies are'} here.`, ` Ama dosya ${hx(len)} konumunda bitiyor: yalnızca ${num(n)} tam girdi var.`) : '')
+      : t(`${name} at ${hx(q)} starts with its entry count: 0, so the directory is empty.`, `${hx(q)} konumundaki ${name} girdi sayısıyla başlar: 0, yani dizin boş.`)]);
+
+    const info: Record<number, Entry> = {};
+    // PlanarConfiguration comes after RowsPerStrip, but decides what the strip count counts
+    let planar1: number | undefined;
+    for (let i = 0; i < n && planar1 === undefined; i++) if (R.u16(q + 2 + i * 12) === 0x011c) planar1 = get({ e: 0, type: R.u16(q + 4 + i * 12), count: R.u32(q + 6 + i * 12), p: q + 10 + i * 12 }, 0) ?? 0;
+    for (let i = 0; i < n; i++) {
+      const e = q + 2 + i * 12;
+      const tag = R.u16(e);
+      if (info[tag] || (!KEY.has(tag) && tag !== 0x0115 && tag !== 0x011c)) continue;
+      const type = R.u16(e + 2);
+      const count = R.u32(e + 4);
+      const [tn, ts] = TYPES[type] ?? ['?', 0];
+      const sz = ts * count;
+      const raw = R.u32(e + 8);
+      const x: Entry = { e, type, count, p: sz <= 4 ? e + 8 : s + raw };
+      info[tag] = x;
+      if (!KEY.has(tag)) continue;
+      const v = Array.from({ length: Math.min(count, 4) }, (_, j) => get(x, j));
+      const v0 = v[0];
+      let what = '';
+      const odd = v0 === undefined || v.includes(undefined);
+      if (odd) what = !count ? t('. The count is 0, so there is no value.', '. Adet 0, yani değer yok.') : ts && x.p + sz <= len ? t('. The values are not SHORT or LONG, so they are not read here.', '. Değerler SHORT ya da LONG değil; burada okunmaz.') : '';
+      else {
+        const list = v.map((x) => (ARRAY.has(tag) && tag !== 0x0102 && tag !== 0x0117 && tag !== 0x0145 ? pos(x!) : x)).join(', ') + (count > 4 ? ', …' : '');
+        const w = get(info[0x0100], 0);
+        const h = get(info[0x0101], 0);
+        switch (tag) {
+          case 0x0100: what = t(`: the image is ${many(v0, 'pixel')} wide.`, `: görüntü ${num(v0)} piksel genişliğinde.`); break;
+          case 0x0101: what = t(`: the image is ${many(v0, 'row')} tall.`, `: görüntü ${num(v0)} satır yüksekliğinde.`); break;
+          case 0x0102: {
+            const all = count <= 16 ? Array.from({ length: count }, (_, j) => get(x, j)) : [];
+            const sum = all.length && !all.includes(undefined) ? all.reduce((a, c) => a! + c!, 0)! : 0;
+            what = t(`: ${count === 1 ? many(v0, 'bit') : `${list} bits`} per sample`, `: örnek başına ${list} bit`) + (count > 1 && sum ? t(`, so ${many(sum, 'bit')} per pixel.`, `, yani piksel başına ${num(sum)} bit.`) : '.');
+            break;
+          }
+          case 0x0103: what = `: ${v0}, ${cname(v0)}.`; break;
+          case 0x0106: what = `: ${v0}, ${pname(v0)}.`; break;
+          case 0x0111: case 0x0144: {
+            const unit = tag === 0x0111 ? t('strip', 'şerit') : t('tile', 'döşeme');
+            what = count === 1 ? t(`: the only ${unit} starts at ${pos(v0)}.`, `: tek ${unit} ${pos(v0)} konumunda başlar.`) : t(`: ${num(count)} ${unit}s, starting at ${list}.`, `: ${num(count)} ${unit}; başlangıçları ${list}.`);
+            break;
+          }
+          case 0x0116: {
+            const k = Math.floor((h! + v0 - 1) / v0);
+            what = t(`: ${many(v0, 'row')} per strip`, `: şerit başına ${num(v0)} satır`) + (h && v0 ? t(`, so floor((${num(h)} + ${num(v0)} − 1) / ${num(v0)}) = ${many(k, 'strip')}`, `; yani floor((${num(h)} + ${num(v0)} − 1) / ${num(v0)}) = ${num(k)} şerit`) + (planar1 === 2 ? t(' for each sample plane.', ', her örnek düzlemi için.') : '.') : '.');
+            break;
+          }
+          case 0x0117: case 0x0145: what = count === 1 ? t(`: it is ${size(t, v0)} long.`, `: ${size(t, v0)} uzunluğunda.`) : t(`: ${num(count)} byte counts, ${list}.`, `: ${num(count)} byte sayısı: ${list}.`); break;
+          case 0x0142: what = t(`: tiles are ${many(v0, 'pixel')} wide`, `: döşemeler ${num(v0)} piksel genişliğinde`) + (w && v0 ? t(`, so ceil(${num(w)} / ${num(v0)}) = ${num(Math.ceil(w / v0))} across.`, `; yani yan yana ceil(${num(w)} / ${num(v0)}) = ${num(Math.ceil(w / v0))} döşeme.`) : '.'); break;
+          case 0x0143: what = t(`: tiles are ${many(v0, 'row')} tall`, `: döşemeler ${num(v0)} satır yüksekliğinde`) + (h && v0 ? t(`, so ceil(${num(h)} / ${num(v0)}) = ${num(Math.ceil(h / v0))} down.`, `; yani alt alta ceil(${num(h)} / ${num(v0)}) = ${num(Math.ceil(h / v0))} döşeme.`) : '.'); break;
+          case 0x0201: what = t(`: a JPEG thumbnail starts at ${pos(v0)}.`, `: bir JPEG küçük resim ${pos(v0)} konumunda başlar.`); break;
+          case 0x0202: what = t(`: the thumbnail is ${size(t, v0)} long.`, `: küçük resim ${size(t, v0)} uzunluğunda.`); break;
+          default: {
+            const sub = tag === 0x8769 ? 'Exif' : 'GPS';
+            const there = v0 >= 8 && s + v0 + 2 <= len;
+            const c = there ? R.u16(s + v0) : 0;
+            what = t(`: the ${sub} IFD is at ${pos(v0)}`, `: ${sub} IFD’si ${pos(v0)} konumunda`)
+              + (there ? t(`, with ${num(c)} entr${c === 1 ? 'y' : 'ies'}`, `, ${num(c)} girdili`) : v0 < 8 ? t(', inside the 8-byte header, so there is no such directory', '; 8 byte’lık başlığın içinde, yani böyle bir dizin yok') : t(', outside the file', ', dosyanın dışında'))
+              + t('. It holds metadata, not pixels, so drawing the image does not need it.', '. Piksel değil üst veri tutar; görüntüyü çizmek için gerekmez.');
+          }
+        }
+      }
+      const head = t(`Entry ${num(i + 1)} at ${hx(e)}: tag ${hx(tag)} ${TIFF_TAGS[tag]}, type ${type} ${tn}, count ${num(count)}. `, `${hx(e)} konumundaki ${num(i + 1)}. girdi: ${hx(tag)} etiketi ${TIFF_TAGS[tag]}, tür ${type} ${tn}, adet ${num(count)}. `);
+      if (!ts) {
+        out.push([e, 12, head + t(`This walk does not know type ${type}, so the size of the values, and where they are, is unknown.`, `Bu okuma ${type} türünü tanımaz; değerlerin boyutu ve yeri bilinmez.`)]);
+        continue;
+      }
+      const sum = `${num(count)} × ${ts} = ${size(t, sz)}`;
+      if (sz <= 4) {
+        out.push([e, 12, head + t(`${sum} fit${sz === 1 ? 's' : ''} in the 4-byte value field, so the value is inline`, `${sum}, 4 byte’lık değer alanına sığar; değer doğrudan alanın içinde`) + (what || '.')]);
+        continue;
+      }
+      const at0 = head + t(`${sum} do not fit in 4, so the field holds an offset: ${pos(raw)}`, `${sum}, 4 byte’a sığmaz; alan bir ofset tutar: ${pos(raw)}`);
+      if (x.p + sz > len) out.push([e, 12, at0 + t(`, but the file ends at ${hx(len)}: the values are not all here.`, `, ama dosya ${hx(len)} konumunda bitiyor: değerlerin hepsi burada değil.`)]);
+      else if (odd) out.push([e, 12, at0 + (what || '.')]);
+      else if (!ARRAY.has(tag)) out.push([e, 12, at0 + (what ? t('; there', '; orada') + what : '.')]);
+      else {
+        out.push([e, 12, at0 + '.']);
+        out.push([x.p, sz, t(`Read the ${num(count)} ${tn} values of ${TIFF_TAGS[tag]} at ${hx(x.p)}`, `${hx(x.p)} konumundaki ${num(count)} ${tn} ${TIFF_TAGS[tag]} değerini oku`) + (what || '.')]);
+      }
+    }
+
+    // the pixels: strips, else tiles, else an Exif thumbnail
+    const w = get(info[0x0100], 0);
+    const h = get(info[0x0101], 0);
+    const comp = info[0x0103] ? get(info[0x0103], 0) : 1;
+    const planar = get(info[0x011c], 0);
+    const spp = info[0x0115] ? get(info[0x0115], 0) : 1;
+    const photo = get(info[0x0106], 0);
+    const bpsN = info[0x0102]?.count ?? 0;
+    const bps = bpsN && bpsN <= 16 ? Array.from({ length: bpsN }, (_, j) => get(info[0x0102], j)) : [];
+    // one BitsPerSample value per sample, as the spec asks; otherwise readers disagree on the row size
+    const bits = bps.length && bps.length === spp && !bps.includes(undefined) ? bps.reduce((a, c) => a! + c!, 0)! : 0;
+    const strips = !!info[0x0111];
+    const [oTag, cTag] = strips ? [0x0111, 0x0117] : [0x0144, 0x0145];
+    const offs = info[oTag];
+    const cnts = info[cTag];
+    const oName = TIFF_TAGS[oTag];
+    const cName = TIFF_TAGS[cTag];
+    if (offs) {
+      const m = offs.count;
+      const rps = strips ? (info[0x0116] ? get(info[0x0116], 0) : 0xffffffff) : undefined;
+      const tw = get(info[0x0142], 0);
+      const th = get(info[0x0143], 0);
+      /** Which rows strip i holds, when the strips are one plane and the sizes are known. */
+      const rows = (i: number) => {
+        if (!strips || planar === 2 || !h || !rps) return null;
+        const a = i * rps;
+        return a < h ? [a, Math.min(h, a + rps) - 1] as const : null;
+      };
+      const piece = (i: number, first: boolean) => {
+        const o = get(offs, i);
+        const z = get(cnts, i);
+        if (o === undefined) return null;
+        const p = s + o;
+        const el = offs.p + i * (offs.type === 3 ? 2 : 4);
+        if (p >= len) return [el, offs.type === 3 ? 2 : 4, t(`${oName}[${i}] is ${pos(o)}, past the end of the file at ${hx(len)}: those pixels are missing.`, `${oName}[${i}] ${pos(o)}; dosyanın ${hx(len)} konumundaki sonunun ötesinde: o pikseller eksik.`)] as [number, number, string];
+        const r = rows(i);
+        let say = (first
+          ? t(`Follow ${oName}[0] to ${hx(p)} for the first ${strips ? 'strip' : 'tile'}`, `İlk ${strips ? 'şerit' : 'döşeme'} için ${oName}[0] ile ${hx(p)} konumuna git`)
+          : t(`Read the other ${strips ? 'strips' : 'tiles'} the same way, up to the last, ${oName}[${i}], at ${hx(p)}`, `Diğer ${strips ? 'şeritleri' : 'döşemeleri'} aynı şekilde oku; sonuncusu, ${oName}[${i}], ${hx(p)} konumunda`))
+          + (z === undefined ? t(`; with no ${cName} value its length is unknown`, `; ${cName} değeri olmadığından uzunluğu bilinmiyor`) : t(`: ${size(t, z)} by ${cName}[${i}]`, `: ${cName}[${i}] değerine göre ${size(t, z)}`))
+          + (r ? (r[0] === r[1] ? t(`, holding row ${num(r[0])} of the image.`, `; görüntünün ${num(r[0])}. satırını tutar.`) : t(`, holding rows ${num(r[0])} to ${num(r[1])} of the image.`, `; görüntünün ${num(r[0])}. ile ${num(r[1])}. satırlarını tutar.`))
+            : first && !strips && tw && th ? t(`, the top-left tile of ${num(tw)} × ${num(th)} pixels.`, `; sol üstteki ${num(tw)} × ${num(th)} piksellik döşeme.`) : '.');
+        // YCbCr rows are subsampled (2 × 2 by default), so the plain row size does not apply
+        if (r && comp === 1 && w && bits && planar !== 2 && photo !== 6 && z !== undefined) {
+          const rb = Math.ceil((w * bits) / 8);
+          const want = (r[1] - r[0] + 1) * rb;
+          say += t(` Uncompressed, so ${many(r[1] - r[0] + 1, 'row')} × ceil(${num(w)} × ${num(bits)} / 8) = ${size(t, want)}`, ` Sıkıştırmasız olduğundan ${num(r[1] - r[0] + 1)} satır × ceil(${num(w)} × ${num(bits)} / 8) = ${num(want)} byte olmalı`) + (want === z ? t(', which matches.', '; değer tutuyor.') : t(`, but the count is ${num(z)}.`, `, ama değer ${num(z)}.`));
+        } else if (first && comp !== undefined && comp !== 1) say += t(` Compression ${comp} (${cname(comp)}): decompress it to get the pixels.`, ` Compression ${comp} (${cname(comp)}): pikselleri almak için bu veriyi aç.`);
+        if (z !== undefined && p + z > len) say += t(` The file ends at ${hx(len)}, inside it.`, ` Dosya bunun içinde, ${hx(len)} konumunda bitiyor.`);
+        return [p, z || 1, say] as [number, number, string];
+      };
+      const a = piece(0, true);
+      if (a) out.push(a);
+      const z = m > 1 ? piece(m - 1, false) : null;
+      if (z) out.push(z);
+    } else {
+      const jo = get(info[0x0201], 0);
+      const jl = get(info[0x0202], 0);
+      if (jo !== undefined && jl !== undefined && s + jo < len) out.push([s + jo, jl || 1, t(`Follow JPEGInterchangeFormat to ${hx(s + jo)}: the thumbnail is a complete JPEG file of ${size(t, jl)}, read as one.`, `JPEGInterchangeFormat ile ${hx(s + jo)} konumuna git: küçük resim ${size(t, jl)} tutan, kendi başına tam bir JPEG dosyası.`) + (s + jo + jl > len ? t(` The file ends at ${hx(len)}, inside it.`, ` Dosya bunun içinde, ${hx(len)} konumunda bitiyor.`) : '')]);
+      else if (n === cnt) out.push([q, 2, t(`${name} has no StripOffsets, TileOffsets or JPEGInterchangeFormat entry: it points at no image data.`, `${name} içinde StripOffsets, TileOffsets ya da JPEGInterchangeFormat girdisi yok: hiçbir görüntü verisini göstermiyor.`)]);
+    }
+
+    // the next-IFD offset ends the directory and links the chain
+    if (nx + 4 > len) {
+      out.push([Math.min(nx, len - 1), 4, t(`The next-IFD offset should follow the ${num(cnt)} entr${cnt === 1 ? 'y' : 'ies'} at ${hx(nx)}, but the file ends at ${hx(len)}: the chain stops here.`, `Sonraki IFD ofseti ${num(cnt)} girdiden sonra, ${hx(nx)} konumunda olmalı, ama dosya ${hx(len)} konumunda bitiyor: zincir burada kopuyor.`)]);
+      return { out, next: null };
+    }
+    const next = R.u32(nx);
+    const lead = t(`After the last entry, the 4 bytes at ${hx(nx)} are the next-IFD offset: `, `Son girdiden sonra ${hx(nx)} konumundaki 4 byte sonraki IFD ofsetidir: `);
+    let say: string;
+    let go: number | null = null;
+    if (!next) say = t(`0, so ${name} ends the chain.`, `0, yani zincir ${name} ile biter.`);
+    else if (next < 8) say = t(`${pos(next)}, inside the 8-byte header, so no directory follows.`, `${pos(next)}; 8 byte’lık başlığın içinde, yani ardından dizin gelmez.`);
+    else if (s + next + 2 > len) say = t(`${pos(next)}, but the file ends at ${hx(len)}: the next directory is missing.`, `${pos(next)}, ama dosya ${hx(len)} konumunda bitiyor: sonraki dizin eksik.`);
+    else if (next === off || seen.has(next)) say = t(`${pos(next)}, a directory already read: following it would loop, so the chain stops here.`, `${pos(next)}; zaten okunmuş bir dizin. Onu izlemek döngüye girer, zincir burada durur.`);
+    else {
+      say = t(`${pos(next)}, so another directory follows: jump there for IFD${k + 1}, the next page or a thumbnail.`, `${pos(next)}; ardından başka bir dizin geliyor: IFD${k + 1} için oraya atla, bir sonraki sayfa ya da küçük resim.`);
+      go = next;
+    }
+    out.push([nx, 4, lead + say]);
+    return { out, next: go };
+  }
+
+  /** The rest of the chain from IFDk as one step, ending on the last directory read. */
+  function summary(off: number, k: number) {
+    const local = new Set(seen);
+    let o = off;
+    let c = 0;
+    for (;;) {
+      const q = s + o;
+      local.add(o);
+      c++;
+      const cnt = R.u16(q);
+      const nx = q + 2 + cnt * 12;
+      const walk = t(`Follow the next-IFD offsets the same way through ${num(c)} more director${c === 1 ? 'y' : 'ies'}, ${c === 1 ? `IFD${k}` : `IFD${k} to IFD${k + c - 1}`}; each is an entry count, its entries and a next-IFD offset. `, `Sonraki IFD ofsetlerini aynı şekilde izleyerek ${num(c)} dizin daha oku, ${c === 1 ? `IFD${k}` : `IFD${k} ile IFD${k + c - 1} arası`}; her biri girdi sayısı, girdileri ve sonraki IFD ofsetinden oluşur. `);
+      if (nx + 4 > len) return step(Math.min(q, len - 1), 2, walk + t(`The last, at ${hx(q)}, is cut off by the end of the file at ${hx(len)}.`, `Sonuncusu, ${hx(q)} konumunda, ${hx(len)} konumundaki dosya sonunda kesiliyor.`));
+      const next = R.u32(nx);
+      const last = t(`The last, at ${hx(q)}, has its next-IFD offset at ${hx(nx)}: `, `Sonuncusu ${hx(q)} konumunda; sonraki IFD ofseti ${hx(nx)} konumunda: `);
+      if (!next) return step(nx, 4, walk + last + t('0, the end of the chain.', '0, zincirin sonu.'));
+      if (next < 8 || s + next + 2 > len) return step(nx, 4, walk + last + t(`${pos(next)}, which points at no directory inside the file.`, `${pos(next)}; dosyanın içinde bir dizini göstermiyor.`));
+      if (local.has(next)) return step(nx, 4, walk + last + t(`${pos(next)}, a directory already read, so the chain loops and stops here.`, `${pos(next)}; zaten okunmuş bir dizin, zincir döngüye girer ve burada durur.`));
+      if (c >= MAX_CHAIN) return step(nx, 4, walk + last + t(`${pos(next)}; the walk stops after ${num(MAX_CHAIN)} directories.`, `${pos(next)}; okuma ${num(MAX_CHAIN)} dizinden sonra durur.`));
+      o = next;
+    }
+  }
+
+  let off: number | null = first;
+  for (let k = 0; off !== null; k++) {
+    const { out, next } = ifd(off, k);
+    if (k && used + out.length + (next === null ? 0 : 1) > MAX_STEPS) return summary(off, k);
+    for (const [o, n, say] of out) step(o, n, say);
+    seen.add(off);
+    off = next;
   }
 }

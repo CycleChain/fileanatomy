@@ -3,6 +3,7 @@ import type { ArchiveEntry } from '../core/archive';
 import { ENTRIES_MAX } from '../core/archive';
 import type { T } from '../core/i18n';
 import type { Bit, Builder } from '../core/model';
+import { size } from '../core/model';
 
 const S = 2048;
 const MAX_VD = 64;
@@ -289,6 +290,270 @@ export function iso(b: Uint8Array, B: Builder) {
         }
       },
     );
+  }
+  tour(b, B, empty);
+}
+
+// toLocaleString builds a formatter per call, which costs more than the rest of the tour
+const EN = new Intl.NumberFormat('en');
+const TR = new Intl.NumberFormat('tr');
+/** Root directory records the tour names one by one before it sums up the rest. */
+const TOUR_RECORDS = 8;
+
+/** Records how a reader mounts the image: the descriptors from sector 16, the boot catalog, the root directory, its first file, the path tables, the volume end. */
+function tour(b: Uint8Array, B: Builder, empty: boolean) {
+  const { t } = B;
+  const r = reader(b, true);
+  const be = reader(b, false);
+  const len = b.length;
+  const D = VD(t);
+  const num = (x: number) => t(EN.format(x), TR.format(x));
+  const sec = (x: number) => `${num(x)} × 2048 = ${hx(x * S)}`;
+  const many = (x: number, w: string) => `${EN.format(x)} ${w}${x === 1 ? '' : 's'}`;
+  const clean = (s: string) => (s.length > 60 ? s.slice(0, 60) + '…' : s).replace(/[\0-\x1f\x7f]/g, '·');
+
+  const sys = Math.min(16 * S, len);
+  const mbr = len >= 512 && b[510] === 0x55 && b[511] === 0xaa;
+  B.step(0, sys, t('Skip sectors 0 to 15, the 32 KiB system area: ISO 9660 leaves it to the system and reads nothing there.', '0-15. sektörleri, 32 KiB’lık sistem alanını geç: ISO 9660 burayı sisteme bırakır ve buradan hiçbir şey okumaz.') + (empty
+    ? t(' Here it is all zeros.', ' Burada hepsi sıfır.')
+    : mbr ? t(' Here its first 512 bytes end with 55 AA at 0x1FE: an MBR boot signature, as on hybrid images that also boot from USB.', ' Burada ilk 512 byte’ı 0x1FE konumunda 55 AA ile bitiyor: USB’den de önyüklenen hibrit kalıplardaki gibi bir MBR önyükleme imzası.') : t(' Here it holds data the volume does not describe.', ' Burada birimin tanımlamadığı veriler var.'))
+    + (len < 16 * S + 7 ? t(` The file ends at ${hx(len)}, before the first descriptor at sector 16 (0x8000) is whole: there is no volume to read.`, ` Dosya ${hx(len)} konumunda, 16. sektördeki (0x8000) ilk tanımlayıcı tamamlanmadan bitiyor: okunacak birim yok.`) : ''));
+  if (len < 16 * S + 7) return;
+
+  // Volume descriptors, one per sector, up to the terminator
+  let pvd = -1;
+  let svd = -1;
+  let boot = -1;
+  let skipped = 0;
+  let cut = false;
+  for (let s = 16; s < 16 + MAX_VD; s++) {
+    const o = s * S;
+    if (o >= len) {
+      cut = true;
+      B.step(o - S, S, t(`The file ends at ${hx(len)}, after sector ${s - 1}: the descriptor set has no terminator, so the image is cut.`, `Dosya ${hx(len)} konumunda, ${s - 1}. sektörden sonra bitiyor: tanımlayıcı kümesinin sonlandırıcısı yok; kalıp yarıda kesilmiş.`));
+      break;
+    }
+    if (o + S > len) {
+      cut = true;
+      B.step(o, len - o, t(`The descriptor at sector ${s}, ${hx(o)}, needs 2048 bytes, but only ${size(t, len - o)} are left: the image is cut inside the descriptor set.`, `${s}. sektördeki (${hx(o)}) tanımlayıcı 2048 byte ister, ama yalnızca ${size(t, len - o)} kaldı: kalıp tanımlayıcı kümesinin içinde kesilmiş.`));
+      break;
+    }
+    if (!at(b, o + 1, 'CD001')) {
+      B.step(o, 6, t(`Sector ${s} at ${hx(o)} has no “CD001” at ${hx(o + 1)}: it is not a volume descriptor, and the set ended without a terminator.`, `${s}. sektörde (${hx(o)}) ${hx(o + 1)} konumunda “CD001” yok: bir birim tanımlayıcısı değil; küme sonlandırıcı olmadan bitmiş.`));
+      break;
+    }
+    const type = b[o]!;
+    const head = t(`Read sector ${s} at ${hx(o)}: type ${type} (${D[type] ?? 'unknown'}), “CD001”, version ${b[o + 6]}.`, `${hx(o)} konumundaki ${s}. sektörü oku: tür ${type} (${D[type] ?? 'bilinmiyor'}), “CD001”, sürüm ${b[o + 6]}.`);
+    if (type === 255) {
+      B.step(o, 7, head + t(` The descriptor set ends here.${skipped ? ` This walk skipped ${many(skipped, 'descriptor')} before it.` : ''}`, ` Tanımlayıcı kümesi burada biter.${skipped ? ` Bu gezinti ondan önce ${num(skipped)} tanımlayıcıyı atladı.` : ''}`));
+      break;
+    }
+    if (type === 1 && pvd < 0) {
+      pvd = s;
+      B.step(o, 7, head + t(' The primary descriptor: the volume and its directory tree start here.', ' Birincil tanımlayıcı: birim ve dizin ağacı buradan başlar.'));
+      B.step(o + 40, 32, t(`Read the volume identifier at ${hx(o + 40)}: “${clean(ascii(b, o + 40, 32))}”, the label shown when the disc is mounted.`, `${hx(o + 40)} konumundaki birim tanımlayıcısını oku: “${clean(ascii(b, o + 40, 32))}”; disk bağlanınca gösterilen etiket.`));
+      const n = r.u32(o + 80);
+      const m = be.u32(o + 84);
+      B.step(o + 80, 8, t(`Read the volume space size at ${hx(o + 80)}: ${many(n, 'sector')}. It is stored twice, little-endian then big-endian at ${hx(o + 84)}, so a reader on either kind of machine uses one copy`, `${hx(o + 80)} konumundaki birim alanı boyutunu oku: ${num(n)} sektör. İki kez saklanır, önce little-endian, sonra ${hx(o + 84)} konumunda big-endian; böylece her iki tür makinedeki okuyucu da kopyalardan birini kullanır`) + (n === m ? t('; the two agree.', '; ikisi aynı.') : t(`; here the big-endian copy says ${num(m)}, so they disagree.`, `; burada big-endian kopya ${num(m)} diyor, ikisi uyuşmuyor.`)));
+      const bs = r.u16(o + 128);
+      B.step(o + 128, 4, bs === S
+        ? t(`Read the logical block size at ${hx(o + 128)}: 2048, so block N starts at N × 2048.`, `${hx(o + 128)} konumundaki mantıksal blok boyutunu oku: 2048; N. blok N × 2048 konumunda başlar.`)
+        : t(`Read the logical block size at ${hx(o + 128)}: ${num(bs)}, not 2048. Extent numbers then count ${num(bs)}-byte blocks, but this walk reads them as 2048-byte sectors.`, `${hx(o + 128)} konumundaki mantıksal blok boyutunu oku: ${num(bs)}; 2048 değil. Kapsam numaraları o zaman ${num(bs)} byte’lık blokları sayar, ama bu gezinti onları 2048 byte’lık sektör olarak okur.`));
+      const f = b[o + 181]!;
+      B.step(o + 156, 34, t(`Read the root directory record at ${hx(o + 156)}: extent sector ${num(r.u32(o + 158))}, data length ${size(t, r.u32(o + 166))}, flags ${hx(f)}${f & 2 ? ', a directory' : ', without the directory bit'}.`, `${hx(o + 156)} konumundaki kök dizin kaydını oku: kapsam sektörü ${num(r.u32(o + 158))}, veri uzunluğu ${size(t, r.u32(o + 166))}, bayraklar ${hx(f)}${f & 2 ? ', yani bir dizin' : ', dizin biti yok'}.`));
+    } else if (type === 2 && svd < 0) {
+      svd = s;
+      B.step(o, 7, head);
+      const esc = ascii(b, o + 88, 32);
+      const lv = /^%\/[@CE]/.test(esc) ? ({ '@': 1, C: 2, E: 3 } as Record<string, number>)[esc[2]!] : 0;
+      B.step(o + 88, 32, lv
+        ? t(`Read the escape sequences at ${hx(o + 88)}: “${esc.slice(0, 3)}”, Joliet level ${lv}, names in UCS-2 big-endian. Its root record at ${hx(o + 156)} points at sector ${num(r.u32(o + 158))}: a second directory tree, for readers that want long Unicode names.`, `${hx(o + 88)} konumundaki kaçış dizilerini oku: “${esc.slice(0, 3)}”, Joliet seviye ${lv}; adlar UCS-2 big-endian. ${hx(o + 156)} konumundaki kök kaydı ${num(r.u32(o + 158))}. sektörü gösterir: uzun Unicode adlar isteyen okuyucular için ikinci bir dizin ağacı.`)
+        : t(`Read the escape sequences at ${hx(o + 88)}: no Joliet sequence (%/@, %/C or %/E), so its names use a character set this walk does not read.`, `${hx(o + 88)} konumundaki kaçış dizilerini oku: Joliet dizisi (%/@, %/C ya da %/E) yok; adları bu gezintinin okumadığı bir karakter kümesinde.`));
+    } else if (type === 0 && boot < 0) {
+      boot = s;
+      const id = ascii(b, o + 7, 32);
+      const el = id.startsWith('EL TORITO');
+      B.step(o, 39, head + t(` The boot system identifier at ${hx(o + 7)} is “${clean(id)}”`, ` ${hx(o + 7)} konumundaki önyükleme sistem tanımlayıcısı “${clean(id)}”`) + (!el
+        ? t(': not El Torito, so this walk skips it.', ': El Torito değil; bu gezinti onu atlar.')
+        : s === 17 ? t(': El Torito, which requires this record at sector 17.', ': El Torito; bu kaydın 17. sektörde olmasını şart koşar.') : t(`: El Torito, which requires this record at sector 17, not ${s}.`, `: El Torito; bu kaydın ${s}. sektörde değil, 17. sektörde olmasını şart koşar.`)));
+      if (el) catalog(o);
+    } else {
+      if (!skipped) B.step(o, 7, head + t(' This walk skips it.', ' Bu gezinti onu atlar.'));
+      skipped++;
+    }
+    if (s === 15 + MAX_VD) B.step(o, 7, t(`After ${MAX_VD} descriptors there is still no terminator: this walk stops looking at sector ${s}.`, `${MAX_VD} tanımlayıcıdan sonra hâlâ sonlandırıcı yok: bu gezinti ${s}. sektörde aramayı bırakır.`));
+  }
+
+  /** The El Torito boot catalog: validation entry, initial entry, boot image. */
+  function catalog(o: number) {
+    const cat = r.u32(o + 71);
+    const c = cat * S;
+    const past = c + 64 > len;
+    B.step(o + 71, 4, t(`Firmware that boots the disc reads the catalog pointer at ${hx(o + 71)} next: sector ${sec(cat)}.`, `Diski önyükleyen ürün yazılımı sonra ${hx(o + 71)} konumundaki katalog işaretçisini okur: sektör ${sec(cat)}.`) + (past ? t(` The file ends at ${hx(len)}, before the catalog’s first two entries: there is no catalog to read.`, ` Dosya ${hx(len)} konumunda, kataloğun ilk iki kaydından önce bitiyor: okunacak katalog yok.`) : ''));
+    if (past) return;
+    let sum = 0;
+    for (let i = 0; i < 32; i += 2) sum = (sum + r.u16(c + i)) & 0xffff;
+    const PLAT: Record<number, string> = { 0: '80x86', 1: 'PowerPC', 2: 'Mac', 0xef: 'EFI' };
+    const pl = b[c + 1]!;
+    const ok = b[c] === 1 && b[c + 30] === 0x55 && b[c + 31] === 0xaa && !sum;
+    B.step(c, 32, t(`Check the validation entry at ${hx(c)}: header ID ${b[c]} (must be 1), platform ${pl} (${PLAT[pl] ?? 'unknown'}), key ${hx(b[c + 30]!)} ${hx(b[c + 31]!)} at ${hx(c + 30)} (must be 0x55 0xAA), and its 16 words add up to ${hx(sum)} (must be 0x0): `, `${hx(c)} konumundaki doğrulama kaydını denetle: başlık kimliği ${b[c]} (1 olmalı), platform ${pl} (${PLAT[pl] ?? 'bilinmiyor'}), ${hx(c + 30)} konumundaki anahtar ${hx(b[c + 30]!)} ${hx(b[c + 31]!)} (0x55 0xAA olmalı), 16 sözcüğün toplamı ${hx(sum)} (0x0 olmalı): `) + (ok ? t('the catalog is valid.', 'katalog geçerli.') : t('the catalog is not valid, so its entries cannot be trusted.', 'katalog geçerli değil; kayıtlarına güvenilemez.')));
+    if (!ok) return;
+    const e = c + 32;
+    const ind = b[e]!;
+    const media = b[e + 1]! & 15;
+    const seg = r.u16(e + 2);
+    const count = r.u16(e + 6);
+    const rba = r.u32(e + 8);
+    const MEDIA: [string, string, number][] = [['no emulation', 'öykünmesiz', 0], ['1.2 MB floppy', '1.2 MB disket', 1_228_800], ['1.44 MB floppy', '1.44 MB disket', 1_474_560], ['2.88 MB floppy', '2.88 MB disket', 2_949_120], ['hard disk', 'sabit disk', 0]];
+    const md = MEDIA[media];
+    const img = rba * S;
+    B.step(e, 32, t(`Read the initial entry at ${hx(e)}: boot indicator ${hx(ind)} (${ind === 0x88 ? 'bootable' : ind ? 'not a valid indicator' : 'not bootable'}), media ${media} (${md ? md[0] : 'unknown'}), load segment ${seg ? hx(seg) : '0, which means the default 0x7C0'}, ${many(count, 'sector')} of 512 bytes to load, image at sector ${sec(rba)}.`, `${hx(e)} konumundaki ilk kaydı oku: önyükleme göstergesi ${hx(ind)} (${ind === 0x88 ? 'önyüklenebilir' : ind ? 'geçerli bir gösterge değil' : 'önyüklenemez'}), ortam ${media} (${md ? md[1] : 'bilinmiyor'}), yükleme segmenti ${seg ? hx(seg) : '0, yani varsayılan 0x7C0'}, yüklenecek ${num(count)} adet 512 byte’lık sektör, kalıp sektör ${sec(rba)} konumunda.`) + (ind === 0x88 && img >= len ? t(` That is past the end of the file at ${hx(len)}: the boot image is missing.`, ` Bu, dosyanın ${hx(len)} konumundaki sonunu aşıyor: önyükleme kalıbı yok.`) : ''));
+    if (ind !== 0x88 || img >= len) return;
+    // no emulation and hard disk load the sector count; a floppy image is the whole floppy
+    const n = md?.[2] || count * 512;
+    B.step(img, Math.max(n, 1), (md?.[2]
+      ? t(`The boot image at ${hx(img)} is a whole ${md[0]}, ${size(t, n)}, which firmware presents as the boot drive.`, `${hx(img)} konumundaki önyükleme kalıbı tam bir ${md[1]} (${size(t, n)}); ürün yazılımı onu önyükleme sürücüsü olarak sunar.`)
+      : t(`Load the boot image at ${hx(img)}: ${num(count)} × 512 = ${size(t, n)}.`, `${hx(img)} konumundaki önyükleme kalıbını yükle: ${num(count)} × 512 = ${size(t, n)}.`)) + (img + n > len ? t(` The file ends at ${hx(len)}, so only ${size(t, len - img)} of it are here.`, ` Dosya ${hx(len)} konumunda bitiyor; kalıbın yalnızca ${size(t, len - img)} kadarı burada.`) : ''));
+  }
+
+  if (pvd < 0) {
+    B.step(16 * S, 7, cut
+      ? t('The file ends before a whole primary volume descriptor is read: there is no directory tree to read.', 'Dosya, tam bir birincil birim tanımlayıcısı okunmadan bitiyor: okunacak dizin ağacı yok.')
+      : t('There is no primary volume descriptor in the set: there is no directory tree to read.', 'Kümede birincil birim tanımlayıcısı yok: okunacak dizin ağacı yok.'));
+    return;
+  }
+
+  // The root directory of the primary tree, record by record
+  const po = pvd * S;
+  const root = r.u32(po + 158);
+  const rlen = r.u32(po + 166);
+  const d = root * S;
+  if (!rlen || d >= len) {
+    B.step(po + 156, 34, !rlen
+      ? t('The root record gives a data length of 0: there is no root directory to read.', 'Kök kaydı veri uzunluğu olarak 0 veriyor: okunacak kök dizin yok.')
+      : t(`The root directory at sector ${sec(root)} is past the end of the file at ${hx(len)}: the tree is missing.`, `Sektör ${sec(root)} konumundaki kök dizin, dosyanın ${hx(len)} konumundaki sonunu aşıyor: ağaç yok.`));
+  } else {
+    B.step(d, rlen, t(`Go to the root directory: sector ${sec(root)}, ${size(t, rlen)} of records.`, `Kök dizine git: sektör ${sec(root)}; ${size(t, rlen)}’lık kayıt verisi.`) + (d + rlen > len ? t(` The file ends at ${hx(len)}, inside it.`, ` Dosya ${hx(len)} konumunda, onun içinde bitiyor.`) : ''));
+    const z = Math.min(d + rlen, len);
+    let k = 0;
+    let more = 0;
+    let moreAt = 0;
+    let moreEnd = 0;
+    let file = -1;
+    let sub = -1;
+    let dirs = 0;
+    let broke = false;
+    const rest = () => more && B.step(moreAt, moreEnd - moreAt, t(`${many(more, 'more record')} ${more === 1 ? 'follows' : 'follow'}, up to ${hx(moreEnd)}; each is read the same way.`, `${hx(moreEnd)} konumuna kadar ${num(more)} kayıt daha gelir; her biri aynı biçimde okunur.`));
+    for (let p = d; p < z && k + more < MAX_RECORDS; ) {
+      const n = b[p]!;
+      if (!n) {
+        p = (Math.floor(p / S) + 1) * S; // records never cross a sector; zeros pad to its end
+        continue;
+      }
+      if (n < 34 || p + n > z) {
+        rest();
+        broke = true;
+        more = 0;
+        B.step(p, z - p, n < 34
+          ? t(`The record at ${hx(p)} gives a length of ${n}, under the 34-byte minimum: the directory is damaged, and its records end here.`, `${hx(p)} konumundaki kayıt ${n} uzunluk veriyor; 34 byte’lık alt sınırın altında: dizin bozuk, kayıtları burada biter.`)
+          : t(`The record at ${hx(p)} needs ${size(t, n)}, past the end of the directory data at ${hx(z)}: it is cut, and the records end here.`, `${hx(p)} konumundaki kayıt ${size(t, n)} ister; ${hx(z)} konumundaki dizin verisi sonunu aşıyor: kayıt kesik, kayıtlar burada biter.`));
+        break;
+      }
+      const nl = b[p + 32]!;
+      const f = b[p + 25]!;
+      const dir = (f & 2) !== 0;
+      const self = nl === 1 && b[p + 33]! <= 1;
+      if (!self && !dir && file < 0) file = p;
+      if (!self && dir && !dirs++) sub = p;
+      if (k < TOUR_RECORDS) record(p, ++k, self);
+      else {
+        if (!more) moreAt = p;
+        more++;
+        moreEnd = p + n;
+      }
+      p += n;
+    }
+    rest();
+
+    if (file >= 0) {
+      const ext = r.u32(file + 2);
+      const n = r.u32(file + 10);
+      const o = ext * S;
+      const name = clean(rrName(b, file, b[file]!, b[file + 32]!) || ascii(b, file + 33, b[file + 32]!).replace(/;\d+$/, '').replace(/\.$/, ''));
+      if (!n) B.step(file + 10, 8, t(`The first file, “${name}”, has a data length of 0: there is nothing to read.`, `İlk dosya “${name}” 0 veri uzunluğuna sahip: okunacak bir şey yok.`));
+      else if (o >= len) B.step(file + 2, 8, t(`Follow the first file, “${name}”, to sector ${sec(ext)}: that is past the end of the file at ${hx(len)}, so its data is missing.`, `İlk dosya “${name}” için sektör ${sec(ext)} konumuna git: bu, dosyanın ${hx(len)} konumundaki sonunu aşıyor; verisi yok.`));
+      else B.step(o, n, t(`Follow the first file, “${name}”, to sector ${sec(ext)} and read its ${size(t, n)}.`, `İlk dosya “${name}” için sektör ${sec(ext)} konumuna git ve ${size(t, n)}’lık verisini oku.`)
+        + (o + n > len ? t(` The file ends at ${hx(len)}: only ${size(t, len - o)} of it are here.`, ` Dosya ${hx(len)} konumunda bitiyor: yalnızca ${size(t, len - o)} kadarı burada.`) : '')
+        + (b[file + 25]! & 0x80 ? t(' Its flags have bit 7 set: the file continues in the extent of the next record.', ' Bayraklarında 7. bit dolu: dosya sonraki kaydın kapsamında devam eder.') : ''));
+    } else if (sub >= 0) {
+      const ext = r.u32(sub + 2);
+      const name = clean(rrName(b, sub, b[sub]!, b[sub + 32]!) || ascii(b, sub + 33, b[sub + 32]!));
+      const o = ext * S;
+      B.step(o < len ? o : sub + 2, o < len ? r.u32(sub + 10) || 1 : 8, t(`${broke ? 'No file record comes before the damage' : 'The root holds no files'}, only ${num(dirs)} ${dirs === 1 ? 'directory' : 'directories'}. Open the first, “${name}”, at sector ${sec(ext)}, and read its records the same way`, `${broke ? 'Bozulmadan önce hiç dosya kaydı yok' : 'Kökte dosya yok'}, yalnızca ${num(dirs)} dizin var. İlki “${name}” dizinini sektör ${sec(ext)} konumunda aç ve kayıtlarını aynı biçimde oku`) + (o < len ? '.' : t(`; but that is past the end of the file at ${hx(len)}.`, `; ama bu, dosyanın ${hx(len)} konumundaki sonunu aşıyor.`)));
+    } else if (!broke) B.step(d, rlen, t('The root holds only “.” and “..”: there is no file or directory to follow.', 'Kökte yalnızca “.” ve “..” var: izlenecek dosya ya da dizin yok.'));
+  }
+
+  /** One directory record: its length, name, flags, extent and size. */
+  function record(p: number, i: number, self: boolean) {
+    const n = b[p]!;
+    const nl = b[p + 32]!;
+    const f = b[p + 25]!;
+    const ext = r.u32(p + 2);
+    const sz = r.u32(p + 10);
+    const raw = clean(ascii(b, p + 33, nl));
+    const nm = rrName(b, p, n, nl);
+    const what = !self
+      ? t(`name “${raw}”${/;\d+$/.test(raw) ? ', where “;' + raw.split(';').pop() + '” is the version number' : ''}${nm ? `, and the Rock Ridge NM entry gives “${clean(nm)}”` : ''}`, `ad “${raw}”${/;\d+$/.test(raw) ? ', burada “;' + raw.split(';').pop() + '” sürüm numarası' : ''}${nm ? `; Rock Ridge NM kaydı “${clean(nm)}” adını verir` : ''}`)
+      : b[p + 33] ? t('name byte 01, “..”, the parent', 'ad byte’ı 01, yani “..”: üst dizin') : t('name byte 00, “.”, this directory itself', 'ad byte’ı 00, yani “.”: dizinin kendisi');
+    const parent = self && b[p + 33] ? (ext === root ? t('; in the root it points at the root again', '; kökte yine kökü gösterir') : t(`; in the root it should point at the root, sector ${num(root)}`, `; kökte kökü, yani ${num(root)}. sektörü göstermeli`)) : '';
+    // SUSP (IEEE P1281) is announced by an SP entry in the first record of the root
+    let susp = '';
+    if (i === 1 && self && b[p + 34] === 0x53 && b[p + 35] === 0x50) {
+      let er = '';
+      for (let q = p + 34; q + 8 <= p + n; ) {
+        const l = b[q + 2]!;
+        if (l < 4 || q + l > p + n) break;
+        if (b[q] === 0x45 && b[q + 1] === 0x52) er = clean(ascii(b, q + 8, Math.min(b[q + 4]!, l - 8)));
+        q += l;
+      }
+      susp = t(` Its system use area at ${hx(p + 34)} starts with SP: SUSP entries follow the names in this tree${er ? `, and the ER entry names the extension “${er}”` : ''}.`, ` ${hx(p + 34)} konumundaki sistem kullanım alanı SP ile başlıyor: bu ağaçta adların ardından SUSP kayıtları gelir${er ? `; ER kaydı uzantıyı “${er}” olarak adlandırır` : ''}.`);
+    }
+    B.step(p, n, t(`Record ${i} at ${hx(p)}, ${size(t, n)}: ${what}${parent}. Flags ${hx(f)} (${f & 2 ? 'directory' : 'file'}), extent sector ${num(ext)}, ${size(t, sz)}.`, `${hx(p)} konumundaki ${i}. kayıt, ${size(t, n)}: ${what}${parent}. Bayraklar ${hx(f)} (${f & 2 ? 'dizin' : 'dosya'}), kapsam sektörü ${num(ext)}, ${size(t, sz)}.`) + susp);
+  }
+
+  // Path tables: every directory again as a flat list, little-endian (L) and big-endian (M)
+  const pts = r.u32(po + 132);
+  for (const [q, le] of [[po + 140, true], [po + 148, false]] as const) {
+    const rr = le ? r : be;
+    const s = rr.u32(q);
+    const o = s * S;
+    const L = le ? 'L' : 'M';
+    if (!s || o >= len) {
+      B.step(q, 4, t(`The ${L} path table location at ${hx(q)} is sector ${num(s)}: ${s ? `past the end of the file at ${hx(len)}` : 'none is recorded'}.`, `${hx(q)} konumundaki ${L} yol tablosu konumu sektör ${num(s)}: ${s ? `dosyanın ${hx(len)} konumundaki sonunu aşıyor` : 'kayıtlı tablo yok'}.`));
+      continue;
+    }
+    const z = Math.min(o + pts, len);
+    let count = 0;
+    for (let p = o; p + 8 <= z && count < MAX_RECORDS; count++) p += 8 + b[p]! + (b[p]! & 1);
+    const first = count ? rr.u32(o + 2) : -1;
+    const head = le
+      ? t(`The L path table at sector ${sec(s)} holds ${size(t, pts)}: ${num(count)} ${count === 1 ? 'directory' : 'directories'} in one flat list with little-endian numbers, so a reader can reach any directory without walking the tree.`, `Sektör ${sec(s)} konumundaki L yol tablosu ${size(t, pts)} tutar: little-endian sayılarla tek düz listede ${num(count)} dizin; böylece okuyucu ağacı gezmeden her dizine ulaşabilir.`)
+      : t(`The M path table at sector ${sec(s)} holds ${size(t, pts)} too: the list again, with big-endian numbers, ${num(count)} ${count === 1 ? 'directory' : 'directories'}.`, `Sektör ${sec(s)} konumundaki M yol tablosu da ${size(t, pts)} tutar: aynı liste bu kez big-endian sayılarla, ${num(count)} dizin.`);
+    B.step(o, pts || 1, head + (first < 0 ? '' : first === root
+      ? t(` Entry 1 is the root, at sector ${num(first)}, as in the root record.`, ` 1. girdi kök; kök kaydındaki gibi ${num(first)}. sektörde.`)
+      : t(` Entry 1 should be the root, but it gives sector ${num(first)}, not ${num(root)} as the root record does.`, ` 1. girdi kök olmalı, ama kök kaydındaki ${num(root)} yerine ${num(first)}. sektörü veriyor.`))
+      + (o + pts > len ? t(` The file ends at ${hx(len)}, inside it.`, ` Dosya ${hx(len)} konumunda, onun içinde bitiyor.`) : ''));
+  }
+
+  // The volume end the primary descriptor gives, against the file size
+  const space = r.u32(po + 80);
+  const end = space * S;
+  if (!space) B.step(po + 80, 8, t('The volume space size is 0 sectors: the descriptor gives no volume end to check the file against.', 'Birim alanı boyutu 0 sektör: tanımlayıcı, dosyanın karşılaştırılacağı bir birim sonu vermiyor.'));
+  else if (end === len) B.step(end - S, S, t(`The volume space size puts the end of the volume at ${sec(space)}: exactly the end of the file.`, `Birim alanı boyutu birimin sonunu ${sec(space)} konumuna koyar: tam olarak dosyanın sonu.`));
+  else if (end < len) B.step(end, len - end, t(`The volume space size puts the end of the volume at ${sec(space)}; the ${size(t, len - end)} after it are not part of the volume.`, `Birim alanı boyutu birimin sonunu ${sec(space)} konumuna koyar; ardından gelen ${size(t, len - end)} birime ait değil.`));
+  else {
+    const last = Math.floor((len - 1) / S) * S;
+    B.step(last, len - last, t(`The volume space size puts the end of the volume at ${sec(space)}, but the file ends at ${hx(len)}: ${size(t, end - len)} are missing, so the image is cut.`, `Birim alanı boyutu birimin sonunu ${sec(space)} konumuna koyar, ama dosya ${hx(len)} konumunda bitiyor: ${size(t, end - len)} eksik; kalıp yarıda kesilmiş.`));
   }
 }
 

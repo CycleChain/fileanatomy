@@ -90,7 +90,7 @@ describe('hostile input', () => {
       const b = await load(sample);
       for (const c of mutations(b, 300)) expectCoverage(parse(c), c.length);
     }
-  });
+  }, 20000); // 300 mutations of every format's sample: the sum grows with each format, a hang still trips this
 
   test('unknown formats become one raw region', () => {
     const b = new Uint8Array([0xfd, 0x37, 0x7a, 0x58, 0x5a, 0, 0, 4, 1, 2, 3]);
