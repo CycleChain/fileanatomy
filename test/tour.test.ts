@@ -63,15 +63,17 @@ describe('read-order tour', () => {
     expect(parse(b, 'en').tour?.[0]!.say).toContain('No end of central directory');
   });
 
-  test('formats without a tour show no tab; a format page with one renders its steps', async () => {
-    expect(parse(load('samples/dune2pak/sample.pak'), 'en').tour).toBeUndefined();
+  test('bytes with no tour show no tab; a format page with one renders its steps', async () => {
+    // every format has a tour now, so an unrecognised file is the case without one
+    const unknown = new Uint8Array([0xfd, 0x37, 0x7a, 0x58, 0x5a, 0, 0, 4, 1, 2, 3]);
+    expect(parse(unknown, 'en').tour).toBeUndefined();
     const m = parse(load('samples/png/sample.png'), 'en');
     const h = tourPanel(m, 'en');
     expect(h.match(/data-si=/g)!.length).toBe(m.tour!.length);
     const page = await formatPage('en', FORMATS.find((f) => f.key === 'png')!, load('samples/png/sample.png'));
     expect(page).toMatch(/id="tab-tour"[^>]*>Read order/);
     expect(page).not.toMatch(/id="tab-tour"[^>]*hidden/);
-    const pak = await formatPage('en', FORMATS.find((f) => f.key === 'dune2pak')!, load('samples/dune2pak/sample.pak'));
-    expect(pak).toMatch(/id="tab-tour"[^>]*hidden/);
+    const none = await formatPage('en', FORMATS.find((f) => f.key === 'dune2pak')!, unknown);
+    expect(none).toMatch(/id="tab-tour"[^>]*hidden/);
   });
 });

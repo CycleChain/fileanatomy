@@ -1,12 +1,14 @@
 import { at, by, hx, reader } from '../core/bytes';
 import type { Builder } from '../core/model';
-import { seq } from '../core/model';
+import { seq, size } from '../core/model';
 
 /** Every offset is a 2048-byte block address; the low 11 bits hold the padding after the block's data. */
 const BLOCK = 0x800;
 const LOW = BLOCK - 1;
 const ENTRY = 32;
 const MAX_ENTRIES = 20_000;
+/** Directory entries the tour walks one by one before it summarises the rest. */
+const TOUR_ENTRIES = 6;
 const MAGIC = 'GTFS\0\0\0\0';
 
 const aligned = (x: number) => x - (x & LOW);
@@ -28,6 +30,7 @@ interface Region {
 export function gtvol(b: Uint8Array, B: Builder) {
   const { t } = B;
   const r = reader(b, true);
+  tour(b, B);
 
   B.group(t('Header', 'Başlık'));
   if (b.length) B.add(0, 8, 'sig', t('Signature', 'İmza'), 'GTFS', t('"GTFS" (Gran Turismo File System) followed by four zero bytes.', '"GTFS" (Gran Turismo File System) ve ardından dört sıfır byte.'));
@@ -127,4 +130,112 @@ export function gtvol(b: Uint8Array, B: Builder) {
       B.trailing();
     }
   } else fill(p, b.length);
+}
+
+/** The read order: header, offset table, directory offset, the directory entry by entry, the first file through its two offsets to its data, then the end-of-volume offset. */
+function tour(b: Uint8Array, B: Builder) {
+  const { t } = B;
+  const r = reader(b, true);
+  const len = b.length;
+  const num = (x: number) => t(x.toLocaleString('en'), x.toLocaleString('tr'));
+  if (!at(b, 0, MAGIC)) {
+    return B.step(0, Math.min(8, len), len < 8
+      ? t(`The file is only ${size(t, len)} long: a GT volume starts with 8 bytes, “GTFS” and four zero bytes, so there is nothing to read.`, `Dosya yalnızca ${size(t, len)}: GT birimi 8 byte ile, “GTFS” ve dört sıfır byte ile başlar, bu yüzden okunacak bir şey yok.`)
+      : t('Check the first 8 bytes: they are not “GTFS” and four zero bytes, so this is not a GT volume.', 'İlk 8 byte’ı denetle: “GTFS” ve dört sıfır byte değil, yani bu bir GT birimi değil.'));
+  }
+  const cut = t(`The header needs 16 bytes, but the file ends at ${hx(len)}: the counts are cut, so no file can be found.`, `Başlık 16 byte ister, ama dosya ${hx(len)} konumunda bitiyor: sayılar kesik, bu yüzden hiçbir dosya bulunamaz.`);
+  // a step at the end of the file is dropped, so a file of exactly 8 bytes says it on the magic
+  B.step(0, 8, t('Check the first 8 bytes: “GTFS” and four zero bytes, the Gran Turismo file system volume.', 'İlk 8 byte’ı denetle: “GTFS” ve dört sıfır byte, Gran Turismo dosya sistemi birimi.') + (len === 8 ? ' ' + cut : ''));
+  if (len < 16) return len > 8 ? B.step(8, len - 8, cut) : undefined;
+  const nf = r.u16(8);
+  const ne = r.u16(10);
+  const res = r.u32(12);
+  B.step(8, 2, t(`Read the offset count at 0x8: ${num(nf)}. The offset table holds ${num(nf)} × 4 = ${size(t, nf * 4)} from 0x10.`, `0x8 konumundaki ofset sayısını oku: ${num(nf)}. Ofset tablosu 0x10 konumundan başlayarak ${num(nf)} × 4 = ${size(t, nf * 4)} tutar.`) + (
+    nf < 2 ? t(' Offset 1 points at the directory, so with fewer than 2 there is no directory and no file can be found.', ' 1. ofset dizini gösterir; 2’den az ofsetle dizin yok, bu yüzden hiçbir dosya bulunamaz.')
+    : nf === 2 ? t(' Offset 0 is the header block and offset 1 the directory; there is no end-of-volume offset.', ' 0. ofset başlık bloğu, 1. ofset dizindir; birim sonu ofseti yok.')
+    : nf === 3 ? t(' Offset 0 is the header block, offset 1 the directory, offset 2 the end of the volume; no offset is left for file data.', ' 0. ofset başlık bloğu, 1. ofset dizin, 2. ofset birim sonudur; dosya verisine ofset kalmıyor.')
+    : t(` Offset 0 is the header block, offset 1 the directory, offset ${num(nf - 1)} the end of the volume; ${nf === 4 ? 'the 1 in between is' : `the ${num(nf - 3)} in between are`} for file data.`, ` 0. ofset başlık bloğu, 1. ofset dizin, ${num(nf - 1)}. ofset birim sonudur; aradaki ${num(nf - 3)} ofset dosya verisi içindir.`)));
+  B.step(10, 2, t(`Read the entry count at 0xA: ${num(ne)}. The directory holds ${num(ne)} × 32 = ${size(t, ne * ENTRY)}.`, `0xA konumundaki girdi sayısını oku: ${num(ne)}. Dizin ${num(ne)} × 32 = ${size(t, ne * ENTRY)} tutar.`));
+  B.step(12, 4, t(`Read the reserved word at 0xC: ${hx(res)}`, `0xC konumundaki ayrılmış sözcüğü oku: ${hx(res)}`) + (res ? t(', not zero, unlike the documented files.', '; belgelenen dosyaların aksine sıfır değil.') : t(', zero as in the documented files.', '; belgelenen dosyalardaki gibi sıfır.')) + (
+    nf >= 2 && len === 16 ? t(' The file ends there, at 0x10: the offset table is missing, so no file can be found.', ' Dosya burada, 0x10 konumunda bitiyor: ofset tablosu yok, bu yüzden hiçbir dosya bulunamaz.') : ''));
+  if (nf < 2 || len === 16) return;
+
+  const n = Math.min(nf, Math.floor((len - 16) / 4));
+  const tableEnd = 16 + nf * 4;
+  B.step(16, nf * 4, t(`Read the offset table: ${num(nf)} offsets of 4 bytes from 0x10 to ${hx(tableEnd)}. Bits 11-31 of each are a 2048-byte block address; the low 11 bits are the padding after that block’s data.`, `Ofset tablosunu oku: 0x10 konumundan ${hx(tableEnd)} konumuna 4 byte’lık ${num(nf)} ofset. Her birinin 11-31. bitleri 2048 byte’lık bir blok adresi, alt 11 biti o bloğun verisinden sonraki dolgudur.`) + (
+    n < nf ? t(` Only ${num(n)} fit before the end of the file at ${hx(len)}: the table is cut.`, ` Dosyanın ${hx(len)} konumundaki sonundan önce yalnızca ${num(n)} tanesi sığıyor: tablo kesik.`) : '') + (
+    n < 2 ? t(' Offset 1, the directory, is not there, so no file can be found.', ' Dizini veren 1. ofset yok, bu yüzden hiçbir dosya bulunamaz.') : ''));
+  if (n < 2) return;
+  const off = (i: number) => r.u32(16 + i * 4);
+  const o1 = off(1);
+  const d = aligned(o1);
+  B.step(20, 4, t(`Read offset 1, the directory: ${hx(o1)}. Clear the low 11 bits: ${hx(o1)} & ~0x7FF = ${hx(d)}.`, `Dizini veren 1. ofseti oku: ${hx(o1)}. Alt 11 biti temizle: ${hx(o1)} & ~0x7FF = ${hx(d)}.`) + (
+    d >= len ? t(` That is at or past the end of the file at ${hx(len)}: there is no directory, so no file can be found.`, ` Bu, dosyanın ${hx(len)} konumundaki sonu ya da ötesi: dizin yok, bu yüzden hiçbir dosya bulunamaz.`)
+    : !ne ? t(' The entry count is 0: the directory is empty, so there is no file to read.', ' Girdi sayısı 0: dizin boş, bu yüzden okunacak dosya yok.') : ''));
+  if (d >= len || !ne) return;
+
+  const fit = Math.min(ne, Math.floor((len - d) / ENTRY));
+  B.step(d, fit < ne ? len - d : ne * ENTRY, t(`Jump to the directory at ${hx(d)}: ${num(ne)} ${ne === 1 ? 'entry' : 'entries'} of 32 bytes, up to ${hx(d + ne * ENTRY)}. Each gives a timestamp (4 bytes), an offset index (2), flags (1) and a 25-byte name.`, `${hx(d)} konumundaki dizine atla: ${hx(d + ne * ENTRY)} konumuna kadar 32 byte’lık ${num(ne)} girdi. Her girdi bir zaman damgası (4 byte), bir ofset dizini (2), bayraklar (1) ve 25 byte’lık bir ad verir.`) + (
+    fit < ne ? t(` Only ${num(fit)} fit before the end of the file at ${hx(len)}: the directory is cut.`, ` Dosyanın ${hx(len)} konumundaki sonundan önce yalnızca ${num(fit)} tanesi sığıyor: dizin kesik.`) : ''));
+  if (!fit) return;
+
+  const ent = (i: number) => {
+    const q = d + i * ENTRY;
+    return { q, idx: r.u16(q + 4), fl: b[q + 6]!, name: r.str(q + 7, 25).replace(/\0[\s\S]*$/, '') };
+  };
+  const label = (s: string) => (s ? `“${s}”` : t('(no name)', '(adsız)'));
+  const what = (e: ReturnType<typeof ent>) => t(`${label(e.name)}, flags ${hx(e.fl)}: `, `${label(e.name)}, bayraklar ${hx(e.fl)}: `) + (e.fl & 1
+    ? t(`a directory whose listing starts at directory entry index ${e.idx}`, `listesi ${e.idx} numaralı dizin girdisinde başlayan bir dizin`)
+    : t(`a file whose data starts at offset ${e.idx}`, `verisi ${e.idx}. ofsette başlayan bir dosya`)) + (e.fl & 0x80 ? t(', the last entry of its listing.', '; listesinin son girdisi.') : '.');
+  const one = fit <= TOUR_ENTRIES + 2 ? fit : TOUR_ENTRIES;
+  for (let i = 0; i < one; i++) {
+    const e = ent(i);
+    B.step(e.q, ENTRY, t(`Entry ${i + 1} at ${hx(e.q)}: `, `${hx(e.q)} konumundaki ${i + 1}. girdi: `) + what(e));
+  }
+  if (one < fit) {
+    let dirs = 0;
+    for (let i = one; i < fit - 1; i++) dirs += b[d + i * ENTRY + 6]! & 1;
+    const k = fit - 1 - one;
+    B.step(d + one * ENTRY, k * ENTRY, t(`Entries ${num(one + 1)} to ${num(fit - 1)} follow the same layout: ${num(dirs)} ${dirs === 1 ? 'directory' : 'directories'} and ${num(k - dirs)} ${k - dirs === 1 ? 'file' : 'files'}.`, `${num(one + 1)}–${num(fit - 1)}. girdiler aynı düzende: ${num(dirs)} dizin ve ${num(k - dirs)} dosya.`));
+    const e = ent(fit - 1);
+    B.step(e.q, ENTRY, t(`Entry ${num(fit)} at ${hx(e.q)}, the last: `, `${hx(e.q)} konumundaki ${num(fit)}. girdi, sonuncusu: `) + what(e));
+  }
+
+  // the first file entry, through its pair of offsets to its data
+  let fi = 0;
+  while (fi < fit && b[d + fi * ENTRY + 6]! & 1) fi++;
+  if (fi < fit) {
+    const e = ent(fi);
+    const name = label(e.name);
+    if (e.idx + 1 >= n) {
+      B.step(e.q + 4, 2, t(`Follow ${name}: its data needs offsets ${e.idx} and ${e.idx + 1}, but `, `${name} girdisinin verisi ${e.idx}. ve ${e.idx + 1}. ofsetleri ister, ama `) + (e.idx + 1 >= nf
+        ? t(`the table has only ${num(nf)}: its data cannot be found.`, `tabloda yalnızca ${num(nf)} ofset var: verisi bulunamaz.`)
+        : t(`the file ends at ${hx(len)} before them: its data cannot be found.`, `dosya onlardan önce, ${hx(len)} konumunda bitiyor: verisi bulunamaz.`)));
+    } else {
+      const a = off(e.idx);
+      const nb = off(e.idx + 1);
+      const nx = aligned(nb);
+      const s = aligned(a);
+      const z = nx - a;
+      B.step(16 + e.idx * 4, 8, t(`Follow ${name} to offset ${e.idx} at ${hx(16 + e.idx * 4)}: ${hx(a)}, and the next one: ${hx(nb)} & ~0x7FF = ${hx(nx)}. The data starts at ${hx(a)} & ~0x7FF = ${hx(s)}`, `${name} girdisinden ${hx(16 + e.idx * 4)} konumundaki ${e.idx}. ofsete git: ${hx(a)}; sonraki ofset: ${hx(nb)} & ~0x7FF = ${hx(nx)}. Veri ${hx(a)} & ~0x7FF = ${hx(s)} konumunda başlar`) + (z <= 0
+        ? t(` and ${hx(nx)} − ${hx(a)} is not above zero: the file has no data.`, ` ve ${hx(nx)} − ${hx(a)} sıfırdan büyük değil: dosyanın verisi yok.`)
+        : t(` and holds ${hx(nx)} − ${hx(a)} = ${size(t, z)}.`, ` ve ${hx(nx)} − ${hx(a)} = ${size(t, z)} tutar.`) + (s >= len ? t(` That starts past the end of the file at ${hx(len)}: none of its bytes are here.`, ` Bu, dosyanın ${hx(len)} konumundaki sonundan sonra başlıyor: byte’larının hiçbiri yok.`) : '')));
+      if (z > 0 && s < len) B.step(s, z, t(`Read the data of ${name}: ${size(t, z)} from ${hx(s)} to ${hx(s + z)}, stored as it is; the low 11 bits of its offset, ${hx(a & LOW)}, count the ${size(t, a & LOW)} of padding after it up to the block at ${hx(nx)}.`, `${name} verisini oku: ${hx(s)} konumundan ${hx(s + z)} konumuna ${size(t, z)}, olduğu gibi saklanmış; ofsetinin alt 11 biti, ${hx(a & LOW)}, ardından ${hx(nx)} konumundaki bloğa kadar gelen ${size(t, a & LOW)} dolguyu sayar.`) + (
+        s + z > len ? t(` The file ends at ${hx(len)}, so only ${size(t, len - s)} of it are here.`, ` Dosya ${hx(len)} konumunda bitiyor; verinin yalnızca ${size(t, len - s)} kadarı mevcut.`) : ''));
+    }
+  }
+
+  // the last offset closes the volume
+  if (nf < 3 || nf > n) return;
+  let rest = 0;
+  for (let i = fi + 1; i < fit; i++) rest += b[d + i * ENTRY + 6]! & 1 ? 0 : 1;
+  const e = off(nf - 1);
+  B.step(16 + (nf - 1) * 4, 4, (fi >= fit
+    ? fit < ne ? t(fit === 1 ? 'The only entry before the cut is not a file, so there is no data to follow. ' : `None of the ${num(fit)} entries before the cut is a file, so there is no data to follow. `, fit === 1 ? 'Kesikten önceki tek girdi dosya değil, bu yüzden izlenecek veri yok. ' : `Kesikten önceki ${num(fit)} girdinin hiçbiri dosya değil, bu yüzden izlenecek veri yok. `)
+    : t('No directory entry is a file, so there is no data to follow. ', 'Hiçbir dizin girdisi dosya değil, bu yüzden izlenecek veri yok. ')
+    : rest ? t(rest === 1 ? 'The other file entry is read the same way, through its own pair of offsets. ' : `The other ${num(rest)} file entries are read the same way, each through its own pair of offsets. `, rest === 1 ? 'Diğer dosya girdisi de aynı yoldan, kendi ofset çiftiyle okunur. ' : `Diğer ${num(rest)} dosya girdisi de aynı yoldan, her biri kendi ofset çiftiyle okunur. `) : '') +
+    t(`Read the last offset, ${num(nf - 1)}, the end of the volume: ${hx(e)}.`, `Son ofseti, birim sonunu veren ${num(nf - 1)}. ofseti oku: ${hx(e)}.`) + (
+    e === len ? t(' The file is exactly that long.', ' Dosya tam bu uzunlukta.')
+    : e > len ? t(` The file ends at ${hx(len)}, ${size(t, e - len)} short: the volume is cut.`, ` Dosya ${hx(len)} konumunda bitiyor, ${size(t, e - len)} eksik: birim kesik.`)
+    : t(` The ${size(t, len - e)} from there on lie past the end of the volume.`, ` Oradan sonraki ${size(t, len - e)} birim sonunun ötesinde kalıyor.`)));
 }

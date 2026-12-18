@@ -1,5 +1,6 @@
 import { at, by, hx, reader } from '../core/bytes';
 import type { T } from '../core/i18n';
+import { MAX_STEPS, size } from '../core/model';
 import type { Builder } from '../core/model';
 
 /** Unit records mapped one by one; the rest of a longer UNIT section is one field. */
@@ -27,6 +28,138 @@ const text = (b: Uint8Array, o: number, z: number) => {
 
 /** Slot i of the 16 per-player tables: players 1-8, unused 9-15, then the neutral player. */
 const slot = (i: number, t: T) => (i < 8 ? t(`player ${i + 1}`, `oyuncu ${i + 1}`) : i < 15 ? t(`unused ${i + 1}`, `kullanılmayan ${i + 1}`) : t('neutral', 'tarafsız'));
+
+/** Sections the read-order tour steps through one by one before it sums up the rest. */
+const TOUR_SECTIONS = 30;
+/** Bytes per tile in the per-tile map sections. */
+const PER_TILE: Record<string, number> = { MTXM: 2, SQM: 2, REGM: 2, OILM: 1 };
+
+/** Records how a map loader walks the section chain: TYPE first, then each section by its length. */
+function tour(b: Uint8Array, B: Builder, desc: Record<string, [string, string]>, owner: (x: number) => string, race: (x: number) => string, era: (x: number) => string, unitName: Record<number, [string, string]>) {
+  const { t } = B;
+  const r = reader(b, true);
+  const len = b.length;
+  const num = (x: number) => t(x.toLocaleString('en'), x.toLocaleString('tr'));
+  let used = 0;
+  const step = (o: number, n: number, say: string) => (used++, B.step(o, n, say));
+
+  // the same walk as the parser: stop at a name that is not a section name, a cut header or a length past the end
+  const secs: { name: string; p: number; n: number }[] = [];
+  let p = 0;
+  let stop: 'end' | 'cut' | 'head' | 'junk' = 'end';
+  while (p < len) {
+    // a file cut inside a name is judged on the characters it still has
+    const part = String.fromCharCode(...b.subarray(p, p + 4));
+    if (p === 0 ? !'TYPE'.startsWith(part) : !/^[A-Z0-9 ]*$/.test(part)) { stop = 'junk'; break; }
+    if (len - p < 8) { stop = 'head'; break; }
+    const n = r.u32(p + 4);
+    secs.push({ name: r.str(p, 4).trimEnd(), p, n });
+    if (p + 8 + n > len) { stop = 'cut'; break; }
+    p += 8 + n;
+  }
+  if (!secs.length) {
+    return step(0, Math.min(8, len), stop === 'head'
+      ? t(`The file is only ${size(t, len)} long; it ends inside the first 8-byte section header, which must be TYPE.`, `Dosya yalnızca ${size(t, len)} uzunluğunda; TYPE olması gereken ilk 8 byte’lık bölüm başlığının içinde bitiyor.`)
+      : t('The file does not start with a TYPE section; the format requires TYPE first, so this is not a Warcraft II map.', 'Dosya bir TYPE bölümüyle başlamıyor; biçim ilk bölümün TYPE olmasını ister, bu yüzden bu bir Warcraft II haritası değil.'));
+  }
+
+  const dimSec = secs.find((s) => s.name === 'DIM' && s.n >= 4 && s.p + 12 <= len);
+  const w = dimSec ? r.u16(dimSec.p + 8) : 0;
+  const h = dimSec ? r.u16(dimSec.p + 10) : 0;
+  const ends = (s: { p: number; n: number }) => {
+    const z = s.p + 8 + s.n;
+    const sum = `${hx(s.p + 8)} + ${num(s.n)} = ${hx(z)}`;
+    if (z > len) return t(` It ends at ${sum}, past the end of the file at ${hx(len)}: the file is cut short or the length is wrong.`, ` Bitişi: ${sum}; dosya ise ${hx(len)} konumunda bitiyor: ya dosya yarıda kesilmiş ya da uzunluk yanlış.`);
+    return z === len ? t(` It ends at ${sum}, the end of the file.`, ` Bitişi: ${sum}, dosyanın sonu.`) : t(` The next section starts at ${sum}.`, ` Sonraki bölüm ${sum} konumunda başlar.`);
+  };
+  const missing = (k: number) => t(`Its ${size(t, k)} of data are not all here.`, `${size(t, k)} verisinin tamamı burada yok.`);
+  /** Players 1-8 of a per-player byte table, runs of equal meaning joined: “player 1: human; players 3-8: nobody”. */
+  const players = (d: number, k: number, name: (x: number) => string) => {
+    const out: string[] = [];
+    for (let i = 0, j = 0; i < k; i = j) {
+      while (j < k && name(b[d + j]!) === name(b[d + i]!)) j++;
+      out.push((j - i > 1 ? t(`players ${i + 1}-${j}`, `oyuncu ${i + 1}-${j}`) : t(`player ${i + 1}`, `oyuncu ${i + 1}`)) + ': ' + name(b[d + i]!));
+    }
+    const s = out.join('; ') + '.';
+    return s[0]!.toUpperCase() + s.slice(1);
+  };
+  const unit = (i: number, o: number) => {
+    const x = r.u16(o), y = r.u16(o + 2), ty = b[o + 4]!, ow = b[o + 5]!, v = r.u16(o + 6);
+    const un = unitName[ty];
+    const own = slot(ow & 15, t) + (ow > 15 ? ` (${hx(ow)})` : '');
+    const out = dimSec && (x >= w || y >= h) ? t(`, outside the ${w} × ${h} map`, `, ${w} × ${h} haritanın dışında`) : '';
+    const val = ty === 0x5c || ty === 0x5d
+      ? t(`${v} × 2,500 = ${num(v * 2500)} ${ty === 0x5c ? 'gold' : 'oil'}`, `${v} × 2.500 = ${num(v * 2500)} ${ty === 0x5c ? 'altın' : 'petrol'}`)
+      : v === 0 ? t('value 0, passive', 'değer 0, pasif') : v === 1 ? t('value 1, active', 'değer 1, aktif') : t(`value ${v}`, `değer ${v}`);
+    return t(`Unit ${i} at (${x}, ${y})${out}: type ${hx(ty)}${un ? ` (${un[0]})` : ''}, owner ${own}, ${val}.`, `Birim ${i}, konum (${x}, ${y})${out}: tür ${hx(ty)}${un ? ` (${un[1]})` : ''}, sahibi ${own}, ${val}.`);
+  };
+
+  for (const [i, s] of secs.entries()) {
+    // keep room for the summary and the closing step so the tour ends with its real last move
+    if (i < secs.length - 1 && (i >= TOUR_SECTIONS || used >= MAX_STEPS - 6)) {
+      const last = secs.at(-1)!;
+      step(last.p, 8, t(`${secs.length - i} more sections follow, read the same way; the last one is ${last.name} at ${hx(last.p)}.`, `Aynı yolla okunan ${secs.length - i} bölüm daha var; sonuncusu ${hx(last.p)} konumundaki ${last.name}.`) + ends(last));
+      break;
+    }
+    const d = s.p + 8;
+    const k = Math.max(0, Math.min(s.n, len - d));
+    const head = t(`${s.name} at ${hx(s.p)}, ${size(t, s.n)}. `, `${hx(s.p)} konumunda ${s.name}, ${size(t, s.n)}. `);
+    let say = '';
+    if (i === 0) {
+      const first = t(`Read the first section header: the name TYPE and the 32-bit little-endian length ${num(s.n)}. Every section is a 4-character name, such a length and that many bytes of data; TYPE must come first.`, `İlk bölüm başlığını oku: ad TYPE, 32 bit little-endian uzunluk ${num(s.n)}. Her bölüm 4 karakterlik bir ad, böyle bir uzunluk ve o kadar byte veriden oluşur; ilk bölüm TYPE olmalıdır.`);
+      const txt = text(b, 8, 8 + Math.min(k, 10));
+      say = k < 10 ? t('The data should start with the 10-byte text “WAR2 MAP”, but ', 'Veri 10 byte’lık “WAR2 MAP” metniyle başlamalı, ama ')
+          + (s.n < 10 ? t(`the section holds only ${size(t, s.n)}.`, `bölümde yalnızca ${size(t, s.n)} var.`) : t('the file ends first.', 'dosya daha önce bitiyor.'))
+        : txt === 'WAR2 MAP' ? t('The data starts with “WAR2 MAP”: a Warcraft II map.', 'Veri “WAR2 MAP” ile başlıyor: bir Warcraft II haritası.')
+        : t(`The data should start with “WAR2 MAP”, but it holds “${txt}”.`, `Veri “WAR2 MAP” ile başlamalı, ama “${txt}” içeriyor.`);
+      if (k >= 16) say += t(` The ID tag at 0x14, ${hx(r.u32(20))}, is compared in multiplayer games so that every player has the same map.`, ` 0x14 konumundaki kimlik etiketi ${hx(r.u32(20))}; çok oyunculu oyunlarda her oyuncunun aynı haritaya sahip olduğunu denetlemek için karşılaştırılır.`);
+      // with no data bytes here a data step would name bytes that are not TYPE's, so the header step says it all
+      if (k) step(0, 8, first), step(8, s.n, say + ends(s));
+      else step(0, 8, first + ' ' + say + ends(s));
+      continue;
+    }
+    if (s.name === 'VER') {
+      const v = k < 2 ? 0 : r.u16(d);
+      say = k < 2 ? missing(2) : t(`Version ${v}`, `Sürüm ${v}`) + (v === 17 ? t(', a Warcraft II map.', ', bir Warcraft II haritası.') : v === 19 ? t(', a Beyond the Dark Portal map.', ', bir Beyond the Dark Portal haritası.')
+        : t('; Warcraft II maps use 17 and Beyond the Dark Portal maps 19.', '; Warcraft II haritaları 17, Beyond the Dark Portal haritaları 19 kullanır.'));
+    } else if (s.name === 'DESC') {
+      const txt = text(b, d, d + Math.min(k, 32));
+      say = (txt ? t(`The description is “${txt}”.`, `Açıklama: “${txt}”.`) : t('The description is empty.', 'Açıklama boş.'))
+        + (s.n === 32 ? '' : t(' The format gives DESC 32 bytes.', ' Biçim DESC için 32 byte öngörür.'));
+    } else if (s.name === 'OWNR' || s.name === 'SIDE') {
+      say = k ? players(d, Math.min(k, 8), s.name === 'OWNR' ? owner : race) : missing(16);
+    } else if (s.name === 'ERA' || s.name === 'ERAX') {
+      say = k < 2 ? missing(2) : t(`Tileset ${r.u16(d)}, ${era(r.u16(d))}`, `Karo seti ${r.u16(d)}, ${era(r.u16(d))}`)
+        + (s.name === 'ERAX' ? t('; ERAX takes the place of ERA in expansion maps.', '; ERAX, genişleme haritalarında ERA’nın yerini alır.') : '.');
+    } else if (s.name === 'DIM') {
+      const dw = k < 4 ? 0 : r.u16(d), dh = k < 4 ? 0 : r.u16(d + 2);
+      say = k < 4 ? missing(4) : t(`The map is ${dw} × ${dh} = ${num(dw * dh)} tiles; each tile map needs one entry per tile.`, `Harita ${dw} × ${dh} = ${num(dw * dh)} karo; her karo haritası karo başına bir giriş tutar.`)
+        + (s !== dimSec && k >= 4 ? t(` An earlier DIM gave ${w} × ${h}; this tour checks the maps against that one.`, ` Daha önceki bir DIM ${w} × ${h} veriyordu; bu tur haritaları onunla karşılaştırır.`) : '');
+    } else if (s.name === 'SGLD' || s.name === 'SLBR' || s.name === 'SOIL') {
+      const what = s.name === 'SGLD' ? t('gold', 'altın') : s.name === 'SLBR' ? t('lumber', 'kereste') : t('oil', 'petrol');
+      say = k < 2 ? missing(2) : t(`One 16-bit word per player slot; player 1 starts with ${num(r.u16(d))} ${what}.`, `Oyuncu yuvası başına bir 16 bitlik word; oyuncu 1 için başlangıç değeri ${num(r.u16(d))} ${what}.`);
+    } else if (PER_TILE[s.name]) {
+      const per = PER_TILE[s.name]!;
+      const need = w * h * per;
+      say = t(...desc[s.name]!) + ' ' + (!dimSec ? t(`No DIM section gives the map size, so the length ${num(s.n)} cannot be checked.`, `Harita boyutunu veren bir DIM bölümü yok; bu yüzden ${num(s.n)} uzunluğu denetlenemez.`)
+        : `${w} × ${h} × ${per} = ${num(need)} ` + (need === s.n ? t('bytes, exactly the section length.', 'byte; bölüm uzunluğuyla tam olarak aynı.') : t(`bytes, but the section length is ${num(s.n)}.`, `byte; ama bölüm uzunluğu ${num(s.n)}.`)));
+    } else if (s.name === 'UNIT') {
+      const all = Math.floor(s.n / 8), have = Math.floor(k / 8), rem = s.n % 8;
+      step(s.p, 8, head + (all ? t(`${num(s.n)} / 8 = ${num(all)} unit record${all === 1 ? '' : 's'} of 8 bytes: x, y, type, owner and value.`, `${num(s.n)} / 8 = ${num(all)} birim kaydı, her biri 8 byte: x, y, tür, sahip ve değer.`) : t('No unit records.', 'Hiç birim kaydı yok.'))
+        + (rem ? t(` ${size(t, rem)} ${rem === 1 ? 'is' : 'are'} left over.`, ` ${size(t, rem)} artıyor.`) : '') + ends(s));
+      if (have) step(d, 8, unit(1, d));
+      if (have > 1) step(d + (have - 1) * 8, 8, (have === 3 ? t('Unit 2 is read the same way. ', '2. birim de aynı yolla okunur. ') : have > 3 ? t(`Units 2 to ${num(have - 1)} are read the same way. `, `2. birimden ${num(have - 1)}. birime kadar hepsi aynı yolla okunur. `) : '') + unit(have, d + (have - 1) * 8)
+        + (have < all ? t(` The file ends after ${num(have)} of the ${num(all)} records.`, ` Dosya ${num(all)} kaydın ${num(have)} tanesinden sonra bitiyor.`) : ''));
+      continue;
+    } else {
+      say = (desc[s.name] ? t(...desc[s.name]!) + ' ' : t('A section this page does not know. ', 'Bu sayfanın tanımadığı bir bölüm. '))
+        + t(`Skip its ${size(t, s.n)} by the length.`, `Uzunluğuna bakarak ${size(t, s.n)} veriyi atla.`);
+    }
+    step(s.p, 8 + s.n, head + say + ends(s));
+  }
+  if (stop === 'head') step(p, len - p, t(`The file ends at ${hx(len)}, inside the 8-byte header of the next section.`, `Dosya ${hx(len)} konumunda, sonraki bölümün 8 byte’lık başlığının içinde bitiyor.`));
+  if (stop === 'junk') step(p, len - p, t(`The ${size(t, len - p)} at ${hx(p)} do not start with a section name, so the walk stops there.`, `${hx(p)} konumundaki ${size(t, len - p)} bir bölüm adıyla başlamıyor; okuma orada durur.`));
+}
 
 export function pud(b: Uint8Array, B: Builder) {
   const { t } = B;
@@ -62,6 +195,7 @@ export function pud(b: Uint8Array, B: Builder) {
     0x00: ['footman', 'piyade'], 0x01: ['grunt', 'grunt'], 0x02: ['peasant', 'köylü'], 0x03: ['peon', 'peon'],
     0x5c: ['gold mine', 'altın madeni'], 0x5d: ['oil patch', 'petrol alanı'], 0x5e: ['human start location', 'insan başlangıç noktası'], 0x5f: ['orc start location', 'ork başlangıç noktası'],
   };
+  tour(b, B, desc, owner, race, era, unitName);
 
   let p = 0;
   let first = true;

@@ -1,6 +1,7 @@
 import { by, hx, reader } from '../core/bytes';
 import type { Reader } from '../core/bytes';
 import type { Bit, Builder } from '../core/model';
+import { size } from '../core/model';
 import type { T } from '../core/i18n';
 
 const HDR = 12;
@@ -9,6 +10,8 @@ const MAX_DEPTH = 32;
 const TOP = new Set([0x10, 0x0b, 0x16, 0x1b, 0x23, 0x2b]);
 /** Chunks whose body is a sequence of chunks. */
 const CONTAINER = new Set([0x03, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0e, 0x0f, 0x10, 0x12, 0x14, 0x15, 0x16, 0x1a]);
+
+const DEVICES: Record<number, string> = { 1: 'Direct3D 8', 2: 'Direct3D 9', 6: 'PlayStation 2', 8: 'Xbox' };
 
 const NAMES = (t: T): Record<number, string> => ({
   0x01: t('Struct', 'Yapı'),
@@ -164,8 +167,7 @@ export function rws(b: Uint8Array, B: Builder) {
         if (fit(4)) {
           B.add(p, 2, 'len', t('Texture count', 'Doku sayısı'), String(r.u16(p)), t('Texture Native chunks that follow.', 'Ardından gelen Yerel doku parçaları.'));
           const d = r.u16(p + 2);
-          const dev: Record<number, string> = { 1: 'Direct3D 8', 2: 'Direct3D 9', 6: 'PlayStation 2', 8: 'Xbox' };
-          B.add(p + 2, 2, 'hdr', t('Device ID', 'Aygıt kimliği'), `${d}${dev[d] ? ` · ${dev[d]}` : ''}`, t('The platform the native textures were built for; 0 when unset.', 'Yerel dokuların hazırlandığı platform; ayarlanmadıysa 0.'));
+          B.add(p + 2, 2, 'hdr', t('Device ID', 'Aygıt kimliği'), `${d}${DEVICES[d] ? ` · ${DEVICES[d]}` : ''}`, t('The platform the native textures were built for; 0 when unset.', 'Yerel dokuların hazırlandığı platform; ayarlanmadıysa 0.'));
           p += 4;
         }
         return p;
@@ -296,6 +298,7 @@ export function rws(b: Uint8Array, B: Builder) {
     return Math.max(end, p + HDR);
   };
 
+  tour(b, B, nm);
   if (!b.length) return;
   let p = chunk(0, b.length, 0, 0x36003, 0);
   // further top-level chunks of a chain, then anything else as trailing data
@@ -305,4 +308,226 @@ export function rws(b: Uint8Array, B: Builder) {
     B.add(p, b.length - p, 'dat', t('Trailing data', 'Sondaki veri'), by(b.length - p), t('Bytes after the last top-level chunk.', 'Son üst düzey parçadan sonraki byte’lar.'));
     B.trailing();
   }
+}
+
+/** Steps the tour walks chunk by chunk; the closing steps (the rest of the top chunk, a chain, trailing data) come on top. */
+const TOUR_STEPS = 36;
+
+/** The read-order tour: the chunk tree as a stream reader opens it, header by header, with each struct's own fields. The first chunk of each type in a container is walked; later ones of that type are summed up. */
+function tour(b: Uint8Array, B: Builder, nm: (x: number) => string) {
+  const { t } = B;
+  const r = reader(b, true);
+  const len = b.length;
+  if (!len) return;
+  let steps = 0;
+  let lost = false;
+  const step = (o: number, n: number, say: string, force = false) => {
+    if (steps >= TOUR_STEPS && !force) return void (lost = true);
+    steps++;
+    B.step(o, n, say);
+  };
+  const f32 = (o: number) => {
+    const x = new DataView(b.buffer, b.byteOffset + o, 4).getFloat32(0, true);
+    return Number.isFinite(x) ? String(+x.toFixed(4)) : t(`${hx(r.u32(o))} (not a finite float)`, `${hx(r.u32(o))} (sonlu bir kayan noktalı sayı değil)`);
+  };
+  const pl = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+  const stamp = (o: number) => {
+    const id = r.u32(o);
+    const ver = rwVersion(id);
+    if (!ver) return step(o, 4, t(`The library ID ${hx(id)} is not a RenderWare 3 stamp, so the version is unknown; the rest is read as RenderWare 3.6.0.3 lays it out.`, `${hx(id)} kütüphane kimliği bir RenderWare 3 damgası değil, sürüm bilinmiyor; geri kalanı RenderWare 3.6.0.3 düzenine göre okunur.`));
+    if (ver.build < 0) return step(o, 4, t(`The library ID ${hx(id)} fits in the low 16 bits, the form before RenderWare 3.1.0.1: the version is ${hx(id)} << 8 = ${hx(ver.v)}, so RenderWare ${vstr(ver.v)}, with no build number.`, `${hx(id)} kütüphane kimliği alt 16 bite sığıyor; bu RenderWare 3.1.0.1 öncesi biçim: sürüm ${hx(id)} << 8 = ${hx(ver.v)}, yani derleme numarası olmayan RenderWare ${vstr(ver.v)}.`));
+    const f = [id >>> 30, (id >>> 26) & 15, (id >>> 22) & 15, (id >>> 16) & 63];
+    step(o, 4, t(`The library ID ${hx(id)} uses its high 16 bits, the form from RenderWare 3.1.0.1 on: major 3 + ${f[0]} from bits 30-31, minor ${f[1]} from bits 26-29, revision ${f[2]} from bits 22-25, binary version ${f[3]} from bits 16-21 and build ${hx(id & 0xffff)} from bits 0-15. So this is RenderWare ${vstr(ver.v)}.`, `${hx(id)} kütüphane kimliği üst 16 bitini kullanıyor; bu RenderWare 3.1.0.1’den itibaren kullanılan biçim: 30-31. bitlerden ana sürüm 3 + ${f[0]}, 26-29. bitlerden alt sürüm ${f[1]}, 22-25. bitlerden revizyon ${f[2]}, 16-21. bitlerden ikili sürüm ${f[3]}, 0-15. bitlerden derleme ${hx(id & 0xffff)}. Yani bu RenderWare ${vstr(ver.v)}.`));
+  };
+
+  /** The fields of a Struct chunk at p, by the type of the chunk that holds it. */
+  const struct = (parent: number, p: number, body: number, end: number, sz: number, v: number, cut: string) => {
+    const have = end - body;
+    const short = (n: number) => step(p, end - p, t(`The ${nm(parent)} struct at ${hx(p)} has only ${size(t, have)} of body, short of the ${n} bytes its fields need.`, `${hx(p)} konumundaki ${nm(parent)} yapısının gövdesi yalnızca ${size(t, have)}; alanları için gereken ${n} byte’tan kısa.`) + cut);
+    switch (parent) {
+      case 0x10: {
+        const k = v > 0x33000 ? 3 : 1;
+        if (have < 4 * k) return short(4 * k);
+        const na = r.u32(body);
+        const [nl, nc] = k === 3 ? [r.u32(body + 4), r.u32(body + 8)] : [0, 0];
+        return step(body, 4 * k, t(`Read the clump struct at ${hx(body)}: ${pl(na, 'atomic', 'atomics')}${k === 3 ? `, ${pl(nl, 'light', 'lights')} and ${pl(nc, 'camera', 'cameras')}` : ''}. RenderWare ${vstr(v)} is ${k === 3 ? 'after 3.3.0.0, so light and camera counts follow the atomic count' : 'not after 3.3.0.0, so the atomic count is the only one'}.`, `${hx(body)} konumundaki clump yapısını oku: ${na} atomic${k === 3 ? `, ${nl} ışık ve ${nc} kamera` : ''}. Sürüm RenderWare ${vstr(v)}, yani 3.3.0.0’dan ${k === 3 ? 'sonra; bu yüzden atomic sayısını ışık ve kamera sayıları izler' : 'sonra değil; bu yüzden tek sayı atomic sayısı'}.`) + cut);
+      }
+      case 0x0e: {
+        if (have < 4) return short(4);
+        const n = r.u32(body);
+        const fe = body + 4 + n * 56;
+        const over = fe > end ? t(`, past the struct’s end at ${hx(end)}`, `; bu, ${hx(end)} konumundaki yapı sonunu aşıyor`) : '';
+        step(body, 4, t(`Read the frame list struct at ${hx(body)}: ${pl(n, 'frame', 'frames')}, 56 bytes each, ending at ${hx(body + 4)} + ${n} × 56 = ${hx(fe)}${over}. The format puts one Extension chunk per frame after the struct.`, `${hx(body)} konumundaki çerçeve listesi yapısını oku: her biri 56 byte’lık ${n} çerçeve, ${hx(body + 4)} + ${n} × 56 = ${hx(fe)} konumunda biter${over}. Biçim, yapıdan sonra çerçeve başına bir Uzantı parçası koyar.`) + cut);
+        if (!n || have < 60) return;
+        const o = body + 4;
+        const par = r.u32(o + 48) | 0;
+        return step(o, 56, t(`Frame 0 at ${hx(o)}: a 3×3 rotation in nine floats, the position ${f32(o + 36)}, ${f32(o + 40)}, ${f32(o + 44)} at ${hx(o + 36)}, and parent ${par < 0 ? `${par}, so it is the root` : `frame ${par}`}.`, `${hx(o)} konumundaki 0. çerçeve: dokuz kayan noktalı sayıda 3×3 dönüş, ${hx(o + 36)} konumunda ${f32(o + 36)}, ${f32(o + 40)}, ${f32(o + 44)} konumu ve üst öğe ${par < 0 ? `${par}, yani kök çerçeve` : `${par}. çerçeve`}.`));
+      }
+      case 0x1a: {
+        if (have < 4) return short(4);
+        const n = r.u32(body);
+        return step(body, 4, t(`Read the geometry list struct at ${hx(body)}: ${pl(n, 'geometry', 'geometries')}; the format puts that many Geometry chunks after it.`, `${hx(body)} konumundaki geometri listesi yapısını oku: ${n} geometri; biçim, ardından bu sayıda Geometri parçası koyar.`) + cut);
+      }
+      case 0x0f: {
+        if (have < 16) return short(16);
+        const [flags, nt, nv, m] = [r.u32(body), r.u32(body + 4), r.u32(body + 8), r.u32(body + 12)];
+        const native = flags & 0x01000000;
+        const light = v < 0x34000 ? 12 : 0;
+        const pre = flags & 0x08 ? nv * 4 : 0;
+        const uvs = (flags >>> 16) & 0xff || (flags & 0x80 ? 2 : flags & 0x04 ? 1 : 0);
+        step(body, 16, t(`Read the geometry struct at ${hx(body)}: format ${hx(flags)}, ${pl(nt, 'triangle', 'triangles')}, ${pl(nv, 'vertex', 'vertices')}, ${pl(m, 'morph target', 'morph targets')}.`, `${hx(body)} konumundaki geometri yapısını oku: biçim ${hx(flags)}, ${nt} üçgen, ${nv} köşe, ${m} morph hedefi.`)
+          + (native ? t(' Bit 24 of the format is set: the vertex data is native, in the Native Data plugin, not in this struct.', ' Biçimin 24. biti açık: köşe verisi yerel, bu yapıda değil Native Data eklentisinde.')
+            : t(` The format asks for ${pl(uvs, 'texture coordinate set', 'texture coordinate sets')}${pre ? ' and prelit colours' : ''}${light ? '; before RenderWare 3.4, 12 bytes of lighting come first' : ''}.`, ` Biçim ${uvs} doku koordinatı kümesi${pre ? ' ve önceden aydınlatma renkleri' : ''} ister${light ? '; RenderWare 3.4 öncesinde önce 12 byte aydınlatma gelir' : ''}.`)) + cut);
+        if (native) return;
+        const tri = body + 16 + light + pre + uvs * nv * 8;
+        const arith = `${hx(body)} + 16${light ? ' + 12' : ''}${pre ? ` + ${nv} × 4` : ''}${uvs ? ` + ${uvs} × ${nv} × 8` : ''} = ${hx(tri)}`;
+        const mo = tri + nt * 8;
+        if (nt) {
+          if (tri + 8 > end) return step(p, end - p, t(`The triangles would start at ${arith}, but the struct ends at ${hx(end)}: they are missing.`, `Üçgenler ${arith} konumunda başlardı, ama yapı ${hx(end)} konumunda bitiyor: üçgenler eksik.`));
+          step(tri, nt * 8, t(`The triangles start at ${arith}: ${nt} × 8 = ${size(t, nt * 8)}, four 16-bit values each. The first names vertices ${r.u16(tri + 2)}, ${r.u16(tri)}, ${r.u16(tri + 6)} and material ${r.u16(tri + 4)}${mo > end ? `; but the struct ends at ${hx(end)}, before the list does` : ''}.`, `Üçgenler ${arith} konumunda başlar: ${nt} × 8 = ${size(t, nt * 8)}, her biri dört 16 bit değer. İlki ${r.u16(tri + 2)}, ${r.u16(tri)}, ${r.u16(tri + 6)} köşelerini ve ${r.u16(tri + 4)}. malzemeyi gösterir${mo > end ? `; ama yapı liste bitmeden ${hx(end)} konumunda bitiyor` : ''}.`));
+        }
+        if (!m) return;
+        const at = nt ? `${hx(tri)} + ${nt} × 8 = ${hx(mo)}` : arith;
+        if (mo + 24 > end) return step(p, end - p, t(`Morph target 0 would start at ${at}, but the struct ends at ${hx(end)}: it is missing.`, `0. morph hedefi ${at} konumunda başlardı, ama yapı ${hx(end)} konumunda bitiyor: hedef eksik.`));
+        const hv = r.u32(mo + 16);
+        const hn = r.u32(mo + 20);
+        const k = (hv ? 1 : 0) + (hn ? 1 : 0);
+        const what = t(hv && hn ? 'positions and normals' : hv ? 'positions' : 'normals', hv && hn ? 'konum ve normal verisi' : hv ? 'konum verisi' : 'normal verisi');
+        const past = mo + 24 + k * nv * 12 > end ? t(` But the struct ends at ${hx(end)}, before they do.`, ` Ama yapı bunlar bitmeden ${hx(end)} konumunda bitiyor.`) : '';
+        return step(mo, 24, t(`Morph target 0 starts at ${at}: a bounding sphere of radius ${f32(mo + 12)}, then positions: ${hv ? 'yes' : 'no'}, normals: ${hn ? 'yes' : 'no'}; so ${k ? `${k} × ${nv} × 12 = ${size(t, k * nv * 12)} of ${what} follow` : 'no vertex data follows'}${m > 1 ? `; ${pl(m - 1, 'more morph target comes', 'more morph targets come')} after it` : ''}.`, `0. morph hedefi ${at} konumunda başlar: ${f32(mo + 12)} yarıçaplı bir sınırlayıcı küre, ardından konum: ${hv ? 'evet' : 'hayır'}, normal: ${hn ? 'evet' : 'hayır'}; bu yüzden ${k ? `${k} × ${nv} × 12 = ${size(t, k * nv * 12)} ${what} gelir` : 'köşe verisi gelmez'}${m > 1 ? `; ondan sonra ${m - 1} morph hedefi daha gelir` : ''}.`) + past);
+      }
+      case 0x08: {
+        if (have < 4) return short(4);
+        const n = r.u32(body);
+        const first = n && have >= 8 ? r.u32(body + 4) | 0 : null;
+        return step(body, Math.min(4 + n * 4, have), t(`Read the material list struct at ${hx(body)}: ${pl(n, 'material', 'materials')}, then one index each; a negative index means a Material chunk follows, any other reuses an earlier material.${first === null ? '' : ` The first index is ${first}${first < 0 ? ', so a Material chunk follows' : ''}.`}`, `${hx(body)} konumundaki malzeme listesi yapısını oku: ${n} malzeme, ardından her biri için bir indeks; negatif indeks bir Malzeme parçasının geldiğini, başka bir değer önceki bir malzemenin yeniden kullanıldığını gösterir.${first === null ? '' : ` İlk indeks ${first}${first < 0 ? ', yani bir Malzeme parçası gelir' : ''}.`}`) + cut);
+      }
+      case 0x07: {
+        if (have < 16) return short(16);
+        const tex = r.u32(body + 12);
+        const lit = v >= 0x30400 && have >= 28;
+        const rgba = `${b[body + 4]}, ${b[body + 5]}, ${b[body + 6]}, ${b[body + 7]}`;
+        return step(body, lit ? 28 : 16, t(`Read the material struct at ${hx(body)}: colour RGBA ${rgba} at ${hx(body + 4)}, textured ${tex ? 'yes, so a Texture chunk follows' : 'no'}${lit ? `, then ambient ${f32(body + 16)}, specular ${f32(body + 20)} and diffuse ${f32(body + 24)}` : ''}.`, `${hx(body)} konumundaki malzeme yapısını oku: ${hx(body + 4)} konumunda RGBA ${rgba} rengi, dokulu ${tex ? 'evet, yani bir Doku parçası gelir' : 'hayır'}${lit ? `, ardından ortam ${f32(body + 16)}, yansıma ${f32(body + 20)} ve dağınık ${f32(body + 24)}` : ''}.`)
+          + (v >= 0x30400 && !lit ? t(` RenderWare ${vstr(v)} puts 12 bytes of lighting after these, but the struct ends at ${hx(end)}: they are missing.`, ` RenderWare ${vstr(v)} bunlardan sonra 12 byte aydınlatma koyar, ama yapı ${hx(end)} konumunda bitiyor: aydınlatma eksik.`) : '') + cut);
+      }
+      case 0x14: {
+        if (have < 8) return short(8);
+        const [fi, gi] = [r.u32(body), r.u32(body + 4)];
+        return step(body, 8, t(`Read the atomic struct at ${hx(body)}: frame index ${fi} and geometry index ${gi}, so this atomic draws geometry ${gi} of the geometry list at frame ${fi} of the frame list.`, `${hx(body)} konumundaki atomic yapısını oku: çerçeve indeksi ${fi}, geometri indeksi ${gi}; bu atomic, geometri listesindeki ${gi}. geometriyi çerçeve listesindeki ${fi}. çerçevede çizer.`) + cut);
+      }
+      case 0x16: {
+        if (have < 4) return short(4);
+        const [n, d] = [r.u16(body), r.u16(body + 2)];
+        const dev = DEVICES[d] ? ` (${DEVICES[d]})` : '';
+        return step(body, 4, t(`Read the texture dictionary struct at ${hx(body)}: ${pl(n, 'texture', 'textures')} in 16 bits, then device ID ${d}${dev} in 16 bits. ${n ? `${n} Texture Native ${n === 1 ? 'chunk follows' : 'chunks follow'}` : 'No Texture Native chunk follows'}.`, `${hx(body)} konumundaki doku sözlüğü yapısını oku: 16 bitte ${n} doku, ardından 16 bitte ${d}${dev} aygıt kimliği. ${n ? `Ardından ${n} Yerel doku parçası gelir` : 'Ardından Yerel doku parçası gelmez'}.`) + cut);
+      }
+    }
+    step(p, end - p, t(`The ${nm(parent)} struct at ${hx(p)} holds ${size(t, sz)}; this walk does not read its fields.`, `${hx(p)} konumundaki ${nm(parent)} yapısı ${size(t, sz)} tutar; bu okuma alanlarına bakmaz.`) + cut);
+  };
+
+  /** Walks the chunk at p inside a chunk of type `parent` that ends at pe; returns where the next sibling starts. */
+  const visit = (p: number, pe: number, parent: number, v: number, depth: number, force = false): number => {
+    const lim = Math.min(pe, len);
+    if (lim - p < HDR) {
+      const n = lim - p;
+      step(p, n, lim === len
+        ? t(`Only ${size(t, n)} ${n === 1 ? 'remains' : 'remain'} at ${hx(p)} before the file ends; a chunk header needs 12, so the file is cut here.`, `${hx(p)} konumunda dosya bitmeden önce yalnızca ${size(t, n)} kalıyor; bir parça başlığı 12 byte gerektirir, dosya burada kesik.`)
+        : t(`Only ${size(t, n)} ${n === 1 ? 'remains' : 'remain'} at ${hx(p)} before the ${nm(parent)} ends at ${hx(lim)}; a chunk header needs 12, so they are not a chunk.`, `${hx(p)} konumunda, ${hx(lim)} konumunda biten ${nm(parent)} bitmeden önce yalnızca ${size(t, n)} kalıyor; bir parça başlığı 12 byte gerektirir, bunlar bir parça değil.`), force);
+      return lim;
+    }
+    const type = r.u32(p);
+    const sz = r.u32(p + 4);
+    const cv = rwVersion(r.u32(p + 8))?.v ?? v;
+    const body = p + HDR;
+    const want = body + sz;
+    const end = Math.min(want, lim);
+    const cut = want > len ? t(` But the file ends at ${hx(len)}: the chunk is cut.`, ` Ama dosya ${hx(len)} konumunda bitiyor: parça kesik.`)
+      : want > pe ? t(` But the ${nm(parent)} that holds it ends at ${hx(pe)}: the chunk overruns it.`, ` Ama onu içeren ${nm(parent)} ${hx(pe)} konumunda bitiyor: parça onu aşıyor.`) : '';
+    if (type === 0x01) return (struct(parent, p, body, end, sz, cv, cut), end);
+    if (type === 0x02) {
+      const s = b.subarray(body, Math.min(end, body + 41));
+      const z = s.indexOf(0);
+      const text = JSON.stringify(String.fromCharCode(...s.subarray(0, Math.min(z < 0 ? s.length : z, 40))));
+      const more = z < 0 && end - body > 40;
+      step(p, end - p, t(`The String at ${hx(p)} holds ${text}${more ? ' and more' : ''} in ${size(t, sz)}${z < 0 ? '' : ', ended by a zero byte'}.`, `${hx(p)} konumundaki Dize ${size(t, sz)} içinde ${text}${more ? ' ve devamını' : ''} tutar${z < 0 ? '' : '; sıfır byte’la biter'}.`) + cut);
+      return end;
+    }
+    if (type === 0x03) {
+      const kids: string[] = [];
+      let k = 0;
+      for (let q = body; q + HDR <= end; q += HDR + r.u32(q + 4)) if (k++ < 3) kids.push(`${hx(r.u32(q))} ${nm(r.u32(q))}`);
+      const list = k ? `: ${kids.join(', ')}${k > 3 ? t(` and ${k - 3} more`, ` ve ${k - 3} tane daha`) : ''}` : '';
+      // in a Frame List the Extensions belong to the frames, one each in order; the walk only reaches the first
+      const owner = parent === 0x0e ? t('frame 0', '0. çerçeve') : t(`this ${nm(parent)}`, `bu ${nm(parent)}`);
+      step(p, end - p, (!sz ? t(`The Extension at ${hx(p)} is empty: a body of 0 bytes, so ${owner} has no plugin data.`, `${hx(p)} konumundaki Uzantı boş: gövde 0 byte, yani ${owner} için eklenti verisi yok.`)
+        : t(`The Extension at ${hx(p)} holds ${size(t, sz)} of plugin data in ${pl(k, 'chunk', 'chunks')}${list}. Each belongs to the plugin registered for its type; this walk does not decode them.`, `${hx(p)} konumundaki Uzantı ${k} parçada ${size(t, sz)} eklenti verisi tutar${list}. Her biri kendi türü için kayıtlı eklentiye aittir; bu okuma onları çözmez.`)) + cut);
+      return end;
+    }
+    const head = t(`Read the ${depth ? '' : '12-byte '}chunk header at ${hx(p)}: type ${hx(type)}, ${nm(type)}, with a body of ${size(t, sz)}`, `${hx(p)} konumundaki ${depth ? '' : '12 byte’lık '}parça başlığını oku: tür ${hx(type)}, ${nm(type)}, gövde ${size(t, sz)}`);
+    if (!CONTAINER.has(type) || depth >= MAX_DEPTH) {
+      step(p, HDR, head + (CONTAINER.has(type)
+        ? t(`; it is nested ${depth} levels deep, past what this walk follows, so skip it to ${hx(body)} + ${sz} = ${hx(want)}.`, `; ${depth} düzey derinde, bu okumanın izlediğinden derin; ${hx(body)} + ${sz} = ${hx(want)} konumuna atla.`)
+        : t(`; this walk does not decode its body, so skip it to ${hx(body)} + ${sz} = ${hx(want)}.`, `; bu okuma gövdesini çözmez, ${hx(body)} + ${sz} = ${hx(want)} konumuna atla.`)) + cut);
+      if (!depth) stamp(p + 8);
+      return end;
+    }
+    step(p, HDR, head + t(`, so its chunks run from ${hx(body)} to ${hx(body)} + ${sz} = ${hx(want)}.`, `; alt parçaları ${hx(body)} ile ${hx(body)} + ${sz} = ${hx(want)} arasında.`) + cut);
+    if (!depth) stamp(p + 8);
+    const seen = new Set<number>();
+    let q = body;
+    let runN = 0;
+    let runAt = 0;
+    let runT = 0;
+    let lastAt = -1;
+    let lastT = 0;
+    const flush = () => {
+      if (runN) step(runAt, HDR, runN === 1
+        ? t(`One more ${nm(runT)} chunk follows at ${hx(runAt)}; it is read the same way.`, `${hx(runAt)} konumunda bir ${nm(runT)} parçası daha gelir; aynı şekilde okunur.`)
+        : t(`${runN} more ${nm(runT)} chunks follow, each where the one before ends; the last starts at ${hx(runAt)}.`, `Her biri öncekinin bittiği yerde başlayan ${runN} ${nm(runT)} parçası daha gelir; sonuncusu ${hx(runAt)} konumunda başlar.`));
+      runN = 0;
+    };
+    while (q < end) {
+      if (end - q < HDR) {
+        flush();
+        visit(q, end, type, cv, depth + 1, !depth);
+        lastAt = -1;
+        break;
+      }
+      const ct = r.u32(q);
+      lastAt = q;
+      lastT = ct;
+      if (steps >= TOUR_STEPS || seen.has(ct)) {
+        if (steps >= TOUR_STEPS) lost = true;
+        else {
+          if (runN && runT !== ct) flush();
+          runN++;
+          runAt = q;
+          runT = ct;
+        }
+        q = Math.min(q + HDR + r.u32(q + 4), end);
+        continue;
+      }
+      flush();
+      seen.add(ct);
+      q = visit(q, end, type, cv, depth + 1);
+    }
+    flush();
+    const le = lastAt < 0 ? 0 : lastAt + HDR + r.u32(lastAt + 4);
+    if (!depth && lost && lastAt >= 0) step(lastAt, HDR, le > end
+      ? t(`Follow the sizes through the rest of the ${nm(type)}: its last chunk, ${nm(lastT)} at ${hx(lastAt)}, asks to end at ${hx(le)}, past the ${hx(end)} where the walk stops.`, `${nm(type)} içindeki kalan parçaları boyutlarıyla izle: son parça, ${hx(lastAt)} konumundaki ${nm(lastT)}, ${hx(le)} konumunda bitmek istiyor; bu, okumanın durduğu ${hx(end)} konumunu aşıyor.`)
+      : t(`Follow the sizes through the rest of the ${nm(type)}: its last chunk, ${nm(lastT)} at ${hx(lastAt)}, ends at ${hx(end)}.`, `${nm(type)} içindeki kalan parçaları boyutlarıyla izle: son parça, ${hx(lastAt)} konumundaki ${nm(lastT)}, ${hx(end)} konumunda biter.`), true);
+    return end;
+  };
+
+  let p = visit(0, len, 0, 0x36003, 0, true);
+  let n = 0;
+  let last = 0;
+  let want = 0;
+  for (; p + HDR <= len && TOP.has(r.u32(p)) && rwVersion(r.u32(p + 8)); n++) p = Math.min((want = (last = p) + HDR + r.u32(p + 4)), len);
+  const cut = want > len ? t(` But the file ends at ${hx(len)}: the chunk is cut.`, ` Ama dosya ${hx(len)} konumunda bitiyor: parça kesik.`) : '';
+  if (n) step(last, HDR, (n === 1
+    ? t(`Another top-level chunk follows at ${hx(last)}: ${nm(r.u32(last))}, read the same way from its own header; it ${cut ? 'would end' : 'ends'} at ${hx(want)}.`, `${hx(last)} konumunda bir üst düzey parça daha gelir: ${nm(r.u32(last))}; kendi başlığından aynı şekilde okunur ve ${hx(want)} konumunda ${cut ? 'biterdi' : 'biter'}.`)
+    : t(`${n} more top-level chunks follow, each where the one before ends; the last, ${nm(r.u32(last))} at ${hx(last)}, ${cut ? 'would end' : 'ends'} at ${hx(want)}.`, `Her biri öncekinin bittiği yerde başlayan ${n} üst düzey parça daha gelir; sonuncusu, ${hx(last)} konumundaki ${nm(r.u32(last))}, ${hx(want)} konumunda ${cut ? 'biterdi' : 'biter'}.`)) + cut, true);
+  if (p < len) step(p, len - p, t(`The ${size(t, len - p)} from ${hx(p)} to the end do not start another top-level chunk: they are trailing data.`, `${hx(p)} konumundan sona kadarki ${size(t, len - p)} yeni bir üst düzey parça başlatmıyor: bunlar sondaki veri.`), true);
 }

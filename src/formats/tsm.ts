@@ -1,5 +1,6 @@
 import { by, crc32, hx, reader } from '../core/bytes';
 import type { T } from '../core/i18n';
+import { size } from '../core/model';
 import type { Builder } from '../core/model';
 
 /** Blocks and index entries mapped one by one; the rest of each region is one field. */
@@ -39,6 +40,7 @@ export function tsm(b: Uint8Array, B: Builder) {
   const { t } = B;
   const r = reader(b, false);
   const n = b.length;
+  tour(b, B);
 
   B.group(t('Header', 'Başlık'));
   B.add(0, 4, 'sig', t('Magic', 'Sihirli sayı'), '0x16D116D1', t('Every TSM file starts with these 4 bytes.', 'Her TSM dosyası bu 4 byte ile başlar.'));
@@ -172,4 +174,165 @@ function section(b: Uint8Array, B: Builder, a: number, z: number, time: boolean,
   }
   if (p < z)
     B.add(p, z - p, 'dat', time ? t('Encoded timestamps', 'Kodlanmış zaman damgaları') : t('Encoded values', 'Kodlanmış değerler'), by(z - p), t(`${name}-encoded data, shown without decoding.`, `${name} ile kodlanmış veri, çözülmeden gösterilir.`));
+}
+
+/** A key as the tour quotes it: a long one is cut, the field keeps it whole. */
+const clip = (s: string) => (s.length > 60 ? s.slice(0, 60) + '…' : s);
+
+/** Keys walked one by one and blocks followed one by one in the read-order tour. */
+const TOUR_KEYS = 6;
+const TOUR_BLOCKS = 4;
+
+/** The read-order tour, as tsm1’s reader works: header, footer, the index key by key, then each entry to its block. */
+function tour(b: Uint8Array, B: Builder) {
+  const { t } = B;
+  const r = reader(b, false);
+  const n = b.length;
+  if (n < HDR + FOOTER) return B.step(0, n, t(
+    `The file is only ${size(t, n)} long: a TSM file needs the 5-byte header and the 8-byte footer, so there is no index to read.`,
+    `Dosya yalnızca ${size(t, n)} uzunluğunda: bir TSM dosyası 5 byte’lık başlığı ve 8 byte’lık alt bilgiyi gerektirir, bu yüzden okunacak dizin yok.`,
+  ));
+  const magic = r.u32(0) === 0x16d116d1;
+  B.step(0, HDR, t(
+    `Check the header: the magic is ${magic ? '16 D1 16 D1, as required' : `${hx(r.u32(0))}, not 0x16D116D1`}, and the version byte is ${b[4]}${b[4] === 1 ? ', the only version defined' : ', but 1 is the only version defined'}.`,
+    `Başlığı denetle: sihirli sayı ${magic ? 'gerektiği gibi 16 D1 16 D1' : `${hx(r.u32(0))}, 0x16D116D1 değil`}, sürüm byte’ı ${b[4]}${b[4] === 1 ? '; tanımlı tek sürüm budur' : ', ama tanımlı tek sürüm 1'}.`,
+  ));
+  const end = n - FOOTER;
+  const io = r.big(end);
+  if (io < HDR || io > end) return B.step(end, FOOTER, t(
+    `Read the last 8 bytes, the index offset: ${hx(io)}. It does not fall between the header and the footer at ${hx(end)}, so there is no index to read and the blocks cannot be found.`,
+    `Son 8 byte’ı, dizin ofsetini oku: ${hx(io)}. Bu değer başlık ile ${hx(end)} konumundaki alt bilgi arasına düşmüyor; okunacak dizin yok, bloklar bulunamaz.`,
+  ));
+  const idx = Number(io);
+  B.step(end, FOOTER, t(
+    `Jump to the end first: the last 8 bytes give the index offset, ${hx(idx)}. The index runs from there to the footer at ${hx(end)}, ${size(t, end - idx)}.` + (idx === end ? ' It is empty: the file holds no keys.' : ''),
+    `Önce sona atla: son 8 byte dizin ofsetini verir, ${hx(idx)}. Dizin oradan ${hx(end)} konumundaki alt bilgiye dek uzanır, ${size(t, end - idx)}.` + (idx === end ? ' Dizin boş: dosyada hiç anahtar yok.' : ''),
+  ));
+
+  // The index walk: per key a length, the key, the type, a count, then 28-byte entries.
+  const follow: { key: string; k: number; e: number; ty: number }[] = [];
+  let more = false;
+  let p = idx;
+  for (let i = 0; p < end; i++) {
+    if (i === TOUR_KEYS) {
+      B.step(p, end - p, t(
+        `The rest of the index, ${size(t, end - p)} up to the footer, is walked the same way, key by key.`,
+        `Dizinin geri kalanı, alt bilgiye dek ${size(t, end - p)}, aynı biçimde anahtar anahtar okunur.`,
+      ));
+      more = true;
+      break;
+    }
+    const kl = p + 2 <= end ? r.u16(p) : 0;
+    if (p + 5 + kl > end) {
+      B.step(p, end - p, p + 2 > end
+        ? t(`Only ${size(t, end - p)} of the index are left before the footer, too few for a key length: the index is cut short.`, `Alt bilgiden önce dizinden yalnızca ${size(t, end - p)} kaldı, bir anahtar uzunluğuna yetmez: dizin kesik.`)
+        : t(`Key ${i + 1} says its key is ${size(t, kl)} long, but with its type and entry count it would run past the footer at ${hx(end)}: the index is cut short.`, `${i + 1}. anahtar uzunluğunun ${size(t, kl)} olduğunu söylüyor, ama türü ve girdi sayısıyla birlikte ${hx(end)} konumundaki alt bilgiyi aşar: dizin kesik.`));
+      break;
+    }
+    const key = clip(r.utf(p + 2, kl));
+    const ty = b[p + 2 + kl]!;
+    const cnt = r.u16(p + 3 + kl);
+    B.step(p, 5 + kl, t(
+      `${i ? 'Read' : 'Walk the index from its start: read'} key ${i + 1} at ${hx(p)}. Its length says ${size(t, kl)}, the key is “${key}”, then come block type ${ty} (${typeName(t, ty)}) and an entry count of ${cnt}.`,
+      `${i ? '' : 'Dizinin başından başla: '}${hx(p)} konumundaki ${i + 1}. anahtarı oku. Uzunluğu ${size(t, kl)}, anahtar “${key}”; ardından blok türü ${ty} (${typeName(t, ty)}) ve girdi sayısı ${cnt} gelir.`,
+    ));
+    p += 5 + kl;
+    if (!cnt) continue;
+    const fit = Math.min(cnt, Math.floor((end - p) / ENTRY));
+    if (!fit) {
+      B.step(p, end - p, t(
+        `${cnt === 1 ? 'Its one entry needs' : `Its ${cnt} entries need`} ${size(t, cnt * ENTRY)}, but only ${size(t, end - p)} are left before the footer: not one whole entry, so no block can be found.`,
+        `${cnt === 1 ? 'Tek girdisi' : `${cnt} girdisi`} ${size(t, cnt * ENTRY)} ister, ama alt bilgiden önce yalnızca ${size(t, end - p)} kaldı: tek bir tam girdi bile yok, blok bulunamaz.`,
+      ));
+      break;
+    }
+    const last = p + (fit - 1) * ENTRY;
+    const [mn, mx] = [when(BigInt.asIntN(64, r.big(p))), when(BigInt.asIntN(64, r.big(last + 8)))];
+    B.step(p, fit * ENTRY, t(
+      `Read ${fit === cnt ? (cnt === 1 ? 'its one entry, 28 bytes' : `its ${cnt} entries, 28 bytes each`) : `only ${fit} of its ${cnt} entries, 28 bytes each, all that fit before the footer`}: min time, max time, block offset, block size. ${fit === 1 ? `Its min time, ${mn}, and max time, ${mx},` : `The first min time, ${mn}, and the last max time, ${mx},`} give the key’s time span.`,
+      `${fit === cnt ? (cnt === 1 ? 'Tek girdisini oku, 28 byte' : `${cnt} girdisini oku, her biri 28 byte`) : `${cnt} girdisinden yalnızca alt bilgiden önce sığan ${fit} tanesini oku, her biri 28 byte`}: en erken zaman, en geç zaman, blok ofseti, blok boyutu. ${fit === 1 ? 'En erken' : 'İlk en erken'} zaman (${mn}) ile ${fit === 1 ? 'en geç' : 'son en geç'} zaman (${mx}) anahtarın zaman aralığını verir.`,
+    ));
+    for (let k = 0; k < fit; k++) {
+      if (follow.length < TOUR_BLOCKS) follow.push({ key, k: k + 1, e: p + k * ENTRY, ty });
+      else more = true;
+    }
+    p += fit * ENTRY;
+    if (fit < cnt) break;
+  }
+
+  for (const { key, k, e, ty } of follow) {
+    const off = r.big(e + 16);
+    const sz = r.u32(e + 24);
+    // a block holds at least its CRC and its type byte
+    if (off < HDR || sz < 5 || off + BigInt(sz) > io) {
+      B.step(e + 16, 12, t(
+        `Entry ${k} of “${key}” puts its block at ${hx(off)}, ${size(t, sz)}, which does not fit between the header and the index at ${hx(idx)}: there is no block to read.`,
+        `“${key}” anahtarının ${k}. girdisi bloğunu ${hx(off)} konumuna, ${size(t, sz)} olarak koyuyor; bu, başlık ile ${hx(idx)} konumundaki dizin arasına sığmıyor: okunacak blok yok.`,
+      ));
+      continue;
+    }
+    const o = Number(off);
+    const z = o + sz;
+    const c = r.u32(o);
+    const ok = crc32(b, o + 4, z) === c;
+    B.step(o, 4, t(
+      `Follow entry ${k} of “${key}” to its block at ${hx(o)}, ${size(t, sz)}. The block starts with its CRC-32, ${hx(c)}, over the ${size(t, sz - 4)} after it, ${hx(o + 4)} to ${hx(z)}; recomputed here it ${ok ? 'matches' : 'does NOT match'}.`,
+      `“${key}” anahtarının ${k}. girdisini izleyerek ${hx(o)} konumundaki bloğuna git, ${size(t, sz)}. Blok, ardındaki ${size(t, sz - 4)} (${hx(o + 4)} ile ${hx(z)} arası) üzerinden hesaplanan CRC-32 ile başlar: ${hx(c)}; burada yeniden hesaplanan değer ${ok ? 'uyuşuyor' : 'UYUŞMUYOR'}.`,
+    ));
+    const bt = b[o + 4]!;
+    const same = bt === ty ? t(', as the index says', ', dizinin dediği gibi') : t(`, but the index says ${ty}`, `, ama dizin ${ty} diyor`);
+    const [tl, ln] = uvarint(b, o + 5, z);
+    if (!ln) {
+      B.step(o + 4, z - o - 4, t(
+        `Block type ${bt} (${typeName(t, bt)})${same}. The varint for the timestamps length does not end inside the block, so its two sections cannot be told apart.`,
+        `Blok türü ${bt} (${typeName(t, bt)})${same}. Zaman damgaları uzunluğunun varint’i blok içinde bitmiyor; iki bölüm birbirinden ayrılamaz.`,
+      ));
+      continue;
+    }
+    const s = o + 5 + ln;
+    const m = s + tl;
+    if (m > z) {
+      B.step(o + 4, 1 + ln, t(
+        `Block type ${bt} (${typeName(t, bt)})${same}. The varint says the timestamps take ${size(t, tl)}, but only ${size(t, z - s)} are left in the block.`,
+        `Blok türü ${bt} (${typeName(t, bt)})${same}. Varint, zaman damgalarının ${size(t, tl)} tuttuğunu söylüyor, ama blokta yalnızca ${size(t, z - s)} kaldı.`,
+      ));
+      continue;
+    }
+    B.step(o + 4, 1 + ln, t(
+      `Block type ${bt} (${typeName(t, bt)})${same}. The varint says the timestamps take ${size(t, tl)}, ${hx(s)} to ${hx(m)}; the values fill the rest of the block, ${size(t, z - m)}.`,
+      `Blok türü ${bt} (${typeName(t, bt)})${same}. Varint, zaman damgalarının ${size(t, tl)} tuttuğunu söylüyor (${hx(s)} ile ${hx(m)} arası); değerler bloğun geri kalanını doldurur: ${size(t, z - m)}.`,
+    ));
+    if (tl) B.step(s, tl, sect(b, B, s, m, true, bt));
+    if (m < z) B.step(m, z - m, sect(b, B, m, z, false, bt));
+  }
+  if (more && idx > HDR) B.step(HDR, idx - HDR, t(
+    `The remaining entries lead to their blocks the same way; the blocks lie between the header and the index, ${hx(HDR)} to ${hx(idx)}.`,
+    `Kalan girdiler de bloklarına aynı biçimde götürür; bloklar başlık ile dizin arasında, ${hx(HDR)} ile ${hx(idx)} arasındadır.`,
+  ));
+}
+
+/** Tour sentence for one block section [a, z): its encoding byte and what this page reads of it. */
+function sect(b: Uint8Array, B: Builder, a: number, z: number, time: boolean, ty: number) {
+  const { t } = B;
+  const e = b[a]! >> 4;
+  const x = b[a]! & 15;
+  const name = encName(t, time, ty, e);
+  const what = time ? t('Timestamps', 'Zaman damgaları') : t('Values', 'Değerler');
+  let say = t(`${what}: the first byte, ${hx(b[a]!)}, has ${e} in its high 4 bits: ${name}.`, `${what}: ilk byte ${hx(b[a]!)}, üst 4 bitinde ${e} var: ${name}.`);
+  // tsm1 stores even uncompressed sections delta-encoded: timestamps as the first one then deltas, integers as zigzag deltas
+  if (e === 0 && (time || ty === 1 || ty === 4) && (z - a - 1) % 8 === 0)
+    return say + t(
+      ` The other ${size(t, z - a - 1)} are (${z - a} − 1) / 8 = ${(z - a - 1) / 8} words of 8 bytes, ${time ? 'the first timestamp, then each the difference from the one before' : 'each value’s difference from the one before, zigzag-encoded'}.`,
+      ` Kalan ${size(t, z - a - 1)}, (${z - a} − 1) / 8 = ${(z - a - 1) / 8} adet 8 byte’lık sözcüktür: ${time ? 'ilk zaman damgası, ardından her biri bir öncekinden farkı' : 'her değerin bir öncekinden farkı, zigzag ile kodlanmış'}.`,
+    );
+  if (time && (e === 1 || e === 2)) say += t(` The low 4 bits, ${x}, say the deltas are stored divided by 10^${x}.`, ` Alt 4 bit (${x}), farkların 10^${x} ile bölünerek saklandığını söyler.`);
+  if (time && e === 2 && a + 9 < z) {
+    const [d, dl] = uvarint(b, a + 9, z);
+    const [k, kl] = dl ? uvarint(b, a + 9 + dl, z) : [0, 0];
+    if (kl) return say + t(
+      ` Run-length: the first timestamp ${when(BigInt.asIntN(64, reader(b, false).big(a + 1)))}, then every ${(d * 10 ** x) / 1e9} s (${d} × 10^${x} ns), ${k} timestamps in all.`,
+      ` Tekrar uzunluğu: ilk zaman damgası ${when(BigInt.asIntN(64, reader(b, false).big(a + 1)))}, ardından ${(d * 10 ** x) / 1e9} saniyede bir (${d} × 10^${x} ns), toplam ${k} zaman damgası.`,
+    );
+  }
+  return say + t(` The other ${size(t, z - a - 1)} are not decoded on this page.`, ` Kalan ${size(t, z - a - 1)} bu sayfada çözülmez.`);
 }
