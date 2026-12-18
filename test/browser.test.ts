@@ -1,6 +1,6 @@
-// The built pages in a real browser: what a reader's first click or key does while the page's sample is still loading.
+// The built pages in a real browser: what a reader's first click or key does while the page's sample is still loading, and that every read-order step selects the bytes it names.
 import { afterAll, expect, test } from 'bun:test';
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { loadSite, serve } from '../src/server/static';
 
 const DIST = 'dist/index.html';
@@ -135,3 +135,40 @@ browser('the Pixels tab draws the image without anything else being touched', as
   await v.scrollTo('#pxb');
   await until(v, `(() => { const c = document.querySelector('#pxb canvas'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(Boolean); })()`);
 });
+
+/** Every format page that ships a read-order tour, with its steps' [o, n] and the sample it opens with, read from the built HTML. */
+const tours = stale
+  ? []
+  : [...new Bun.Glob('dist/*/index.html').scanSync()].flatMap((f) => {
+      const html = readFileSync(f, 'utf8');
+      const steps = [...html.matchAll(/data-si=(\d+) data-to=(\d+) data-tn=(\d+)/g)].map((x) => ({ i: x[1]!, o: +x[2]!, n: +x[3]! }));
+      const src = html.match(/data-id="sample" data-src="\.\.\/([^"]+)"/)?.[1];
+      return steps.length && src ? [{ path: '/' + f.split('/')[1] + '/', src, steps }] : [];
+    });
+const H = (v: number) => v.toString(16).toUpperCase().padStart(2, '0');
+const hx = (v: number) => '0x' + v.toString(16).toUpperCase();
+
+for (const e in ENGINES)
+  test.skipIf(!!why[e] || !tours.length)(`${e}: the first and last read-order step of every tour select the bytes they name`, async () => {
+    expect(tours.length).toBeGreaterThan(40);
+    const bad: string[] = [];
+    for (const { path, src, steps } of tours) {
+      const b = new Uint8Array(await Bun.file(src).arrayBuffer());
+      await using v = await visit(e, path);
+      release();
+      await tab(v, 'tour');
+      for (const s of [steps[0]!, steps.at(-1)!]) {
+        await click(v, `#tour [data-si="${s.i}"]`);
+        await until(v, `document.querySelector('#tour [aria-current]')?.dataset.si === '${s.i}' && document.querySelector('#tour .tsx')`);
+        const last = Math.min(b.length - 1, s.o + Math.max(1, s.n) - 1);
+        const want = [...b.subarray(s.o, s.o + Math.min(s.n, 24))].map(H).join(' ') + (s.n > 24 ? ' …' : '');
+        const [shown, det, cell] = await v.evaluate<[string, string, string]>(
+          `[document.querySelector('#tour .tsx').textContent, ${DETAILS}, document.querySelector('#hex i.rng')?.textContent ?? '']`,
+        );
+        if (shown !== want) bad.push(`${path} step ${s.i}: shows ${shown.slice(0, 40)}, file has ${want.slice(0, 40)}`);
+        if (!det.includes(`${hx(s.o)} – ${hx(last)}`)) bad.push(`${path} step ${s.i}: details miss ${hx(s.o)} – ${hx(last)}`);
+        if (cell !== H(b[s.o]!)) bad.push(`${path} step ${s.i}: first marked hex cell ${cell}, byte is ${H(b[s.o]!)}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  }, 600_000);
