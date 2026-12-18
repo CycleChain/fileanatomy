@@ -1,7 +1,8 @@
-import { by, hx, reader } from '../core/bytes';
+import { H2, by, hx, reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import type { Builder } from '../core/model';
-import { seq } from '../core/model';
+import { seq, size } from '../core/model';
+import { nums } from './bmp';
 
 const ID = 0x10;
 const BLOCK = 12;
@@ -33,6 +34,7 @@ export function timMatch(b: Uint8Array) {
 export function tim(b: Uint8Array, B: Builder) {
   const { t } = B;
   const r = reader(b, true);
+  tour(b, B);
 
   B.group(t('Header', 'Başlık'));
   const h = seq(r, B, 0, [
@@ -89,4 +91,126 @@ export function tim(b: Uint8Array, B: Builder) {
     B.add(p, b.length - p, 'dat', t('Trailing data', 'Sondaki veri'), by(b.length - p), t('Bytes after the image block; a TIM ends there.', 'Görüntü bloğundan sonraki byte’lar; bir TIM orada biter.'));
     B.trailing();
   }
+}
+
+/** The read-order tour: the ID and flags, the CLUT block when bit 3 asks for one, then the image block to its first pixel and last row. */
+function tour(b: Uint8Array, B: Builder) {
+  const { t } = B;
+  const r = reader(b, true);
+  const len = b.length;
+  const num = nums(t);
+  const hex = (o: number, n: number) => Array.from(b.subarray(o, o + n), (x) => H2[x]).join(' ');
+  /** A 16-bit PlayStation colour: red, green and blue of 0-31 and the STP bit. */
+  const colour = (v: number) => (v
+    ? t(`${hx(v)}: red ${v & 31}, green ${(v >> 5) & 31}, blue ${(v >> 10) & 31} of 31, STP bit ${v >> 15}`, `${hx(v)}: 31 üzerinden kırmızı ${v & 31}, yeşil ${(v >> 5) & 31}, mavi ${(v >> 10) & 31}; STP biti ${v >> 15}`)
+    : t('0x0: black with the STP bit clear, which the GPU draws as transparent', '0x0: STP biti kapalı siyah; GPU bunu saydam çizer'));
+  /** No block header at `p`: the file ends at or before it. */
+  const end = (p: number, img: boolean) => B.step(len - 1, 1, p === len
+    ? t(`The file ends after this byte, at ${hx(len)}, where the ${img ? 'image' : 'CLUT'} block should start: there is nothing more to read.`, `Dosya bu byte’tan sonra, ${img ? 'görüntü' : 'CLUT'} bloğunun başlaması gereken ${hx(len)} konumunda bitiyor: okunacak başka bir şey yok.`)
+    : t(`The image block should start at ${hx(p)}, but the file ends after this byte, at ${hx(len)}: there is nothing more to read.`, `Görüntü bloğu ${hx(p)} konumunda başlamalı, ama dosya bu byte’tan sonra, ${hx(len)} konumunda bitiyor: okunacak başka bir şey yok.`));
+
+  if (len < 8) return B.step(0, len, t(`The file is only ${size(t, len)} long; the TIM header needs 8, the ID and the flags, so there is nothing to read.`, `Dosya yalnızca ${size(t, len)}; TIM başlığı kimlik ve bayraklar için 8 byte ister, okunacak bir şey yok.`));
+  const id = r.u32(0);
+  if (id !== ID) return B.step(0, 4, t(`Read the first 4 bytes, ${hex(0, 4)}, as a little-endian 32-bit value: ${hx(id)}, not 0x10, the ID of a plain TIM, so the walk stops here.`, `İlk 4 byte’ı (${hex(0, 4)}) little-endian 32 bitlik bir değer olarak oku: ${hx(id)}; düz bir TIM’in kimliği olan 0x10 değil, okuma burada durur.`));
+  B.step(0, 4, t(`Read the first 4 bytes, ${hex(0, 4)}, as a little-endian 32-bit value: 0x10, the TIM ID, with version 0 and two reserved zero bytes.`, `İlk 4 byte’ı (${hex(0, 4)}) little-endian 32 bitlik bir değer olarak oku: 0x10, yani TIM kimliği; sürüm 0 ve iki ayrılmış sıfır byte ile.`));
+
+  const f = r.u32(4);
+  const mode = f & 7;
+  const clut = (f & 8) !== 0;
+  const name = modes(t)[mode];
+  const rest = f & ~0xf;
+  B.step(4, 4, t(`Flags ${hx(f)}: bits 0-2 give pixel mode ${mode}`, `Bayraklar ${hx(f)}: bit 0-2’deki piksel modu ${mode}`) + (name
+    ? t(`, ${name}. `, `, yani ${name}. `)
+    : t(', which the format does not define (0-4). ', '; biçim bu modu tanımlamaz (0-4). '))
+    + (clut ? t('Bit 3 is set, so a CLUT block comes first at 0x8.', 'Bit 3 açık; önce 0x8 konumunda bir CLUT bloğu gelir.') : t('Bit 3 is clear, so the image block starts at 0x8.', 'Bit 3 kapalı; görüntü bloğu 0x8 konumunda başlar.'))
+    + (rest ? t(` The bits above bit 3, ${hx(rest)}, are reserved and should be 0.`, ` Bit 3’ün üstündeki bitler (${hx(rest)}) ayrılmıştır ve 0 olmalıdır.`) : ''));
+
+  /** One block's header steps; returns its data start, data size (as the field map takes it), width and height, or null when the header is cut. */
+  const head = (p: number, isClut: boolean) => {
+    if (p >= len) return end(p, !isClut), null;
+    const what = isClut ? t('CLUT', 'CLUT') : t('image', 'görüntü');
+    if (p + BLOCK > len) return B.step(p, len - p, t(`The ${what} block header at ${hx(p)} needs 12 bytes, but only ${size(t, len - p)} are left: the file is cut inside it.`, `${hx(p)} konumundaki ${what} blok başlığı 12 byte ister, ama yalnızca ${size(t, len - p)} kaldı: dosya başlığın içinde kesilmiş.`)), null;
+    const L = r.u32(p);
+    B.step(p, 4, t(`The ${what} block starts at ${hx(p)} with its length: ${num(L)} bytes, counting its own 12-byte header.`, `${what[0]!.toUpperCase() + what.slice(1)} bloğu ${hx(p)} konumunda uzunluğuyla başlar: 12 byte’lık kendi başlığı dahil ${num(L)} byte.`)
+      + (L < BLOCK ? t(' That is shorter than the header itself, so the length is wrong.', ' Bu başlığın kendisinden kısa; uzunluk yanlış.') : ''));
+    const [x, y] = [r.u16(p + 4), r.u16(p + 6)];
+    B.step(p + 4, 4, t(`Load it into VRAM at x ${num(x)}, y ${num(y)}: x counts 16-bit units across the 1024 × 512 frame buffer, y counts lines.`, `Bunu VRAM’de x ${num(x)}, y ${num(y)} konumuna yükle: x 1024 × 512 kare arabelleğinde 16 bitlik birim, y satır sayar.`)
+      + (x >= 1024 || y >= 512 ? t(' That point is outside the frame buffer.', ' Bu nokta kare arabelleğinin dışında.') : ''));
+    const [w, h] = [r.u16(p + 8), r.u16(p + 10)];
+    const need = w * h * 2;
+    const n = L >= BLOCK ? L - BLOCK : need;
+    const sum = isClut
+      ? t(`${num(w)} colours per CLUT × ${num(h)} CLUT${h === 1 ? '' : 's'} = ${num(w * h)} entries of 2 bytes, ${num(need)} bytes.`, `CLUT başına ${num(w)} renk × ${num(h)} CLUT = 2 byte’lık ${num(w * h)} girdi, ${num(need)} byte.`)
+      : pixels3(w, mode) + t(` There are ${num(h)} rows of ${num(w)} × 2 = ${num(w * 2)} bytes, ${num(need)} bytes in all.`, ` ${num(w * 2)} byte’lık (${num(w)} × 2) ${num(h)} satır var, toplam ${num(need)} byte.`);
+    const fit = L < BLOCK
+      ? t(' Take the data size from these instead.', ' Veri boyutunu bunun yerine bunlardan al.')
+      : n === need ? t(` That matches the block length: ${num(L)} − 12 = ${num(n)}.`, ` Bu blok uzunluğuyla uyuşuyor: ${num(L)} − 12 = ${num(n)}.`)
+      : t(` The block length leaves ${num(L)} − 12 = ${num(n)} instead; the block still ends where its length says.`, ` Blok uzunluğu ise ${num(L)} − 12 = ${num(n)} bırakıyor; blok yine uzunluğunun dediği yerde biter.`);
+    const d = p + BLOCK;
+    const cut = d + n > len ? t(` The data would end at ${hx(d + n)}, but the file ends at ${hx(len)}: it is ${size(t, d + n - len)} short.`, ` Veri ${hx(d + n)} konumunda bitmeli, ama dosya ${hx(len)} konumunda bitiyor: ${size(t, d + n - len)} eksik.`) : '';
+    B.step(p + 8, 4, sum + fit + cut);
+    return { d, n, w, h };
+  };
+  /** The width arithmetic for one image row in pixel mode `m`. */
+  const pixels3 = (w: number, m: number) => {
+    const u = t(`Width ${num(w)} units of 16 bits`, `Genişlik 16 bitlik ${num(w)} birim`);
+    if (m === 0) return u + t(`, 4 pixels each at 4 bits: ${num(w)} × 4 = ${num(w * 4)} pixels per row.`, `; 4 bitte her biri 4 piksel: satır başına ${num(w)} × 4 = ${num(w * 4)} piksel.`);
+    if (m === 1) return u + t(`, 2 pixels each at 8 bits: ${num(w)} × 2 = ${num(w * 2)} pixels per row.`, `; 8 bitte her biri 2 piksel: satır başına ${num(w)} × 2 = ${num(w * 2)} piksel.`);
+    if (m === 2) return u + t(`, one pixel each at 16 bits: ${num(w)} pixels per row.`, `; 16 bitte her biri bir piksel: satır başına ${num(w)} piksel.`);
+    if (m === 3) {
+      const k = (w * 2) % 3;
+      return u + t(`, ${num(w * 2)} bytes; at 3 bytes a pixel that is ${num(w * 2)} / 3 = ${num(Math.floor((w * 2) / 3))} pixels per row`, `, ${num(w * 2)} byte; piksel başına 3 byte ile satır başına ${num(w * 2)} / 3 = ${num(Math.floor((w * 2) / 3))} piksel`)
+        + (k ? t(`, with ${size(t, k)} left over.`, `; ${size(t, k)} artar.`) : '.');
+    }
+    return u + t('; this pixel mode has no fixed number of pixels per unit.', '; bu piksel modunda birim başına sabit piksel sayısı yok.');
+  };
+
+  let p = 8;
+  let pal: { d: number; n: number; w: number; h: number } | null = null;
+  /** Entry `i` of the first CLUT is in the CLUT data that is there: inside the block's length and the file. */
+  const entry = (i: number) => !!pal && pal.h > 0 && i < pal.w && pal.d + i * 2 + 2 <= Math.min(len, pal.d + pal.n);
+  if (clut) {
+    pal = head(p, true);
+    if (!pal) return;
+    if (entry(0)) B.step(pal.d, 2, t(`The first colour, entry 0 at ${hx(pal.d)}, is ${colour(r.u16(pal.d))}.`, `İlk renk, ${hx(pal.d)} konumundaki 0. girdi; değeri ${colour(r.u16(pal.d))}.`));
+    p = pal.d + pal.n;
+  }
+  const img = head(p, false);
+  if (!img) return;
+  const { d, n, w, h } = img;
+  const row = w * 2;
+  if (!row || !h) return B.step(p + 8, 4, t('The image has no pixels, so there is nothing more to read.', 'Görüntüde piksel yok; okunacak başka bir şey yok.'));
+  // the size step already said the pixels are missing
+  if (d >= len) return;
+
+  const lookup = (i: number) => {
+    if (mode > 1) return '';
+    if (pal && !i && entry(0)) return t(` In the first CLUT, index 0 is the colour read at ${hx(pal.d)}; the image does not say which CLUT the draw command uses.`, ` İlk CLUT’ta 0 dizini ${hx(pal.d)} konumunda okunan renktir; görüntü, çizim komutunun hangi CLUT’u kullandığını söylemez.`);
+    if (!pal) return t(' The flags name no CLUT block, so this file gives the index no colour.', ' Bayraklar CLUT bloğu belirtmiyor; bu dosya dizine bir renk vermiyor.');
+    if (i >= pal.w) return t(` Index ${i} is past the ${num(pal.w)} colours of a CLUT.`, ` ${i} dizini bir CLUT’taki ${num(pal.w)} rengin dışında.`);
+    if (!entry(i)) return t(` Entry ${i} of the first CLUT is not in this file’s CLUT data.`, ` İlk CLUT’un ${i}. girdisi bu dosyadaki CLUT verisinde yok.`);
+    return '';
+  };
+  const v = b[d]!;
+  if (mode === 0) B.step(d, 1, t(`The first byte, ${hex(d, 1)}, holds the two leftmost pixels of the top row: the low nibble, ${v & 15}, is the first pixel’s index, the high nibble, ${v >> 4}, the second’s.`, `İlk byte (${hex(d, 1)}) üst satırın en soldaki iki pikselini taşır: alt yarım byte (${v & 15}) ilk pikselin dizini, üst yarım byte (${v >> 4}) ikincinin.`) + lookup(v & 15));
+  else if (mode === 1) B.step(d, 1, t(`The first byte, ${hex(d, 1)}, is the top-left pixel’s index, ${v}.`, `İlk byte (${hex(d, 1)}) sol üst pikselin dizini: ${v}.`) + lookup(v));
+  else if (mode === 2 && d + 2 <= len) B.step(d, 2, t(`The top-left pixel is one 16-bit colour, ${colour(r.u16(d))}.`, `Sol üst piksel 16 bitlik tek bir renk: ${colour(r.u16(d))}.`));
+  else if (mode === 3 && d + 3 <= len) B.step(d, 3, t(`The top-left pixel is the bytes ${hex(d, 3)}: red, green, blue, so #${hex(d, 3).replace(/ /g, '')}.`, `Sol üst piksel ${hex(d, 3)} byte’ları: kırmızı, yeşil, mavi; yani #${hex(d, 3).replace(/ /g, '')}.`));
+  else if (mode > 3) B.step(d, Math.min(2, len - d), t('This walk does not decode pixels in this mode.', 'Bu okuma bu moddaki pikselleri çözmez.'));
+  // the CLUT colour of the first index; the image does not say which CLUT it uses
+  const i = mode === 0 ? v & 15 : v;
+  if (pal && mode <= 1 && i && entry(i)) B.step(pal.d + i * 2, 2, t(`The image does not say which CLUT it uses; the draw command picks one. In the first CLUT, index ${i} is at ${hx(pal.d)} + ${i} × 2 = ${hx(pal.d + i * 2)}: ${colour(r.u16(pal.d + i * 2))}.`, `Görüntü hangi CLUT’u kullandığını söylemez; onu çizim komutu seçer. İlk CLUT’ta ${i} dizini ${hx(pal.d)} + ${i} × 2 = ${hx(pal.d + i * 2)} konumunda: ${colour(r.u16(pal.d + i * 2))}.`));
+
+  const last = d + (h - 1) * row;
+  const q = d + n;
+  if (last + row > len) {
+    const k = Math.floor((len - d) / row);
+    B.step(d, len - d, t(`The file ends at ${hx(len)}, ${size(t, len - d)} into the pixels: ${num(k)} of the ${num(h)} rows are whole, the rest are missing.`, `Dosya ${hx(len)} konumunda, pikseller başladıktan ${size(t, len - d)} sonra bitiyor: ${num(h)} satırın ${num(k)} tanesi tam, gerisi eksik.`));
+  } else if (h > 1) {
+    B.step(last, row, t(`The last row, row ${num(h - 1)}, starts at ${hx(d)} + ${num(h - 1)} × ${num(row)} = ${hx(last)} and ends at ${hx(last + row)}`, `Son satır (${num(h - 1)}. satır) ${hx(d)} + ${num(h - 1)} × ${num(row)} = ${hx(last)} konumunda başlar ve ${hx(last + row)} konumunda biter`)
+      + (last + row === len ? t(', the end of the file.', '; dosyanın sonu da orası.') : '.'));
+  }
+  if (q < len) B.step(q, len - q, q < d + h * row
+    ? t(`By its length the image block ends at ${hx(q)}, before its rows end at ${hx(d + h * row)}; the ${size(t, len - q)} after ${hx(q)} lie outside the block.`, `Uzunluğuna göre görüntü bloğu, satırları ${hx(d + h * row)} konumunda bitmeden önce, ${hx(q)} konumunda biter; ${hx(q)} sonrasındaki ${size(t, len - q)} bloğun dışında kalır.`)
+    : t(`The image block ends at ${hx(q)}; a TIM ends there, so the ${size(t, len - q)} after it lie outside the block.`, `Görüntü bloğu ${hx(q)} konumunda biter; bir TIM orada sona erer, ardındaki ${size(t, len - q)} bloğun dışında kalır.`));
 }

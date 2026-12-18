@@ -1,4 +1,5 @@
-import { by } from '../core/bytes';
+import { by, hx } from '../core/bytes';
+import { size } from '../core/model';
 import type { Builder, Kind } from '../core/model';
 
 const TYPES = ['TAG_End', 'TAG_Byte', 'TAG_Short', 'TAG_Int', 'TAG_Long', 'TAG_Float', 'TAG_Double', 'TAG_Byte_Array', 'TAG_String', 'TAG_List', 'TAG_Compound', 'TAG_Int_Array', 'TAG_Long_Array'];
@@ -11,6 +12,8 @@ const MAX_DEPTH = 512;
 /** Values shown inline for an array; scalar list elements mapped one by one. */
 const SHOW = 16;
 const ROWS = 256;
+/** Tour steps spent on single tags; the rest of the 40 go to the skip summary, the root’s TAG_End and trailing data. */
+const DETAIL = 36;
 
 /** A root TAG_Compound: type 10, a big-endian name length whose printable name fits, then a valid first child type; an empty root must end the file. */
 export function nbtMatch(b: Uint8Array) {
@@ -33,6 +36,43 @@ export function nbt(b: Uint8Array, B: Builder) {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const dec = new TextDecoder();
   let p = 0;
+  const len = b.length;
+  // tour state: steps shown, list elements past [0] muted, where the budget ran out, the innermost part being read, compounds open, totals, lists explained
+  let shown = 0;
+  let mute = 0;
+  let quiet = -1;
+  let cur = 0;
+  let curEl = '';
+  let open = 0;
+  let tags = 0;
+  let elems = 0;
+  let told = 0;
+  const pl = (x: number, w: string) => `${x} ${w}${x === 1 ? '' : 's'}`;
+  const clip = (x: string) => (x.length > 40 ? x.slice(0, 40) + '…' : x);
+  /** A detail step, unless muted or over budget; `say` is only built when the step is kept. */
+  const say = (o: number, n: number, s: () => string) => {
+    if (mute) return;
+    if (shown >= DETAIL) {
+      if (quiet < 0) quiet = o;
+      return;
+    }
+    shown++;
+    B.step(o, n, s());
+  };
+  /** A step that is always kept, after a summary of what the budget skipped before it. */
+  const last = (o: number, n: number, s: string) => {
+    if (quiet >= 0 && quiet < o) B.step(quiet, o - quiet, t(`From ${hx(quiet)} to ${hx(o)} the walk reads the remaining tags the same way; the tour does not stop on each.`, `${hx(quiet)} ile ${hx(o)} arasındaki etiketler de aynı şekilde okunur; tur her birinde durmaz.`));
+    quiet = -1;
+    B.step(o, n, s);
+  };
+  /** The last step of a cut file: where it ends and which compounds lose their TAG_End. */
+  const cut = () => {
+    const miss = open ? t(` ${open === 1 ? '1 TAG_End byte is missing for the compound still open' : `${open} TAG_End bytes are missing for the compounds still open`}.`, ` Açık kalan ${open === 1 ? 'compound' : 'compound’lar'} için ${open} TAG_End byte’ı eksik.`) : '';
+    if (cur < len) last(cur, len - cur, t(`The file ends at ${hx(len)}, inside ${curEl ? `element ${curEl}` : 'the tag'} that starts at ${hx(cur)}: it is cut short.`, `Dosya ${hx(len)} konumunda, ${hx(cur)} konumunda başlayan ${curEl ? `${curEl} öğesinin` : 'etiketin'} içinde bitiyor: kesik kalmış.`) + miss);
+    else if (curEl) last(len - 1, 1, t(`The file ends at ${hx(len)}, where element ${curEl} should start.`, `Dosya, ${curEl} öğesinin başlaması gereken ${hx(len)} konumunda bitiyor.`) + miss);
+    else last(len - 1, 1, t(`The file ends at ${hx(len)}, where the next tag or a TAG_End should start.`, `Dosya, sıradaki etiketin ya da bir TAG_End’in başlaması gereken ${hx(len)} konumunda bitiyor.`) + miss);
+  };
+  const text = (q: number, n: number) => (n ? t(`length ${n}, then the text: “${clip(dec.decode(b.subarray(q, q + n)))}”`, `uzunluk ${n}, ardından metin: “${clip(dec.decode(b.subarray(q, q + n)))}”`) : t('length 0, an empty string', 'uzunluk 0, boş dizgi'));
 
   if (b.length >= 2 && b[0] === 0x1f && b[1] === 0x8b) {
     B.group(t('gzip', 'gzip'));
@@ -45,6 +85,7 @@ export function nbt(b: Uint8Array, B: Builder) {
     if (p + n > b.length) {
       if (p < b.length) B.add(p, n, k, name, t('cut', 'kesik'), desc);
       B.short(b.length);
+      cut();
       throw STOP;
     }
     const o = p;
@@ -82,18 +123,22 @@ export function nbt(b: Uint8Array, B: Builder) {
     const n = p + 2 <= b.length ? v.getUint16(p) : 0;
     take(2, 'len', lenName, () => by(n), t('Byte length of the string that follows, unsigned 16-bit big-endian; the text is modified UTF-8 with no terminator.', 'Ardından gelen dizginin byte uzunluğu, işaretsiz 16 bit big-endian; metin sonlandırıcısız değiştirilmiş UTF-8’dir.'));
     if (n) take(n, 'str', name, (q) => JSON.stringify(dec.decode(b.subarray(q, q + n))));
+    return n;
   };
 
   /** The payload of a tag of type x, its fields in the current group; compounds and lists open groups for their children. */
-  const payload = (x: number, path: string, depth: number): void => {
+  const payload = (x: number, path: string, depth: number, s: number, lead: () => string): void => {
     if (depth > MAX_DEPTH) {
+      last(Math.min(p, len - 1), 1, t(`Nesting passes ${MAX_DEPTH} levels at ${hx(p)}, the limit Java’s reader enforces; the walk stops here.`, `İç içe yapı ${hx(p)} konumunda Java okuyucusunun uyguladığı ${MAX_DEPTH} seviye sınırını aşıyor; okuma burada durur.`));
       B.bad();
       rest(t(`Nesting goes deeper than ${MAX_DEPTH} levels, the limit Java’s reader enforces.`, `İç içe yapı Java okuyucusunun uyguladığı ${MAX_DEPTH} seviye sınırını aşıyor.`));
     }
     if (x >= 1 && x <= 6) {
-      take(WIDTH[x]!, 'dat', t('Value', 'Değer'), (o) => scalar(x, o), SCALAR_DESC[x]);
+      const o = take(WIDTH[x]!, 'dat', t('Value', 'Değer'), (o) => scalar(x, o), SCALAR_DESC[x]);
+      say(s, p - s, () => lead() + t(`; value (${size(t, WIDTH[x]!)}): ${scalar(x, o)}.`, `; değer (${size(t, WIDTH[x]!)}): ${scalar(x, o)}.`));
     } else if (x === 8) {
-      str(t('Length', 'Uzunluk'), t('Value', 'Değer'));
+      const n = str(t('Length', 'Uzunluk'), t('Value', 'Değer'));
+      say(s, p - s, () => `${lead()}; ${text(p - n, n)}.`);
     } else if (ARRAY[x]) {
       const w = ARRAY[x]!;
       const n = p + 4 <= b.length ? v.getInt32(p) : 0;
@@ -107,6 +152,15 @@ export function nbt(b: Uint8Array, B: Builder) {
           return s.join(', ') + (n > SHOW ? ', …' : '');
         }, t(`${n} signed ${w * 8}-bit big-endian values (${all} bytes).`, `${n} adet işaretli ${w * 8} bit big-endian değer (${all} byte).`));
       }
+      say(s, p - s, () => {
+        const q = p - n * w;
+        const first = n > 0 ? (w === 1 ? String(v.getInt8(q)) : w === 4 ? String(v.getInt32(q)) : String(v.getBigInt64(q))) : '';
+        return lead() + (n < 0
+          ? t(`; count ${n} is negative, so there are no values to read.`, `; sayı ${n} negatif, bu yüzden okunacak değer yok.`)
+          : n === 0
+            ? t('; count 0, no values.', '; sayı 0, değer yok.')
+            : t(`; count ${n}: ${n} × ${w} = ${n * w} bytes of values, up to ${hx(p)}. The first is ${first}.`, `; sayı ${n}: ${n} × ${w} = ${n * w} byte değer, ${hx(p)} konumuna kadar. İlki ${first}.`));
+      });
     } else if (x === 9) {
       const e = b[p] ?? 0;
       take(1, 'hdr', t('Element type', 'Öğe türü'), () => typeName(e), t('Type of every element; elements carry no type byte or name of their own.', 'Her öğenin türü; öğelerin kendi tür byte’ı ya da adı yoktur.'));
@@ -114,43 +168,87 @@ export function nbt(b: Uint8Array, B: Builder) {
       const n = p + 4 <= b.length ? v.getInt32(p) : 0;
       take(4, 'len', t('Count', 'Sayı'), () => String(n), t('Number of elements, signed 32-bit big-endian; an empty list may say TAG_End as its type.', 'Öğe sayısı, işaretli 32 bit big-endian; boş bir liste türü olarak TAG_End yazabilir.'));
       if (n < 0) B.bad();
-      if (n <= 0) return;
-      if (e > 12) rest(t('Unknown element type; the elements cannot be sized.', 'Bilinmeyen öğe türü; öğelerin boyutu bulunamaz.'));
+      const head = () => lead() + t(`; element type ${e}${TYPES[e] ? `, ${TYPES[e]}` : ''}, and count ${n}`, `; öğe türü ${e}${TYPES[e] ? `, ${TYPES[e]}` : ''}, sayı ${n}`);
+      if (n <= 0) {
+        say(s, p - s, () => head() + (n < 0 ? t('. A negative count names no elements, so the list is read as empty.', '. Negatif sayı hiç öğe belirtmez; liste boş sayılır.') : t(': the list is empty.', ': liste boş.')));
+        return;
+      }
+      if (e > 12) {
+        last(s, p - s, head() + t('. That is not a tag type, so the elements cannot be sized; the walk stops here.', '. Bu bir etiket türü değil; öğelerin boyutu bulunamaz, okuma burada durur.'));
+        rest(t('Unknown element type; the elements cannot be sized.', 'Bilinmeyen öğe türü; öğelerin boyutu bulunamaz.'));
+      }
       if (e === 0) {
+        say(s, p - s, () => head() + t(`. A list of TAG_End can hold no elements, so the walk reads none and goes on at ${hx(p)}.`, `. TAG_End listesi öğe tutamaz; okuma hiç öğe okumadan ${hx(p)} konumundan sürer.`));
         B.bad();
         return;
       }
       if (e <= 6) {
         const w = WIDTH[e]!;
+        say(s, p - s, () => head() + (told++ ? t(`: ${n} × ${w} = ${n * w} bytes of values follow.`, `: ardından ${n} × ${w} = ${n * w} byte değer gelir.`) : t(`. Elements carry no type byte or name: ${n} × ${w} = ${n * w} bytes of bare values follow.`, `. Öğelerin tür byte’ı ya da adı yoktur: ardından ${n} × ${w} = ${n * w} byte yalın değer gelir.`)));
+        const q = p;
         const rows = Math.min(n, ROWS);
         for (let i = 0; i < rows; i++) take(w, 'dat', `[${i}]`, (o) => scalar(e, o), SCALAR_DESC[e]);
         if (n > rows) take((n - rows) * w, 'dat', t('More elements', 'Diğer öğeler'), () => t(`${n - rows} elements`, `${n - rows} öğe`), t(`Only the first ${ROWS} elements are mapped one by one.`, `Yalnızca ilk ${ROWS} öğe tek tek gösterilir.`));
+        elems += n;
+        say(q, w, () => t(`Read element ${path}[0] at ${hx(q)}: ${scalar(e, q)}.`, `${hx(q)} konumundaki ${path}[0] öğesini oku: ${scalar(e, q)}.`));
+        const z = q + (n - 1) * w;
+        if (n > 1) say(z, w, () => t(`The last element, ${path}[${n - 1}], is at ${hx(q)} + ${n - 1} × ${w} = ${hx(z)}: ${scalar(e, z)}.`, `Son öğe ${path}[${n - 1}], ${hx(q)} + ${n - 1} × ${w} = ${hx(z)} konumunda: ${scalar(e, z)}.`));
         return;
       }
+      say(s, p - s, () => head() + (told++ ? '.' : t('. Elements carry no type byte or name.', '. Öğelerin tür byte’ı ya da adı yoktur.')));
+      let first = 0;
       // each element takes at least one byte, so the file end bounds the loop
       for (let i = 0; i < n; i++) {
+        const ep = `${path}[${i}]`;
+        if (i === 1) {
+          mute++;
+          first = p;
+        }
+        cur = p;
+        curEl = ep;
         if (p >= b.length) {
           B.short(b.length);
+          cut();
           throw STOP;
         }
-        const ep = `${path}[${i}]`;
+        elems++;
+        const q = p;
         if (e === 8) {
-          str(`[${i}] ${t('length', 'uzunluğu')}`, `[${i}]`);
+          const k = str(`[${i}] ${t('length', 'uzunluğu')}`, `[${i}]`);
+          say(q, p - q, () => t(`Read element ${ep} at ${hx(q)}: ${text(p - k, k)}.`, `${hx(q)} konumundaki ${ep} öğesini oku: ${text(p - k, k)}.`));
           continue;
         }
         B.group(ep);
-        payload(e, ep, depth + 1);
+        payload(e, ep, depth + 1, q, () => t(`Read element ${ep} at ${hx(q)}, a ${TYPES[e]}`, `${hx(q)} konumundaki ${ep} öğesini oku, bir ${TYPES[e]}`));
+      }
+      if (n > 1) {
+        mute--;
+        say(first, p - first, () => t(`${n === 2 ? `Element ${path}[1] is` : `The other ${n - 1} elements of ${path} are`} read the same way, from ${hx(first)} up to ${hx(p)}.`, `${path} listesinin ${n === 2 ? '[1] öğesi' : `diğer ${n - 1} öğesi`} de aynı şekilde okunur: ${hx(first)} konumundan ${hx(p)} konumuna kadar.`));
       }
     } else if (x === 10) {
+      // a compound list element has no header bytes of its own to show
+      if (p > s) say(s, p - s, () => lead() + t(`; its tags follow at ${hx(p)}, up to a TAG_End byte.`, `; içindeki etiketler ${hx(p)} konumundan bir TAG_End byte’ına kadar sürer.`));
+      open++;
+      let k = 0;
       // the closing TAG_End lands in the compound's own group
-      do B.group(path || t('Root', 'Kök'));
-      while (named(path, depth + 1));
+      for (;;) {
+        B.group(path || t('Root', 'Kök'));
+        if (!named(path, depth + 1)) break;
+        k++;
+      }
+      open--;
+      const e = p - 1;
+      if (depth) say(e, 1, () => t(`Read the TAG_End at ${hx(e)}: it closes ${path || 'the compound'} after ${pl(k, 'tag')}.`, `${hx(e)} konumundaki TAG_End’i oku: ${path ? `${path} compound’unu` : 'compound’u'} ${k} etiketten sonra kapatır.`));
+      else last(e, 1, t(`Read the TAG_End at ${hx(e)}: it closes the root compound, ${k ? `which holds ${pl(k, 'tag')} directly; ${pl(tags, 'named tag')} and ${pl(elems, 'list element')} in all` : 'which is empty'}${p === len ? ', and the file ends here' : ''}.`, `${hx(e)} konumundaki TAG_End’i oku: kök compound’u kapatır; ${k ? `kökün doğrudan ${k} etiketi var, toplamda ${tags} adlı etiket ve ${elems} liste öğesi` : 'kök boş'}${p === len ? '; dosya burada biter' : ''}.`));
     }
   };
 
   /** One named tag: type byte, name length, name and payload. Returns false after TAG_End. */
   const named = (parent: string | null, depth: number): boolean => {
     const x = b[p] ?? 0;
+    const s = p;
+    cur = p;
+    curEl = '';
     if (x === 0) {
       take(1, 'hdr', t('End tag', 'Bitiş etiketi'), () => typeName(0), t('TAG_End: a single zero byte that closes the compound.', 'TAG_End: compound’u kapatan tek bir sıfır byte.'));
       return false;
@@ -161,12 +259,18 @@ export function nbt(b: Uint8Array, B: Builder) {
     B.group(path);
     take(1, parent === null ? 'sig' : 'hdr', t('Tag type', 'Etiket türü'), () => typeName(x), parent === null ? t('The root tag; Java edition files always start with TAG_Compound (10).', 'Kök etiket; Java sürümü dosyaları her zaman TAG_Compound (10) ile başlar.') : t('One byte naming the payload type, 1 to 12.', 'Yükün türünü bildiren tek byte, 1 ile 12 arası.'));
     if (x > 12) {
+      last(s, 1, t(`Read the tag at ${hx(s)}: type ${x} is not a tag type (0 to 12), so the tag cannot be sized; the walk stops here.`, `${hx(s)} konumundaki etiketi oku: tür ${x} bir etiket türü değil (0 ile 12 arası); etiketin boyutu bulunamaz, okuma burada durur.`));
       B.bad();
       rest(t('Unknown tag type; the rest of the file cannot be sized.', 'Bilinmeyen etiket türü; dosyanın geri kalanının boyutu bulunamaz.'));
     }
     take(2, 'len', t('Name length', 'Ad uzunluğu'), () => by(nl), t('Byte length of the name, unsigned 16-bit big-endian.', 'Adın byte uzunluğu, işaretsiz 16 bit big-endian.'));
     if (nl) take(nl, 'str', t('Name', 'Ad'), () => name, t('The tag’s name in modified UTF-8; names are unique within a compound.', 'Etiketin değiştirilmiş UTF-8 adı; adlar bir compound içinde benzersizdir.'));
-    payload(x, parent === null ? name : path, depth);
+    if (parent !== null) tags++;
+    const root = parent === null;
+    payload(x, root ? name : path, depth, s, () => t(
+      `Read the ${root ? 'root tag' : 'tag'} at ${hx(s)}: type ${x}, ${TYPES[x]}, ${nl ? `name “${clip(name)}”` : 'name length 0, no name'}`,
+      `${hx(s)} konumundaki ${root ? 'kök etiketi' : 'etiketi'} oku: tür ${x}, ${TYPES[x]}, ${nl ? `ad “${clip(name)}”` : 'ad uzunluğu 0, adı yok'}`,
+    ));
     return true;
   };
 
@@ -180,5 +284,6 @@ export function nbt(b: Uint8Array, B: Builder) {
     B.group(t('Trailing data', 'Sondaki veri'));
     B.add(p, b.length - p, 'dat', t('Trailing data', 'Sondaki veri'), by(b.length - p), t('Bytes after the root tag; an NBT file holds a single root.', 'Kök etiketten sonraki byte’lar; bir NBT dosyası tek bir kök tutar.'));
     B.trailing();
+    last(p, len - p, t(`Read the ${size(t, len - p)} from ${hx(p)} to the end: they come after the root tag, and an NBT file holds a single root, so they belong to no tag.`, `${hx(p)} konumundan sona kadarki ${size(t, len - p)} oku: kök etiketten sonra geliyor; bir NBT dosyası tek bir kök tutar, bu yüzden hiçbir etikete ait değil.`));
   }
 }
