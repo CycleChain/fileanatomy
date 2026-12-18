@@ -1,5 +1,6 @@
-import { at, by, hx } from '../core/bytes';
+import { at, by, H2, hx } from '../core/bytes';
 import type { T } from '../core/i18n';
+import { size } from '../core/model';
 import type { Builder } from '../core/model';
 
 const MAX_FRAMES = 5_000;
@@ -99,4 +100,162 @@ export function aac(b: Uint8Array, B: Builder) {
     // shortcut: frames past MAX_FRAMES are one field, upgrade with paging in the viewer
     B.add(p, b.length - p, 'dat', t('Remaining frames', 'Kalan çerçeveler'), by(b.length - p), t(`Only the first ${MAX_FRAMES} frames are mapped one by one.`, `Yalnızca ilk ${MAX_FRAMES} çerçeve tek tek gösterilir.`));
   }
+  tour(b, B);
+}
+
+/** The read-order tour: skip a leading ID3v2 tag, read the first ADTS header bit by bit, then go frame to frame by aac_frame_length. */
+function tour(b: Uint8Array, B: Builder) {
+  const { t } = B;
+  const len = b.length;
+  const num = (x: number) => t(x.toLocaleString('en'), x.toLocaleString('tr'));
+  const hb = (o: number) => '0x' + H2[b[o]!];
+  const bytes = (o: number, n: number) => Array.from(b.subarray(o, o + n), (v) => H2[v]).join(' ');
+  /** The next frame header at or after q that the parser accepts after lost sync, or the end of the file. */
+  const sync = (q: number) => {
+    while (q < len && !(frameAt(b, q) && (q + frameAt(b, q) === len || frameAt(b, q + frameAt(b, q))))) q++;
+    return q;
+  };
+  const st: [number, number, string][] = [];
+  const tag = id3Size(b);
+  if (tag) {
+    const n = tag - 10 - (b[5]! & 0x10 ? 10 : 0);
+    const foot = b[5]! & 0x10;
+    st.push([0, 10, t(
+      `Check for “ID3” at 0x0: an ID3v2.${b[3]}.${b[4]} tag comes before the audio. Its size at 0x6, ${bytes(6, 4)}, is synchsafe, 7 bits per byte: ${num(n)}. Skip it: 10 + ${num(n)}${foot ? ' + 10 for the footer' : ''} = ${num(tag)}, so the first frame should be at ${hx(tag)}.`,
+      `0x0 konumunda “ID3”ü denetle: sesten önce bir ID3v2.${b[3]}.${b[4]} etiketi geliyor. 0x6 konumundaki boyutu ${bytes(6, 4)} synchsafe, byte başına 7 bit: ${num(n)}. Etiketi atla: 10 + ${num(n)}${foot ? ' + alt bilgi için 10' : ''} = ${num(tag)}; ilk çerçeve ${hx(tag)} konumunda olmalı.`,
+    ) + (tag > len ? t(` That is past the end of the file at ${hx(len)}: no audio follows.`, ` Bu, ${hx(len)} konumundaki dosya sonunu aşıyor: ardından ses gelmiyor.`)
+      : tag === len ? t(' That is the end of the file: no audio follows.', ' Bu, dosyanın sonu: ardından ses gelmiyor.') : '')]);
+  }
+  /** The file ends inside what starts like a frame header. */
+  const cutHead = (o: number) => o + 7 > len && b[o] === 0xff && (o + 1 >= len || (b[o + 1]! & 0xf6) === 0xf0);
+  const p = Math.min(tag, len);
+  const f = frameAt(b, p) ? p : sync(p + 1);
+  if (p < len && f >= len) st.push([p, len - p, cutHead(p)
+    ? t(`The file ends ${size(t, len - p)} into the first frame header, which takes 7: there is no audio.`, `Dosya, 7 byte’lık ilk çerçeve başlığının yalnızca ${size(t, len - p)}’ını içeriyor: ses yok.`)
+    : t(`No sync word 0xFFF starts a valid header at ${hx(p)}, and scanning to the end finds none followed by another: there is no audio.`, `${hx(p)} konumunda geçerli bir başlık başlatan 0xFFF eşzamanlama sözcüğü yok; sona kadar taramak da ardından bir başkası gelen bir başlık bulmuyor: ses yok.`)]);
+  else if (f > p) st.push([p, f - p, t(
+    `No valid frame header at ${hx(p)}. The format’s rule for lost sync is to scan ahead for 0xFFF starting a valid header with another one right after its frame: the first is at ${hx(f)}, ${size(t, f - p)} on.`,
+    `${hx(p)} konumunda geçerli bir çerçeve başlığı yok. Biçimin eşzamanı yeniden bulma kuralı, ileride geçerli bir başlık başlatan ve çerçevesinin hemen ardından bir başkası gelen 0xFFF’yi aramaktır: ilki ${size(t, f - p)} ileride, ${hx(f)} konumunda.`,
+  )]);
+  if (f >= len) {
+    for (const [o, n, say] of st) B.step(o, n, say);
+    return;
+  }
+
+  const n = frameAt(b, f);
+  const [b1, b2, b3, b6] = [b[f + 1]!, b[f + 2]!, b[f + 3]!, b[f + 6]!];
+  const crc = !(b1 & 1);
+  const mpeg2 = b1 & 8;
+  const prof = b2 >> 6;
+  const sfi = (b2 >> 2) & 15;
+  const rate = RATES[sfi]!;
+  const ch = ((b2 & 1) << 2) | (b3 >> 6);
+  const full = ((b[f + 5]! & 0x1f) << 6) | (b6 >> 2);
+  const nb = b6 & 3;
+  // with a CRC, a frame of several blocks also stores the position of each block after the first (ISO/IEC 14496-3 adts_header_error_check)
+  const head = 7 + (crc ? 2 * nb + 2 : 0);
+  st.push([f, 2, t(
+    `Read the sync word at ${hx(f)}: ${bytes(f, 2)} starts with the 12 bits 0xFFF. The next 4 bits: ID ${mpeg2 ? '1, MPEG-2' : '0, MPEG-4'}; layer 00; protection_absent ${crc ? 0 : 1}, so ${crc ? 'a CRC-16 follows' : 'no CRC follows'} the 7-byte header.`,
+    `${hx(f)} konumundaki eşzamanlama sözcüğünü oku: ${bytes(f, 2)}, 12 bitlik 0xFFF ile başlıyor. Sonraki 4 bit: ID ${mpeg2 ? '1, MPEG-2' : '0, MPEG-4'}; katman 00; protection_absent ${crc ? 0 : 1}, yani 7 byte’lık başlığın ardından ${crc ? 'CRC-16 gelir' : 'CRC gelmez'}.`,
+  )]);
+  const name = mpeg2 && prof === 3 ? t('reserved in MPEG-2', 'MPEG-2’de ayrılmış') : PROFILE(t)[prof]!;
+  st.push([f + 2, 1, t(
+    `Next byte, ${hb(f + 2)}: profile ${prof}, so the audio object type is ${prof} + 1 = ${prof + 1}, ${name}; sampling frequency index ${sfi}, ${num(rate)} Hz; private bit ${(b2 >> 1) & 1}; the top bit of the channel configuration, ${b2 & 1}.`,
+    `Sonraki byte ${hb(f + 2)}: profil ${prof}, yani ses nesne türü ${prof} + 1 = ${prof + 1}, ${name}; örnekleme frekansı dizini ${sfi}, ${num(rate)} Hz; özel bit ${(b2 >> 1) & 1}; kanal yapılandırmasının üst biti ${b2 & 1}.`,
+  )]);
+  st.push([f + 3, 4, t(
+    `Next 4 bytes, ${bytes(f + 3, 4)}: channel configuration ${ch}, ${CHANNELS(t, ch)}; four copyright bits; aac_frame_length ${num(n)}, header included, so the next frame is at ${hx(f)} + ${num(n)} = ${hx(f + n)}; buffer fullness ${hx(full)}${full === 0x7ff ? ', variable bit rate' : ''}; number_of_raw_data_blocks_in_frame ${nb}, so ${nb} + 1 = ${nb + 1} block${nb ? 's' : ''} of 1,024 samples per channel.`,
+    `Sonraki 4 byte ${bytes(f + 3, 4)}: kanal yapılandırması ${ch}, ${CHANNELS(t, ch)}; dört telif biti; aac_frame_length ${num(n)}, başlık dahil, yani sonraki çerçeve ${hx(f)} + ${num(n)} = ${hx(f + n)} konumunda; arabellek doluluğu ${hx(full)}${full === 0x7ff ? ', değişken bit hızı' : ''}; number_of_raw_data_blocks_in_frame ${nb}, yani kanal başına 1.024 örneklik ${nb} + 1 = ${nb + 1} blok.`,
+  ) + (f + n > len ? t(` The file ends at ${hx(len)}, ${size(t, f + n - len)} short of that: this frame is cut.`, ` Dosya ${hx(len)} konumunda, bunun ${size(t, f + n - len)} gerisinde bitiyor: bu çerçeve kesik.`) : '')
+    + (n < head ? t(` That is shorter than the ${head}-byte header: the frame is damaged.`, ` Bu, ${head} byte’lık başlıktan kısa: çerçeve bozuk.`)
+      : n === head ? t(` That leaves no raw data after the ${head}-byte header.`, ` Bu, ${head} byte’lık başlıktan sonra ham veriye yer bırakmıyor.`) : '')]);
+  if (crc && f + 7 < len) {
+    const c = f + head <= Math.min(f + n, len) ? `0x${H2[b[f + head - 2]!]}${H2[b[f + head - 1]!]}` : '';
+    const tail = !c ? (n < head ? t(`, but the frame ends at ${hx(f + n)} before it.`, `, ama çerçeve ondan önce ${hx(f + n)} konumunda bitiyor.`) : t(`, but the file ends at ${hx(len)} before it.`, `, ama dosya ondan önce ${hx(len)} konumunda bitiyor.`))
+      : nb ? t(`: ${c}. This site does not check it.`, `: ${c}. Bu site onu denetlemez.`)
+      : t(`: ${c}. A decoder that checks it runs CRC-16 over the header and the protected bits of the raw data; this site does not check it.`, `: ${c}. Onu denetleyen bir çözücü başlık ve ham verinin korunan bitleri üzerinde CRC-16 hesaplar; bu site denetlemez.`);
+    st.push([f + 7, Math.min(head, n) - 7, nb
+      ? t(`Read ${nb} raw_data_block_position value${nb > 1 ? 's' : ''}, 2 bytes each, then the header CRC-16`, `2’şer byte’lık ${nb} raw_data_block_position değerini, ardından başlığın CRC-16’sını oku`) + tail + t(` Each of the ${nb + 1} blocks also ends with its own CRC-16.`, ` ${nb + 1} bloğun her biri de kendi CRC-16’sıyla biter.`)
+      : t(`Read the CRC-16 at ${hx(f + 7)}`, `${hx(f + 7)} konumundaki CRC-16’yı oku`) + tail]);
+  }
+  const end = Math.min(f + n, len);
+  if (f + head < end) st.push([f + head, end - f - head, t(
+    `The raw data starts at ${hx(f)} + ${head} = ${hx(f + head)}: ${size(t, n - head)} of encoded AAC${f + n > len ? `, of which the file holds ${num(end - f - head)}` : ''}, ${nb ? `${nb + 1} blocks` : 'one block'} of 1,024 samples per channel. This site does not decode it.`,
+    `Ham veri ${hx(f)} + ${head} = ${hx(f + head)} konumunda başlar: ${size(t, n - head)} kodlanmış AAC${f + n > len ? `; dosyada bunun ${num(end - f - head)} byte’ı var` : ''}, kanal başına 1.024 örneklik ${nb ? `${nb + 1} blok` : 'tek blok'}. Bu site onu çözmez.`,
+  )]);
+
+  // walk every frame: each header is O(1), so the walk is linear in the file
+  let q = f, count = 0, blocks = 0, mixed = false, gaps = 0, gapBytes = 0, gap = -1, gapEnd = 0, last = f, cut = false, rest = -1;
+  while (q < len) {
+    const m = frameAt(b, q);
+    if (!m) {
+      const r = sync(q + 1);
+      if (r >= len) {
+        rest = q;
+        break;
+      }
+      gaps++;
+      gapBytes += r - q;
+      if (gap < 0) [gap, gapEnd] = [q, r];
+      q = r;
+      continue;
+    }
+    last = q;
+    if (q + m > len) {
+      cut = true;
+      break;
+    }
+    count++;
+    blocks += (b[q + 6]! & 3) + 1;
+    if (((b[q + 2]! >> 2) & 15) !== sfi) mixed = true;
+    q += m;
+  }
+
+  const f2 = f + n;
+  const two = f2 < len && frameAt(b, f2) > 0;
+  if (two) {
+    const same = b[f2 + 1] === b1 && b[f2 + 2] === b2 && b[f2 + 3]! >> 4 === b3 >> 4;
+    st.push([f2, 7, t(
+      `Go to ${hx(f2)}: ${bytes(f2, 2)} is the next sync word. Read its header the same way; ${same ? 'its fixed part repeats the first frame’s: same version, profile, rate and channels' : 'its fixed part differs from the first frame’s'}.`,
+      `${hx(f2)} konumuna git: ${bytes(f2, 2)} sonraki eşzamanlama sözcüğü. Başlığını aynı biçimde oku; ${same ? 'sabit kısmı ilk çerçeveninkini tekrarlıyor: sürüm, profil, hız ve kanallar aynı' : 'sabit kısmı ilk çerçeveninkinden farklı'}.`,
+    )]);
+  }
+  if (gap >= 0) st.push([gap, gapEnd - gap, t(
+    `${hx(gap)} holds ${bytes(gap, 2)}, not a valid frame header: sync is lost. The format’s rule is to scan ahead for 0xFFF starting a valid header with another one right after its frame: the next is at ${hx(gapEnd)}, ${size(t, gapEnd - gap)} on.`,
+    `${hx(gap)} konumunda ${bytes(gap, 2)} var, geçerli bir çerçeve başlığı değil: eşzaman kayboldu. Biçimin kuralı, ileride geçerli bir başlık başlatan ve çerçevesinin hemen ardından bir başkası gelen 0xFFF’yi aramaktır: sonraki ${size(t, gapEnd - gap)} ileride, ${hx(gapEnd)} konumunda.`,
+  )]);
+
+  const L = frameAt(b, last);
+  const samples = blocks * 1024;
+  const secs = (x: number) => {
+    const v = String(Number(x.toPrecision(4)));
+    return `${Number(v) === x ? '=' : '≈'} ${t(v, v.replace('.', ','))} ${t('s', 'saniye')}`;
+  };
+  const tally = (count
+    ? t(` Whole frames: ${num(count)}, with ${num(blocks)} block${blocks === 1 ? '' : 's'} × 1,024 = ${num(samples)} samples per channel.`, ` Tam çerçeve sayısı ${num(count)}; ${num(blocks)} blok × 1.024 = kanal başına ${num(samples)} örnek.`)
+      + (mixed ? t(' The sampling frequency index changes between frames, so no single duration follows.', ' Örnekleme frekansı dizini çerçeveden çerçeveye değişiyor; tek bir süre çıkmaz.')
+        : t(` Duration: ${num(samples)} / ${num(rate)} ${secs(samples / rate)}.`, ` Süre: ${num(samples)} / ${num(rate)} ${secs(samples / rate)}.`))
+    : t(' No frame is whole, so no duration follows.', ' Hiçbir çerçeve tam değil; süre çıkmaz.'))
+    + (gaps ? t(` On the way, ${num(gaps)} stretch${gaps === 1 ? '' : 'es'} of non-audio data, ${size(t, gapBytes)} in all, ${gaps === 1 ? 'was' : 'were'} skipped.`, ` Yol üzerinde toplam ${size(t, gapBytes)} tutan ${num(gaps)} ses dışı veri parçası atlandı.`) : '');
+  const ends = cut
+    ? (last === f ? '' : t(` It claims ${size(t, L)}, but only ${size(t, len - last)} are left: it is cut and not counted.`, ` ${size(t, L)} olduğunu söylüyor, ama yalnızca ${size(t, len - last)} kaldı: kesik, sayılmaz.`))
+    : last + L === len ? t(` It ends at ${hx(len)}, the end of the file.`, ` ${hx(len)} konumunda, dosyanın sonunda biter.`) : t(` It ends at ${hx(last + L)}.`, ` ${hx(last + L)} konumunda biter.`);
+  if (last !== f && !(two && last === f2 && !gaps)) st.push([last, 7, t(
+    `Walk the other frames the same way, each at the one before plus its aac_frame_length. The last is at ${hx(last)}.`,
+    `Diğer çerçeveleri de aynı biçimde oku; her birinin yeri, öncekinin konumuna onun aac_frame_length değeri eklenerek bulunur. Sonuncusu ${hx(last)} konumunda.`,
+  ) + ends + tally]);
+  else st.at(-1)![2] += (last === f && rest < 0 ? t(' This is the only frame.', ' Tek çerçeve bu.') : '') + ends + tally;
+
+  if (rest >= 0) {
+    const r = len - rest;
+    let title = '';
+    for (let i = rest + 3; i < rest + 33 && b[i]; i++) title += String.fromCharCode(b[i]!);
+    title = title.trim();
+    st.push([rest, r, r === 128 && at(b, rest, 'TAG')
+      ? t(`The last 128 bytes start with “TAG”: an ID3v1 tag${title ? `, title “${title}”` : ''}. It is read from the end of the file and is not audio.`, `Son 128 byte “TAG” ile başlıyor: bir ID3v1 etiketi${title ? `, başlık “${title}”` : ''}. Dosyanın sonundan okunur, ses değildir.`)
+      : cutHead(rest)
+        ? t(`The file ends ${size(t, r)} into another frame header, which takes 7: that frame is cut off.`, `Dosya, 7 byte’lık bir sonraki çerçeve başlığının yalnızca ${size(t, r)}’ını içeriyor: o çerçeve kesik.`)
+        : t(`No valid frame header starts at ${hx(rest)}, and scanning to the end finds none followed by another: the last ${size(t, r)} are not audio.`, `${hx(rest)} konumunda geçerli bir çerçeve başlığı yok; sona kadar taramak da ardından bir başkası gelen bir başlık bulmuyor: son ${size(t, r)} ses değil.`)]);
+  }
+  for (const [o, n, say] of st) B.step(o, n, say);
 }

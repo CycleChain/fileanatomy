@@ -3,17 +3,31 @@ import type { Faq } from './types';
 
 export const faq = (t: T): Faq[] => [
   {
-    q: t('How do I recognise a JPEG file?', 'Bir JPEG dosyası nasıl tanınır?'),
+    q: t('What is the JPEG (JPG) file signature in hex?', 'JPEG (JPG) dosya imzası hex olarak nedir?'),
     a: t(
-      'A JPEG starts at offset 0 with the SOI marker FF D8, usually followed by FF E0 (APP0, JFIF) or FF E1 (APP1, Exif), so the first three bytes are typically FF D8 FF. A complete file ends with the EOI marker FF D9.',
-      'JPEG, ofset 0’da SOI işaretçisi FF D8 ile başlar; ardından genellikle FF E0 (APP0, JFIF) ya da FF E1 (APP1, Exif) gelir, bu yüzden ilk üç byte çoğunlukla FF D8 FF’dir. Eksiksiz bir dosya EOI işaretçisi FF D9 ile biter.',
+      'Every JPEG file starts at offset 0 with FF D8 FF: FF D8 is the SOI (start of image) marker and the third byte FF begins the next marker. The fourth byte is usually E0 (APP0, JFIF) or E1 (APP1, Exif). A complete file ends with the EOI marker FF D9. The .jpg and .jpeg extensions name the same format and have the same signature.',
+      'Her JPEG dosyası ofset 0’da FF D8 FF ile başlar: FF D8, SOI (görüntü başlangıcı) işaretçisidir; üçüncü byte olan FF sonraki işaretçiyi başlatır. Dördüncü byte genellikle E0 (APP0, JFIF) ya da E1’dir (APP1, Exif). Eksiksiz bir dosya EOI işaretçisi FF D9 ile biter. .jpg ve .jpeg uzantıları aynı biçimi adlandırır ve imzaları aynıdır.',
     ),
   },
   {
     q: t('What is the structure of a JPEG file?', 'JPEG dosyasının yapısı nasıldır?'),
     a: t(
-      'It is a chain of segments, each starting with a 2-byte marker (FF followed by a code) and, for most markers, a 2-byte length. The headers (APPn, DQT, DHT, SOFn, DRI) come first, then SOS starts the entropy-coded scan data, and EOI closes the image.',
-      'Dosya, segmentlerden oluşan bir zincirdir; her segment 2 byte’lık bir işaretçiyle (FF ve ardından bir kod) ve çoğu işaretçide 2 byte’lık bir uzunlukla başlar. Önce başlıklar (APPn, DQT, DHT, SOFn, DRI) gelir, sonra SOS entropi kodlu tarama verisini başlatır ve EOI görüntüyü kapatır.',
+      'A JPEG file is SOI (FF D8), a run of header segments, one or more scans that each start with SOS (FF DA), and EOI (FF D9). Each segment is a 2-byte marker (FF and a code) followed by a 2-byte big-endian length that counts itself but not the marker. SOI, EOI and the restart markers RST0 to RST7 stand alone and have no length. The header segments are APPn, DQT, DHT, SOFn and DRI. The entropy-coded image data follows each SOS segment.',
+      'Bir JPEG dosyası SOI (FF D8), bir dizi başlık segmenti, her biri SOS (FF DA) ile başlayan bir ya da daha fazla tarama ve EOI’den (FF D9) oluşur. Her segment 2 byte’lık bir işaretçi (FF ve bir kod) ile ardından gelen 2 byte’lık big-endian bir uzunluktan oluşur; uzunluk kendini sayar, işaretçiyi saymaz. SOI, EOI ve RST0–RST7 yeniden başlatma işaretçileri tek başına durur ve uzunluk taşımaz. Başlık segmentleri APPn, DQT, DHT, SOFn ve DRI’dir. Entropi kodlu görüntü verisi her SOS segmentinin ardından gelir.',
+    ),
+  },
+  {
+    q: t('What is in a JPEG file header?', 'JPEG dosya başlığında ne var?'),
+    a: t(
+      'A JPEG has no fixed-size header: its header is the run of marker segments from SOI (FF D8) up to the first SOS (FF DA). In a JFIF file the first segment is APP0, which is 18 bytes including its marker when it carries no thumbnail. APP0 holds FF E0, the length 00 10 (16), the identifier 4A 46 49 46 00 ("JFIF" and a zero byte) and the version, such as 01 01 or 01 02. Then come 1 byte of density units (0 none, 1 dots per inch, 2 dots per cm), a 2-byte X density, a 2-byte Y density, and 1 byte each for the thumbnail width and height. This site’s sample starts FF D8 FF E0 00 10 4A 46 49 46 00 01 01 01 00 48 00 48 00 00: JFIF 1.01, 72 x 72 dots per inch and no thumbnail. The image width and height are not in APP0; they are in the SOFn segment, height first.',
+      'JPEG’in sabit boyutlu bir başlığı yoktur: başlığı, SOI’den (FF D8) ilk SOS’a (FF DA) kadar uzanan işaretçi segmentleri dizisidir. JFIF dosyasında ilk segment APP0’dır; küçük resim taşımadığında işaretçisiyle birlikte 18 byte’tır. APP0; FF E0, 00 10 uzunluğu (16), 4A 46 49 46 00 tanımlayıcısı ("JFIF" ve bir sıfır byte’ı) ve 01 01 ya da 01 02 gibi bir sürüm taşır. Ardından 1 byte yoğunluk birimi (0 birimsiz, 1 inç başına nokta, 2 cm başına nokta), 2 byte X yoğunluğu, 2 byte Y yoğunluğu ve küçük resmin genişliği ile yüksekliği için birer byte gelir. Bu sitenin örneği FF D8 FF E0 00 10 4A 46 49 46 00 01 01 01 00 48 00 48 00 00 ile başlar: JFIF 1.01, inç başına 72 x 72 nokta ve küçük resim yok. Görüntünün genişliği ve yüksekliği APP0’da değil, önce yükseklik olmak üzere SOFn segmentindedir.',
+    ),
+  },
+  {
+    q: t('What do the DQT, DHT and SOS segments contain?', 'DQT, DHT ve SOS segmentleri neleri içerir?'),
+    a: t(
+      'DQT (FF DB) holds quantisation tables. After its 2-byte length, each table is 1 byte with the precision in the high 4 bits (0 for 8-bit) and the table number in the low 4 bits, then 64 values in zigzag order, so one 8-bit table gives a length of 67. DHT (FF C4) holds Huffman tables. Each table is 1 byte with the class in the high 4 bits (0 DC, 1 AC) and the table number in the low 4 bits, then 16 bytes counting the codes of each length from 1 to 16 bits, then the symbol values. A DC table with 12 symbols gives a length of 31, and an AC table with 162 symbols a length of 181. SOS (FF DA) has a length of 6 + 2 x components: a component count, a selector byte and a table byte for each component, the spectral start and end (0 and 63 for baseline) and a successive-approximation byte. This site’s sample has two DQT segments of length 67, four DHT segments of lengths 31, 181, 31 and 181, and an SOS of length 12 for three components.',
+      'DQT (FF DB) niceleme tablolarını tutar. 2 byte’lık uzunluğundan sonra her tablo, üst 4 bitte hassasiyeti (8 bit için 0), alt 4 bitte tablo numarasını veren 1 byte ve ardından zikzak sırasında 64 değerden oluşur; bu yüzden tek bir 8 bitlik tablo 67 uzunluk verir. DHT (FF C4) Huffman tablolarını tutar. Her tablo, üst 4 bitte sınıfı (0 DC, 1 AC), alt 4 bitte tablo numarasını veren 1 byte, ardından 1’den 16 bite kadar her uzunluktaki kod sayısını veren 16 byte ve sonra sembol değerlerinden oluşur. 12 sembollü bir DC tablosu 31, 162 sembollü bir AC tablosu 181 uzunluk verir. SOS (FF DA) segmentinin uzunluğu 6 + 2 x bileşen sayısıdır: bileşen sayısı, her bileşen için bir seçici byte’ı ve bir tablo byte’ı, spektral başlangıç ve bitiş (baseline için 0 ve 63) ve bir ardışık yaklaşım byte’ı. Bu sitenin örneğinde 67 uzunluklu iki DQT segmenti, 31, 181, 31 ve 181 uzunluklu dört DHT segmenti ve üç bileşen için 12 uzunluklu bir SOS bulunur.',
     ),
   },
   {

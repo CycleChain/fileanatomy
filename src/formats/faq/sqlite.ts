@@ -10,10 +10,17 @@ export const faq = (t: T): Faq[] => [
     ),
   },
   {
-    q: t('How is an SQLite file organised?', 'Bir SQLite dosyası nasıl düzenlenir?'),
+    q: t('What is the structure of the SQLite file format?', 'SQLite dosya formatının yapısı nasıldır?'),
     a: t(
-      'The file is a sequence of equal-sized pages numbered from 1; page 1 holds the 100-byte header followed by the root of the sqlite_schema table. Each table and index is a B-tree of pages; the remaining pages are overflow, freelist, pointer-map or the lock-byte page.',
-      'Dosya 1’den numaralanan eşit boyutlu sayfalardan oluşur; sayfa 1, 100 byte’lık başlığı ve ardından sqlite_schema tablosunun kökünü taşır. Her tablo ve indeks sayfalardan oluşan bir B-tree’dir; geri kalan sayfalar overflow, freelist, pointer-map ya da lock-byte sayfasıdır.',
+      'The file is a sequence of equal-sized pages numbered from 1; page 1 holds the 100-byte header followed by the root of the sqlite_schema table. Each table and index is a B-tree of pages; the remaining pages are overflow, freelist, pointer-map or the lock-byte page. This site’s sample uses 512-byte pages and holds 8 of them, 4096 bytes in all.',
+      'Dosya 1’den numaralanan eşit boyutlu sayfalardan oluşur; sayfa 1, 100 byte’lık başlığı ve ardından sqlite_schema tablosunun kökünü taşır. Her tablo ve indeks sayfalardan oluşan bir B-tree’dir; geri kalan sayfalar overflow, freelist, pointer-map ya da lock-byte sayfasıdır. Bu sitenin örneği 512 byte’lık sayfalar kullanır ve bunlardan 8 tane, toplam 4096 byte taşır.',
+    ),
+  },
+  {
+    q: t('What is the layout of an SQLite database page?', 'Bir SQLite veritabanı sayfasının düzeni nasıldır?'),
+    a: t(
+      'Every B-tree page starts with an 8-byte page header, or 12 bytes on interior pages, followed by an array of 2-byte cell pointers, unallocated space, and the cell content area, which fills from the end of the page toward the start. On page 1 the page header starts at offset 100, right after the database header. The page header holds the page type at offset 0 (2 interior index, 5 interior table, 10 leaf index, 13 leaf table), the first freeblock at 1, the cell count at 3, the start of the cell content area at 5 (0 means 65536) and the number of fragmented free bytes at 7. Interior pages add the right-most child page number at offset 8. In this site’s sample, the page header of page 1 at offset 100 reads 0D 00 00 00 02 01 4C 00: a leaf table page with 2 cells whose content starts at offset 332, and its cell pointers are 01 8F (399) and 01 4C (332).',
+      'Her B-tree sayfası 8 byte’lık bir sayfa başlığıyla (iç sayfalarda 12 byte) başlar; ardından 2 byte’lık hücre işaretçileri dizisi, ayrılmamış alan ve sayfanın sonundan başına doğru dolan hücre içerik alanı gelir. Sayfa 1’de sayfa başlığı, veritabanı başlığının hemen ardından ofset 100’de başlar. Sayfa başlığı ofset 0’da sayfa türünü (2 iç indeks, 5 iç tablo, 10 yaprak indeks, 13 yaprak tablo), 1’de ilk boş bloğu, 3’te hücre sayısını, 5’te hücre içerik alanının başlangıcını (0, 65536 demektir) ve 7’de parçalanmış boş byte sayısını tutar. İç sayfalar ofset 8’de en sağdaki alt sayfanın numarasını ekler. Bu sitenin örneğinde sayfa 1’in ofset 100’deki başlığı 0D 00 00 00 02 01 4C 00 olarak okunur: içeriği ofset 332’de başlayan 2 hücreli bir yaprak tablo sayfası; hücre işaretçileri 01 8F (399) ve 01 4C’dir (332).',
     ),
   },
   {

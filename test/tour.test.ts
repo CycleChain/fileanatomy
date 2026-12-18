@@ -64,14 +64,14 @@ describe('read-order tour', () => {
   });
 
   test('formats without a tour show no tab; a format page with one renders its steps', async () => {
-    expect(parse(load('samples/tga/sample.tga'), 'en').tour).toBeUndefined();
+    expect(parse(load('samples/dune2pak/sample.pak'), 'en').tour).toBeUndefined();
     const m = parse(load('samples/png/sample.png'), 'en');
     const h = tourPanel(m, 'en');
     expect(h.match(/data-si=/g)!.length).toBe(m.tour!.length);
     const page = await formatPage('en', FORMATS.find((f) => f.key === 'png')!, load('samples/png/sample.png'));
     expect(page).toMatch(/id="tab-tour"[^>]*>Read order/);
     expect(page).not.toMatch(/id="tab-tour"[^>]*hidden/);
-    const tga = await formatPage('en', FORMATS.find((f) => f.key === 'tga')!, load('samples/tga/sample.tga'));
-    expect(tga).toMatch(/id="tab-tour"[^>]*hidden/);
+    const pak = await formatPage('en', FORMATS.find((f) => f.key === 'dune2pak')!, load('samples/dune2pak/sample.pak'));
+    expect(pak).toMatch(/id="tab-tour"[^>]*hidden/);
   });
 });

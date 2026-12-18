@@ -3,10 +3,10 @@ import type { Faq } from './types';
 
 export const faq = (t: T): Faq[] => [
   {
-    q: t('How do I recognise a PNG file?', 'Bir PNG dosyası nasıl tanınır?'),
+    q: t('What is the PNG file signature (magic bytes) in hex?', 'PNG dosya imzası (sihirli byte’lar) hex olarak nedir?'),
     a: t(
-      'Every PNG starts at offset 0 with the 8-byte signature 89 50 4E 47 0D 0A 1A 0A. The first chunk after it must be IHDR, so bytes 12 to 15 read 49 48 44 52.',
-      'Her PNG, ofset 0’da 89 50 4E 47 0D 0A 1A 0A şeklindeki 8 byte’lık imzayla başlar. Hemen ardından gelen ilk blok IHDR olmak zorundadır; bu yüzden 12–15. byte’larda 49 48 44 52 bulunur.',
+      'The PNG file signature is the 8 bytes 89 50 4E 47 0D 0A 1A 0A at offset 0, written "\\x89PNG\\r\\n\\x1a\\n" as a C string. Every valid PNG starts with exactly these bytes. The first chunk after it must be IHDR, so bytes 12 to 15 read 49 48 44 52.',
+      'PNG dosya imzası, ofset 0’daki 89 50 4E 47 0D 0A 1A 0A şeklindeki 8 byte’tır; C dizesi olarak "\\x89PNG\\r\\n\\x1a\\n" diye yazılır. Geçerli her PNG tam olarak bu byte’larla başlar. Hemen ardından gelen ilk blok IHDR olmak zorundadır; bu yüzden 12–15. byte’larda 49 48 44 52 bulunur.',
     ),
   },
   {
@@ -26,8 +26,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('How does PNG detect corruption?', 'PNG bozulmayı nasıl tespit eder?'),
     a: t(
-      'Each chunk ends with a CRC-32 computed over its type and data bytes, not over the length. The zlib stream inside IDAT also carries its own Adler-32 checksum at the end.',
-      'Her blok, uzunluk alanı hariç tür ve veri byte’ları üzerinden hesaplanan bir CRC-32 ile biter. IDAT içindeki zlib akışının sonunda ayrıca kendi Adler-32 sağlaması bulunur.',
+      'It checks at two levels: every chunk ends with its own CRC-32, and the zlib stream inside IDAT ends with an Adler-32 checksum of the uncompressed data. A CRC mismatch in a critical chunk such as IHDR or IDAT means the file is damaged.',
+      'İki düzeyde denetler: her blok kendi CRC-32 değeriyle biter, IDAT içindeki zlib akışı ise sıkıştırılmamış verinin Adler-32 sağlamasıyla biter. IHDR ya da IDAT gibi kritik bir bloktaki CRC uyuşmazlığı dosyanın hasarlı olduğunu gösterir.',
     ),
   },
   {
@@ -66,10 +66,10 @@ export const faq = (t: T): Faq[] => [
     ),
   },
   {
-    q: t('How is the PNG CRC calculated?', 'PNG CRC değeri nasıl hesaplanır?'),
+    q: t('How is the PNG chunk CRC calculated, and which bytes does it cover?', 'PNG blok CRC değeri nasıl hesaplanır, hangi byte’ları kapsar?'),
     a: t(
-      'The PNG CRC is the standard CRC-32 of ISO 3309 and ITU-T V.42, with polynomial 0x04C11DB7 (0xEDB88320 in bit-reversed form). The register starts at FF FF FF FF and the result is XORed with FF FF FF FF, the same CRC-32 that zlib and ZIP use. It covers the 4 chunk type bytes and the data bytes, never the length field. The result is stored big-endian in the 4 bytes after the data. IEND carries no data, so its CRC is always AE 42 60 82.',
-      'PNG CRC değeri, ISO 3309 ve ITU-T V.42’deki standart CRC-32’dir; polinomu 0x04C11DB7’dir (bit sırası ters çevrilmiş hâli 0xEDB88320). Yazmaç FF FF FF FF ile başlar ve sonuç FF FF FF FF ile XOR’lanır; bu, zlib ve ZIP’in kullandığı CRC-32’nin aynısıdır. Hesaba 4 byte’lık blok türü ve veri byte’ları girer, uzunluk alanı asla girmez. Sonuç, verinin ardından gelen 4 byte’a big-endian olarak yazılır. IEND veri taşımadığından CRC değeri her zaman AE 42 60 82’dir.',
+      'A PNG chunk CRC is a CRC-32 over the 4 chunk type bytes and the data bytes, never the length field, stored big-endian in the 4 bytes after the data. It is the standard CRC-32 of ISO 3309 and ITU-T V.42, with polynomial 0x04C11DB7 (0xEDB88320 in bit-reversed form). The register starts at FF FF FF FF and the result is XORed with FF FF FF FF, the same CRC-32 that zlib and ZIP use. In this site’s sample, the CRC-32 of the 17 bytes 49 48 44 52 00 00 00 04 00 00 00 04 08 02 00 00 00 (the IHDR type and data) is 26 93 09 29, the value stored at offsets 29-32. IEND carries no data, so its CRC is always AE 42 60 82.',
+      'PNG blok CRC değeri, uzunluk alanını hiç katmadan 4 byte’lık blok türü ve veri byte’ları üzerinden hesaplanan bir CRC-32’dir ve verinin ardından gelen 4 byte’a big-endian olarak yazılır. ISO 3309 ve ITU-T V.42’deki standart CRC-32’dir; polinomu 0x04C11DB7’dir (bit sırası ters çevrilmiş hâli 0xEDB88320). Yazmaç FF FF FF FF ile başlar ve sonuç FF FF FF FF ile XOR’lanır; bu, zlib ve ZIP’in kullandığı CRC-32’nin aynısıdır. Bu sitenin örneğinde 49 48 44 52 00 00 00 04 00 00 00 04 08 02 00 00 00 şeklindeki 17 byte’ın (IHDR türü ve verisi) CRC-32 değeri 26 93 09 29’dur; 29–32. ofsetlerde saklanan değer budur. IEND veri taşımadığından CRC değeri her zaman AE 42 60 82’dir.',
     ),
   },
   {

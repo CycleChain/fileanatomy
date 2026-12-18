@@ -3,6 +3,13 @@ import type { Faq } from './types';
 
 export const faq = (t: T): Faq[] => [
   {
+    q: t('What is a glTF file?', 'glTF dosyası nedir?'),
+    a: t(
+      'A glTF file is a 3D scene or model in glTF 2.0, the GL Transmission Format published by the Khronos Group. It comes in two forms: .gltf is JSON text with the media type model/gltf+json, and .glb is a binary container with the media type model/gltf-binary. Both describe scenes, nodes, meshes, materials, textures, cameras, skins and animations, and keep vertex and animation data in binary buffers.',
+      'glTF dosyası, Khronos Group’un yayımladığı GL Transmission Format’ın 2.0 sürümünde bir 3D sahne ya da modeldir. İki biçimi vardır: .gltf, model/gltf+json ortam türünde JSON metnidir; .glb ise model/gltf-binary ortam türünde ikili bir kapsayıcıdır. İkisi de sahneleri, düğümleri, mesh’leri, malzemeleri, dokuları, kameraları, iskeletleri ve animasyonları tanımlar; köşe ve animasyon verisini ikili arabelleklerde tutar.',
+    ),
+  },
+  {
     q: t('What is the difference between .gltf and .glb?', '.gltf ile .glb arasındaki fark nedir?'),
     a: t(
       'Both are glTF 2.0. A .gltf is the JSON scene description, with buffers and images in separate files or as base64 data URIs. A .glb packs the same JSON and one binary buffer into a single file of chunks.',
@@ -38,10 +45,10 @@ export const faq = (t: T): Faq[] => [
     ),
   },
   {
-    q: t('How is a GLB binary file laid out?', 'İkili GLB dosyası nasıl dizilir?'),
+    q: t('What is the glTF binary (GLB) file layout?', 'glTF ikili (GLB) dosya düzeni nasıldır?'),
     a: t(
-      'A 12-byte header followed by chunks. The header is the magic 0x46546C67 (bytes 67 6C 54 46, "glTF"), the version 2 and the total file length, each a little-endian uint32. Each chunk is a uint32 length, a uint32 type and the data. The JSON chunk (type 0x4E4F534A) comes first, then an optional BIN chunk (type 0x004E4942, "BIN" and a zero byte). JSON is padded with spaces and BIN with zero bytes to a multiple of 4.',
-      '12 byte’lık bir başlık ve ardından chunk’lar. Başlık; sihirli değer 0x46546C67 (67 6C 54 46 byte’ları, "glTF"), sürüm 2 ve toplam dosya uzunluğundan oluşur; her biri little-endian uint32’dir. Her chunk bir uint32 uzunluk, bir uint32 tür ve veriden oluşur. Önce JSON chunk’ı (tür 0x4E4F534A), ardından isteğe bağlı BIN chunk’ı (tür 0x004E4942, "BIN" ve bir sıfır byte’ı) gelir. JSON boşluklarla, BIN sıfır byte’larıyla 4’ün katına tamamlanır.',
+      'A 12-byte header followed by chunks. The header is the magic 0x46546C67 (bytes 67 6C 54 46, "glTF"), the version 2 and the total file length, each a little-endian uint32. Each chunk is a uint32 length, a uint32 type and the data. The JSON chunk (type 0x4E4F534A) comes first, then an optional BIN chunk (type 0x004E4942, "BIN" and a zero byte). JSON is padded with spaces and BIN with zero bytes to a multiple of 4. This site’s sample starts 67 6C 54 46 02 00 00 00 98 07 00 00 (glTF, version 2, length 1944), then a 1076-byte JSON chunk and an 840-byte BIN chunk: 12 + 8 + 1076 + 8 + 840 = 1944.',
+      '12 byte’lık bir başlık ve ardından chunk’lar. Başlık; sihirli değer 0x46546C67 (67 6C 54 46 byte’ları, "glTF"), sürüm 2 ve toplam dosya uzunluğundan oluşur; her biri little-endian uint32’dir. Her chunk bir uint32 uzunluk, bir uint32 tür ve veriden oluşur. Önce JSON chunk’ı (tür 0x4E4F534A), ardından isteğe bağlı BIN chunk’ı (tür 0x004E4942, "BIN" ve bir sıfır byte’ı) gelir. JSON boşluklarla, BIN sıfır byte’larıyla 4’ün katına tamamlanır. Bu sitenin örneği 67 6C 54 46 02 00 00 00 98 07 00 00 (glTF, sürüm 2, uzunluk 1944) ile başlar; ardından 1076 byte’lık bir JSON chunk’ı ve 840 byte’lık bir BIN chunk’ı gelir: 12 + 8 + 1076 + 8 + 840 = 1944.',
     ),
   },
   {
