@@ -8,5 +8,11 @@
     "note_tr": "filetype DYLIB: kütüphaneyi adlandıran LC_ID_DYLIB, libSystem için LC_LOAD_DYLIB, __LINKEDIT içinde zincirli düzeltmeler ve dışa aktarım ağacı; __PAGEZERO yok. x86-64’te sayfalar 4 KiB." },
   { "id": "static", "file": "presets/static-x86_64.macho", "en": "Static x86-64 executable", "tr": "Statik x86-64 çalıştırılabilir",
     "note_en": "Linked with -static: no dyld and no libraries. LC_UNIXTHREAD sets the start registers instead of LC_MAIN, and flags is NOUNDEFS only.",
-    "note_tr": "-static ile bağlanmış: dyld ve kütüphane yok. Başlangıç yazmaçlarını LC_MAIN yerine LC_UNIXTHREAD belirler; flags yalnızca NOUNDEFS." }
+    "note_tr": "-static ile bağlanmış: dyld ve kütüphane yok. Başlangıç yazmaçlarını LC_MAIN yerine LC_UNIXTHREAD belirler; flags yalnızca NOUNDEFS." },
+  { "id": "universal", "file": "presets/universal.o", "en": "Universal (fat) file", "tr": "Evrensel (fat) dosya",
+    "note_en": "One object file built three times and joined with lipo: a big-endian fat header with three slice records, then complete 32-bit x86, x86-64 and arm64 Mach-O files. Offsets inside a slice count from the start of that slice.",
+    "note_tr": "Üç kez derlenip lipo ile birleştirilmiş tek bir nesne dosyası: üç dilim kayıtlı big-endian fat başlığı, ardından eksiksiz 32-bit x86, x86-64 ve arm64 Mach-O dosyaları. Dilim içindeki ofsetler o dilimin başından sayılır." },
+  { "id": "i386", "file": "presets/static-i386.macho", "en": "32-bit x86 executable", "tr": "32-bit x86 çalıştırılabilir",
+    "note_en": "Magic 0xFEEDFACE: the header is 28 bytes with no reserved field, LC_SEGMENT holds 4-byte addresses and sizes, section headers take 68 bytes and symbols (nlist) 12.",
+    "note_tr": "0xFEEDFACE imzası: başlık, ayrılmış alanı olmayan 28 byte’tır; LC_SEGMENT 4 byte’lık adres ve boyutlar tutar, bölüm başlıkları 68, semboller (nlist) 12 byte’tır." }
 ]

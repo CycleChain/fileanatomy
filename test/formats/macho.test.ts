@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
+import { parse } from '../../src/formats';
 import { macho } from '../../src/formats/macho';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
@@ -105,5 +108,120 @@ describe('Mach-O', () => {
     const m = run(macho, big);
     expect(performance.now() - t0).toBeLessThan(2000);
     expectCoverage(m, big.length);
+  });
+
+  test('32-bit executable: 28-byte header, 56-byte segments, 68-byte sections, 12-byte symbols', async () => {
+    const b = await load('macho/presets/static-i386.macho');
+    const m = parse(b);
+    expect([m.fmt, m.err]).toEqual(['Mach-O', '']);
+    expectCoverage(m, b.length);
+    expect(m.fields.some((f) => f.k === 'gap')).toBe(false);
+    expect(field(m, 'magic')?.val).toBe('0xFEEDFACE · MH_MAGIC');
+    expect(field(m, 'cputype')?.val).toBe('0x7 · x86');
+    expect(field(m, 'reserved')).toBeUndefined();
+    expect(m.groups.slice(0, 4).map((g) => [g.name, g.o, g.n])).toEqual([
+      ['Mach-O header', 0, 28], ['Load command #0 · LC_SEGMENT __PAGEZERO', 28, 56], ['Load command #1 · LC_SEGMENT __TEXT', 84, 56], ['Section header · __TEXT,__text', 140, 68],
+    ]);
+    // as otool -l prints them
+    expect(m.fields.filter((f) => f.name === 'vmaddr').map((f) => f.val)).toEqual(['0x0', '0x1000', '0x2000']);
+    expect(field(m, 'addr')?.val).toBe('0x1F7D');
+    expect(field(m, '__text')).toMatchObject({ o: 3965, n: 27 });
+    const syms = m.fields.filter((f) => f.name === 'nlist');
+    expect(syms.every((f) => f.n === 12)).toBe(true);
+    expect(syms.map((f) => f.val)).toContain('_start · SECT · EXT · 0x1F87');
+    expect(diagnose(m, b, translator('en')).status).toBe('healthy');
+  });
+
+  test('a big-endian 32-bit header is read in its own byte order', () => {
+    const b = new Uint8Array(84);
+    const v = new DataView(b.buffer);
+    [0xfeedface, 18, 0, 2, 1, 56, 1, 1, 56].forEach((x, i) => v.setUint32(i * 4, x));
+    v.setUint32(52, 0x1000);
+    const m = parse(b);
+    expectCoverage(m, b.length);
+    expect(field(m, 'cputype')?.val).toBe('0x12 · PowerPC');
+    expect(field(m, 'vmaddr')?.val).toBe('0x1000');
+    expect(m.short).toBeUndefined();
+  });
+
+  test('fat file: the records, then every slice with the fields of the thin file moved to its offset', async () => {
+    const b = await load('macho/presets/universal.o');
+    const m = parse(b);
+    expect([m.fmt, m.err]).toEqual(['Mach-O', '']);
+    expectCoverage(m, b.length);
+    expect(m.fields.some((f) => f.k === 'gap')).toBe(false);
+    expect(m.groups.slice(0, 4).map((g) => [g.name, g.o, g.n])).toEqual([['Fat header', 0, 8], ['Slice record #0 · x86', 8, 20], ['Slice record #1 · x86-64', 28, 20], ['Slice record #2 · ARM64', 48, 20]]);
+    const at = m.fields.filter((f) => f.name === 'offset' && f.o < 68).map((f) => Number(f.val));
+    const size = m.fields.filter((f) => f.name === 'size' && f.o < 68).map((f) => parseInt(f.val));
+    expect(size).toEqual([520, 608, 512]);
+    for (const [i, o] of at.entries()) {
+      const s = parse(b.slice(o, o + size[i]!));
+      const mine = m.fields.filter((f) => f.o >= o && f.o < o + size[i]!);
+      expect(mine.map((f) => [f.o - o, f.n, f.name, f.val])).toEqual(s.fields.map((f) => [f.o, f.n, f.name, f.val]));
+      expect(m.groups[mine[0]!.gi]!.name).toBe(['x86', 'x86-64', 'ARM64'][i] + ' · Mach-O header');
+    }
+    expect(diagnose(m, b, translator('en')).status).toBe('healthy');
+    const tr = parse(b, 'tr');
+    expect(tr.fields.map((f) => [f.o, f.n, f.k])).toEqual(m.fields.map((f) => [f.o, f.n, f.k]));
+    expect(tr.groups[1]!.name).toBe('Dilim kaydı #0 · x86');
+  });
+
+  test('fat_arch_64 records, an ar slice, and a slice past the end or over another one', async () => {
+    const thin = await load('macho/presets/object.o');
+    const make = (recs: [number, number][], len: number) => {
+      const b = new Uint8Array(len);
+      const v = new DataView(b.buffer);
+      v.setUint32(0, 0xcafebabf);
+      v.setUint32(4, recs.length);
+      recs.forEach(([o, n], i) => {
+        v.setUint32(8 + i * 32, 0x0100000c);
+        v.setBigUint64(16 + i * 32, BigInt(o));
+        v.setBigUint64(24 + i * 32, BigInt(n));
+      });
+      b.set(thin, 0x100);
+      return b;
+    };
+    const ok = make([[0x100, thin.length], [0x400, 0x40]], 0x440);
+    ok.set(new TextEncoder().encode('!<arch>\n'), 0x400);
+    const m = parse(ok);
+    expectCoverage(m, ok.length);
+    expect(field(m, 'magic')?.val).toBe('0xCAFEBABF · FAT_MAGIC_64');
+    expect(field(m, 'Static library')).toMatchObject({ o: 0x400, n: 0x40 });
+    expect(m.groups.some((g) => g.name === 'ARM64 · Symbol table')).toBe(true);
+    const verdict = (b: Uint8Array) => diagnose(parse(b), b, translator('en')).findings.filter((x) => x.level !== 'info').map((x) => [x.why, x.o]);
+    expect(verdict(ok)).toEqual([]);
+    expect(verdict(make([[0x100, thin.length + 1]], 0x100 + thin.length))).toContainEqual(['cut', 24]);
+    expect(verdict(make([[0x100, thin.length], [0x180, 0x40]], 0x400))).toContainEqual(['value', 56]);
+  });
+
+  test('CA FE BA BE: a small count is a fat file, a version of 45 or more is a Java class', async () => {
+    const head = (n: number) => new Uint8Array([0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, n, ...new Array(60).fill(0)]);
+    expect([1, 44, 45, 65].map((n) => parse(head(n)).fmt)).toEqual(['Mach-O', 'Mach-O', 'Java class', 'Java class']);
+    expect(parse(await load('Anatomy.class')).fmt).toBe('Java class');
+  });
+
+  test('truncated, mutated and hostile fat and 32-bit files parse, stay covered and stay fast', async () => {
+    const fat = await load('macho/presets/universal.o');
+    const i386 = await load('macho/presets/static-i386.macho');
+    for (let n = 0; n <= fat.length; n++) expectCoverage(parse(fat.subarray(0, n)), n);
+    for (const b of [fat, i386]) for (const c of mutations(b, 300)) expectCoverage(parse(c), c.length);
+    for (const c of mutations(fat.subarray(0, 68), 300)) {
+      const x = fat.slice();
+      x.set(c);
+      const m = parse(x);
+      if (!m.raw) expect(m.err).toBe(''); // a mutated magic is another format
+      expectCoverage(m, x.length);
+    }
+    // 44 records that all point at the same slice
+    const b = new Uint8Array(8 << 20);
+    const v = new DataView(b.buffer);
+    v.setUint32(0, 0xcafebabe);
+    v.setUint32(4, 44);
+    for (let i = 0; i < 44; i++) [7, 3, 0x1000, b.length - 0x1000, 12].forEach((x, k) => v.setUint32(8 + i * 20 + k * 4, x));
+    b.set(i386, 0x1000);
+    v.setUint32(0x1010, 0xffffffff, true); // ncmds
+    const t0 = performance.now();
+    expectCoverage(parse(b), b.length);
+    expect(performance.now() - t0).toBeLessThan(2000);
   });
 });

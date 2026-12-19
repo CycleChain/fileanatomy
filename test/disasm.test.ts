@@ -85,6 +85,18 @@ describe('code locations from the headers', () => {
     expect([pe.o, pe.end]).toEqual([0x400, 0x410]); // ends at the section's virtual size, not its padding
   });
 
+  test('a fat Mach-O file shows its first decodable slice, at the slice\'s place in the file', async () => {
+    const b = await bytesOf('samples/macho/presets/universal.o');
+    const c = findCode(b)!;
+    expect([c.arch, c.fns.map((f) => [f.name, f.o, f.end])]).toEqual(['x86-32', [['_add', 488, 499]]]);
+    expect(b[488]).toBe(0x55); // push ebp
+    const only64 = b.slice();
+    only64[11] = 18; // the first record now says PowerPC
+    only64[80 + 4] = 18; // and so does its slice
+    expect(findCode(only64)!.arch).toBe('x86-64');
+    expect(findCode(await bytesOf('samples/class/Anatomy.class'))).toBeNull();
+  });
+
   test('PE exports name functions', async () => {
     const c = findCode(await bytesOf(DIR + 'x64.exe'))!;
     expect(c.fns.filter((f) => !f.entry).map((f) => f.name)).toEqual(['mix', 'sum']);

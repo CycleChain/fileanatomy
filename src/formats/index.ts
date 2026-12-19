@@ -19,7 +19,7 @@ import { javaClass } from './javaClass';
 import { sqlite } from './sqlite';
 import { pdf } from './pdf';
 import { pe } from './pe';
-import { macho } from './macho';
+import { macho, machoMatch } from './macho';
 import { avifMatch, movMatch, mp4 } from './mp4';
 import { tar } from './tar';
 import { ico } from './ico';
@@ -229,8 +229,8 @@ export const FORMATS: Format[] = [
     sampleNote: (t) => t('A 2 KB 64-bit console program written byte by byte for this site: it calls ExitProcess(42) from KERNEL32.dll, carries a small Rich header with a valid key, an empty .bss section, a valid checksum and a 16-byte overlay.', 'Bu site için byte byte yazılmış 2 KB’lık 64-bit konsol programı: KERNEL32.dll’den ExitProcess(42) çağırır; anahtarı doğru küçük bir Rich başlığı, boş bir .bss bölümü, doğru bir sağlama ve 16 byte’lık ek veri (overlay) taşır.'),
   },
   {
-    key: 'macho', name: 'Mach-O', category: 'executables', match: (b) => at(b, 0, '\xCF\xFA\xED\xFE') || at(b, 0, '\xFE\xED\xFA\xCF'), parser: macho, sample: 'macho/hello.macho', exts: ['dylib', 'bundle', 'macho'], mime: 'application/x-mach-binary',
-    summary: (t) => t('macOS and iOS 64-bit binaries: mach_header_64, load commands, segments and sections, symbol and string tables, chained fixups and the embedded code signature.', 'macOS ve iOS 64-bit ikilileri: mach_header_64, yükleme komutları, segmentler ve bölümler, sembol ve string tabloları, zincirli düzeltmeler ve gömülü kod imzası.'),
+    key: 'macho', name: 'Mach-O', category: 'executables', match: machoMatch, parser: macho, sample: 'macho/hello.macho', exts: ['dylib', 'bundle', 'macho'], mime: 'application/x-mach-binary',
+    summary: (t) => t('macOS and iOS binaries, 64- and 32-bit, and universal (fat) files with every slice: Mach-O header, load commands, segments and sections, symbol and string tables, chained fixups and the embedded code signature.', 'macOS ve iOS ikilileri (64 ve 32 bit) ile evrensel (fat) dosyaların her dilimi: Mach-O başlığı, yükleme komutları, segmentler ve bölümler, sembol ve string tabloları, zincirli düzeltmeler ve gömülü kod imzası.'),
     sampleNote: (t) => t('A tiny arm64 macOS program compiled with clang for this site: it returns a byte of the string “Hello from File Anatomy”. It has __PAGEZERO, __TEXT with three sections, __LINKEDIT and an ad-hoc code signature; most of its 16 KB is page-alignment padding.', 'Bu site için clang ile derlenmiş küçük bir arm64 macOS programı: “Hello from File Anatomy” string’inden bir byte döndürür. __PAGEZERO, üç bölümlü __TEXT, __LINKEDIT ve ad-hoc kod imzası içerir; 16 KB’ının çoğu sayfa hizalama dolgusudur.'),
   },
   {
@@ -515,7 +515,6 @@ export const FORMATS: Format[] = [
 /** Formats recognised by magic bytes but not parsed yet. */
 const GUESSES: [string, string][] = [
 
-  ['\xca\xfe\xba\xbe', 'Mach-O fat binary'],
   ['\x28\xb5\x2f\xfd', 'Zstandard'],
   ['\xfd7zXZ', 'xz'],
   ['BZh', 'bzip2'],

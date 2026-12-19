@@ -146,6 +146,33 @@ browser('the Pixels tab draws the image without anything else being touched', as
   await until(v, `(() => { const c = document.querySelector('#pxb canvas'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(Boolean); })()`);
 });
 
+// WebKit's view has no service workers to test with
+test.skipIf(!!why.Chrome)('Chrome: the first visit saves the code and the opened page only; offline, another page leads to the home page', async () => {
+  const asked: string[] = [];
+  const own = Bun.serve({
+    port: 0,
+    fetch(req) {
+      const path = new URL(req.url).pathname.slice(1);
+      asked.push(path);
+      const hit = site.get(path === '' || path.endsWith('/') ? path + 'index.html' : path);
+      return hit ? serve(hit, req) : new Response('Not found', { status: 404 });
+    },
+  });
+  const at = (p: string) => new URL(p, own.url).href;
+  await using v = open('Chrome');
+  await v.navigate(at('/tr/elf/'));
+  await until(v, `caches.match('/tr/elf/').then((p) => p && caches.match(document.querySelector('[data-src]').dataset.src)).then(Boolean)`);
+  expect(await v.evaluate<boolean>(`caches.match('/tr/png/').then(Boolean)`)).toBe(false);
+  expect(asked.length).toBeLessThan(120);
+  own.stop(true);
+  await v.navigate(at('/tr/elf/'));
+  expect(await v.evaluate<string>(`document.querySelector('h1').textContent`)).toBe('ELF');
+  await click(v, '#rib .seg:nth-child(2) .lb');
+  await until(v, `document.querySelector('#hex i.rng')`);
+  await v.navigate(at('/tr/png/'));
+  expect(await v.evaluate<string>(`location.pathname`)).toBe('/tr/');
+}, 60_000);
+
 /** Every format page that ships a read-order tour, with its steps' [o, n] and the sample it opens with, read from the built HTML. */
 const tours = stale
   ? []

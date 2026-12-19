@@ -649,16 +649,19 @@ Limits:
 
 Spec: [Apple `mach-o/loader.h`](https://github.com/apple-oss-distributions/xnu/blob/main/EXTERNAL_HEADERS/mach-o/loader.h), code signature from `cs_blobs.h`
 
-- `mach_header_64` (magic, cputype, filetype, ncmds, flags), little- or big-endian
-- Load commands: `cmd`/`cmdsize` for all; decoded bodies for LC_SEGMENT_64 (+ section_64 headers), LC_SYMTAB, LC_DYSYMTAB, dylinker/dylib/rpath paths, LC_UUID, LC_BUILD_VERSION (+ tools), LC_VERSION_MIN_*, LC_SOURCE_VERSION, LC_MAIN, linkedit_data commands, LC_DYLD_INFO(_ONLY), LC_ENCRYPTION_INFO_64
+- Fat (universal) header and `fat_arch` / `fat_arch_64` records, then every slice as a Mach-O file of its own; `CA FE BA BE` is read as fat when the next 32-bit value is 1 to 44 (a Java class file has its version, 45 or more, there)
+- `mach_header_64` and the 32-bit `mach_header` (magic, cputype, filetype, ncmds, flags), little- or big-endian
+- Load commands: `cmd`/`cmdsize` for all; decoded bodies for LC_SEGMENT_64 and LC_SEGMENT (+ section headers), LC_SYMTAB, LC_DYSYMTAB, dylinker/dylib/rpath paths, LC_UUID, LC_BUILD_VERSION (+ tools), LC_VERSION_MIN_*, LC_SOURCE_VERSION, LC_MAIN, linkedit_data commands, LC_DYLD_INFO(_ONLY), LC_ENCRYPTION_INFO(_64)
 - Section contents (C strings shown as text; zero-fill sections skipped) and section relocation entries
 - __LINKEDIT: chained fixups header, exports trie, function starts, data-in-code, rebase/bind opcode blobs
-- nlist_64 symbol entries (name, type, value) and the string table, indirect symbol table
+- nlist_64 and nlist symbol entries (name, type, value) and the string table, indirect symbol table
 - Code signature SuperBlob: index with slot types, blob headers, CodeDirectory fields by version (up to 0x20600), identifier, hash slots
 - Zero runs from page/section alignment and header padding are labelled as padding
 
 Limits:
-- 32-bit (0xFEEDFACE) and fat/universal files are not parsed.
+- A slice that is a static library (`!<arch>`) is one field; its members are not mapped.
+- Offsets inside a slice are shown as stored, counted from the start of the slice.
+- The disassembly of a fat file shows its first slice with x86 or arm64 code.
 - LC_NOTE, LC_LINKER_OPTION, LC_THREAD and other rare commands keep their body as one field.
 - Code signature page hashes are shown but not re-computed.
 - At most 10 000 symbols are listed one by one; the rest is one field.

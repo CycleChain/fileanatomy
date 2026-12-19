@@ -10,8 +10,9 @@ const CPU: Record<number, string> = { 7: 'x86', 0x01000007: 'x86-64', 12: 'ARM',
 const FILETYPE: Record<number, string> = { 1: 'OBJECT', 2: 'EXECUTE', 3: 'FVMLIB', 4: 'CORE', 5: 'PRELOAD', 6: 'DYLIB', 7: 'DYLINKER', 8: 'BUNDLE', 9: 'DYLIB_STUB', 10: 'DSYM', 11: 'KEXT_BUNDLE', 12: 'FILESET' };
 const MH_FLAGS: [number, string][] = [[1, 'NOUNDEFS'], [2, 'INCRLINK'], [4, 'DYLDLINK'], [8, 'BINDATLOAD'], [0x10, 'PREBOUND'], [0x20, 'SPLIT_SEGS'], [0x40, 'LAZY_INIT'], [0x80, 'TWOLEVEL'], [0x100, 'FORCE_FLAT'], [0x200, 'NOMULTIDEFS'], [0x400, 'NOFIXPREBINDING'], [0x800, 'PREBINDABLE'], [0x1000, 'ALLMODSBOUND'], [0x2000, 'SUBSECTIONS_VIA_SYMBOLS'], [0x4000, 'CANONICAL'], [0x8000, 'WEAK_DEFINES'], [0x10000, 'BINDS_TO_WEAK'], [0x20000, 'ALLOW_STACK_EXECUTION'], [0x40000, 'ROOT_SAFE'], [0x80000, 'SETUID_SAFE'], [0x100000, 'NO_REEXPORTED_DYLIBS'], [0x200000, 'PIE'], [0x400000, 'DEAD_STRIPPABLE_DYLIB'], [0x800000, 'HAS_TLV_DESCRIPTORS'], [0x1000000, 'NO_HEAP_EXECUTION'], [0x2000000, 'APP_EXTENSION_SAFE'], [0x4000000, 'NLIST_OUTOFSYNC_WITH_DYLDINFO'], [0x8000000, 'SIM_SUPPORT'], [0x80000000, 'DYLIB_IN_CACHE']];
 const LC: Record<number, string> = {
-  0x1: 'LC_SEGMENT', 0x2: 'LC_SYMTAB', 0x4: 'LC_THREAD', 0x5: 'LC_UNIXTHREAD', 0xb: 'LC_DYSYMTAB', 0xc: 'LC_LOAD_DYLIB', 0xd: 'LC_ID_DYLIB', 0xe: 'LC_LOAD_DYLINKER', 0xf: 'LC_ID_DYLINKER',
-  0x19: 'LC_SEGMENT_64', 0x1b: 'LC_UUID', 0x1d: 'LC_CODE_SIGNATURE', 0x1e: 'LC_SEGMENT_SPLIT_INFO', 0x20: 'LC_LAZY_LOAD_DYLIB', 0x21: 'LC_ENCRYPTION_INFO', 0x22: 'LC_DYLD_INFO',
+  0x1: 'LC_SEGMENT', 0x2: 'LC_SYMTAB', 0x3: 'LC_SYMSEG', 0x4: 'LC_THREAD', 0x5: 'LC_UNIXTHREAD', 0x6: 'LC_LOADFVMLIB', 0x7: 'LC_IDFVMLIB', 0x8: 'LC_IDENT', 0x9: 'LC_FVMFILE', 0xa: 'LC_PREPAGE', 0xb: 'LC_DYSYMTAB', 0xc: 'LC_LOAD_DYLIB', 0xd: 'LC_ID_DYLIB', 0xe: 'LC_LOAD_DYLINKER', 0xf: 'LC_ID_DYLINKER',
+  0x10: 'LC_PREBOUND_DYLIB', 0x11: 'LC_ROUTINES', 0x12: 'LC_SUB_FRAMEWORK', 0x13: 'LC_SUB_UMBRELLA', 0x14: 'LC_SUB_CLIENT', 0x15: 'LC_SUB_LIBRARY', 0x16: 'LC_TWOLEVEL_HINTS', 0x17: 'LC_PREBIND_CKSUM',
+  0x19: 'LC_SEGMENT_64', 0x1a: 'LC_ROUTINES_64', 0x1b: 'LC_UUID', 0x1d: 'LC_CODE_SIGNATURE', 0x1e: 'LC_SEGMENT_SPLIT_INFO', 0x20: 'LC_LAZY_LOAD_DYLIB', 0x21: 'LC_ENCRYPTION_INFO', 0x22: 'LC_DYLD_INFO',
   0x24: 'LC_VERSION_MIN_MACOSX', 0x25: 'LC_VERSION_MIN_IPHONEOS', 0x26: 'LC_FUNCTION_STARTS', 0x27: 'LC_DYLD_ENVIRONMENT', 0x29: 'LC_DATA_IN_CODE',
   0x2a: 'LC_SOURCE_VERSION', 0x2b: 'LC_DYLIB_CODE_SIGN_DRS', 0x2c: 'LC_ENCRYPTION_INFO_64', 0x2d: 'LC_LINKER_OPTION', 0x2e: 'LC_LINKER_OPTIMIZATION_HINT',
   0x2f: 'LC_VERSION_MIN_TVOS', 0x30: 'LC_VERSION_MIN_WATCHOS', 0x31: 'LC_NOTE', 0x32: 'LC_BUILD_VERSION', 0x36: 'LC_ATOM_INFO',
@@ -152,14 +153,106 @@ const MAX_BLOBS = 64;
 const MAX_HOLES = 4096;
 const MAX_NAME = 256;
 
-export function macho(b: Uint8Array, B0: Builder) {
+export function macho(b: Uint8Array, B: Builder) {
+  if (fatMatch(b)) slices(b, B);
+  else fields(b, B);
+  tour(b, B);
+}
+
+/** CA FE BA BE opens Java class files too: there the next four bytes hold a version of 45 or more, here a small slice count. */
+export const fatMatch = (b: Uint8Array) => {
+  if (!at(b, 0, '\xca\xfe\xba\xbe') && !at(b, 0, '\xca\xfe\xba\xbf')) return false;
+  const n = b.length >= 8 ? reader(b, false).u32(4) : 0;
+  return n > 0 && n < 45;
+};
+/** A thin file (32- or 64-bit, either byte order) or a fat one. */
+export const machoMatch = (b: Uint8Array) => ['\xfe\xed\xfa\xce', '\xce\xfa\xed\xfe', '\xfe\xed\xfa\xcf', '\xcf\xfa\xed\xfe'].some((m) => at(b, 0, m)) || fatMatch(b);
+
+/** The fields of a fat file: its big-endian header and records, then every slice as a file of its own whose offsets count from its start. */
+function slices(b: Uint8Array, B: Builder) {
+  const { t } = B;
+  const L = b.length;
+  const r = reader(b, false);
+  const wide = r.u32(0) === FAT_64;
+  const w = wide ? 32 : 20;
+  const count = r.u32(4);
+  const spans: [number, number][] = [[0, 8 + count * w]];
+  const said = new Set<string>();
+  B.group(t('Fat header', 'Fat başlığı'));
+  B.add(0, 4, 'sig', 'magic', hx(r.u32(0)) + (wide ? ' · FAT_MAGIC_64' : ' · FAT_MAGIC'), t('A fat (universal) file: several complete Mach-O files, one per CPU. The fat header is always big-endian.', 'Fat (evrensel) dosya: işlemci başına bir tane olmak üzere birden çok eksiksiz Mach-O dosyası. Fat başlığı her zaman big-endian’dır.'));
+  B.add(4, 4, 'len', 'nfat_arch', count, t('Number of slice records that follow.', 'Ardından gelen dilim kaydı sayısı.'));
+  if (8 + count * w > L) B.short(L);
+  for (let i = 0; i < count; i++) {
+    const q = 8 + i * w;
+    const cpu = q + 8 <= L ? cpuName(r.u32(q), r.u32(q + 4)) : '?';
+    B.group(t(`Slice record #${i} · `, `Dilim kaydı #${i} · `) + cpu);
+    const v = seq(r, B, q, [
+      ['cpu', 4, 'hdr', 'cputype', named(CPU), t('Processor this slice is for.', 'Bu dilimin hedef işlemcisi.')],
+      ['sub', 4, 'hdr', 'cpusubtype', hx, t('CPU variant; for ARM64, 2 means arm64e. The top byte holds capability bits.', 'İşlemci varyantı; ARM64 için 2, arm64e demektir. En üst byte yetenek bitlerini tutar.')],
+      ['o', wide ? 8 : 4, 'len', 'offset', hx, t('Where the slice starts in the file.', 'Dilimin dosyada başladığı yer.')],
+    ]);
+    if (!('o' in v)) break;
+    const o = Number(v.o);
+    const n = Number(seq(r, B, v._end, [['s', wide ? 8 : 4, 'len', 'size', by, t('Length of the slice.', 'Dilimin uzunluğu.')]]).s ?? 0);
+    // no slice may start in the records or share bytes with another one
+    const clash = n > 0 && spans.some(([x, y]) => o < y && x < o + n);
+    if (clash || o + n > L) B.bad(!clash);
+    seq(r, B, v._end + (wide ? 8 : 4), [
+      ['al', 4, 'hdr', 'align', (y) => '2^' + y + ' = ' + 2 ** Math.min(Number(y), 31), t('The slice offset is a multiple of this: the page size of the CPU.', 'Dilim ofseti bunun katıdır: işlemcinin sayfa boyutu.')],
+      ...(wide ? ([['res', 4, 'hdr', 'reserved']] as Spec) : []),
+    ]);
+    if (clash || !n || o >= L) continue;
+    const z = Math.min(L, o + n);
+    spans.push([o, z]);
+    const s = b.subarray(o, z);
+    if (!machoMatch(s) || fatMatch(s)) {
+      B.group(t('Slice · ', 'Dilim · ') + cpu);
+      const ar = at(s, 0, '!<arch>');
+      B.add(o, n, 'dat', ar ? t('Static library', 'Statik kütüphane') : t('Slice data', 'Dilim verisi'), by(n), ar ? t('An ar archive of object files; its members are not mapped here.', 'Nesne dosyalarından oluşan bir ar arşivi; üyeleri burada eşlenmez.') : t('This slice does not start with a Mach-O magic.', 'Bu dilim bir Mach-O imzasıyla başlamıyor.'));
+      continue;
+    }
+    let last = false;
+    fields(s, {
+      t,
+      group: (name) => B.group(cpu + ' · ' + name),
+      add(x, y, k, name, val, desc) {
+        last = x < s.length;
+        // a size that runs past the slice must not claim the bytes of the next one; at the end of the file the builder clips it
+        const over = last && z < L && x + y > s.length;
+        if (last) B.add(o + x, over ? s.length - x : y, k, name, val, desc);
+        if (over) B.bad();
+        return x + y;
+      },
+      bad: (eof) => last && B.bad(eof),
+      bits: (spec, le) => last && B.bits(spec, le),
+      trailing: () => last && B.trailing(),
+      // only a slice that the end of the file cuts makes the file short
+      short: () => z === L && B.short(L),
+      trait(x) {
+        // slices come from one build, so each tool and signature is told once, at its first slice
+        const key = [x.kind, x.name, x.detail].join('\n');
+        if (said.has(key)) return;
+        said.add(key);
+        B.trait({ ...x, o: o + x.o });
+      },
+      step() {},
+    });
+  }
+  fill(b, B, spans, []);
+}
+
+/** The fields of one Mach-O image that takes up all of `b`. */
+function fields(b: Uint8Array, B0: Builder) {
   const { t } = B0;
   const L = b.length;
-  // shortcut: the fields of 32-bit and fat/universal files are not mapped, only their tour is written. The registry does not match
-  // these magics, so the site does not show that tour yet; add a registry entry once the fields are mapped
-  if (L >= 4 && FOREIGN.has(reader(b, false).u32(0))) return tour(b, B0);
-  // 0xFEEDFACF read little-endian means the usual little-endian file
-  const r = reader(b, L >= 4 && b[0] === 0xcf);
+  // the last byte of the magic as stored big-endian, or the first as stored little-endian, gives the word size
+  const little = L >= 4 && b[0] !== 0xfe;
+  const w = L < 4 || b[little ? 0 : 3] === 0xcf;
+  const r = reader(b, little);
+  const H = w ? 32 : 28;
+  const A = w ? 8 : 4;
+  const [SEG, SECT, NLIST] = w ? [72, 80, 16] : [56, 68, 12];
+  const nlist = w ? 'nlist_64' : 'nlist';
   const be = reader(b, false);
   const spans: [number, number][] = [];
   // one finding per kind and name: the first, most telling place wins
@@ -190,7 +283,7 @@ export function macho(b: Uint8Array, B0: Builder) {
   const SEC = sectionDesc(t);
 
   B.group(t('Mach-O header', 'Mach-O başlığı'));
-  B.add(0, 4, 'sig', 'magic', L >= 4 ? hx(r.u32(0)) + ' · MH_MAGIC_64' : '', t('0xFEEDFACF: a 64-bit Mach-O file in the byte order of its CPU.', '0xFEEDFACF: işlemcisinin byte sırasında 64-bit bir Mach-O dosyası.'));
+  B.add(0, 4, 'sig', 'magic', L >= 4 ? hx(r.u32(0)) + (w ? ' · MH_MAGIC_64' : ' · MH_MAGIC') : '', w ? t('0xFEEDFACF: a 64-bit Mach-O file in the byte order of its CPU.', '0xFEEDFACF: işlemcisinin byte sırasında 64-bit bir Mach-O dosyası.') : t('0xFEEDFACE: a 32-bit Mach-O file in the byte order of its CPU.', '0xFEEDFACE: işlemcisinin byte sırasında 32-bit bir Mach-O dosyası.'));
   const h = seq(r, B, 4, [
     ['cpu', 4, 'hdr', 'cputype', named(CPU), t('Target processor architecture.', 'Hedef işlemci mimarisi.')],
     ['sub', 4, 'hdr', 'cpusubtype', (x) => hx(x) + (Number(x) >>> 24 ? t(' · capability bits ', ' · yetenek bitleri ') + hx(Number(x) >>> 24) : ''), t('CPU variant; for ARM64, 2 means arm64e with pointer authentication.', 'İşlemci varyantı; ARM64 için 2, işaretçi doğrulamalı arm64e demektir.')],
@@ -199,11 +292,10 @@ export function macho(b: Uint8Array, B0: Builder) {
     ['size', 4, 'len', 'sizeofcmds', by, t('Total size of all load commands.', 'Tüm yükleme komutlarının toplam boyutu.')],
     ['flags', 4, 'hdr', 'flags', flags(MH_FLAGS), t('Linker and loader options such as PIE and two-level namespace.', 'PIE ve iki seviyeli ad alanı gibi bağlayıcı ve yükleyici seçenekleri.')],
   ]);
-  const little = L >= 4 && b[0] === 0xcf;
   if ('flags' in h) B.bits(mhBits(t), little);
-  const hr = seq(r, B, h._end, [['res', 4, 'hdr', 'reserved', undefined, t('Padding to 8-byte alignment; 64-bit only.', '8 byte hizalama dolgusu; yalnızca 64-bit’te.')]]);
+  const hr = seq(r, B, h._end, !w ? [] : [['res', 4, 'hdr', 'reserved', undefined, t('Padding to 8-byte alignment; 64-bit only.', '8 byte hizalama dolgusu; yalnızca 64-bit’te.')]]);
   // a cut header or load commands, or segment data running past the end of the file: it was cut
-  let need = 'res' in hr ? 32 + Number(h.size) : L + 1;
+  let need = (w ? 'res' in hr : 'flags' in h) ? H + Number(h.size) : L + 1;
 
   const sections: { seg: string; name: string; o: number; n: number; type: number; code: boolean }[] = [];
   const headers: [string, number][] = [];
@@ -212,15 +304,15 @@ export function macho(b: Uint8Array, B0: Builder) {
   const relocs: [string, number, number][] = [];
   let symtab: number[] | null = null;
   let indirect: [number, number] | null = null;
-  let p = 32;
+  let p = H;
   const ncmds = Math.min(Number(h.ncmds ?? 0), MAX_LOAD_COMMANDS);
   for (let i = 0; i < ncmds && p + 8 <= L; i++) {
     const cmd = r.u32(p);
     const size = r.u32(p + 4);
     const name = LC[cmd] ?? hx(cmd);
-    B.group(t(`Load command #${i} · `, `Yükleme komutu #${i} · `) + name + (cmd === 0x19 ? ' ' + cstr(p + 8, 16) : ''));
+    B.group(t(`Load command #${i} · `, `Yükleme komutu #${i} · `) + name + (cmd === 0x19 || cmd === 1 ? ' ' + cstr(p + 8, 16) : '').trimEnd());
     B.add(p, 4, 'hdr', 'cmd', hx(cmd & 0x7fffffff) + ' · ' + name + (cmd >>> 31 ? ' (LC_REQ_DYLD)' : ''), t('Command type; the high bit means dyld must understand it to load the file.', 'Komut türü; yüksek bit, dosyayı yüklemek için dyld’nin bunu anlaması gerektiği anlamına gelir.'));
-    B.add(p + 4, 4, 'len', 'cmdsize', by(size), t('Size of this command including the 8-byte prefix; multiple of 8.', 'Bu komutun 8 byte’lık önek dahil boyutu; 8’in katı.'));
+    B.add(p + 4, 4, 'len', 'cmdsize', by(size), t(`Size of this command including the 8-byte prefix; multiple of ${A}.`, `Bu komutun 8 byte’lık önek dahil boyutu; ${A === 8 ? '8’in' : '4’ün'} katı.`));
     if (size < 8) break;
     const before = spans.length;
     const end = Math.min(L, p + size);
@@ -233,13 +325,13 @@ export function macho(b: Uint8Array, B0: Builder) {
       if (s >= v._end && s < end) B.add(s, end - s, 'str', label, cstr(s, end - s), t('NUL-terminated path, padded to the command size.', 'NUL ile biten yol; komut boyutuna dolgulanır.'));
       return v;
     };
-    if (cmd === 0x19 && fits(64)) {
+    if (cmd === (w ? 0x19 : 1) && fits(SEG - 8)) {
       B.add(q, 16, 'str', 'segname', cstr(q, 16), t('Segment name, NUL-padded to 16 bytes.', 'Segment adı; 16 byte’a NUL ile tamamlanır.'));
       const s0 = seq(r, B, q + 16, [
-        ['va', 8, 'len', 'vmaddr', hx, t('Virtual address the segment is mapped at.', 'Segmentin eşlendiği sanal adres.')],
-        ['vs', 8, 'len', 'vmsize', hx],
-        ['fo', 8, 'len', 'fileoff', hx, t('File offset of the segment data.', 'Segment verisinin dosya ofseti.')],
-        ['fs', 8, 'len', 'filesize', by],
+        ['va', A, 'len', 'vmaddr', hx, t('Virtual address the segment is mapped at.', 'Segmentin eşlendiği sanal adres.')],
+        ['vs', A, 'len', 'vmsize', hx],
+        ['fo', A, 'len', 'fileoff', hx, t('File offset of the segment data.', 'Segment verisinin dosya ofseti.')],
+        ['fs', A, 'len', 'filesize', by],
         ['max', 4, 'hdr', 'maxprot', prot, t('Most permissive protection allowed.', 'İzin verilen en geniş koruma.')],
       ]);
       B.bits(protBits(t), little);
@@ -257,15 +349,15 @@ export function macho(b: Uint8Array, B0: Builder) {
       if (fs) need = Math.max(need, fo + fs);
       const ns = Number(s.ns);
       for (let k = 0; k < ns && sections.length < MAX_SECTIONS; k++) {
-        const x = s._end + k * 80;
-        if (x + 80 > end) break;
+        const x = s._end + k * SECT;
+        if (x + SECT > end) break;
         const sect = cstr(x, 16);
         B.group(t('Section header · ', 'Bölüm başlığı · ') + cstr(x + 16, 16) + ',' + sect);
         B.add(x, 16, 'str', 'sectname', sect);
         B.add(x + 16, 16, 'str', 'segname', cstr(x + 16, 16));
         const v0 = seq(r, B, x + 32, [
-          ['addr', 8, 'len', 'addr', hx, t('Virtual address of the section.', 'Bölümün sanal adresi.')],
-          ['size', 8, 'len', 'size', by],
+          ['addr', A, 'len', 'addr', hx, t('Virtual address of the section.', 'Bölümün sanal adresi.')],
+          ['size', A, 'len', 'size', by],
           ['off', 4, 'len', 'offset', hx, t('File offset of the section data; 0 for zero-fill sections.', 'Bölüm verisinin dosya ofseti; sıfır dolgulu bölümlerde 0.')],
           ['al', 4, 'hdr', 'align', (y) => '2^' + y + ' = ' + 2 ** Math.min(Number(y), 31)],
           ['rel', 4, 'len', 'reloff', hx],
@@ -276,7 +368,7 @@ export function macho(b: Uint8Array, B0: Builder) {
         const v = { ...v0, ...seq(r, B, v0._end, [
           ['r1', 4, 'hdr', 'reserved1', undefined, t('Index into the indirect symbol table for stub and pointer sections.', 'Stub ve işaretçi bölümleri için dolaylı sembol tablosundaki indeks.')],
           ['r2', 4, 'hdr', 'reserved2', undefined, t('Stub size for __stubs.', '__stubs için stub boyutu.')],
-          ['r3', 4, 'hdr', 'reserved3'],
+          ...(w ? ([['r3', 4, 'hdr', 'reserved3']] as Spec) : []),
         ]) };
         const type = Number(v.f) & 255;
         const off = Number(v.off);
@@ -286,13 +378,13 @@ export function macho(b: Uint8Array, B0: Builder) {
       }
     } else if (cmd === 0x2 && fits(16)) {
       const v = seq(r, B, q, [
-        ['so', 4, 'len', 'symoff', hx, t('File offset of the nlist_64 symbol table.', 'nlist_64 sembol tablosunun dosya ofseti.')],
+        ['so', 4, 'len', 'symoff', hx, t(`File offset of the ${nlist} symbol table.`, `${nlist} sembol tablosunun dosya ofseti.`)],
         ['ns', 4, 'len', 'nsyms'],
         ['st', 4, 'len', 'stroff', hx, t('File offset of the symbol string table.', 'Sembol string tablosunun dosya ofseti.')],
         ['ss', 4, 'len', 'strsize', by],
       ]);
       symtab = [Number(v.so), Number(v.ns), Number(v.st), Number(v.ss)];
-      need = Math.max(need, Number(v.so) + Number(v.ns) * 16, Number(v.st) + Number(v.ss));
+      need = Math.max(need, Number(v.so) + Number(v.ns) * NLIST, Number(v.st) + Number(v.ss));
     } else if (cmd === 0xb && fits(72)) {
       const names = ['ilocalsym', 'nlocalsym', 'iextdefsym', 'nextdefsym', 'iundefsym', 'nundefsym', 'tocoff', 'ntoc', 'modtaboff', 'nmodtab', 'extrefsymoff', 'nextrefsyms', 'indirectsymoff', 'nindirectsyms', 'extreloff', 'nextrel', 'locreloff', 'nlocrel'];
       const v = seq(r, B, q, names.map((n): Spec[number] => [n, 4, 'len', n, n.includes('off') ? hx : undefined, n === 'indirectsymoff' ? t('File offset of the indirect symbol table used by stubs and GOT entries.', 'Stub’ların ve GOT kayıtlarının kullandığı dolaylı sembol tablosunun dosya ofseti.') : undefined]));
@@ -355,12 +447,12 @@ export function macho(b: Uint8Array, B0: Builder) {
         [n + 'n', 4, 'len', n + '_size', by],
       ]));
       for (const n of parts) blobs.push([name + ' · ' + n, Number(v[n + 'o']), Number(v[n + 'n'])]);
-    } else if (cmd === 0x2c && fits(16)) {
+    } else if ((cmd === 0x21 && fits(12)) || (cmd === 0x2c && fits(16))) {
       seq(r, B, q, [
         ['o', 4, 'len', 'cryptoff', hx, t('Start of the encrypted range.', 'Şifreli aralığın başlangıcı.')],
         ['n', 4, 'len', 'cryptsize', by],
         ['id', 4, 'hdr', 'cryptid', (x) => x + (Number(x) ? t(' · encrypted', ' · şifreli') : t(' · not encrypted', ' · şifresiz'))],
-        ['pad', 4, 'dat', 'pad'],
+        ...(cmd === 0x2c ? ([['pad', 4, 'dat', 'pad']] as Spec) : []),
       ]);
     }
     // shortcut: LC_NOTE, LC_LINKER_OPTION, LC_THREAD and other rare commands keep their body as one field, upgrade when a sample needs them
@@ -369,10 +461,10 @@ export function macho(b: Uint8Array, B0: Builder) {
   }
 
   const swift = headers.find(([n]) => n.startsWith('__swift5_'));
-  if (swift) B.trait({ kind: 'language', name: 'Swift', o: swift[1], n: 80, why: t(`Section ${swift[0]}: the Swift compiler puts its runtime metadata (types, protocols, entry point) in __swift5_* sections.`, `${swift[0]} bölümü: Swift derleyicisi çalışma zamanı üst verisini (türler, protokoller, giriş noktası) __swift5_* bölümlerine koyar.`) });
+  if (swift) B.trait({ kind: 'language', name: 'Swift', o: swift[1], n: SECT, why: t(`Section ${swift[0]}: the Swift compiler puts its runtime metadata (types, protocols, entry point) in __swift5_* sections.`, `${swift[0]} bölümü: Swift derleyicisi çalışma zamanı üst verisini (türler, protokoller, giriş noktası) __swift5_* bölümlerine koyar.`) });
   // __objc_imageinfo alone is written by Swift too; classes, selectors or method lists are Objective-C metadata
   const objc = headers.find(([n]) => /^__objc_(classlist|catlist|protolist|selrefs|methname|classname)$/.test(n));
-  if (objc) B.trait({ kind: 'language', name: 'Objective-C', o: objc[1], n: 80, why: t(`Section ${objc[0]} holds Objective-C runtime metadata (classes, selectors, method names). Swift code that subclasses Objective-C classes produces it too.`, `${objc[0]} bölümü Objective-C çalışma zamanı üst verisi taşır (sınıflar, seçiciler, metot adları). Objective-C sınıflarından türeyen Swift kodu da bunu üretir.`) });
+  if (objc) B.trait({ kind: 'language', name: 'Objective-C', o: objc[1], n: SECT, why: t(`Section ${objc[0]} holds Objective-C runtime metadata (classes, selectors, method names). Swift code that subclasses Objective-C classes produces it too.`, `${objc[0]} bölümü Objective-C çalışma zamanı üst verisi taşır (sınıflar, seçiciler, metot adları). Objective-C sınıflarından türeyen Swift kodu da bunu üretir.`) });
   // compiler strings only from DWARF producer strings (object files), Go build info from its own section, Rust paths from data;
   // LC_BUILD_VERSION gives the linker. __cstring and __const can hold any text, so version rules do not run there.
   toolchain(b, t, [
@@ -419,15 +511,15 @@ export function macho(b: Uint8Array, B0: Builder) {
     if (so && so < L && ns) {
       B.group(t('Symbol table', 'Sembol tablosu'));
       const shown = Math.min(ns, MAX_SYMBOLS);
-      for (let k = 0; k < shown && so + k * 16 + 16 <= L; k++) {
-        const x = so + k * 16;
+      for (let k = 0; k < shown && so + (k + 1) * NLIST <= L; k++) {
+        const x = so + k * NLIST;
         const strx = r.u32(x);
         const type = b[x + 4]!;
         const nm = st + strx < L && strx < ss ? cstr(st + strx) : '?';
         const kind = type & 0xe0 ? 'STAB' : ({ 0: 'UNDF', 2: 'ABS', 0xe: 'SECT', 0xc: 'PBUD', 0xa: 'INDR' } as Record<number, string>)[type & 0xe] ?? '?';
-        B.add(x, 16, 'hdr', 'nlist_64', `${nm} · ${kind}${type & 1 ? ' · EXT' : ''} · ${hx(r.big(x + 8))}`, t('Symbol: string index, type, section number, description, value (address).', 'Sembol: string indeksi, tür, bölüm numarası, açıklama, değer (adres).'));
+        B.add(x, NLIST, 'hdr', nlist, `${nm} · ${kind}${type & 1 ? ' · EXT' : ''} · ${hx(w ? r.big(x + 8) : r.u32(x + 8))}`, t('Symbol: string index, type, section number, description, value (address).', 'Sembol: string indeksi, tür, bölüm numarası, açıklama, değer (adres).'));
       }
-      if (ns > shown) B.add(so + shown * 16, (ns - shown) * 16, 'hdr', t('More symbols', 'Diğer semboller'), ns - shown + ' × nlist_64');
+      if (ns > shown) B.add(so + shown * NLIST, (ns - shown) * NLIST, 'hdr', t('More symbols', 'Diğer semboller'), ns - shown + ' × ' + nlist);
     }
   }
   if (indirect) {
@@ -437,13 +529,10 @@ export function macho(b: Uint8Array, B0: Builder) {
 
   if (need > L) B.short(L);
   fill(b, B, spans, segments);
-  tour(b, B);
 }
 
 const FAT = 0xcafebabe;
 const FAT_64 = 0xcafebabf;
-/** First four bytes, read big-endian, of files whose fields are not mapped: fat files and 32-bit images in either byte order. */
-const FOREIGN = new Set([FAT, FAT_64, 0xfeedface, 0xcefaedfe]);
 const DYLIBS = new Set([0xc, 0x20, 0x80000018, 0x8000001f, 0x80000023]);
 /** [cputype, thread state flavor, register, its offset in the state, its width], from <mach/…/thread_status.h>. */
 const PC: [number, number, string, number, number][] = [[7, 1, 'eip', 40, 4], [0x01000007, 4, 'rip', 128, 8], [12, 1, 'pc', 60, 4], [0x0100000c, 6, 'pc', 256, 8], [18, 1, 'srr0', 0, 4], [0x01000012, 5, 'srr0', 0, 8]];

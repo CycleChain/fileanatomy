@@ -12,7 +12,7 @@ const SAMPLE = 'samples/macho/hello.macho';
 const OBJECT = 'samples/macho/presets/object.o';
 const DYLIB = 'samples/macho/presets/libadd.dylib';
 const STATIC = 'samples/macho/presets/static-x86_64.macho';
-/** Runs the parser directly: fat and 32-bit files have no registry entry. */
+/** The tour of any Mach-O file, without the registry. */
 const tour = (b: Uint8Array, lang: Lang = 'en') => {
   const B = builder(translator(lang));
   macho(b, B);

@@ -48,6 +48,7 @@ export function findCode(b: Uint8Array): Code | null {
     if (b[0] === 0x7f && b[1] === 0x45 && b[2] === 0x4c && b[3] === 0x46) return elf(b);
     const m = b.length >= 4 ? new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(0, true) : 0;
     if (m === 0xfeedfacf || m === 0xfeedface) return macho(b, m === 0xfeedfacf);
+    if (m === 0xbebafeca || m === 0xbfbafeca) return fat(b);
   } catch {
     // a header points past the end of the file
   }
@@ -191,6 +192,21 @@ function elf(b: Uint8Array): Code | null {
     }
   }
   return finish('elf', arch, ent, syms, b.length);
+}
+
+/** The first slice of a fat Mach-O file whose code can be decoded. */
+function fat(b: Uint8Array): Code | null {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const wide = b[3] === 0xbf;
+  const count = v.getUint32(4);
+  if (count >= 45) return null; // a Java class file: its version, not a slice count
+  for (let i = 0, q = 8; i < count && q + 20 <= b.length; i++, q += wide ? 32 : 20) {
+    const o = wide ? Number(v.getBigUint64(q + 8)) : v.getUint32(q + 8);
+    const n = wide ? Number(v.getBigUint64(q + 16)) : v.getUint32(q + 12);
+    const c = b[o] === 0xca ? null : findCode(b.subarray(o, o + n));
+    if (c) return { ...c, fns: c.fns.map((f) => ({ ...f, o: f.o + o, end: f.end + o })) };
+  }
+  return null;
 }
 
 function macho(b: Uint8Array, w: boolean): Code | null {

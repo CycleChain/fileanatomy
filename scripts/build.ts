@@ -183,10 +183,10 @@ await Bun.write(
 const files = (await Array.fromAsync(new Bun.Glob('**/*').scan({ cwd: OUT }))).sort();
 const hash = new Bun.CryptoHasher('sha256');
 for (const f of files) hash.update(f).update(await Bun.file(`${OUT}/${f}`).arrayBuffer());
-// Offline needs the pages and the viewer; OG cards, text for crawlers, preset samples, the disassembler and the
-// ~6 MB WebLLM runtime are fetched (and then cached) only when asked for.
-// dictionary entry pages are many and small: they load from the network (the section indexes stay offline)
-const offline = files.filter((f) => !f.startsWith('og/') && !/^(tr\/)?(magic|pattern|glossary)\/[^/]+\//.test(f) && f !== 'assets/fa_disasm.wasm' && !/\.(txt|xml)$/.test(f) && !/^samples\/[^/]+\/presets[/.]/.test(f) && Bun.file(`${OUT}/${f}`).size < 1024 * 1024);
+// Every first visit and every deploy downloads this list, so it holds the two home pages and the viewer's code only,
+// the 1.8 MB chunk with the parsers included: without it no file opens offline.
+// Other pages, samples, the disassembler and the ~6 MB WebLLM runtime are cached when they are opened.
+const offline = files.filter((f) => /^(index\.html|tr\/index\.html|manifest\.webmanifest|assets\/.*)$/.test(f) && f !== 'assets/fa_disasm.wasm' && Bun.file(`${OUT}/${f}`).size < 4 << 20);
 const precache = offline.map((f) => (f.endsWith('index.html') ? f.slice(0, -'index.html'.length) || './' : f));
 const sw = await Bun.build({
   entrypoints: ['src/client/sw.ts'],

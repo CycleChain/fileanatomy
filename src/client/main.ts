@@ -99,4 +99,11 @@ window.addEventListener(
 );
 
 // Offline support; main.js lives in assets/, the worker at the site root so it controls every page.
-if ('serviceWorker' in navigator) navigator.serviceWorker.register(new URL('../sw.js', import.meta.url)).catch(() => {});
+if ('serviceWorker' in navigator) {
+  // this page and its sample loaded before the new worker took over: ask for them again, so it keeps them too
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    const sample = document.querySelector<HTMLElement>('[data-src]')?.dataset.src;
+    for (const url of [location.href, sample]) if (url) void fetch(url).catch(() => {});
+  });
+  navigator.serviceWorker.register(new URL('../sw.js', import.meta.url)).catch(() => {});
+}

@@ -1,4 +1,4 @@
-// Service worker: precaches every page and asset of this build so the site works offline.
+// Service worker: precaches the home pages and the viewer's code, and keeps every page and sample once it is opened, so those work offline.
 // Built by scripts/build.ts, which defines the two constants below.
 declare const __VERSION__: string;
 declare const __PRECACHE__: string[];
@@ -44,6 +44,13 @@ sw.addEventListener('fetch', (e) => {
         }
         return res;
       })
-      .catch(async () => (await caches.match(req, { ignoreSearch: true })) ?? (req.mode === 'navigate' ? await caches.match(new URL('./', sw.location.href).href) : undefined) ?? Response.error()),
+      .catch(async () => {
+        const hit = await caches.match(req, { ignoreSearch: true });
+        if (hit || req.mode !== 'navigate') return hit ?? Response.error();
+        // a page never opened before: go to the home page, at its own address because its links are relative
+        const root = new URL('./', sw.location.href).href;
+        const home = req.url.startsWith(root + 'tr/') ? root + 'tr/' : root;
+        return (await caches.match(home)) ? Response.redirect(home) : Response.error();
+      }),
   );
 });

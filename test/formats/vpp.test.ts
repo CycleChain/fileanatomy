@@ -78,5 +78,5 @@ describe('vpp', () => {
       expect(tr.fields.map((f) => [f.o, f.n])).toEqual(en.fields.map((f) => [f.o, f.n]));
       expect(tr.groups[0]?.name).toBe('Başlık');
     }
-  });
+  }, 30_000); // every truncation of every sample: about 7 s
 });
