@@ -98,7 +98,7 @@ export function blend(b: Uint8Array, B: Builder) {
   B.group(t('Header', 'Başlık'));
   B.add(0, 7, 'sig', t('Magic', 'Sihirli değer'), 'BLENDER');
   if (big) {
-    B.add(7, 2, 'hdr', t('Header size', 'Başlık boyutu'), '17', t('Blender 4.1 and later write a 17-byte header and 64-bit block lengths.', 'Blender 4.1 ve sonrası 17 byte’lık başlık ve 64 bit blok uzunlukları yazar.'));
+    B.add(7, 2, 'hdr', t('Header size', 'Başlık boyutu'), '17', t('Blender 5.0 and later write a 17-byte header and 64-bit block lengths.', 'Blender 5.0 ve sonrası 17 byte’lık başlık ve 64 bit blok uzunlukları yazar.'));
     B.add(9, 1, 'hdr', t('Separator', 'Ayırıcı'), '-');
     B.add(10, 2, 'hdr', t('File format version', 'Dosya formatı sürümü'), String.fromCharCode(b[10]!, b[11]!));
     B.add(12, 1, 'hdr', t('Endianness', 'Bayt sırası'), 'v · little-endian');
@@ -109,7 +109,7 @@ export function blend(b: Uint8Array, B: Builder) {
   } else {
     B.add(7, 1, 'hdr', t('Pointer size', 'İşaretçi boyutu'), b[7] === 0x2d ? t('- · 8 bytes', '- · 8 byte') : t('_ · 4 bytes', '_ · 4 byte'));
     B.add(8, 1, 'hdr', t('Endianness', 'Bayt sırası'), le ? 'v · little-endian' : 'V · big-endian');
-    B.add(9, 3, 'hdr', t('Blender version', 'Blender sürümü'), String.fromCharCode(b[9]!, b[10]!, b[11]!).replace(/^(\d)(\d\d)$/, '$1.$2'));
+    B.add(9, 3, 'hdr', t('Blender version', 'Blender sürümü'), String.fromCharCode(b[9]!, b[10]!, b[11]!).replace(/^(\d)(\d\d)$/, (_, a, c) => `${a}.${+a < 3 ? c : +c}`));
   }
   // block header: code, then (big) SDNA index, old address, u64 length, u64 count; (old) u32 length, address, SDNA index, count
   const bh = big ? 32 : 16 + ptr;
@@ -212,7 +212,8 @@ function tour(b: Uint8Array, B: Builder, w: { big: boolean; ptr: number; le: boo
     ));
   }
   const v = chr(hs - (big ? 4 : 3), big ? 4 : 3);
-  const vn = /^\d+$/.test(v) ? `, Blender ${+v.slice(0, -2)}.${big ? +v.slice(-2) : v.slice(-2)}` : '';
+  // 279 is Blender 2.79, 305 is Blender 3.5
+  const vn = /^\d+$/.test(v) ? `, Blender ${+v.slice(0, -2)}.${+v >= 300 ? +v.slice(-2) : v.slice(-2)}` : '';
   B.step(hs - v.length, v.length, t(`Read the Blender version at ${hx(hs - v.length)}: ${v}${vn}. The first block header follows at ${hx(hs)}.`, `${hx(hs - v.length)} konumundaki Blender sürümünü oku: ${v}${vn}. İlk blok başlığı ${hx(hs)} konumunda gelir.`));
 
   const n = heads.length;

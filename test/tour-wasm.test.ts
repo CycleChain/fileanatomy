@@ -111,7 +111,7 @@ describe('WebAssembly read-order tour', () => {
     expect(s[9]).toContain('1 − 0 imported = body 1');
     expect(s[10]).toContain('Function 0 runs once the module is instantiated: 0 − 0 imported = body 0');
     expect(s[13]).toContain('Skip 1 body by its size to reach body 1 at 0x9E');
-    expect(s[15]).toContain('segment 0 is passive, copied only by memory.init');
+    expect(s[15]).toContain('segment 0 is passive, copied only when the code asks for it, by memory.init or');
     same(b);
   });
 
@@ -190,5 +190,11 @@ describe('WebAssembly read-order tour', () => {
 
   test('every preset: the same bytes in both languages, inside the file, under the step cap', () => {
     for (const p of PRESETS) same(load(p));
+  });
+
+  test('0x51 to 0x5D are no type forms; 0x50 is', () => {
+    const mod = (f: number) => new Uint8Array([...HEAD_BYTES, 1, 2, 1, f]);
+    expect(say(mod(0x51))[2]).toContain('Type 0 starts with 0x51, not a type form the spec defines');
+    expect(say(mod(0x50))[2]).toContain('a GC type form');
   });
 });

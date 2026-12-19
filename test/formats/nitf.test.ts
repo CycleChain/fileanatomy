@@ -13,7 +13,7 @@ describe('nitf', () => {
     expect(m.groups.map((g) => g.name)).toEqual(['File header', 'File security', 'Originator', 'Segment table', 'Image subheader 1', 'Image data 1']);
     expect(field(m, 'File profile name')?.val).toBe('NITF');
     expect(field(m, 'File version')?.val).toBe('02.10');
-    expect(field(m, 'Complexity level')?.val).toBe('03 (up to 2048 × 2048 px, 50 MB)');
+    expect(field(m, 'Complexity level')?.val).toBe('03 (up to 2048 × 2048 px, under 50 MB)');
     expect(field(m, 'Standard type')?.val).toBe('BF01');
     expect(field(m, 'File date and time')?.val).toBe('2026-01-01 00:00:00');
     expect(field(m, 'File title')?.val).toBe('File Anatomy NITF sample');

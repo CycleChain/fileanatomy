@@ -48,7 +48,7 @@ describe('NITF read-order tour', () => {
     expect(at(b)).toEqual([...HEADER, [0x168, 19], [0x17b, 15], [0x18a, 10], [0x194, 2], [0x2e1, 16], [0x2f1, 21], [0x307, 1], [0x308, 3], [0x30b, 14], [0x31a, 19], [0x34b, 1], [0x34b, 64]]);
     const s = say(b);
     expect(s[0]).toContain('NITF02.10, so this is NITF 2.1');
-    expect(s[1]).toContain('CLEVEL 03: this level allows images up to 2048 × 2048 pixels and files up to 50 MB. STYPE is BF01');
+    expect(s[1]).toContain('CLEVEL 03: this level allows images up to 2048 × 2048 pixels and files smaller than 50 MB. STYPE is BF01');
     expect(s[2]).toContain('FSCLAS at 0x77 is U (unclassified)');
     expect(s[3]).toContain('ENCRYP at 0x128: 0, the file is not encrypted');
     expect(s[4]).toContain('It is 907, the size of this file: nothing is missing');
@@ -67,7 +67,7 @@ describe('NITF read-order tour', () => {
     expect(s[16]).toContain('0x194 + 439 = 0x34B, right after the subheader. Its first byte is the top-left pixel: 00.');
     expect(s[17]).toBe('Uncompressed, 1 × 1 blocks of 8 × 8 pixels × 1 band × 1 byte make 64 bytes, which is LI. The data ends at 0x34B + 64 = 0x38B. That is the end of the file.');
     const tr = tour(b, 'tr').map((x) => x.say);
-    expect(tr[1]).toContain('en fazla 50 MB’lık dosyalara izin verir');
+    expect(tr[1]).toContain('50 MB’tan küçük dosyalara izin verir');
     expect(tr[8]).toContain('Başlık, HL’nin dediği gibi 0x194 konumunda biter.');
     expect(tr[17]).toContain('1 × 1 blok × 8 × 8 piksel × 1 bant × 1 byte = 64 byte; LI de bunu verir');
     same(b);

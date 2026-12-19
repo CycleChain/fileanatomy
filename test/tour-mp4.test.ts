@@ -162,12 +162,12 @@ describe('MP4 read-order tour', () => {
     same(b);
   });
 
-  test('QuickTime shares the walk; an AVIF image has no tracks and no tour', () => {
+  test('QuickTime shares the walk; an AVIF image has no tracks and gets the image walk', () => {
     const mov = load('mov/sample.mov');
     expect(says(mov)[0]).toContain('Major brand qt, compatible with qt.');
     expect(says(mov).at(-1)).toContain('Jump to 0x24');
     same(mov);
-    expect(parse(load('avif/sample.avif'), 'en').tour).toBeUndefined();
+    expect(parse(load('avif/sample.avif'), 'en').tour!.map((s) => s.say).join()).not.toMatch(/moov|\btrack/);
   });
 
   test('fields are read past a 64-bit box header, each box by its own version, and a table too short for its count says so', () => {

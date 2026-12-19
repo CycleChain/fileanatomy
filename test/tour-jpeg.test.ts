@@ -60,6 +60,30 @@ describe('JPEG read-order tour', () => {
     }
   });
 
+  test('lossless and arithmetic frames: the MCU unit, the predictor and the table names', () => {
+    const sos = (sof: number) => {
+      const b = load('samples/jpeg/sample.jpg');
+      const f = b.findIndex((x, i) => x === 0xff && b[i + 1] === 0xc0);
+      b[f + 1] = sof;
+      const a = b.findIndex((x, i) => x === 0xff && b[i + 1] === 0xda);
+      const z = a + 2 + b[a + 3]!;
+      b.set([1, 0, 0], z - 3); // Ss 1, Se 0, Ah and Al 0
+      const s = tour(b).map((x) => x.say);
+      return [s.find((x) => x.startsWith('Read the frame header'))!, s.find((x) => x.startsWith('Start of scan'))!] as const;
+    };
+    const [frame, scan] = sos(0xc3);
+    expect(frame).toMatch(/each MCU [1-4] × [1-4] pixels, as a lossless data unit is one sample/);
+    expect(scan).toContain('with the Huffman tables each uses; predictor 1, point transform 0:');
+    expect(scan).not.toContain('AC ');
+    expect(scan).toContain('its difference from a prediction');
+    for (const sof of [0xc7, 0xcf]) {
+      expect(sos(sof)[1]).toContain('no prediction, point transform 0: the values are differences from the reference frame');
+      expect(sos(sof)[1]).not.toContain('predictor');
+    }
+    expect(sos(0xc9)[1]).toContain('with the arithmetic conditioning tables each uses');
+    expect(sos(0xc9)[0]).not.toContain('lossless data unit');
+  });
+
   test('the segment cap never splits a scan from its SOS, and an empty scan gets no step', () => {
     const s = load('samples/jpeg/sample.jpg');
     const com = [...s.slice(0x5e, 0x75)];

@@ -360,7 +360,8 @@ function tour(b: Uint8Array, s: string, B: Builder, w: Walk) {
       const [sx, sy] = [wn / vw, hn / vh];
       const scaled = [sx, sy].every((k) => Number.isFinite(k) && k > 0);
       say = t(`viewBox ${v}: user units run from x ${dim(x)} to ${dim(x + vw)} and y ${dim(y)} to ${dim(y + vh)}.`, `viewBox ${v}: kullanıcı birimleri x için ${dim(x)} ile ${dim(x + vw)}, y için ${dim(y)} ile ${dim(y + vh)} arasında.`)
-        + (!W || !H ? t(` Without both a width and a height, the viewBox gives only the aspect ratio, ${dim(vw)} : ${dim(vh)}; the size comes from where the drawing is placed.`, ` Genişlik ve yükseklik birlikte olmadığından viewBox yalnızca en boy oranını verir, ${dim(vw)} : ${dim(vh)}; boyut çizimin yerleştirildiği yerden gelir.`)
+        + (!W && !H ? t(` With no width or height, the viewBox gives only the aspect ratio, ${dim(vw)} : ${dim(vh)}; the size comes from where the drawing is placed.`, ` Genişlik ve yükseklik olmadığından viewBox yalnızca en boy oranını verir, ${dim(vw)} : ${dim(vh)}; boyut çizimin yerleştirildiği yerden gelir.`)
+        : !W || !H ? t(` With only a ${W ? 'width' : 'height'}, the other side follows from the viewBox aspect ratio, ${dim(vw)} : ${dim(vh)}.`, ` Yalnızca ${W ? 'genişlik' : 'yükseklik'} verildiğinden diğer kenar viewBox’ın en boy oranından çıkar, ${dim(vw)} : ${dim(vh)}.`)
         : !sized ? t(' The width and height are not plain pixel numbers, so the scale is not worked out here.', ' Genişlik ve yükseklik düz piksel sayıları değil; ölçek burada hesaplanmaz.')
         : !scaled ? ''
         : Math.abs(sx - sy) < 1e-9 * sx ? t(` Scaled into ${dim(wn)} × ${dim(hn)}, one user unit is ${dim(wn)} / ${dim(vw)} = ${dim(sx)} CSS pixel${sx === 1 ? '' : 's'}.`, ` ${dim(wn)} × ${dim(hn)} alana ölçeklenince bir kullanıcı birimi ${dim(wn)} / ${dim(vw)} = ${dim(sx)} CSS pikseli olur.`)

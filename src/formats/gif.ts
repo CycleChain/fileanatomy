@@ -66,7 +66,7 @@ export function gif(b: Uint8Array, B: Builder) {
   const lf = Number(v.f), gn = 2 << (lf & 7), bg = Number(v2.bg);
   B.step(6, 7, lf & 0x80
     ? t(`Read the logical screen descriptor: a canvas of ${v.w} × ${v.h} pixels. Packed byte ${hx(lf)}: a global colour table follows, 2^(${lf & 7}+1) = ${gn} colours; the background is colour index ${bg}.`, `Mantıksal ekran tanımlayıcısını oku: ${v.w} × ${v.h} piksellik tuval. Paketlenmiş byte ${hx(lf)}: ardından genel renk tablosu gelir, 2^(${lf & 7}+1) = ${gn} renk; arka plan ${bg} numaralı renk.`)
-    : t(`Read the logical screen descriptor: a canvas of ${v.w} × ${v.h} pixels. Packed byte ${hx(lf)}: no global colour table, so every image must bring its own.`, `Mantıksal ekran tanımlayıcısını oku: ${v.w} × ${v.h} piksellik tuval. Paketlenmiş byte ${hx(lf)}: genel renk tablosu yok, bu yüzden her görüntü kendi tablosunu getirmeli.`));
+    : t(`Read the logical screen descriptor: a canvas of ${v.w} × ${v.h} pixels. Packed byte ${hx(lf)}: no global colour table, so an image needs its own; for one without, the decoder picks a colour table itself.`, `Mantıksal ekran tanımlayıcısını oku: ${v.w} × ${v.h} piksellik tuval. Paketlenmiş byte ${hx(lf)}: genel renk tablosu yok, bu yüzden görüntünün kendi tablosu gerekir; onu da taşımayan görüntüde renk tablosunu çözücü seçer.`));
   if (lf & 0x80) B.step(13, gn * 3, t(
     `Read the global colour table right after it: ${gn} RGB triples, ${size(t, gn * 3)}. An image without its own table looks its pixel indexes up here.`,
     `Hemen ardından gelen genel renk tablosunu oku: ${gn} RGB üçlüsü, ${size(t, gn * 3)}. Kendi tablosu olmayan görüntü piksel indekslerini burada arar.`,

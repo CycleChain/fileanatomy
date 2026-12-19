@@ -60,7 +60,7 @@ describe('VPP_PC read-order tour', () => {
     const b = load('presets/compressed.vpp_pc');
     expect(at(b)).toEqual([...HEADER, [0x2000, 71], [0x81c, 28], [0x2047, 1977]]);
     const s = say(b);
-    expect(s[2]).toContain('Flags 0x3: bit 0 is set, so the data block is one zlib stream; bit 1 is set');
+    expect(s[2]).toContain('Flags 0x3: bit 0 is set, so the data is zlib-compressed, as one stream, since bit 1 is set too; bit 1 is set');
     expect(s[5]).toContain('holds 77 bytes once inflated, from 71 bytes of zlib stream');
     expect(s[7]).toContain('compressed size 0xFFFFFFFF.');
     expect(s[10]).toContain('It holds 71 bytes of one zlib stream, opening with 0x78: deflate');
@@ -218,5 +218,23 @@ describe('VPP_PC read-order tour', () => {
     const one = load('presets/compressed.vpp_pc').slice(0, 0x2001);
     expect(say(one)[10]).toContain('It holds 1 byte of one zlib stream, but it does not open with a valid zlib header');
     for (const x of [b.slice(0, 0x160), cut, long, cs, away, z, one]) same(x);
+  });
+
+  test('bit 0 without bit 1: each file is its own zlib stream in the stored block', () => {
+    const b = load('sample.vpp_pc');
+    b[0x14c] = 1;
+    put32(b, 0x16c, 0x800);
+    put32(b, 0x800 + 20, 25);
+    put32(b, 0x81c + 20, 40);
+    const s = say(b);
+    expect(s[2]).toContain('each file as its own stream, since bit 1 is clear');
+    expect(s[10]).toContain('“readme.txt” is the 25 bytes at 0x2000 + 0x0 = 0x2000, which inflate to 29 bytes.');
+    expect(s[11]).toContain('Read its 40 bytes of zlib stream at 0x2000 + 0x20 = 0x2020, which inflate to 45 bytes.');
+    expect(at(b).slice(10)).toEqual([[0x2000, 25], [0x2020, 40], [0x2048, 0x7b8]]);
+    const B = builder(translator('en'));
+    vpp(b, B);
+    const f = B.done(b).fields.find((x) => x.name === 'readme.txt')!;
+    expect([f.o, f.n, f.desc]).toEqual([0x2000, 25, 'The zlib stream of one file.']);
+    same(b);
   });
 });

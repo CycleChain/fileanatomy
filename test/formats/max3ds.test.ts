@@ -28,4 +28,12 @@ describe('3ds', () => {
     for (let n = 0; n <= b.length; n++) expectCoverage(run(max3ds, b.subarray(0, n)), n);
     for (const c of mutations(b, 400)) expectCoverage(run(max3ds, c), c.length);
   });
+
+  test('smoothing groups: one mask per face from the first byte, with no count', () => {
+    const b = new Uint8Array([0x4d, 0x4d, 20, 0, 0, 0, 0x50, 0x41, 14, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0]);
+    const m = run(max3ds, b);
+    expectCoverage(m, b.length);
+    expect(field(m, 'Count')).toBeUndefined();
+    expect([field(m, 'Face 0')?.val, field(m, 'Face 1')?.val]).toEqual(['0x1', '0x2']);
+  });
 });

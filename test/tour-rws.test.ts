@@ -235,4 +235,23 @@ describe('RenderWare read-order tour', () => {
     same(big);
     expect(performance.now() - start).toBeLessThan(1000);
   });
+
+  test('before 3.6 a texture dictionary has a 32-bit count; before 3.0.4.0 an atomic has no geometry index', () => {
+    const txd = chunk(0x16, chunk(0x01, [1, 0, 2, 0], 0x1003ffff), 0x1003ffff); // 3.4.0.3
+    expect(say(txd)[2]).toContain('131073 textures in 32 bits; the device ID field exists only from RenderWare 3.6 on.');
+    const atomic = chunk(0x14, chunk(0x01, [2, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0], 0x302), 0x302); // 3.0.2.0
+    const s = tour(atomic)[2]!;
+    expect([s.o, s.n]).toEqual([0x18, 12]);
+    expect(s.say).toContain('frame index 2, so this atomic sits at frame 2 of the frame list');
+    expect(s.say).toContain('there is no geometry index');
+    const names = (b: Uint8Array) => {
+      const B = builder(translator('en'));
+      rws(b, B);
+      return B.done(b).fields.map((f) => f.name);
+    };
+    expect(names(txd)).not.toContain('Device ID');
+    expect(names(atomic)).not.toContain('Geometry index');
+    expect(names(atomic)).toContain('Atomic flags');
+    for (const b of [txd, atomic]) same(b);
+  });
 });

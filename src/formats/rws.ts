@@ -164,7 +164,9 @@ export function rws(b: Uint8Array, B: Builder) {
         if (fit(4)) u(t('Geometry count', 'Geometri sayısı'), String(r.u32(p)), t('Geometry chunks that follow this struct.', 'Bu yapıdan sonra gelen Geometri parçaları.'));
         return p;
       case 0x16:
-        if (fit(4)) {
+        // one 32-bit count before RenderWare 3.6, 16-bit count and device ID from it on (gtamods.com, Texture Dictionary)
+        if (v < 0x36000 && fit(4)) u(t('Texture count', 'Doku sayısı'), String(r.u32(p)), t('Texture Native chunks that follow; 32 bits before RenderWare 3.6.', 'Ardından gelen Yerel doku parçaları; RenderWare 3.6 öncesinde 32 bit.'));
+        else if (fit(4)) {
           B.add(p, 2, 'len', t('Texture count', 'Doku sayısı'), String(r.u16(p)), t('Texture Native chunks that follow.', 'Ardından gelen Yerel doku parçaları.'));
           const d = r.u16(p + 2);
           B.add(p + 2, 2, 'hdr', t('Device ID', 'Aygıt kimliği'), `${d}${DEVICES[d] ? ` · ${DEVICES[d]}` : ''}`, t('The platform the native textures were built for; 0 when unset.', 'Yerel dokuların hazırlandığı platform; ayarlanmadıysa 0.'));
@@ -173,7 +175,8 @@ export function rws(b: Uint8Array, B: Builder) {
         return p;
       case 0x14:
         if (fit(4)) u(t('Frame index', 'Çerçeve indeksi'), String(r.u32(p)), t('Index into the clump’s frame list: where the atomic sits.', 'Clump’ın çerçeve listesindeki indeks: atomic’in konumu.'));
-        if (fit(4)) u(t('Geometry index', 'Geometri indeksi'), String(r.u32(p)), t('Index into the clump’s geometry list: what the atomic draws.', 'Clump’ın geometri listesindeki indeks: atomic’in çizdiği şey.'));
+        // before 3.0.4.0 the Geometry is a child of the Atomic and has no index (gtamods.com, Clump)
+        if (v >= 0x30400 && fit(4)) u(t('Geometry index', 'Geometri indeksi'), String(r.u32(p)), t('Index into the clump’s geometry list: what the atomic draws.', 'Clump’ın geometri listesindeki indeks: atomic’in çizdiği şey.'));
         if (fit(4)) {
           u(t('Atomic flags', 'Atomic bayrakları'), hx(r.u32(p)), '', 'hdr');
           B.bits([
@@ -412,15 +415,21 @@ function tour(b: Uint8Array, B: Builder, nm: (x: number) => string) {
           + (v >= 0x30400 && !lit ? t(` RenderWare ${vstr(v)} puts 12 bytes of lighting after these, but the struct ends at ${hx(end)}: they are missing.`, ` RenderWare ${vstr(v)} bunlardan sonra 12 byte aydınlatma koyar, ama yapı ${hx(end)} konumunda bitiyor: aydınlatma eksik.`) : '') + cut);
       }
       case 0x14: {
+        if (v < 0x30400) {
+          if (have < 12) return short(12);
+          const fi = r.u32(body);
+          return step(body, 12, t(`Read the atomic struct at ${hx(body)}: frame index ${fi}, so this atomic sits at frame ${fi} of the frame list, then flags and an unused word. Before RenderWare 3.0.4.0 there is no geometry index: the Geometry chunk follows inside this Atomic.`, `${hx(body)} konumundaki atomic yapısını oku: çerçeve indeksi ${fi}, yani bu atomic çerçeve listesindeki ${fi}. çerçevede durur; ardından bayraklar ve kullanılmayan bir word gelir. RenderWare 3.0.4.0’dan önce geometri indeksi yoktur: Geometri parçası bu Atomic’in içinde gelir.`) + cut);
+        }
         if (have < 8) return short(8);
         const [fi, gi] = [r.u32(body), r.u32(body + 4)];
         return step(body, 8, t(`Read the atomic struct at ${hx(body)}: frame index ${fi} and geometry index ${gi}, so this atomic draws geometry ${gi} of the geometry list at frame ${fi} of the frame list.`, `${hx(body)} konumundaki atomic yapısını oku: çerçeve indeksi ${fi}, geometri indeksi ${gi}; bu atomic, geometri listesindeki ${gi}. geometriyi çerçeve listesindeki ${fi}. çerçevede çizer.`) + cut);
       }
       case 0x16: {
         if (have < 4) return short(4);
-        const [n, d] = [r.u16(body), r.u16(body + 2)];
+        const old = v < 0x36000;
+        const [n, d] = old ? [r.u32(body), 0] : [r.u16(body), r.u16(body + 2)];
         const dev = DEVICES[d] ? ` (${DEVICES[d]})` : '';
-        return step(body, 4, t(`Read the texture dictionary struct at ${hx(body)}: ${pl(n, 'texture', 'textures')} in 16 bits, then device ID ${d}${dev} in 16 bits. ${n ? `${n} Texture Native ${n === 1 ? 'chunk follows' : 'chunks follow'}` : 'No Texture Native chunk follows'}.`, `${hx(body)} konumundaki doku sözlüğü yapısını oku: 16 bitte ${n} doku, ardından 16 bitte ${d}${dev} aygıt kimliği. ${n ? `Ardından ${n} Yerel doku parçası gelir` : 'Ardından Yerel doku parçası gelmez'}.`) + cut);
+        return step(body, 4, t(`Read the texture dictionary struct at ${hx(body)}: ${pl(n, 'texture', 'textures')} in ${old ? '32 bits; the device ID field exists only from RenderWare 3.6 on' : `16 bits, then device ID ${d}${dev} in 16 bits`}. ${n ? `${n} Texture Native ${n === 1 ? 'chunk follows' : 'chunks follow'}` : 'No Texture Native chunk follows'}.`, `${hx(body)} konumundaki doku sözlüğü yapısını oku: ${old ? `32 bitte ${n} doku; aygıt kimliği alanı yalnızca RenderWare 3.6’dan itibaren vardır` : `16 bitte ${n} doku, ardından 16 bitte ${d}${dev} aygıt kimliği`}. ${n ? `Ardından ${n} Yerel doku parçası gelir` : 'Ardından Yerel doku parçası gelmez'}.`) + cut);
       }
     }
     step(p, end - p, t(`The ${nm(parent)} struct at ${hx(p)} holds ${size(t, sz)}; this walk does not read its fields.`, `${hx(p)} konumundaki ${nm(parent)} yapısı ${size(t, sz)} tutar; bu okuma alanlarına bakmaz.`) + cut);

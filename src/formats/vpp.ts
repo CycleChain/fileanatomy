@@ -13,6 +13,12 @@ const up = (x: number) => Math.ceil(x / ALIGN) * ALIGN;
 /** Files the tour follows one by one; the rest of the directory is one step. */
 const TOUR_FILES = 20;
 
+/** Bytes a file takes in the data block: with bit 0 set and bit 1 clear it is a zlib stream of its own (`z`). */
+const stored = (flags: number, len: number, clen: number) => {
+  const z = (flags & 3) === 1 && clen !== NONE;
+  return { len: z ? clen : len, z };
+};
+
 /** Magic 0x51890ACE and version 4: later Volition packfiles share the magic but not the header. */
 export function vppMatch(b: Uint8Array) {
   if (b.length < 8) return false;
@@ -45,11 +51,11 @@ export function vpp(b: Uint8Array, B: Builder) {
       const v = Number(x);
       const on = [v & 1 && t('compressed', 'sıkıştırılmış'), v & 2 && t('condensed', 'yoğunlaştırılmış')].filter(Boolean);
       return `${hx(v)}${on.length ? ` (${on.join(', ')})` : ''}`;
-    }, t('Bit 0: the data block is zlib-compressed. Bit 1: the files are packed back to back as one stream.', 'Bit 0: veri bloğu zlib ile sıkıştırılmıştır. Bit 1: dosyalar tek akış olarak art arda paketlenir.')],
+    }, t('Bit 0: the data is zlib-compressed, as one stream when bit 1 is set too, otherwise one stream per file. Bit 1: the files are packed back to back.', 'Bit 0: veri zlib ile sıkıştırılmıştır; bit 1 de açıksa tek akış olarak, değilse her dosya kendi akışıyla. Bit 1: dosyalar art arda paketlenir.')],
   ]);
   if (f._end > 0x14c)
     B.bits([
-      { at: 0, name: t('Compressed', 'Sıkıştırılmış'), desc: t('The data block is one zlib stream.', 'Veri bloğu tek bir zlib akışıdır.') },
+      { at: 0, name: t('Compressed', 'Sıkıştırılmış'), desc: t('The data is zlib-compressed: one stream when bit 1 is set too, otherwise one stream per file.', 'Veri zlib ile sıkıştırılmıştır: bit 1 de açıksa tek akış, değilse dosya başına bir akış.') },
       { at: 1, name: t('Condensed', 'Yoğunlaştırılmış'), desc: t('Files follow each other with no 2048-byte alignment between them.', 'Dosyalar aralarında 2048 byte hizalama olmadan birbirini izler.') },
     ]);
   const h = seq(r, B, 0x150, [
@@ -60,7 +66,7 @@ export function vpp(b: Uint8Array, B: Builder) {
     ['names', 4, 'len', t('File names size', 'Dosya adları boyutu'), by, t('Bytes of NUL-terminated file names, before padding.', 'Dolgudan önce NUL ile biten dosya adlarının byte sayısı.')],
     ['exts', 4, 'len', t('Extensions size', 'Uzantılar boyutu'), by, t('Bytes of NUL-terminated extensions, before padding.', 'Dolgudan önce NUL ile biten uzantıların byte sayısı.')],
     ['data', 4, 'len', t('Uncompressed data size', 'Sıkıştırılmamış veri boyutu'), by, t('Size of the data block once decompressed.', 'Açıldıktan sonra veri bloğunun boyutu.')],
-    ['cdata', 4, 'len', t('Compressed data size', 'Sıkıştırılmış veri boyutu'), (x) => (Number(x) === NONE ? t('0xFFFFFFFF (not compressed)', '0xFFFFFFFF (sıkıştırılmamış)') : by(x)), t('Size of the zlib stream; 0xFFFFFFFF when the data is stored.', 'zlib akışının boyutu; veri düz saklanıyorsa 0xFFFFFFFF.')],
+    ['cdata', 4, 'len', t('Compressed data size', 'Sıkıştırılmış veri boyutu'), (x) => (Number(x) === NONE ? t('0xFFFFFFFF (not compressed)', '0xFFFFFFFF (sıkıştırılmamış)') : by(x)), t('Size of the zlib data; 0xFFFFFFFF when the data is stored.', 'zlib verisinin boyutu; veri düz saklanıyorsa 0xFFFFFFFF.')],
     ['u1', 4, 'hdr', t('Unknown', 'Bilinmiyor'), hx, t('Not documented; 0 on disk. Volition’s later headers keep runtime pointers here.', 'Belgelenmemiş; diskte 0. Volition’ın sonraki başlıkları burada çalışma zamanı işaretçileri tutar.')],
     ['u2', 4, 'hdr', t('Unknown', 'Bilinmiyor'), hx],
     ['u3', 4, 'hdr', t('Unknown', 'Bilinmiyor'), hx],
@@ -85,13 +91,13 @@ export function vpp(b: Uint8Array, B: Builder) {
   B.group(t('Directory', 'Dizin'));
   const n = Math.max(0, Math.min(count, Math.floor(dir / ENTRY), Math.floor((end - ALIGN) / ENTRY)));
   if (n < Math.min(count, Math.floor(dir / ENTRY))) B.short(b.length);
-  const files: { name: string; off: number; len: number }[] = [];
+  const files: { name: string; off: number; len: number; z: boolean }[] = [];
   for (let i = 0; i < n; i++) {
     const p = ALIGN + i * ENTRY;
     const [no, eo, , off, len, clen] = [0, 4, 8, 12, 16, 20].map((k) => r.u32(p + k)) as number[];
     const name = namesAt + no! < end ? cstr(namesAt + no!, 256, Math.min(namesAt + nsize, end)) : '';
     const ext = extAt + eo! < end ? cstr(extAt + eo!, 256, Math.min(extAt + esize, end)) : '';
-    files.push({ name: ext ? `${name}.${ext}` : name, off: off!, len: len! });
+    files.push({ name: ext ? `${name}.${ext}` : name, off: off!, ...stored(flags, len!, clen!) });
     if (i >= MAX_ROWS) continue;
     const L = `${t('File', 'Dosya')} ${i}`;
     seq(r, B, p, [
@@ -137,7 +143,7 @@ export function vpp(b: Uint8Array, B: Builder) {
   if (dataAt < end) {
     B.group(t('Data', 'Veri'));
     let p = dataAt;
-    if (flags & 1) {
+    if ((flags & 3) === 3) {
       const z = cdata === NONE ? end : Math.min(dataAt + cdata, end);
       if (cdata !== NONE && dataAt + cdata > end) B.short(b.length);
       p = B.add(dataAt, z - dataAt, 'dat', t('Compressed data', 'Sıkıştırılmış veri'), t(`zlib stream, ${by(z - dataAt)} → ${by(Number(h.data))}`, `zlib akışı, ${by(z - dataAt)} → ${by(Number(h.data))}`), t('Every file in one zlib stream; the directory offsets point into the decompressed bytes.', 'Tüm dosyalar tek bir zlib akışında; dizin ofsetleri açılmış byte’ların içine işaret eder.'));
@@ -148,7 +154,7 @@ export function vpp(b: Uint8Array, B: Builder) {
         if (o < p || o >= end) continue;
         if (o > p) B.add(p, o - p, 'dat', t('Padding', 'Dolgu'), by(o - p), t('Bytes between two files.', 'İki dosya arasındaki byte’lar.'));
         if (o + x.len > end) B.short(b.length);
-        p = B.add(o, Math.min(x.len, end - o), 'dat', x.name || t('File data', 'Dosya verisi'), by(x.len), t('The stored bytes of one file, as the directory gives them.', 'Dizinin verdiği şekliyle bir dosyanın saklanan byte’ları.'));
+        p = B.add(o, Math.min(x.len, end - o), 'dat', x.name || t('File data', 'Dosya verisi'), by(x.len), x.z ? t('The zlib stream of one file.', 'Bir dosyanın zlib akışı.') : t('The stored bytes of one file, as the directory gives them.', 'Dizinin verdiği şekliyle bir dosyanın saklanan byte’ları.'));
       }
     }
     pad(p, end, t('Data padding', 'Veri dolgusu'));
@@ -187,9 +193,11 @@ function walk(b: Uint8Array, B: Builder) {
   ));
   const [flags, count, pkg, dir, nsize, esize, data, cdata] = [0x14c, 0x154, 0x158, 0x15c, 0x160, 0x164, 0x168, 0x16c].map((o) => r.u32(o)) as [number, number, number, number, number, number, number, number];
   const packed = flags & 1;
+  /** Bits 0 and 1 together: the whole block is one zlib stream. */
+  const one = (flags & 3) === 3;
   B.step(0x14c, 4, t(
-    `Flags ${hx(flags)}: bit 0 is ${packed ? 'set, so the data block is one zlib stream' : 'clear, so the data block is stored as it is'}; bit 1 is ${flags & 2 ? 'set, so the files are packed back to back' : 'clear, so the files are not condensed'}.`,
-    `Bayraklar ${hx(flags)}: bit 0 ${packed ? 'açık, yani veri bloğu tek bir zlib akışıdır' : 'kapalı, yani veri bloğu olduğu gibi saklanır'}; bit 1 ${flags & 2 ? 'açık, yani dosyalar art arda paketlenmiştir' : 'kapalı, yani dosyalar yoğunlaştırılmamıştır'}.`,
+    `Flags ${hx(flags)}: bit 0 is ${packed ? `set, so the data is zlib-compressed, ${one ? 'as one stream, since bit 1 is set too' : 'each file as its own stream, since bit 1 is clear'}` : 'clear, so the data block is stored as it is'}; bit 1 is ${flags & 2 ? 'set, so the files are packed back to back' : 'clear, so the files are not condensed'}.`,
+    `Bayraklar ${hx(flags)}: bit 0 ${packed ? `açık, yani veri zlib ile sıkıştırılmıştır: ${one ? 'bit 1 de açık olduğu için tek akış olarak' : 'bit 1 kapalı olduğu için her dosya kendi akışıyla'}` : 'kapalı, yani veri bloğu olduğu gibi saklanır'}; bit 1 ${flags & 2 ? 'açık, yani dosyalar art arda paketlenmiştir' : 'kapalı, yani dosyalar yoğunlaştırılmamıştır'}.`,
   ));
   const end = pkg >= ALIGN && pkg <= len ? pkg : len;
   B.step(0x154, 8, t(
@@ -202,7 +210,7 @@ function walk(b: Uint8Array, B: Builder) {
   ));
   B.step(0x168, 8, cdata === NONE
     ? t(`The data block holds ${size(t, data)}; the compressed size is 0xFFFFFFFF, the mark of stored data${packed ? ', although bit 0 says it is compressed' : ''}.`, `Veri bloğu ${size(t, data)} tutar; sıkıştırılmış boyut 0xFFFFFFFF, düz saklanan verinin işareti${packed ? '; oysa bit 0 sıkıştırılmış der' : ''}.`)
-    : t(`The data block holds ${size(t, data)} once inflated, from ${size(t, cdata)} of zlib stream${packed ? '' : ', although bit 0 says it is stored'}.`, `Veri bloğu açıldığında ${size(t, data)} tutar; ${size(t, cdata)} zlib akışından gelir${packed ? '' : ', oysa bit 0 düz saklandığını söyler'}.`));
+    : t(`The data block holds ${size(t, data)} once inflated, from ${size(t, cdata)} of zlib ${packed && !one ? 'streams' : 'stream'}${packed ? '' : ', although bit 0 says it is stored'}.`, `Veri bloğu açıldığında ${size(t, data)} tutar; ${size(t, cdata)} zlib akışından gelir${packed ? '' : ', oysa bit 0 düz saklandığını söyler'}.`));
   /** Why a block starts where it does: the previous block's start plus its size, rounded up to 2048. */
   const round = (base: number, n: number) => {
     const s = base + n;
@@ -228,7 +236,7 @@ function walk(b: Uint8Array, B: Builder) {
     const full = name + (ext ? `.${ext}` : '');
     // EN label, TR nominative and TR genitive
     const l = full ? [`“${full}”`, `“${full}” dosyası`, `“${full}” dosyasının`] : [t('the file', 'dosya'), 'dosya', 'dosyanın'];
-    return { p, no, eo, off, sz, cs, name, nameEnd, ext, extEnd, full, l };
+    return { p, no, eo, off, sz, ...stored(flags, sz, cs), cs, name, nameEnd, ext, extEnd, full, l };
   };
   /** “, up to its NUL byte” only when the string really ends in one. */
   const nul = (o: number, e: number) => (b[e] === 0 ? t(', up to its NUL byte', '; NUL byte’ına kadar') : e - o === 256 ? t(', its first 256 bytes', '; ilk 256 byte’ı') : t(', with no NUL byte to end it', '; onu bitiren NUL byte yok'));
@@ -260,7 +268,7 @@ function walk(b: Uint8Array, B: Builder) {
   const dataWhy = round(extAt, esize);
   const start = t(`The data block starts at ${hx(dataAt)}: ${dataWhy}.`, `Veri bloğu ${hx(dataAt)} konumunda başlar: ${dataWhy}.`);
   let last = dataAt;
-  if (packed) {
+  if (one) {
     if (dataAt >= end) return B.step(f.p + 12, 8, `${start} ${t(`The package ends at ${hx(end)}, before it: there is no zlib stream to read.`, `Paket ondan önce, ${hx(end)} konumunda bitiyor: okunacak zlib akışı yok.`)}`);
     const z = cdata === NONE ? end : Math.min(dataAt + cdata, end);
     const zh = z - dataAt >= 2 && (b[dataAt]! & 15) === 8 && ((b[dataAt]! << 8) | b[dataAt + 1]!) % 31 === 0;
@@ -273,38 +281,41 @@ function walk(b: Uint8Array, B: Builder) {
     const o = dataAt + f.off;
     if (o >= end) B.step(f.p + 12, 8, `${start} ${t(`Data offset ${hx(f.off)} puts ${f.l[0]} at ${hx(o)}, past the package end at ${hx(end)}: its bytes are not here.`, `${hx(f.off)} veri ofseti ${f.l[2]} başlangıcını ${hx(o)} konumuna koyar; bu, ${hx(end)} konumundaki paket sonunun ötesinde: byte’ları burada yok.`)}`);
     else {
-      B.step(o, Math.min(f.sz, end - o) || 1, `${start} ${t(
+      B.step(o, Math.min(f.len, end - o) || 1, `${start} ${f.z ? t(
+        `Bit 1 is clear, so each file is its own zlib stream: ${f.l[0]} is the ${size(t, f.cs)} at ${hx(dataAt)} + ${hx(f.off)} = ${hx(o)}, which inflate to ${size(t, f.sz)}${o + f.cs > end ? `; only ${size(t, end - o)} are here before the package ends` : ''}.`,
+        `Bit 1 kapalı, yani her dosya kendi zlib akışıdır: ${f.l[1]} ${hx(dataAt)} + ${hx(f.off)} = ${hx(o)} konumundaki ${size(t, f.cs)}’tır; açılınca ${size(t, f.sz)} olur${o + f.cs > end ? `; paket bitmeden önce yalnızca ${size(t, end - o)} burada` : ''}.`,
+      ) : t(
         `Jump to ${hx(dataAt)} + ${hx(f.off)} = ${hx(o)} and read ${f.l[0]}, ${size(t, f.sz)} as they are${o + f.sz > end ? `; only ${size(t, end - o)} are here before the package ends` : ''}.`,
         `${hx(dataAt)} + ${hx(f.off)} = ${hx(o)} konumuna atla ve ${f.l[2]} ${size(t, f.sz)}’lık verisini olduğu gibi oku${o + f.sz > end ? `; paket bitmeden önce yalnızca ${size(t, end - o)} burada` : ''}.`,
       )}`);
-      last = Math.min(o + f.sz, end);
+      last = Math.min(o + f.len, end);
     }
   }
 
-  // The other files: one step each at its data (stored) or its entry (compressed), then one step for the rest.
+  // The other files: one step each at its data, or at its entry when the block is one zlib stream, then one step for the rest.
   const k = Math.min(n, TOUR_FILES);
   for (let i = 1; i < k; i++) {
     const x = entry(i);
     const o = dataAt + x.off;
     const named = x.full ? `“${x.full}”` : t('no name to read', 'okunacak adı yok');
-    if (packed || o >= end) B.step(x.p, ENTRY, t(
-      `Entry ${i} at ${hx(x.p)}: ${named}, ${size(t, x.sz)} at data offset ${hx(x.off)}${packed ? ' of the inflated block' : `, which is ${hx(o)}, past the package end`}.`,
-      `${hx(x.p)} konumundaki ${i}. girdi: ${named}; ${packed ? 'açılmış bloğun ' : ''}${hx(x.off)} veri ofsetinde ${size(t, x.sz)}${packed ? '' : `; bu ${hx(o)} eder, paket sonunun ötesinde`}.`,
+    if (one || o >= end) B.step(x.p, ENTRY, t(
+      `Entry ${i} at ${hx(x.p)}: ${named}, ${size(t, x.sz)} at data offset ${hx(x.off)}${one ? ' of the inflated block' : `, which is ${hx(o)}, past the package end`}.`,
+      `${hx(x.p)} konumundaki ${i}. girdi: ${named}; ${one ? 'açılmış bloğun ' : ''}${hx(x.off)} veri ofsetinde ${size(t, x.sz)}${one ? '' : `; bu ${hx(o)} eder, paket sonunun ötesinde`}.`,
     ));
     else {
-      B.step(o, Math.min(x.sz, end - o) || 1, t(
-        `Entry ${i} at ${hx(x.p)}: ${named}. Read its ${size(t, x.sz)} at ${hx(dataAt)} + ${hx(x.off)} = ${hx(o)}${o + x.sz > end ? `; only ${size(t, end - o)} are here` : ''}.`,
-        `${hx(x.p)} konumundaki ${i}. girdi: ${named}. ${size(t, x.sz)}’lık verisini ${hx(dataAt)} + ${hx(x.off)} = ${hx(o)} konumunda oku${o + x.sz > end ? `; yalnızca ${size(t, end - o)} burada` : ''}.`,
+      B.step(o, Math.min(x.len, end - o) || 1, t(
+        `Entry ${i} at ${hx(x.p)}: ${named}. Read its ${size(t, x.len)}${x.z ? ' of zlib stream' : ''} at ${hx(dataAt)} + ${hx(x.off)} = ${hx(o)}${x.z ? `, which inflate to ${size(t, x.sz)}` : ''}${o + x.len > end ? `; only ${size(t, end - o)} are here` : ''}.`,
+        `${hx(x.p)} konumundaki ${i}. girdi: ${named}. ${size(t, x.len)}’lık ${x.z ? 'zlib akışını' : 'verisini'} ${hx(dataAt)} + ${hx(x.off)} = ${hx(o)} konumunda oku${x.z ? `; açılınca ${size(t, x.sz)} olur` : ''}${o + x.len > end ? `; yalnızca ${size(t, end - o)} burada` : ''}.`,
       ));
-      last = Math.max(last, Math.min(o + x.sz, end));
+      last = Math.max(last, Math.min(o + x.len, end));
     }
   }
   if (n > k) {
     // the files not toured one by one still move where the stored data ends
-    if (!packed) for (let i = k; i < n; i++) {
+    if (!one) for (let i = k; i < n; i++) {
       const p = ALIGN + i * ENTRY;
       const o = dataAt + r.u32(p + 12);
-      if (o < end) last = Math.max(last, Math.min(o + r.u32(p + 16), end));
+      if (o < end) last = Math.max(last, Math.min(o + stored(flags, r.u32(p + 16), r.u32(p + 20)).len, end));
     }
     B.step(ALIGN + k * ENTRY, (n - k) * ENTRY, t(
       `The other ${n - k} entries, up to ${hx(ALIGN + n * ENTRY)}, are read the same way: name, extension, then data offset and size.`,

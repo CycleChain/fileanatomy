@@ -33,8 +33,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('What is the NITF complexity level (CLEVEL)?', 'NITF karmaşıklık düzeyi (CLEVEL) nedir?'),
     a: t(
-      'CLEVEL at bytes 9-10 names the smallest class of reader that must handle the file. Level 03 allows images up to 2048 × 2048 pixels and files up to 50 MB, 05 up to 8192 × 8192 and 1 GB, 06 up to 65 536 × 65 536 and 2 GB, 07 up to 10 GB, and 09 has no limit. The level also bounds the number of segments and bands.',
-      '9-10. byte’lardaki CLEVEL, dosyayı işlemesi gereken en küçük okuyucu sınıfını adlandırır. 03 düzeyi en fazla 2048 × 2048 piksel görüntülere ve 50 MB dosyalara, 05 8192 × 8192 ve 1 GB’a, 06 65 536 × 65 536 ve 2 GB’a, 07 10 GB’a izin verir, 09’da sınır yoktur. Düzey bölüm ve bant sayılarını da sınırlar.',
+      'CLEVEL at bytes 9-10 names the smallest class of reader that must handle the file. Level 03 allows images up to 2048 × 2048 pixels and files under 50 MB, 05 up to 8192 × 8192 and under 1 GB, 06 up to 65 536 × 65 536 and under 2 GB, 07 files under 10 GB, and 09 marks a file that goes past at least one limit of level 07. The level also bounds the number of segments and bands.',
+      '9-10. byte’lardaki CLEVEL, dosyayı işlemesi gereken en küçük okuyucu sınıfını adlandırır. 03 düzeyi en fazla 2048 × 2048 piksel görüntülere ve 50 MB’tan küçük dosyalara, 05 en fazla 8192 × 8192 piksele ve 1 GB’tan küçük dosyalara, 06 en fazla 65 536 × 65 536 piksele ve 2 GB’tan küçük dosyalara, 07 10 GB’tan küçük dosyalara izin verir; 09, 07 düzeyinin en az bir sınırını aşan dosyayı gösterir. Düzey bölüm ve bant sayılarını da sınırlar.',
     ),
   },
 ];

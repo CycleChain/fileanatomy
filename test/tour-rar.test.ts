@@ -267,4 +267,41 @@ describe('rar read-order tour', () => {
     expect(last(exact)).toContain('The file ends at 0x6D973 after this block, with no end of archive block');
     same(exact);
   });
+
+  test('RAR 4: a CRC mismatch proves no damage in a header with an old comment or in an old authenticity block', () => {
+    const b = load('presets/rar4.rar');
+    b[10] = b[10]! | 2; // main header flag 0x0002, archive comment inside the header
+    expect(says(b).join('\n')).toContain('That does not prove damage here');
+    expect(says(b).join('\n')).not.toContain('the header is damaged');
+    b[10] = b[10]! & ~2;
+    b[9] = 0x76;
+    expect(says(b).join('\n')).toContain('type 0x76 (old authenticity)');
+    expect(says(b).join('\n')).toContain('That does not prove damage here');
+    same(b);
+  });
+
+  test('RAR 4: a CRC mismatch proves no damage in an end block whose 7 reserved bytes are zero', () => {
+    const r4 = load('presets/rar4.rar');
+    const b = (flags: number, last = 0) => Uint8Array.from([...r4.subarray(0, 0x14), 1, 2, 0x7b, flags, 0x40, 14, 0, 0, 0, 0, 0, 0, 0, last]);
+    expect(says(b(4)).at(-1)).toContain('not HEAD_CRC 0x201. That does not prove damage here: flag 0x0004 reserves the 7 bytes at 0x1B and they are all zero.');
+    expect(says(b(4, 1)).at(-1)).toContain('the header is damaged');
+    expect(says(b(0)).at(-1)).toContain('the header is damaged');
+    same(b(4));
+  });
+
+  test('RAR 4: a CRC mismatch proves no damage in the old Unix owners sub-block, subtype 0x101 only', () => {
+    const r4 = load('presets/rar4.rar');
+    // type 0x77, ADD_SIZE 4, subtype, level 0, then owner and group name sizes
+    const b = (sub: number) => Uint8Array.from([...r4.subarray(0, 0x14), 1, 2, 0x77, 0, 0x80, 18, 0, 4, 0, 0, 0, sub, 1, 0, 2, 0, 2, 0, 97, 98, 99, 100, ...r4.subarray(-7)]);
+    const owners = says(b(1)).find((x) => x.startsWith('Take the CRC-32 of the header from the type byte at 0x16'))!;
+    expect(owners).toContain('not HEAD_CRC 0x201. That does not prove damage here: the sub-block type at 0x1F is 0x101, the old Unix owners.');
+    expect(says(b(1)).join()).not.toContain('is damaged');
+    expect(says(b(4)).join()).toContain('not HEAD_CRC 0x201: the header is damaged');
+    same(b(1));
+    // a header too short for a subtype is still checked
+    const short = Uint8Array.from([...r4.subarray(0, 0x14), 1, 2, 0x77, 0, 0x80, 11, 0, 2, 0, 0, 0, 1, 1, ...r4.subarray(-7)]);
+    expect(says(short).join()).toContain('the header is damaged');
+    same(short);
+    for (let n = 0x14; n < b(1).length; n++) same(b(1).slice(0, n));
+  });
 });

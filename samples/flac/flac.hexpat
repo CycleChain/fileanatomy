@@ -177,7 +177,7 @@ struct MetadataBlock {
 } [[color("4A90D9")]];
 
 struct FrameHeader {
-    u16 sync [[format("fmt_sync"), comment("14-bit sync 0x3FFE, reserved bit, blocking strategy bit")]];
+    u16 sync [[format("fmt_sync"), comment("15-bit sync code 0x7FFC, blocking strategy bit")]];
     u8 size_rate [[comment("High nibble: block size code; low nibble: sample rate code")]];
     u8 channels_bits [[format("fmt_channels"), comment("High nibble: channel assignment; next 3 bits: sample size; last bit reserved")]];
     u8 coded_number_first [[comment("UTF-8 style frame or sample number, 1 to 7 bytes")]];

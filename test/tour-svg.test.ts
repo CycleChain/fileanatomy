@@ -99,6 +99,10 @@ describe('SVG read-order tour', () => {
     expect(v('8', '8', '0 0 10 -10')).toContain('negative width or height');
     expect(v('8', '8', '0 0 0 10')).toContain('width or height of 0');
     expect(v('8', '8', '0 0 ten')).toContain('is not four valid numbers');
+    const one = (size: string) => say(enc(`<svg ${NS}${size} viewBox="0 0 4 2"/>`)).find((x) => x.startsWith('viewBox'));
+    expect(one('')).toContain('With no width or height, the viewBox gives only the aspect ratio, 4 : 2');
+    expect(one(' width="8"')).toContain('With only a width, the other side follows from the viewBox aspect ratio, 4 : 2.');
+    expect(one(' height="8"')).toContain('With only a height, the other side');
     const s = enc(`<svg ${NS} width="100" height="50" viewBox="0 0 10 10" /> `);
     expect(say(s)[0]).toContain('It closes itself with />');
     expect(at(s).at(-1)).toEqual([s.length - 1, 1]);

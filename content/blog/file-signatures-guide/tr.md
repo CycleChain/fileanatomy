@@ -106,7 +106,7 @@ Bazı formatlar, başta bir imza beklenmeyen bir dönemde tasarlandı ya da dosy
 00000100: 0075 7374 6172 0030 3061 6e61 746f 6d79  .ustar.00anatomy
 ```
 
-**ISO 9660.** Bir disk görüntüsünün ilk 32.768 byte'ı önyükleme kodu için ayrılmış sistem alanıdır. Birincil cilt tanımlayıcısı 0x8000'de `01` tür byte'ıyla başlar ve `CD001` 32769. ofsette gelir:
+**ISO 9660.** Bir disk görüntüsünün ilk 32.768 byte'ı içeriğini standardın tanımlamadığı sistem alanıdır. Birincil cilt tanımlayıcısı 0x8000'de `01` tür byte'ıyla başlar ve `CD001` 32769. ofsette gelir:
 
 ```
 00008000: 0143 4430 3031 0100 4150 504c 4520 494e  .CD001..APPLE IN

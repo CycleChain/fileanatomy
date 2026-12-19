@@ -241,6 +241,8 @@ test('review fixes: dictionary text', async () => {
     expect(d.get('glossary', 'deflate')!.lead(t)).toMatch(/last-block|son-blok/);
     expect(d.get('glossary', 'sync-word')!.lead(t)).toContain('FF F8 (');
     expect(d.get('glossary', 'sync-word')!.lead(t)).toMatch(/FF F9 \((variable|değişken)/);
+    // an ADTS header with protection_absent 0 starts FF F0 or FF F8
+    expect(d.get('glossary', 'sync-word')!.lead(t)).toMatch(/FF F0 (or|ya da) FF F8/);
   }
 });
 

@@ -26,6 +26,9 @@ const SOF: Record<number, [string, string]> = {
   0xcf: ['differential lossless, arithmetic', 'diferansiyel kayıpsız, aritmetik'],
 };
 
+/** Differential lossless frames: they code differences from a reference frame and make no prediction (T.81 table H.1 and annex J). */
+const DIFF_LOSSLESS = new Set([0xc7, 0xcf]);
+
 const markerName = (m: number) =>
   SOF[m]
     ? 'SOF' + (m - 0xc0)
@@ -183,6 +186,9 @@ function tour(b: Uint8Array, B: Builder, segs: Seg[]) {
   let steps = 0;
   let scans = 0;
   let prog = false;
+  let arith = false;
+  let lossless = false;
+  let diff = false;
   for (let i = 0; i < segs.length; ) {
     const s = segs[i]!;
     const at = hx(s.o);
@@ -263,6 +269,9 @@ function tour(b: Uint8Array, B: Builder, segs: Seg[]) {
       );
     } else if (SOF[s.m] && d + 6 <= end) {
       prog = s.m === 0xc2 || s.m === 0xc6 || s.m === 0xca || s.m === 0xce;
+      arith = s.m > 0xc8;
+      lossless = (s.m & 3) === 3;
+      diff = DIFF_LOSSLESS.has(s.m);
       const h = r.u16(d + 1), w = r.u16(d + 3), nc = b[d + 5]!;
       const comps: string[] = [];
       let hm = 1, vm = 1;
@@ -271,11 +280,12 @@ function tour(b: Uint8Array, B: Builder, segs: Seg[]) {
         vm = Math.max(vm, b[q + 1]! & 15);
         comps.push(`${b[q]}: ${b[q + 1]! >> 4}×${b[q + 1]! & 15}, ${t('table', 'tablo')} ${b[q + 2]}`);
       }
-      const mw = nc > 1 ? 8 * hm : 8, mh = nc > 1 ? 8 * vm : 8;
+      const unit = lossless ? 1 : 8;
+      const mw = nc > 1 ? unit * hm : unit, mh = nc > 1 ? unit * vm : unit;
       const grid = h ? `${Math.ceil(w / mw)} × ${Math.ceil(h / mh)}` : '?';
       say = t(
-        `Read the frame header ${mk} (${SOF[s.m]![0]}) at ${at}: ${w} × ${h} pixels${h ? '' : ' (height 0: a DNL segment gives it later)'}, ${b[d]}-bit samples, ${nc} component${nc === 1 ? '' : 's'}: ${comps.join('; ')} (id: sampling H×V, quantization table). ${nc > 1 ? 'The largest sampling factors make' : 'A single component makes'} each MCU ${mw} × ${mh} pixels, so the image is a grid of ${grid} MCUs.`,
-        `${at} konumundaki ${mk} çerçeve başlığını oku, ${SOF[s.m]![1]}: ${w} × ${h} piksel${h ? '' : ' (yükseklik 0: sonradan bir DNL segmenti verir)'}, ${b[d]} bit örnek, ${nc} bileşen: ${comps.join('; ')} (no: örnekleme Y×D, niceleme tablosu). ${nc > 1 ? 'En büyük örnekleme katsayıları' : 'Tek bileşen'} her MCU’yu ${mw} × ${mh} piksel yapar; görüntü ${grid} MCU’dur.`,
+        `Read the frame header ${mk} (${SOF[s.m]![0]}) at ${at}: ${w} × ${h} pixels${h ? '' : ' (height 0: a DNL segment gives it later)'}, ${b[d]}-bit samples, ${nc} component${nc === 1 ? '' : 's'}: ${comps.join('; ')} (id: sampling H×V, quantization table). ${nc > 1 ? 'The largest sampling factors make' : 'A single component makes'} each MCU ${mw} × ${mh} pixels, ${lossless ? 'as a lossless data unit is one sample, ' : ''}so the image is a grid of ${grid} MCUs.`,
+        `${at} konumundaki ${mk} çerçeve başlığını oku, ${SOF[s.m]![1]}: ${w} × ${h} piksel${h ? '' : ' (yükseklik 0: sonradan bir DNL segmenti verir)'}, ${b[d]} bit örnek, ${nc} bileşen: ${comps.join('; ')} (no: örnekleme Y×D, niceleme tablosu). ${nc > 1 ? 'En büyük örnekleme katsayıları' : 'Tek bileşen'} her MCU’yu ${mw} × ${mh} piksel yapar${lossless ? ', çünkü kayıpsız kipte veri birimi tek örnektir' : ''}; görüntü ${grid} MCU’dur.`,
       );
     } else if (s.m === 0xdd && d + 2 <= end) {
       const ri = r.u16(d);
@@ -287,15 +297,19 @@ function tour(b: Uint8Array, B: Builder, segs: Seg[]) {
       const ns = b[d]!;
       const cs: string[] = [];
       let q = d + 1;
-      for (let k = 0; k < ns && q + 2 <= end; k++, q += 2) cs.push(`${b[q]} (DC ${b[q + 1]! >> 4}, AC ${b[q + 1]! & 15})`);
+      for (let k = 0; k < ns && q + 2 <= end; k++, q += 2) cs.push(`${b[q]} (DC ${b[q + 1]! >> 4}${lossless ? '' : `, AC ${b[q + 1]! & 15}`})`);
       const ss = b[q] ?? 0, se = b[q + 1] ?? 63, ah = (b[q + 2] ?? 0) >> 4, al = (b[q + 2] ?? 0) & 15;
       const full = ss === 0 && se === 63 && !ah && !al;
-      const band = full
+      const band = diff
+        ? t(`no prediction, point transform ${al}: the values are differences from the reference frame, coded directly, not as DCT coefficients`, `tahmin yok, nokta dönüşümü ${al}: değerler referans çerçeveden farklardır ve DCT katsayısı olarak değil, doğrudan kodlanır`)
+        : lossless
+        ? t(`predictor ${ss}, point transform ${al}: each sample is coded as its difference from a prediction, not as DCT coefficients`, `öngörücü ${ss}, nokta dönüşümü ${al}: her örnek DCT katsayısı olarak değil, bir tahminden farkı olarak kodlanır`)
+        : full
         ? t('all 64 coefficients of every block in this one pass', 'her bloğun 64 katsayısının hepsi bu tek geçişte')
         : t(`${ss === se ? `coefficient ${ss} only` : `coefficients ${ss} to ${se}`}${ss ? '' : ' (DC)'}, ${ah ? `a refinement pass adding bit ${al}` : al ? `a first pass with the low ${al} bit${al === 1 ? '' : 's'} left for later` : 'a first pass at full precision'}`, `${ss === se ? `yalnızca ${ss}. katsayı` : `${ss}–${se} arası katsayılar`}${ss ? '' : ' (DC)'}, ${ah ? `${al}. biti ekleyen bir iyileştirme geçişi` : al ? `alttaki ${al} biti sonraya bırakan ilk geçiş` : 'tam hassasiyetli ilk geçiş'}`);
       say = t(
-        `Start of scan${prog || scans > 1 ? ` ${scans}` : ''} (SOS) at ${at}: ${ns} component${ns === 1 ? '' : 's'}, ${cs.join(', ')} with the Huffman tables each uses; ${band}.`,
-        `${at} konumunda ${prog || scans > 1 ? `${scans}. ` : ''}tarama başlangıcı (SOS): ${ns} bileşen, ${cs.join(', ')} ve her birinin kullandığı Huffman tabloları; ${band}.`,
+        `Start of scan${prog || scans > 1 ? ` ${scans}` : ''} (SOS) at ${at}: ${ns} component${ns === 1 ? '' : 's'}, ${cs.join(', ')} with the ${arith ? 'arithmetic conditioning' : 'Huffman'} tables each uses; ${band}.`,
+        `${at} konumunda ${prog || scans > 1 ? `${scans}. ` : ''}tarama başlangıcı (SOS): ${ns} bileşen, ${cs.join(', ')} ve her birinin kullandığı ${arith ? 'aritmetik koşullama' : 'Huffman'} tabloları; ${band}.`,
       );
     } else if (s.m === -1) {
       const e = s.o + s.n;
@@ -325,6 +339,10 @@ export function jpeg(b: Uint8Array, B: Builder) {
   if (len < 2 || b[0] !== 0xff || b[1] !== 0xd8) return;
   let p = 0;
   let eoi = false;
+  // set by the last frame header: they change what the scan header fields mean (T.81 B.2.3)
+  let arith = false;
+  let lossless = false;
+  let diff = false;
   const segs: Seg[] = [];
   // shortcut: stray non-0xFF bytes between segments end the walk and stay unmapped, resync to the next marker like libjpeg if real files need it
   for (let seg = 0; seg < MAX_SEGMENTS && p + 2 <= len && b[p] === 0xff; seg++) {
@@ -416,6 +434,9 @@ export function jpeg(b: Uint8Array, B: Builder) {
         q += 17 + sum;
       }
     } else if (SOF[m] && d + 6 <= z) {
+      arith = m > 0xc8;
+      lossless = (m & 3) === 3;
+      diff = DIFF_LOSSLESS.has(m);
       const v = seq(r, B, d, [
         ['p', 1, 'hdr', t('Sample precision', 'Örnek hassasiyeti'), (x) => x + ' bit'],
         ['h', 2, 'hdr', t('Height', 'Yükseklik'), (x) => x + ' px', t('Number of lines; 0 means it is set later by a DNL marker.', 'Satır sayısı; 0 ise sonradan DNL işaretçisiyle verilir.')],
@@ -436,14 +457,29 @@ export function jpeg(b: Uint8Array, B: Builder) {
       B.add(d, 1, 'len', t('Components in scan', 'Taramadaki bileşen sayısı'), ns);
       let q = d + 1;
       for (let i = 0; i < ns && q + 2 <= z; i++, q += 2) {
-        B.add(q, 2, 'hdr', t('Component ', 'Bileşen ') + b[q], `DC ${b[q + 1]! >> 4} · AC ${b[q + 1]! & 15}`, t('Component id and its DC/AC Huffman table numbers.', 'Bileşen no ve DC/AC Huffman tablo numaraları.'));
+        B.add(q, 2, 'hdr', t('Component ', 'Bileşen ') + b[q], `DC ${b[q + 1]! >> 4}${lossless ? '' : ` · AC ${b[q + 1]! & 15}`}`, lossless
+          ? arith
+            ? t('Component id and the number of its arithmetic conditioning table.', 'Bileşen no ve aritmetik koşullama tablosunun numarası.')
+            : t('Component id and the number of its Huffman table.', 'Bileşen no ve Huffman tablosunun numarası.')
+          : arith
+            ? t('Component id and its DC/AC arithmetic conditioning table numbers.', 'Bileşen no ve DC/AC aritmetik koşullama tablo numaraları.')
+            : t('Component id and its DC/AC Huffman table numbers.', 'Bileşen no ve DC/AC Huffman tablo numaraları.'));
         B.bits([
           { at: 8, w: 8, name: 'Cs', desc: t('Component identifier, as in the frame header.', 'Çerçeve başlığındaki bileşen tanımlayıcısı.') },
-          { at: 4, w: 4, name: 'Td', desc: t('DC Huffman table.', 'DC Huffman tablosu.') },
-          { at: 0, w: 4, name: 'Ta', desc: t('AC Huffman table.', 'AC Huffman tablosu.') },
+          { at: 4, w: 4, name: 'Td', desc: arith ? t('DC arithmetic conditioning table.', 'DC aritmetik koşullama tablosu.') : t('DC Huffman table.', 'DC Huffman tablosu.') },
+          { at: 0, w: 4, name: 'Ta', desc: lossless ? t('Always 0: a lossless scan has no AC table.', 'Her zaman 0: kayıpsız taramada AC tablosu yoktur.') : arith ? t('AC arithmetic conditioning table.', 'AC aritmetik koşullama tablosu.') : t('AC Huffman table.', 'AC Huffman tablosu.') },
         ], false);
       }
-      if (q + 3 <= z) {
+      if (q + 3 <= z && lossless) {
+        // T.81 B.2.3: Ss selects the predictor, Se and Ah have no meaning, Al is the point transform
+        B.add(q, 1, 'hdr', t('Predictor', 'Öngörücü'), b[q], t('Which of the 7 predictors (1–7) the scan uses; 0 in a differential frame, which has no prediction.', 'Taramanın kullandığı öngörücü (1–7); tahmin yapılmayan diferansiyel çerçevede 0.'));
+        B.add(q + 1, 1, 'hdr', t('Spectral end (unused)', 'Spektral bitiş (kullanılmaz)'), b[q + 1], t('Has no meaning in a lossless scan; set to 0.', 'Kayıpsız taramada anlamı yoktur; 0 yazılır.'));
+        B.add(q + 2, 1, 'hdr', t('Point transform', 'Nokta dönüşümü'), b[q + 2]! & 15);
+        B.bits([
+          { at: 4, w: 4, name: 'Ah', desc: t('Has no meaning in a lossless scan; set to 0.', 'Kayıpsız taramada anlamı yoktur; 0 yazılır.') },
+          { at: 0, w: 4, name: 'Al', desc: t('Point transform: the values are divided by 2 to this power before coding.', 'Nokta dönüşümü: değerler kodlanmadan önce 2’nin bu kuvvetine bölünür.') },
+        ]);
+      } else if (q + 3 <= z) {
         B.add(q, 1, 'hdr', t('Spectral start', 'Spektral başlangıç'), b[q]);
         B.add(q + 1, 1, 'hdr', t('Spectral end', 'Spektral bitiş'), b[q + 1], t('63 for a baseline scan; smaller ranges mean a progressive scan.', 'Temel taramada 63; daha dar aralık aşamalı tarama demektir.'));
         B.add(q + 2, 1, 'hdr', t('Successive approximation', 'Ardışık yaklaşım'), `Ah ${b[q + 2]! >> 4} · Al ${b[q + 2]! & 15}`);
@@ -473,10 +509,12 @@ export function jpeg(b: Uint8Array, B: Builder) {
         q += 2;
       }
       B.group(t('Scan data', 'Tarama verisi'));
-      B.add(p, q - p, 'dat', t('Entropy-coded data', 'Entropi kodlu veri'), by(q - p) + (rst ? ` · ${rst} RST` : ''), t(
-        'Huffman-coded DCT coefficients. A literal 0xFF is stuffed as FF 00; RST markers may sit inside.',
-        'Huffman kodlu DCT katsayıları. Veri içindeki 0xFF, FF 00 olarak yazılır; arada RST işaretçileri bulunabilir.',
-      ));
+      B.add(p, q - p, 'dat', t('Entropy-coded data', 'Entropi kodlu veri'), by(q - p) + (rst ? ` · ${rst} RST` : ''), (diff
+        ? arith ? t('Arithmetic-coded differences from the reference frame, with no prediction.', 'Referans çerçeveden farklar, tahmin yapılmadan, aritmetik kodlu.') : t('Huffman-coded differences from the reference frame, with no prediction.', 'Referans çerçeveden farklar, tahmin yapılmadan, Huffman kodlu.')
+        : lossless
+        ? arith ? t('Arithmetic-coded differences between the samples and their predictions.', 'Örneklerin tahminlerinden farkları, aritmetik kodlu.') : t('Huffman-coded differences between the samples and their predictions.', 'Örneklerin tahminlerinden farkları, Huffman kodlu.')
+        : arith ? t('Arithmetic-coded DCT coefficients.', 'Aritmetik kodlu DCT katsayıları.') : t('Huffman-coded DCT coefficients.', 'Huffman kodlu DCT katsayıları.'))
+        + t(' A literal 0xFF is stuffed as FF 00; RST markers may sit inside.', ' Veri içindeki 0xFF, FF 00 olarak yazılır; arada RST işaretçileri bulunabilir.'));
       segs.push({ m: -1, o: p, n: q - p, rst, stuff });
       p = q;
     }

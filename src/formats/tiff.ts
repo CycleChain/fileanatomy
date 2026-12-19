@@ -196,15 +196,15 @@ export function tiff(b: Uint8Array, B: Builder) {
         if (z && q >= s + 8 && q < len) add(q, z, 'dat', unit, `#${i} · ${by(z)}`, t('Compressed or raw pixel rows, as the Compression tag says; StripOffsets and StripByteCounts (or the Tile pair) give its place and size.', 'Compression etiketinin dediği gibi sıkıştırılmış ya da ham piksel satırları; yeri ve boyutu StripOffsets ile StripByteCounts’tan (ya da Tile çiftinden) gelir.'));
       }
     }
-    // an IFD1 thumbnail in old-style JPEG form
+    // an old-style JPEG: the image of this IFD, or the thumbnail in Exif's IFD1
     const jo = arrays[0x0201];
     const jl = arrays[0x0202];
     if (jo && jl && [3, 4].includes(jo[0]) && [3, 4].includes(jl[0])) {
       const q = s + (jo[0] === 3 ? R.u16(jo[2]) : R.u32(jo[2]));
       const z = jl[0] === 3 ? R.u16(jl[2]) : R.u32(jl[2]);
       if (z && q >= s + 8 && q < len) {
-        B.group(t(`${name} · thumbnail`, `${name} · küçük resim`));
-        add(q, z, 'dat', t('Thumbnail (JPEG)', 'Küçük resim (JPEG)'), by(z), t('An embedded JPEG preview, a complete file of its own.', 'Gömülü JPEG önizleme; kendi başına tam bir dosyadır.'));
+        B.group(`${name} · JPEG`);
+        add(q, z, 'dat', t('JPEG stream', 'JPEG akışı'), by(z), t('A complete JPEG: this directory’s image, or in Exif’s IFD1 the thumbnail.', 'Kendi başına tam bir JPEG: bu dizinin görüntüsü, Exif’in IFD1’inde ise küçük resim.'));
         if (q + z > len) B.short(len);
       }
     }
@@ -355,8 +355,8 @@ function tour(b: Uint8Array, B: Builder) {
           case 0x0117: case 0x0145: what = count === 1 ? t(`: it is ${size(t, v0)} long.`, `: ${size(t, v0)} uzunluğunda.`) : t(`: ${num(count)} byte counts, ${list}.`, `: ${num(count)} byte sayısı: ${list}.`); break;
           case 0x0142: what = t(`: tiles are ${many(v0, 'pixel')} wide`, `: döşemeler ${num(v0)} piksel genişliğinde`) + (w && v0 ? t(`, so ceil(${num(w)} / ${num(v0)}) = ${num(Math.ceil(w / v0))} across.`, `; yani yan yana ceil(${num(w)} / ${num(v0)}) = ${num(Math.ceil(w / v0))} döşeme.`) : '.'); break;
           case 0x0143: what = t(`: tiles are ${many(v0, 'row')} tall`, `: döşemeler ${num(v0)} satır yüksekliğinde`) + (h && v0 ? t(`, so ceil(${num(h)} / ${num(v0)}) = ${num(Math.ceil(h / v0))} down.`, `; yani alt alta ceil(${num(h)} / ${num(v0)}) = ${num(Math.ceil(h / v0))} döşeme.`) : '.'); break;
-          case 0x0201: what = t(`: a JPEG thumbnail starts at ${pos(v0)}.`, `: bir JPEG küçük resim ${pos(v0)} konumunda başlar.`); break;
-          case 0x0202: what = t(`: the thumbnail is ${size(t, v0)} long.`, `: küçük resim ${size(t, v0)} uzunluğunda.`); break;
+          case 0x0201: what = t(`: a JPEG stream starts at ${pos(v0)}: this directory’s image, or in Exif’s IFD1 the thumbnail.`, `: bir JPEG akışı ${pos(v0)} konumunda başlar: bu dizinin görüntüsü, Exif’in IFD1’inde ise küçük resim.`); break;
+          case 0x0202: what = t(`: the JPEG stream is ${size(t, v0)} long.`, `: JPEG akışı ${size(t, v0)} uzunluğunda.`); break;
           default: {
             const sub = tag === 0x8769 ? 'Exif' : 'GPS';
             const there = v0 >= 8 && s + v0 + 2 <= len;
@@ -387,7 +387,7 @@ function tour(b: Uint8Array, B: Builder) {
       }
     }
 
-    // the pixels: strips, else tiles, else an Exif thumbnail
+    // the pixels: strips, else tiles, else a JPEG stream
     const w = get(info[0x0100], 0);
     const h = get(info[0x0101], 0);
     const comp = info[0x0103] ? get(info[0x0103], 0) : 1;
@@ -445,7 +445,7 @@ function tour(b: Uint8Array, B: Builder) {
     } else {
       const jo = get(info[0x0201], 0);
       const jl = get(info[0x0202], 0);
-      if (jo !== undefined && jl !== undefined && s + jo < len) out.push([s + jo, jl || 1, t(`Follow JPEGInterchangeFormat to ${hx(s + jo)}: the thumbnail is a complete JPEG file of ${size(t, jl)}, read as one.`, `JPEGInterchangeFormat ile ${hx(s + jo)} konumuna git: küçük resim ${size(t, jl)} tutan, kendi başına tam bir JPEG dosyası.`) + (s + jo + jl > len ? t(` The file ends at ${hx(len)}, inside it.`, ` Dosya bunun içinde, ${hx(len)} konumunda bitiyor.`) : '')]);
+      if (jo !== undefined && jl !== undefined && s + jo < len) out.push([s + jo, jl || 1, t(`Follow JPEGInterchangeFormat to ${hx(s + jo)}: a complete JPEG of ${size(t, jl)}, read as one.`, `JPEGInterchangeFormat ile ${hx(s + jo)} konumuna git: ${size(t, jl)} tutan, kendi başına tam bir JPEG.`) + (s + jo + jl > len ? t(` The file ends at ${hx(len)}, inside it.`, ` Dosya bunun içinde, ${hx(len)} konumunda bitiyor.`) : '')]);
       else if (n === cnt) out.push([q, 2, t(`${name} has no StripOffsets, TileOffsets or JPEGInterchangeFormat entry: it points at no image data.`, `${name} içinde StripOffsets, TileOffsets ya da JPEGInterchangeFormat girdisi yok: hiçbir görüntü verisini göstermiyor.`)]);
     }
 

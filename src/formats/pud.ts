@@ -29,6 +29,9 @@ const text = (b: Uint8Array, o: number, z: number) => {
 /** Slot i of the 16 per-player tables: players 1-8, unused 9-15, then the neutral player. */
 const slot = (i: number, t: T) => (i < 8 ? t(`player ${i + 1}`, `oyuncu ${i + 1}`) : i < 15 ? t(`unused ${i + 1}`, `kullanılmayan ${i + 1}`) : t('neutral', 'tarafsız'));
 
+/** Unit types whose value counts resources in 2500s: human and orc oil well, gold mine, oil patch. */
+const holds = (ty: number) => ty === 0x56 || ty === 0x57 || ty === 0x5c || ty === 0x5d;
+
 /** Sections the read-order tour steps through one by one before it sums up the rest. */
 const TOUR_SECTIONS = 30;
 /** Bytes per tile in the per-tile map sections. */
@@ -88,7 +91,7 @@ function tour(b: Uint8Array, B: Builder, desc: Record<string, [string, string]>,
     const un = unitName[ty];
     const own = slot(ow & 15, t) + (ow > 15 ? ` (${hx(ow)})` : '');
     const out = dimSec && (x >= w || y >= h) ? t(`, outside the ${w} × ${h} map`, `, ${w} × ${h} haritanın dışında`) : '';
-    const val = ty === 0x5c || ty === 0x5d
+    const val = holds(ty)
       ? t(`${v} × 2,500 = ${num(v * 2500)} ${ty === 0x5c ? 'gold' : 'oil'}`, `${v} × 2.500 = ${num(v * 2500)} ${ty === 0x5c ? 'altın' : 'petrol'}`)
       : v === 0 ? t('value 0, passive', 'değer 0, pasif') : v === 1 ? t('value 1, active', 'değer 1, aktif') : t(`value ${v}`, `değer ${v}`);
     return t(`Unit ${i} at (${x}, ${y})${out}: type ${hx(ty)}${un ? ` (${un[0]})` : ''}, owner ${own}, ${val}.`, `Birim ${i}, konum (${x}, ${y})${out}: tür ${hx(ty)}${un ? ` (${un[1]})` : ''}, sahibi ${own}, ${val}.`);
@@ -130,7 +133,7 @@ function tour(b: Uint8Array, B: Builder, desc: Record<string, [string, string]>,
       say = k ? players(d, Math.min(k, 8), s.name === 'OWNR' ? owner : race) : missing(16);
     } else if (s.name === 'ERA' || s.name === 'ERAX') {
       say = k < 2 ? missing(2) : t(`Tileset ${r.u16(d)}, ${era(r.u16(d))}`, `Karo seti ${r.u16(d)}, ${era(r.u16(d))}`)
-        + (s.name === 'ERAX' ? t('; ERAX takes the place of ERA in expansion maps.', '; ERAX, genişleme haritalarında ERA’nın yerini alır.') : '.');
+        + (s.name === 'ERAX' ? t('; game version 1.33 uses ERAX instead of ERA when it is present, earlier versions ignore it.', '; oyunun 1.33 sürümü ERAX varsa ERA yerine onu kullanır, önceki sürümler onu yok sayar.') : '.');
     } else if (s.name === 'DIM') {
       const dw = k < 4 ? 0 : r.u16(d), dh = k < 4 ? 0 : r.u16(d + 2);
       say = k < 4 ? missing(4) : t(`The map is ${dw} × ${dh} = ${num(dw * dh)} tiles; each tile map needs one entry per tile.`, `Harita ${dw} × ${dh} = ${num(dw * dh)} karo; her karo haritası karo başına bir giriş tutar.`)
@@ -171,7 +174,7 @@ export function pud(b: Uint8Array, B: Builder) {
     DESC: ['The map description shown when the map is picked.', 'Harita seçilirken gösterilen harita açıklaması.'],
     OWNR: ['Who controls each of the 16 player slots.', '16 oyuncu yuvasının her birini kimin yönettiği.'],
     ERA: ['Terrain tileset.', 'Arazi karo seti.'],
-    ERAX: ['Terrain tileset for the expansion; it takes the place of ERA.', 'Genişleme paketi için arazi karo seti; ERA’nın yerini alır.'],
+    ERAX: ['Optional terrain tileset; game version 1.33 uses it instead of ERA, earlier versions ignore it.', 'İsteğe bağlı arazi karo seti; oyunun 1.33 sürümü ERA yerine bunu kullanır, önceki sürümler yok sayar.'],
     DIM: ['Map width and height in tiles.', 'Karo cinsinden harita genişliği ve yüksekliği.'],
     UDTA: ['Unit data: a flag to use the default unit stats, then the stats of every unit type.', 'Birim verisi: varsayılan birim değerlerini kullanma bayrağı, ardından her birim türünün değerleri.'],
     ALOW: ['Allowed units, spells and upgrades for each player, as bit masks.', 'Her oyuncu için izin verilen birimler, büyüler ve yükseltmeler; bit maskeleri olarak.'],
@@ -189,8 +192,8 @@ export function pud(b: Uint8Array, B: Builder) {
   };
   const owner = (x: number) =>
     [t('passive computer', 'pasif bilgisayar'), t('computer', 'bilgisayar'), t('neutral, passive computer', 'tarafsız, pasif bilgisayar'), t('nobody', 'kimse'), t('computer', 'bilgisayar'), t('human', 'insan oyuncu'), t('rescue, passive', 'kurtarılacak, pasif'), t('rescue, active', 'kurtarılacak, aktif')][x] ?? t('passive computer', 'pasif bilgisayar');
-  const race = (x: number) => [t('human', 'insan'), t('orc', 'ork'), t('neutral', 'tarafsız')][x] ?? t('unknown', 'bilinmiyor');
-  const era = (x: number) => [t('forest', 'orman'), t('winter', 'kış'), t('wasteland', 'çorak arazi'), t('swamp', 'bataklık')][x] ?? t('unknown', 'bilinmiyor');
+  const race = (x: number) => [t('human', 'insan'), t('orc', 'ork'), t('neutral', 'tarafsız')][x] ?? t('neutral', 'tarafsız');
+  const era = (x: number) => [t('forest', 'orman'), t('winter', 'kış'), t('wasteland', 'çorak arazi'), t('swamp', 'bataklık')][x] ?? (x < 256 ? t('forest', 'orman') : t('unknown', 'bilinmiyor'));
   const unitName: Record<number, [string, string]> = {
     0x00: ['footman', 'piyade'], 0x01: ['grunt', 'grunt'], 0x02: ['peasant', 'köylü'], 0x03: ['peon', 'peon'],
     0x5c: ['gold mine', 'altın madeni'], 0x5d: ['oil patch', 'petrol alanı'], 0x5e: ['human start location', 'insan başlangıç noktası'], 0x5f: ['orc start location', 'ork başlangıç noktası'],
@@ -239,9 +242,9 @@ export function pud(b: Uint8Array, B: Builder) {
     } else if (name === 'OWNR') {
       perPlayer(t('Player controller', 'Oyuncu denetleyicisi'), owner, t('2 neutral or passive computer, 3 nobody, 4 computer, 5 human, 6 and 7 rescue (passive, active); 0, 1 and 8 and up also work as passive computer, computer and passive computer.', '2 tarafsız ya da pasif bilgisayar, 3 kimse, 4 bilgisayar, 5 insan oyuncu, 6 ve 7 kurtarılacak (pasif, aktif); 0, 1 ve 8 ile üstü de pasif bilgisayar, bilgisayar ve pasif bilgisayar olarak çalışır.'));
     } else if (name === 'SIDE') {
-      perPlayer(t('Player race', 'Oyuncu ırkı'), race, t('0 human, 1 orc, 2 neutral.', '0 insan, 1 ork, 2 tarafsız.'));
+      perPlayer(t('Player race', 'Oyuncu ırkı'), race, t('0 human, 1 orc, 2 and up neutral.', '0 insan, 1 ork, 2 ve üstü tarafsız.'));
     } else if (name === 'ERA' || name === 'ERAX') {
-      word(t('Terrain', 'Arazi'), (x) => `${x} (${era(x)})`, t('0 forest, 1 winter, 2 wasteland, 3 swamp.', '0 orman, 1 kış, 2 çorak arazi, 3 bataklık.'));
+      word(t('Terrain', 'Arazi'), (x) => `${x} (${era(x)})`, t('0 forest, 1 winter, 2 wasteland, 3 swamp; 4 to 255 also show as forest.', '0 orman, 1 kış, 2 çorak arazi, 3 bataklık; 4 ile 255 arası da orman olarak görünür.'));
     } else if (name === 'DIM') {
       word(t('Map width', 'Harita genişliği'), (x) => t(`${x} tiles`, `${x} karo`), t('Width in 32-pixel tiles: 32, 64, 96 or 128.', '32 piksellik karo cinsinden genişlik: 32, 64, 96 ya da 128.'));
       word(t('Map height', 'Harita yüksekliği'), (x) => t(`${x} tiles`, `${x} karo`));
@@ -256,8 +259,8 @@ export function pud(b: Uint8Array, B: Builder) {
         q = B.add(q, 1, 'hdr', t('Unit type', 'Birim türü'), un ? `${hx(ty)} (${t(...un)})` : hx(ty), t('Unit type number, such as 0x5C gold mine, 0x5D oil patch, 0x5E and 0x5F human and orc start locations.', 'Birim türü numarası; örneğin 0x5C altın madeni, 0x5D petrol alanı, 0x5E ve 0x5F insan ve ork başlangıç noktaları.'));
         q = B.add(q, 1, 'hdr', t('Unit owner', 'Birim sahibi'), slot(b[q]! & 15, t) + (b[q]! > 15 ? ` (${hx(b[q]!)})` : ''), t('Player slot 0-15; 15 is the neutral player.', '0-15 oyuncu yuvası; 15 tarafsız oyuncudur.'));
         const v = r.u16(q);
-        const res = ty === 0x5c ? t(`${v} (${v * 2500} gold)`, `${v} (${v * 2500} altın)`) : ty === 0x5d ? t(`${v} (${v * 2500} oil)`, `${v} (${v * 2500} petrol)`) : v === 0 ? t('0 (passive)', '0 (pasif)') : v === 1 ? t('1 (active)', '1 (aktif)') : String(v);
-        q = B.add(q, 2, 'hdr', t('Unit value', 'Birim değeri'), res, t('For a gold mine or oil patch the resources divided by 2500; for other units 0 passive, 1 active.', 'Altın madeni ya da petrol alanında 2500’e bölünmüş kaynak miktarı; diğer birimlerde 0 pasif, 1 aktif.'));
+        const res = ty === 0x5c ? t(`${v} (${v * 2500} gold)`, `${v} (${v * 2500} altın)`) : holds(ty) ? t(`${v} (${v * 2500} oil)`, `${v} (${v * 2500} petrol)`) : v === 0 ? t('0 (passive)', '0 (pasif)') : v === 1 ? t('1 (active)', '1 (aktif)') : String(v);
+        q = B.add(q, 2, 'hdr', t('Unit value', 'Birim değeri'), res, t('For a gold mine, oil patch or oil well (0x56, 0x57) the resources divided by 2500; for other units 0 passive, 1 active.', 'Altın madeni, petrol alanı ya da petrol kuyusunda (0x56, 0x57) 2500’e bölünmüş kaynak miktarı; diğer birimlerde 0 pasif, 1 aktif.'));
       }
       if (count > MAX_UNITS) q = B.add(q, (count - MAX_UNITS) * 8, 'dat', t('More units', 'Diğer birimler'), t(`${count - MAX_UNITS} units`, `${count - MAX_UNITS} birim`), t(`Only the first ${MAX_UNITS} units are mapped one by one.`, `Yalnızca ilk ${MAX_UNITS} birim tek tek gösterilir.`));
       if (q < z) q = B.add(q, z - q, 'dat', t('Partial unit', 'Eksik birim'), by(z - q), t('Bytes left over: the section length is not a multiple of the 8-byte unit record.', 'Artan byte’lar: bölüm uzunluğu 8 byte’lık birim kaydının katı değil.'));

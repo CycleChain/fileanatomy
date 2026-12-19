@@ -89,7 +89,7 @@ describe('DBF read-order tour', () => {
     const s = say(b);
     expect(s[5]).toContain('Bit 1 is clear: no .fpt memo file');
     expect(s[11]).toContain('32 + 4 × 32 + 1 + 263 = 424, the header length. 1 + 4 + 8 + 8 + 6 = 27');
-    expect(s[12]).toContain('all zeros: a free table');
+    expect(s[12]).toContain('Its first byte is 00: a free table');
     expect(s[15]).toContain('8 bytes: 19.9900');
     expect(s[16]).toContain('8 bytes: 2026-12-11 09:30:00');
     expect(s[17]).toContain('6 bytes: “AX-100”');

@@ -53,7 +53,7 @@ describe('Blender read-order tour', () => {
   test('presets: the 17-byte header, 4-byte big-endian and 8-byte little-endian pointers', () => {
     const v1 = load('presets/header-v1.blend');
     expect(at(v1)).toEqual([[0, 7], [7, 6], [13, 4], [0x11, 32], [0x95, 32], [0x111, 32], [0x131, 156], [0x31, 100], [0x1cd, 32]]);
-    expect(say(v1)[2]).toContain('0405, Blender 4.5');
+    expect(say(v1)[2]).toContain('0500, Blender 5.0');
     const be = load('presets/ptr32-be.blend');
     expect(at(be)).toEqual([[0, 7], [7, 2], [9, 3], [0xc, 20], [0x78, 20], [0xdc, 20], [0xf0, 156], [0x20, 88], [0x18c, 20]]);
     expect(say(be)[1]).toContain('“_”: 4-byte pointers; and the byte order at 0x8, “V”: big-endian. So every block header is 4 + 4 + 4 + 4 + 4 = 20 bytes');
@@ -165,5 +165,16 @@ describe('Blender read-order tour', () => {
     expect(say(b)[6]).toContain('it does not parse as the SDNA mark');
     expect(performance.now() - start).toBeLessThan(1000);
     same(b);
+  });
+
+  test('a three-digit version from 300 on has a one-digit minor: 305 is 3.5, 279 stays 2.79', () => {
+    const b = load('presets/ptr64-le.blend');
+    for (const [v, name] of [['305', '3.5'], ['300', '3.0'], ['279', '2.79'], ['280', '2.80']] as const) {
+      b.set(new TextEncoder().encode(v), 9);
+      expect(say(b).some((s) => s.includes(`${v}, Blender ${name}.`))).toBe(true);
+      const B = builder(translator('en'));
+      blend(b, B);
+      expect(B.done(b).fields.find((f) => f.name === 'Blender version')?.val).toBe(name);
+    }
   });
 });

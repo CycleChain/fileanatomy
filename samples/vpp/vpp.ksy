@@ -8,8 +8,9 @@ meta:
 doc: |
   Volition packfile version 4, as written for Saints Row 2 on PC. A header padded to 2048
   bytes, then the directory (28-byte entries), the file names pool, the extensions pool and
-  the data block, each starting on a 2048-byte boundary. Bit 0 of the flags marks the data
-  block as one zlib stream. Fields nobody has documented are named unknown.
+  the data block, each starting on a 2048-byte boundary. With bits 0 and 1 of the
+  flags both set, the data block is one zlib stream. With only bit 0 set, each file is its
+  own zlib stream at its offset. Fields nobody has documented are named unknown.
 doc-ref:
   - https://saintsrowmods.com/forum/threads/asm-and-vpp-file-formats.8448
   - https://formats.kaitai.io/saints_row_2_vpp_pc/
@@ -59,8 +60,11 @@ instances:
     value: ((ofs_names + len_names + 0x7ff) / 0x800) * 0x800
   ofs_data:
     value: ((ofs_extensions + len_extensions + 0x7ff) / 0x800) * 0x800
-  is_compressed:
-    value: (flags & 1) != 0
+  is_one_stream:
+    value: (flags & 3) == 3
+    doc: The whole data block is one zlib stream; entry offsets count into the inflated bytes.
+  is_stream_per_file:
+    value: (flags & 3) == 1
   directory:
     pos: 0x800
     type: entry
@@ -69,7 +73,7 @@ instances:
   compressed_data:
     pos: ofs_data
     size: len_compressed_data
-    if: is_compressed
+    if: is_one_stream
 types:
   entry:
     seq:
@@ -103,5 +107,6 @@ types:
       body:
         io: _root._io
         pos: _root.ofs_data + ofs_data
-        size: len_data
-        if: not _root.is_compressed
+        size: '_root.is_stream_per_file and len_compressed != 0xffffffff ? len_compressed : len_data'
+        if: not _root.is_one_stream
+        doc: A zlib stream when is_stream_per_file is true, else the stored file.

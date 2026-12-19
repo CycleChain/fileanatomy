@@ -143,4 +143,4 @@ Hayır. Bölümler RIFF chunk düzenini paylaşır ama `RIFF` başlığı, topla
 
 ### Okuyucu tanımadığı bir PUD bölümünü nasıl atlar?
 
-Addan sonraki 4 byte'lık uzunluğu okur ve o kadar ileri atlar. Bu yüzden yalnızca `ERA ` bölümünü tanıyan bir okuyucu, genişleme paketinin karo seti bölümü `ERAX`'in üzerinden de geçebilir.
+Addan sonraki 4 byte'lık uzunluğu okur ve o kadar ileri atlar. Bu yüzden yalnızca `ERA ` bölümünü tanıyan bir okuyucu, oyunun 1.33 sürümünün `ERA ` yerine okuduğu isteğe bağlı karo seti bölümü `ERAX`'in üzerinden de geçebilir.

@@ -43,7 +43,7 @@ export function pcx(b: Uint8Array, B: Builder) {
 
   B.group(t('Header', 'Başlık'));
   const h = seq(r, B, 0, [
-    ['man', 1, 'sig', t('Manufacturer', 'Üretici'), (x) => (x === 0x0a ? '0x0A (ZSoft)' : hx(x)), t('Always 0x0A: the only fixed byte in a PCX file.', 'Her zaman 0x0A: PCX dosyasındaki tek sabit byte.')],
+    ['man', 1, 'sig', t('Manufacturer', 'Üretici'), (x) => (x === 0x0a ? '0x0A (ZSoft)' : hx(x)), t('Always 0x0A: the ZSoft mark every PCX file starts with.', 'Her zaman 0x0A: her PCX dosyasının başındaki ZSoft işareti.')],
     ['ver', 1, 'hdr', t('Version', 'Sürüm'), (x) => `${x} (${versionName(t, Number(x))})`, t('The PC Paintbrush release the layout follows; 5 allows the 256-colour palette at the end.', 'Düzenin uyduğu PC Paintbrush sürümü; 5, sondaki 256 renkli palete izin verir.')],
     ['enc', 1, 'hdr', t('Encoding', 'Kodlama'), (x) => (x === 1 ? '1 (RLE)' : x === 0 ? t('0 (none)', '0 (yok)') : String(x)), t('1 means scan lines are run-length encoded; it is the only value ZSoft defined.', '1, tarama satırlarının run-length kodlandığı anlamına gelir; ZSoft’un tanımladığı tek değerdir.')],
     ['bpp', 1, 'hdr', t('Bits per pixel', 'Piksel başına bit'), (x) => `${x} bit`, t('Bits per pixel in each plane: 1, 2, 4 or 8.', 'Her düzlemde piksel başına bit: 1, 2, 4 ya da 8.')],
@@ -163,7 +163,7 @@ function tour(b: Uint8Array, B: Builder, s: Scan) {
   const depth = bpp * planes;
 
   B.step(0, 1, t('Read the 128-byte header from the start. ', '128 byte’lık başlığı baştan oku. ') + (b[0] === 0x0a
-    ? t('The first byte, 0x0A, is the ZSoft manufacturer mark, the only fixed byte in a PCX file.', 'İlk byte, 0x0A, ZSoft üretici işaretidir; PCX dosyasındaki tek sabit byte.')
+    ? t('The first byte, 0x0A, is the ZSoft manufacturer mark that every PCX file starts with.', 'İlk byte, 0x0A, her PCX dosyasının başında bulunan ZSoft üretici işaretidir.')
     : t(`The first byte is ${hx(b[0]!)}, not the 0x0A every PCX file starts with.`, `İlk byte ${hx(b[0]!)}; her PCX dosyasının başladığı 0x0A değil.`)));
   B.step(1, 1, t(`Version ${ver}, ${versionName(t, ver)}`, `Sürüm ${ver}, ${versionName(t, ver)}`) + (ver === 5
     ? t(': the version that may end in a 256-colour palette.', ': sonunda 256 renkli bir palet bulunabilen sürüm.')
@@ -189,7 +189,7 @@ function tour(b: Uint8Array, B: Builder, s: Scan) {
     + (bpl & 1 ? t(' The specification asks for an even number.', ' Belirtim çift sayı ister.') : ''));
 
   if (depth && depth <= 4) {
-    if (ver === 0 || ver === 3) B.step(16, 48, t(`Version ${ver} stores no palette information, so the 48 bytes at 0x10 are not this image’s colours: the specification has the reader use its own default palette.`, `Sürüm ${ver} palet bilgisi saklamaz; 0x10 konumundaki 48 byte bu görüntünün renkleri değildir: belirtime göre okuyucu kendi varsayılan paletini kullanır.`));
+    if (ver === 0 || ver === 3) B.step(16, 48, t(`Version ${ver} stores no palette information, so the 48 bytes at 0x10 are not this image’s colours: a reader uses the standard EGA palette instead.`, `Sürüm ${ver} palet bilgisi saklamaz; 0x10 konumundaki 48 byte bu görüntünün renkleri değildir: okuyucu onların yerine standart EGA paletini kullanır.`));
     else if (depth === 1) B.step(16, 6, t(`The 16-entry header palette at 0x10 holds 3 bytes per entry (red, green, blue); for a two-colour image the specification does not say whether it applies. Entries 0 and 1 are ${rgb(16)} and ${rgb(19)}.`, `0x10 konumundaki 16 girdilik başlık paleti girdi başına 3 byte (kırmızı, yeşil, mavi) tutar; belirtim iki renkli bir görüntüde bu paletin geçerli olup olmadığını söylemez. 0 ve 1. girdiler ${rgb(16)} ve ${rgb(19)}.`)
       + (hex(16, 3) === hex(19, 3) ? t(' They are the same colour, so they cannot tell the two pixel values apart.', ' İkisi aynı renk; iki piksel değerini birbirinden ayıramazlar.') : ''));
     else if (bpp === 2 && planes === 1) B.step(16, 4, t(`A 4-colour image of one plane is a CGA image: the specification reads these header bytes as CGA settings, not RGB entries. The top 4 bits of 0x10 give the background colour, ${b[16]! >> 4}; the top 3 bits of 0x13, ${b[19]! >> 5}, choose the foreground palette.`, `Tek düzlemli 4 renkli görüntü bir CGA görüntüsüdür: belirtim bu başlık byte’larını RGB girdileri olarak değil, CGA ayarları olarak okur. 0x10’un üst 4 biti arka plan rengini verir: ${b[16]! >> 4}; 0x13’ün üst 3 biti, ${b[19]! >> 5}, ön plan paletini seçer.`));

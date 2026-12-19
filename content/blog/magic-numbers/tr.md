@@ -55,7 +55,7 @@ Başka bir şey gören PNG çözücü, tek bir chunk okumadan dosyanın değişt
 
 Birçok format aynı kapsayıcıyı paylaşır. Bu durumda sihirli sayı içeriği değil kapsayıcıyı adlandırır. Bir Word belgesi, bir Android uygulaması ve bir Java arşivi `PK` ile başlar, çünkü üçü de ZIP dosyasıdır. Onları ayırmak için içeriye bakmak gerekir: DOCX'te `word/document.xml` girdisi, APK'de `AndroidManifest.xml` bulunur. RIFF de aynı şekilde çalışır. `RIFF` WAV, AVI ve WebP dosyalarını açar; asıl tür 8. ofsetteki dört byte'tır: `WAVE`, `AVI ` ya da `WEBP`.
 
-Bazı imzalar 0. ofsette hiç değildir. tar arşivi `ustar` imzasını ilk başlığının içinde, 257. ofsette tutar. ISO 9660 disk görüntüsünde `CD001`, önyükleme kodu için ayrılmış 32 KB'lık alandan sonra, 32769. ofsettedir.
+Bazı imzalar 0. ofsette hiç değildir. tar arşivi `ustar` imzasını ilk başlığının içinde, 257. ofsette tutar. ISO 9660 disk görüntüsünde `CD001`, içeriğini standardın tanımlamadığı 32 KB'lık sistem alanından sonra, 32769. ofsettedir.
 
 CSV, JSON ve Markdown gibi düz metin formatlarının imzası yoktur. Araçlar bunları içerdikleri karakterlerden tahmin eder; bir `.csv` dosyasının bazen yanlış kodlamayla açılmasının sebebi budur.
 

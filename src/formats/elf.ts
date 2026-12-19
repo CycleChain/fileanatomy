@@ -306,7 +306,7 @@ function tour(b: Uint8Array, B: Builder, h: Record<string, Int>, c64: boolean, s
   const mach = EM[Number(h.mach)] ?? String(h.mach);
   const ent = entry ? t(`entry ${hx(entry)}`, `giriş ${hx(entry)}`) : t('no entry point', 'giriş noktası yok');
   const ph = phnum ? t(`program headers at ${hx(phoff)} (${phnum} × ${size(t, pe)})`, `program başlıkları ${hx(phoff)} konumunda (${phnum} × ${size(t, pe)})`) : t('no program headers', 'program başlığı yok');
-  const sh = shoff ? t(`section headers at ${hx(shoff)} (${shnum} × ${size(t, se)}), names in section ${sx}`, `bölüm başlıkları ${hx(shoff)} konumunda (${shnum} × ${size(t, se)}), adlar ${sx}. bölümde`) : t('no section headers', 'bölüm başlığı yok');
+  const sh = shoff ? t(`section headers at ${hx(shoff)} (${shnum} × ${size(t, se)}), ${sx ? `names in section ${sx}` : 'without names'}`, `bölüm başlıkları ${hx(shoff)} konumunda (${shnum} × ${size(t, se)}), ${sx ? `adlar ${sx}. bölümde` : 'adları yok'}`) : t('no section headers', 'bölüm başlığı yok');
   B.step(16, hn, t(
     `Read the rest of the ${hn + 16}-byte ELF header: type ${kind}, machine ${mach}, ${ent}; ${ph}; ${sh}.`,
     `${hn + 16} byte’lık ELF başlığının kalanını oku: tür ${kind}, makine ${mach}, ${ent}; ${ph}; ${sh}.`,

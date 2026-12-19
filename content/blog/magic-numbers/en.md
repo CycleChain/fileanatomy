@@ -55,7 +55,7 @@ A PNG decoder that sees anything else knows the file was altered before it reads
 
 Several formats share one container, so the magic number names the container and not the content. A Word document, an Android app and a Java archive all start with `PK`, because they are ZIP files. To tell them apart a reader has to look inside: DOCX has a `word/document.xml` entry, an APK has `AndroidManifest.xml`. RIFF works the same way. `RIFF` opens WAV, AVI and WebP files, and the real type is the four bytes at offset 8: `WAVE`, `AVI ` or `WEBP`.
 
-Some signatures are not at offset 0 at all. A tar archive keeps `ustar` at offset 257, inside its first header. An ISO 9660 disc image has `CD001` at offset 32769, after 32 KB of space reserved for boot code.
+Some signatures are not at offset 0 at all. A tar archive keeps `ustar` at offset 257, inside its first header. An ISO 9660 disc image has `CD001` at offset 32769, after a 32 KB system area whose contents the standard does not define.
 
 Plain text formats such as CSV, JSON and Markdown have no signature. Tools guess them from the characters they contain, which is why a `.csv` file sometimes opens with the wrong encoding.
 

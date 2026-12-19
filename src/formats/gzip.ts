@@ -306,8 +306,8 @@ function tour(b: Uint8Array, B: Builder, ms: Member[]) {
           'Blokları sırayla aç. Bu site 64 MiB çıktıdan sonra akışın sonuna varmadan durur; bu yüzden kapanışın nerede başladığını bilemez.',
         ));
         if (tail < len) B.step(tail, 8, t(
-          `Take the last 8 bytes as the trailer, as gzip -l does: CRC-32 ${hx(r.u32(tail))} and ISIZE ${num(r.u32(tail + 4))}, the output size mod 2^32. That holds only if the file has one member; neither value is checked here.`,
-          `gzip -l gibi son 8 byte’ı kapanış say: CRC-32 ${hx(r.u32(tail))}, ISIZE ${num(r.u32(tail + 4))} (çıktı boyutu, 2^32 modunda). Bu yalnızca dosyada tek üye varsa doğrudur; iki değer de burada denetlenmez.`,
+          `Take the last 8 bytes as the trailer, as gzip -l did before version 1.12: CRC-32 ${hx(r.u32(tail))} and ISIZE ${num(r.u32(tail + 4))}, the output size mod 2^32. That holds only if the file has one member; neither value is checked here.`,
+          `gzip -l’nin 1.12 sürümünden önce yaptığı gibi son 8 byte’ı kapanış say: CRC-32 ${hx(r.u32(tail))}, ISIZE ${num(r.u32(tail + 4))} (çıktı boyutu, 2^32 modunda). Bu yalnızca dosyada tek üye varsa doğrudur; iki değer de burada denetlenmez.`,
         ));
       } else if (res.err) B.step(p, tail - p, t(
         'Inflate block after block: the DEFLATE data is invalid inside these bytes, so gunzip stops with an error and the trailer cannot be found.',
@@ -343,7 +343,7 @@ function tour(b: Uint8Array, B: Builder, ms: Member[]) {
     B.step(e, 8, t(
       `Read the trailer: CRC-32 ${hx(crc)} and ISIZE ${num(isz)}, the output size mod 2^32. The inflated output has CRC-32 ${hx(m.crc ?? 0)} and ${size(t, out)}: ${okc && oks ? 'both match' : !okc ? 'the CRC-32 differs, so gunzip reports a CRC error and stops' : 'the size differs, so gunzip reports a length error and stops'}.`,
       `Kapanışı oku: CRC-32 ${hx(crc)}, ISIZE ${num(isz)} (çıktı boyutu, 2^32 modunda). Açılan çıktının CRC-32’si ${hx(m.crc ?? 0)}, boyutu ${size(t, out)}: ${okc && oks ? 'ikisi de eşleşiyor' : !okc ? 'CRC-32 farklı; gunzip CRC hatası verir ve durur' : 'boyut farklı; gunzip uzunluk hatası verir ve durur'}.`,
-    ) + (ms.length === 1 && next === len ? t(' These are also the last 8 bytes of the file, which is where gzip -l reads the size without inflating.', ' Bunlar aynı zamanda dosyanın son 8 byte’ı; gzip -l boyutu açmadan buradan okur.') : '')
+    ) + (ms.length === 1 && next === len ? t(' These are also the last 8 bytes of the file, which is where gzip -l read the size without inflating before version 1.12; newer versions inflate the data and count.', ' Bunlar aynı zamanda dosyanın son 8 byte’ı; gzip -l, 1.12 sürümünden önce boyutu açmadan buradan okurdu, yeni sürümler veriyi açıp sayar.') : '')
       + (!okc || !oks || next < len ? '' : !all.length ? t(' The file ends here.', ' Dosya burada biter.')
         : t(
           ` The file ends here: gunzip has joined the output of ${all.length} members, ${all.length <= 4 ? all.map(num).join(' + ') + ' = ' : ''}${size(t, total())}.`,

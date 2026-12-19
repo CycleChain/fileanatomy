@@ -222,7 +222,7 @@ function tour(b: Uint8Array, B: Builder) {
     const s = latin1(b.subarray(p, p + BACKLINK)).replace(/\0[\s\S]*$/, '');
     B.step(p, BACKLINK, s
       ? t(`Visual FoxPro puts a 263-byte database backlink after the terminator: the table belongs to the database “${s}”.`, `Visual FoxPro sonlandırıcının ardına 263 byte’lık bir veritabanı geri bağlantısı koyar: tablo “${s}” veritabanına aittir.`)
-      : t('Visual FoxPro puts a 263-byte database backlink after the terminator. It is all zeros: a free table, in no .dbc database.', 'Visual FoxPro sonlandırıcının ardına 263 byte’lık bir veritabanı geri bağlantısı koyar. Tamamı sıfır: hiçbir .dbc veritabanına ait olmayan serbest bir tablo.'));
+      : t('Visual FoxPro puts a 263-byte database backlink after the terminator. Its first byte is 00: a free table, in no .dbc database.', 'Visual FoxPro sonlandırıcının ardına 263 byte’lık bir veritabanı geri bağlantısı koyar. İlk byte’ı 00: hiçbir .dbc veritabanına ait olmayan serbest bir tablo.'));
   }
   if (hl < p) return B.step(8, 2, t(`The header length, ${hx(hl)}, points before the end of the column descriptors at ${hx(p)}: the records cannot start there.`, `Başlık uzunluğu ${hx(hl)}, sütun tanımlayıcılarının bittiği ${hx(p)} konumundan önceyi gösteriyor: kayıtlar orada başlayamaz.`));
   if (hl >= len) return B.step(8, 2, t(`The records should start at ${hx(hl)}, but the file ends at ${hx(len)}: `, `Kayıtlar ${hx(hl)} konumunda başlamalıydı, ama dosya ${hx(len)} konumunda bitiyor: `)
@@ -366,7 +366,7 @@ export function dbf(b: Uint8Array, B: Builder) {
   if (vfp && p + BACKLINK <= start) {
     B.group(t('Database backlink', 'Veritabanı geri bağlantısı'));
     const s = latin1(slice(b, p, BACKLINK)).replace(/\0[\s\S]*$/, '');
-    p = B.add(p, BACKLINK, 'str', t('Database backlink', 'Veritabanı geri bağlantısı'), s || t('none (free table)', 'yok (serbest tablo)'), t('Path of the .dbc database container the table belongs to; all zeros for a free table.', 'Tablonun ait olduğu .dbc veritabanı kabının yolu; serbest tabloda tamamı sıfır.'));
+    p = B.add(p, BACKLINK, 'str', t('Database backlink', 'Veritabanı geri bağlantısı'), s || t('none (free table)', 'yok (serbest tablo)'), t('Path of the .dbc database container the table belongs to; the first byte is 00 for a free table.', 'Tablonun ait olduğu .dbc veritabanı kabının yolu; serbest tabloda ilk byte 00’dır.'));
   }
   if (p < start) p = B.add(p, start - p, 'dat', t('Header padding', 'Başlık dolgusu'), by(start - p), t('Bytes between the terminator and the first record that the header length leaves.', 'Başlık uzunluğunun sonlandırıcı ile ilk kayıt arasında bıraktığı byte’lar.'));
   if (start >= b.length) {

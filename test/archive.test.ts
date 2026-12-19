@@ -62,3 +62,21 @@ test('a gzip-compressed tar lists its files; plain gzip has no contents', async 
   expect(archiveEntries('gzip', await load('gzip/sample.txt.gz'))).toBeNull();
   expect(archiveEntries('gzip', gzipSync(tar).subarray(0, 30))).toBeNull();
 });
+
+test('ZIP64 entries list with the size and offset of their extra field', () => {
+  const le = (v: number, n: number) => Array.from({ length: n }, (_, i) => Math.floor(v / 2 ** (8 * i)) % 256);
+  const F4 = 0xffffffff;
+  // one central entry; an unrelated record comes before the ZIP64 one, which holds only the fields that are full
+  const entry = (us: number, cs: number, off: number, z: number[]) => {
+    const x = [...le(0x7075, 2), ...le(1, 2), 0, ...le(1, 2), ...le(z.length * 8, 2), ...z.flatMap((v) => le(v, 8))];
+    return [...le(0x02014b50, 4), ...le(0, 16), ...le(cs, 4), ...le(us, 4), ...le(1, 2), ...le(x.length, 2), ...le(0, 10), ...le(off, 4), 0x61, ...x];
+  };
+  const list = (e: number[]) => {
+    const end64 = [...le(0x06064b50, 4), ...le(44, 8), ...le(0, 12), ...le(1, 8), ...le(1, 8), ...le(e.length, 8), ...le(0, 8)];
+    const loc = [...le(0x07064b50, 4), ...le(0, 4), ...le(e.length, 8), ...le(1, 4)];
+    return archiveEntries('ZIP', new Uint8Array([...e, ...end64, ...loc, ...le(0x06054b50, 4), ...le(0, 4), ...le(0xffff, 2), ...le(0xffff, 2), ...le(F4, 4), ...le(F4, 4), 0, 0]))!;
+  };
+  expect(list(entry(F4, F4, F4, [5 * 2 ** 30, 7, 6 * 2 ** 30]))).toEqual([{ path: 'a', size: 5 * 2 ** 30, o: 6 * 2 ** 30, dir: false }]);
+  expect(list(entry(9, 9, F4, [12]))).toEqual([{ path: 'a', size: 9, o: 12, dir: false }]);
+  expect(list(entry(F4, 9, F4, []))).toEqual([{ path: 'a', size: F4, o: F4, dir: false }]); // the record is too short
+});

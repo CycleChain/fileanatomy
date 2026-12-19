@@ -93,6 +93,7 @@ describe('ICO and CUR read-order tour', () => {
     expect(at(b).slice(-3)).toEqual([[0x3e, 8], [0x46, 8], [0x4e, 8]]);
     expect(say(b).at(-3)).toContain('2 entries of 4 bytes, so it ends at 0x3E + 2 × 4 = 0x46');
     expect(say(b).at(-2)).toContain('2 rows of floor((1 × 2 + 31) / 32) × 4 = 4 bytes');
+    expect(last(b)).toContain('transparent where the XOR colour is black');
     same(b);
   });
 

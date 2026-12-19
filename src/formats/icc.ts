@@ -379,10 +379,11 @@ export function icc(b: Uint8Array, B: Builder) {
       ? t(`Rendering intent ${intent}: ${INTENT[intent]![0]}.`, `Görüntü oluşturma amacı ${intent}: ${INTENT[intent]![1]}.`)
       : t(`Rendering intent ${num(intent)}: outside 0 to 3, the only values the spec defines.`, `Görüntü oluşturma amacı ${num(intent)}: belirtimin tanımladığı 0-3 aralığının dışında.`));
     const ill = [68, 72, 76].map((o, i) => `${'XYZ'[i]} = ${sx(s32(o))} ÷ 65536 = ${fx(s32(o))}`).join(', ');
-    const d50 = u32(68) === 0xf6d6 && u32(72) === 0x10000 && u32(76) === 0xd32d;
+    const d50 = [68, 72, 76].map((o) => fx(s32(o))).join() === '0.9642,1.0000,0.8249';
     B.step(68, 12, t(`PCS illuminant as three s15Fixed16 numbers: ${ill}. `, `PCS aydınlatıcısı, üç s15Fixed16 sayı: ${ill}. `) + (d50
       ? t('That is D50, as the spec requires.', 'Belirtimin istediği gibi D50.')
-      : t('That is not the D50 white (0xF6D6, 0x10000, 0xD32D) the spec requires.', 'Belirtimin istediği D50 beyazı (0xF6D6, 0x10000, 0xD32D) değil.')));
+      : b[8] === 5 ? t('That is not the D50 white (0.9642, 1, 0.8249); an iccMAX profile may use another one.', 'Bu, D50 beyazı (0.9642, 1, 0.8249) değil; iccMAX profili başka bir beyaz kullanabilir.')
+      : t('That does not round to the D50 white (0.9642, 1, 0.8249) the spec requires.', 'Yuvarlanınca belirtimin istediği D50 beyazını (0.9642, 1, 0.8249) vermiyor.')));
     B.step(80, 4, t(`Profile creator ${q4(80)}.`, `Profili oluşturan ${q4(80)}.`));
     B.step(84, 16, !/[^0]/.test(idHex)
       ? t('Profile ID: all 16 bytes are zero, so no MD5 was stored and there is nothing to check.', 'Profil kimliği: 16 byte’ın tümü sıfır; MD5 saklanmamış, denetlenecek bir şey yok.')

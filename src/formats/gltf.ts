@@ -365,8 +365,8 @@ function walk(b: Uint8Array, p: number, z: number, doc: Obj | null, bin: Bin | n
     : `buffers[${bi}] points at the separate file “${clip(uri)}”: the vertex bytes are not in this one, so the tour ends here.`, uri.startsWith('data:')
     ? `buffers[${bi}] bir data: URI’si: JSON’un içinde, okuyucunun çözdüğü base64 metin; byteLength ${show(buf.byteLength)}. Bu tur onu çözmez; köşenin bu dosyada bir konumu yok, tur JSON’da biter.`
     : `buffers[${bi}] ayrı bir dosyayı gösteriyor: “${clip(uri)}”. Köşe byte’ları bu dosyada değil; tur burada biter.`);
-  if (!glb) return step('buffers', `buffers[${bi}] has no uri: outside a GLB the format requires one, so its bytes are nowhere.`, `buffers[${bi}] için uri yok: GLB dışında biçim bunu zorunlu tutar; byte’ları hiçbir yerde değil.`);
-  if (bi !== 0) return step('buffers', `buffers[${bi}] has no uri, but only buffer 0 can be the BIN chunk: the format forbids this, so a reader stops.`, `buffers[${bi}] için uri yok, ama yalnızca 0 numaralı arabellek BIN bloğu olabilir: biçim bunu yasaklar, okuyucu durur.`);
+  if (!glb) return step('buffers', `buffers[${bi}] has no uri, and outside a GLB there is no BIN chunk to stand in for it: the format does not say where its bytes are.`, `buffers[${bi}] için uri yok; GLB dışında onun yerini tutacak bir BIN bloğu da yok: biçim byte’larının nerede olduğunu söylemez.`);
+  if (bi !== 0) return step('buffers', `buffers[${bi}] has no uri, but only buffer 0 can be the BIN chunk: the format leaves such a buffer undefined, so a reader has no bytes for it.`, `buffers[${bi}] için uri yok, ama yalnızca 0 numaralı arabellek BIN bloğu olabilir: biçim böyle bir arabelleği tanımsız bırakır, okuyucunun elinde byte’ları yok.`);
   if (!bin) return step('buffers', 'buffers[0] has no uri, so its bytes are the BIN chunk, but this file has none: the vertices are missing.', 'buffers[0] için uri yok, yani byte’ları BIN bloğudur; ama bu dosyada BIN bloğu yok: köşeler eksik.');
   const bl = buf.byteLength;
   const extra = Number.isSafeInteger(bl) ? bin.cl - (bl as number) : NaN;

@@ -10,8 +10,8 @@
     "file": "presets/header-v1.blend",
     "en": "17-byte header, minimal",
     "tr": "17 byte başlık, en küçük",
-    "note_en": "The Blender 4.1+ layout cut to an object, a mesh, a 3-struct DNA1 and ENDB: 32-byte block headers with 64-bit length and count. Built by hand for this site to show the layout, not a file Blender saved.",
-    "note_tr": "Blender 4.1+ düzeni bir nesne, bir ağ, 3 yapılık DNA1 ve ENDB’ye indirildi: 64 bit uzunluk ve sayılı 32 byte’lık blok başlıkları. Düzeni göstermek için bu sitede elle hazırlandı; Blender’ın kaydettiği bir dosya değildir."
+    "note_en": "The Blender 5.0+ layout cut to an object, a mesh, a 3-struct DNA1 and ENDB: 32-byte block headers with 64-bit length and count. Built by hand for this site to show the layout, not a file Blender saved.",
+    "note_tr": "Blender 5.0+ düzeni bir nesne, bir ağ, 3 yapılık DNA1 ve ENDB’ye indirildi: 64 bit uzunluk ve sayılı 32 byte’lık blok başlıkları. Düzeni göstermek için bu sitede elle hazırlandı; Blender’ın kaydettiği bir dosya değildir."
   },
   {
     "id": "ptr64-le",

@@ -15,7 +15,7 @@ const TYPES5 = (t: T): Record<number, string> => ({
   1: t('Main archive header', 'Ana arşiv başlığı'), 2: t('File header', 'Dosya başlığı'), 3: t('Service header', 'Hizmet başlığı'),
   4: t('Encryption header', 'Şifreleme başlığı'), 5: t('End of archive', 'Arşiv sonu'),
 });
-const TYPES4: Record<number, string> = { 0x72: 'Marker', 0x73: 'Main header', 0x74: 'File header', 0x75: 'Comment', 0x76: 'Extra info', 0x77: 'Subblock', 0x78: 'Recovery record', 0x79: 'Authenticity', 0x7a: 'Service header', 0x7b: 'End of archive' };
+const TYPES4: Record<number, string> = { 0x72: 'Marker', 0x73: 'Main header', 0x74: 'File header', 0x75: 'Comment', 0x76: 'Old authenticity', 0x77: 'Subblock', 0x78: 'Recovery record', 0x79: 'Authenticity', 0x7a: 'Service header', 0x7b: 'End of archive' };
 const METHODS = ['store', 'fastest', 'fast', 'normal', 'good', 'best'];
 const OS5 = ['Windows', 'Unix'];
 
@@ -63,7 +63,7 @@ const FLAGS4 = (t: T, type: number): Bit[] => {
   if (type === 0x7b) return [
     { at: 0, name: t('Next volume', 'Sonraki cilt'), desc: t('The archive continues in another volume.', 'Arşiv başka bir ciltte devam eder.') },
     { at: 1, name: t('Data CRC', 'Veri CRC’si'), desc: t('A CRC-32 of the archive data follows.', 'Arşiv verisinin CRC-32’si gelir.') },
-    { at: 2, name: t('Reserved space', 'Ayrılmış alan'), desc: t('7 bytes are reserved for an authenticity record.', 'Özgünlük kaydı için 7 byte ayrılmış.') },
+    { at: 2, name: t('Reserved space', 'Ayrılmış alan'), desc: t('7 bytes are reserved for the record at the end of a recovery volume (REV file).', 'Kurtarma cildinin (REV dosyası) sonundaki kayıt için 7 byte ayrılmış.') },
     { at: 3, name: t('Volume number', 'Cilt numarası'), desc: t('A volume number follows.', 'Cilt numarası gelir.') },
     skip, long,
   ];
@@ -448,7 +448,7 @@ function tour(b: Uint8Array, B: Builder, v5: boolean, seen: Seen[], ended: boole
     const flags = r.u16(p + 3);
     const hs = r.u16(p + 5);
     const crc = r.u16(p);
-    const N4: Record<number, string> = { 0x73: t('main header', 'ana başlık'), 0x74: t('file header', 'dosya başlığı'), 0x75: t('comment', 'yorum'), 0x76: t('extra info', 'ek bilgi'), 0x77: t('subblock', 'alt blok'), 0x78: t('recovery record', 'kurtarma kaydı'), 0x79: t('authenticity', 'özgünlük'), 0x7a: t('service header', 'hizmet başlığı'), 0x7b: t('end of archive', 'arşiv sonu') };
+    const N4: Record<number, string> = { 0x73: t('main header', 'ana başlık'), 0x74: t('file header', 'dosya başlığı'), 0x75: t('comment', 'yorum'), 0x76: t('old authenticity', 'eski özgünlük'), 0x77: t('subblock', 'alt blok'), 0x78: t('recovery record', 'kurtarma kaydı'), 0x79: t('authenticity', 'özgünlük'), 0x7a: t('service header', 'hizmet başlığı'), 0x7b: t('end of archive', 'arşiv sonu') };
     B.step(p, 7, t(
       `Read the 7-byte header of the block at ${hx(p)}: HEAD_CRC ${hx(crc)}, type ${hx(type)} (${N4[type] ?? 'unknown'}), HEAD_FLAGS ${fl(FLAGS4(t, type), flags)}, HEAD_SIZE ${num(hs)}.`,
       `${hx(p)} konumundaki bloğun 7 byte’lık başlığını oku: HEAD_CRC ${hx(crc)}, tür ${hx(type)} (${N4[type] ?? 'bilinmiyor'}), HEAD_FLAGS ${fl(FLAGS4(t, type), flags)}, HEAD_SIZE ${num(hs)}.`,
@@ -458,10 +458,16 @@ function tour(b: Uint8Array, B: Builder, v5: boolean, seen: Seen[], ended: boole
     if (!blk) return true;
 
     const calc = crc32(b, p + 2, p + hs) & 0xffff;
+    // old embedded comments are left out of HEAD_CRC, and old authenticity blocks do not set it reliably (UnRAR arcread.cpp)
+    const loose = type === 0x76 || type === 0x79 || (type === 0x73 && flags & 2) || ((type === 0x74 || type === 0x7a) && flags & 8);
+    // the old Unix owners sub-block (UO_HEAD 0x101): its text fields count in HEAD_CRC but not in HEAD_SIZE (the same check)
+    const owners = type === 0x77 && hs >= 13 && r.u16(p + 11) === 0x101;
+    // a volume rebuilt from a REV file: that file keeps its own record in the 7 reserved bytes (the same check)
+    const rebuilt = type === 0x7b && (flags & 4) !== 0 && b.subarray(p + hs - 7, p + hs).every((x) => !x);
     const S: [number, number, string][] = [[p + 2, hs - 2, t(
       `Take the CRC-32 of the header from the type byte at ${hx(p + 2)} to ${hx(p + hs - 1)}: its low 16 bits are ${hx(calc)}`,
       `Başlığın ${hx(p + 2)} konumundaki tür byte’ından ${hx(p + hs - 1)} konumuna kadar CRC-32’sini al: düşük 16 biti ${hx(calc)}`,
-    ) + (calc === crc ? t(', the same as HEAD_CRC: the header is intact.', '; HEAD_CRC ile aynı: başlık sağlam.') : t(`, not HEAD_CRC ${hx(crc)}: the header is damaged.`, `; HEAD_CRC ise ${hx(crc)}: başlık bozuk.`))
+    ) + (calc === crc ? t(', the same as HEAD_CRC: the header is intact.', '; HEAD_CRC ile aynı: başlık sağlam.') : owners ? t(`, not HEAD_CRC ${hx(crc)}. That does not prove damage here: the sub-block type at ${hx(p + 11)} is 0x101, the old Unix owners. Its text fields count in HEAD_CRC but not in HEAD_SIZE, so UnRAR accepts the mismatch.`, `; HEAD_CRC ise ${hx(crc)}. Bu, burada başlığın bozuk olduğunu kanıtlamaz: ${hx(p + 11)} konumundaki alt blok türü 0x101, yani eski Unix sahip bilgisi. Metin alanları HEAD_CRC’ye katılır ama HEAD_SIZE’a katılmaz; bu yüzden UnRAR uyuşmazlığı kabul eder.`) : rebuilt ? t(`, not HEAD_CRC ${hx(crc)}. That does not prove damage here: flag 0x0004 reserves the 7 bytes at ${hx(p + hs - 7)} and they are all zero. A volume rebuilt from a REV file can have zeros there, because the REV file keeps its own record in that place, so UnRAR accepts the mismatch.`, `; HEAD_CRC ise ${hx(crc)}. Bu, burada başlığın bozuk olduğunu kanıtlamaz: 0x0004 bayrağı ${hx(p + hs - 7)} konumundaki 7 byte’ı ayırır ve hepsi sıfır. REV dosyasından yeniden oluşturulan bir ciltte burada sıfırlar olabilir, çünkü REV dosyası bu yerde kendi kaydını tutar; bu yüzden UnRAR uyuşmazlığı kabul eder.`) : loose ? t(`, not HEAD_CRC ${hx(crc)}. That does not prove damage here: an old header with a comment inside it is summed only up to the comment, and old authenticity blocks do not keep a reliable CRC.`, `; HEAD_CRC ise ${hx(crc)}. Bu, burada başlığın bozuk olduğunu kanıtlamaz: içinde yorum taşıyan eski bir başlıkta yalnızca yorumdan önceki alanlar hesaba katılır, eski özgünlük bloklarının CRC’si de güvenilir değildir.`) : t(`, not HEAD_CRC ${hx(crc)}: the header is damaged.`, `; HEAD_CRC ise ${hx(crc)}: başlık bozuk.`))
       + (type === 0x73 && flags & 0x80 ? t(' The encrypted headers flag is set: the headers after this one cannot be read without the password.', ' Şifreli başlıklar bayrağı dolu: bundan sonraki başlıklar parola olmadan okunamaz.') : '')]];
     let data = 0;
     let what = t('block data', 'blok verisi');

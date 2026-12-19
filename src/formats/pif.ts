@@ -233,10 +233,11 @@ function tour(b: Uint8Array, B: Builder) {
     if (h < 2) return;
     const px = (h - 1) * w;
     const lo = bpp < 8 && w % per ? start + Math.floor(px / per) : start + (h - 1) * row;
+    const slot = bpp === 3 ? 4 : bpp; // the format's own decoders pack 3-bit pixels as 4-bit ones
     const to = start + raw;
     B.step(lo, to - lo, (lo === start + (h - 1) * row
       ? t(`The last row starts at ${hx(start)} + (${h} − 1) × ${row} = ${hx(lo)}`, `Son satır ${hx(start)} + (${h} − 1) × ${row} = ${hx(lo)} konumunda başlar`)
-      : t(`The last row starts with pixel (${h} − 1) × ${w} = ${px}, in byte ${hx(start)} + ⌊${px} / ${per}⌋ = ${hx(lo)} at bit ${(px % per) * bpp},`, `Son satır (${h} − 1) × ${w} = ${px} numaralı pikselle, ${hx(start)} + ⌊${px} / ${per}⌋ = ${hx(lo)} konumundaki byte’ın ${(px % per) * bpp}. bitinde başlar`))
+      : t(`The last row starts with pixel (${h} − 1) × ${w} = ${px}, in byte ${hx(start)} + ⌊${px} / ${per}⌋ = ${hx(lo)} at bit ${(px % per) * slot},`, `Son satır (${h} − 1) × ${w} = ${px} numaralı pikselle, ${hx(start)} + ⌊${px} / ${per}⌋ = ${hx(lo)} konumundaki byte’ın ${(px % per) * slot}. bitinde başlar`))
       + (to <= len ? t(` and ends the pixels at ${hx(to)}.`, ` ve pikseller ${hx(to)} konumunda biter.`) : t(`${lo === start + (h - 1) * row ? ',' : ''} but the file ends at ${hx(len)} before it is complete.`, `, ama dosya satır tamamlanmadan ${hx(len)} konumunda bitiyor.`)));
     return;
   }

@@ -252,10 +252,8 @@ types:
     doc: Header of one audio frame, ending in a CRC-8 over the header bytes.
     seq:
       - id: sync_code
-        type: b14
-        doc: Always 0b11111111111110 (0x3FFE).
-      - id: reserved1
-        type: b1
+        type: b15
+        doc: Always 0b111111111111100 (0x7FFC).
       - id: is_variable_block_size
         type: b1
         doc: 0 = fixed block size (coded number is a frame number), 1 = variable (sample number).

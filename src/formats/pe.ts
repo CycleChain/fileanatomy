@@ -358,8 +358,8 @@ export function pe(b: Uint8Array, B0: Builder) {
       if (q + 8 <= L) dirs.push([r.u32(q), r.u32(q + 4)]);
     }
     if (isPE) B.step(optStart, optSize, t(
-      `Read the optional header. Its magic, ${hx(magic)} (${magic === 0x20b ? 'PE32+, 64-bit' : 'PE32, 32-bit'}), sets the width of the fields after it. It gives the entry point RVA ${hx(entry)}, the image base ${hx(w.base ?? 0)} and ${dirs.length} data directories: the RVA and size of the imports, resources, relocations and the rest.`,
-      `İsteğe bağlı başlığı oku. Sihirli değeri ${hx(magic)} (${magic === 0x20b ? 'PE32+, 64 bit' : 'PE32, 32 bit'}) sonraki alanların genişliğini belirler. Giriş noktası RVA’sını (${hx(entry)}), görüntü tabanını (${hx(w.base ?? 0)}) ve ${dirs.length} veri dizinini verir: içe aktarımların, kaynakların, yer değiştirmelerin ve diğerlerinin RVA’sı ile boyutu.`,
+      `Read the optional header. Its magic, ${hx(magic)} (${magic === 0x20b ? 'PE32+, 64-bit' : 'PE32, 32-bit'}), sets the width of the fields after it. It gives the entry point RVA ${hx(entry)}, the image base ${hx(w.base ?? 0)} and ${dirs.length} data directories: the RVA and size of the imports, resources, relocations and the rest${dirs.length > 4 ? '; only the certificate table is given by file offset' : ''}.`,
+      `İsteğe bağlı başlığı oku. Sihirli değeri ${hx(magic)} (${magic === 0x20b ? 'PE32+, 64 bit' : 'PE32, 32 bit'}) sonraki alanların genişliğini belirler. Giriş noktası RVA’sını (${hx(entry)}), görüntü tabanını (${hx(w.base ?? 0)}) ve ${dirs.length} veri dizinini verir: içe aktarımların, kaynakların, yer değiştirmelerin ve diğerlerinin RVA’sı ile boyutu${dirs.length > 4 ? '; yalnızca sertifika tablosu dosya ofsetiyle verilir' : ''}.`,
     ));
   }
 
@@ -446,12 +446,12 @@ export function pe(b: Uint8Array, B0: Builder) {
       const no = rva(nameRva);
       const dll = no >= 0 ? cstr(no) : '?';
       if (i < TOUR_DLLS) B.step(q, 20, t(
-        `Import descriptor for ${dll}: the names of the functions to import are listed at RVA ${hx(ilt)}, and at load time the loader writes their addresses into the table at RVA ${hx(iat)}.`,
-        `${dll} için içe aktarım tanımlayıcısı: içe aktarılacak fonksiyonların adları ${hx(ilt)} RVA’sında listelenir; yükleyici yükleme sırasında adreslerini ${hx(iat)} RVA’sındaki tabloya yazar.`,
+        `Import descriptor for ${dll}: the functions to import are listed, by name or by ordinal, at RVA ${hx(ilt)}, and at load time the loader writes their addresses into the table at RVA ${hx(iat)}.`,
+        `${dll} için içe aktarım tanımlayıcısı: içe aktarılacak fonksiyonlar ad ya da sıra numarasıyla ${hx(ilt)} RVA’sında listelenir; yükleyici yükleme sırasında adreslerini ${hx(iat)} RVA’sındaki tabloya yazar.`,
       ));
       B.group(t('Import · ', 'İçe aktarım · ') + dll);
       seq(r, B, q, [
-        ['ilt', 4, 'len', 'OriginalFirstThunk', hx, t('RVA of the import lookup table (names to resolve).', 'İçe aktarım arama tablosunun RVA’sı (çözülecek adlar).')],
+        ['ilt', 4, 'len', 'OriginalFirstThunk', hx, t('RVA of the import lookup table (names or ordinals to resolve).', 'İçe aktarım arama tablosunun RVA’sı (çözülecek adlar ya da sıra numaraları).')],
         ['ts', 4, 'hdr', 'TimeDateStamp', undefined, t('0 unless the imports are pre-bound.', 'İçe aktarımlar önceden bağlanmadıysa 0.')],
         ['fc', 4, 'hdr', 'ForwarderChain', hx],
         ['nm', 4, 'len', 'Name', (x) => hx(x) + ' → ' + dll, t('RVA of the DLL name.', 'DLL adının RVA’sı.')],

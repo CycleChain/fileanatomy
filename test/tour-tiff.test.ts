@@ -158,7 +158,7 @@ describe('TIFF read-order tour', () => {
     const s = say(b);
     expect(s.find((x) => x.startsWith('Follow StripOffsets'))).toContain('holding rows 0 to 1 of the image. Uncompressed, so 2 rows × ceil(2 × 8 / 8) = 4 bytes, but the count is 3.');
     expect(at(b).at(-2)).toEqual([0x64, 6]);
-    expect(s.at(-2)).toBe('Follow JPEGInterchangeFormat to 0x64: the thumbnail is a complete JPEG file of 6 bytes, read as one.');
+    expect(s.at(-2)).toBe('Follow JPEGInterchangeFormat to 0x64: a complete JPEG of 6 bytes, read as one.');
     expect(last(b)).toContain('0, so IFD1 ends the chain');
     same(b);
   });

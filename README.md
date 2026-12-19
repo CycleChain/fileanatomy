@@ -80,7 +80,7 @@ Early preview, with hand-written parsers for 21 formats.
 | [Quake PAK](SPEC.md#quake-pak) | Game data | Quake and Quake II PACK archive: header with the directory offset and length, one group per file named by its path, 64-byte directory entries with path, offset and size. |
 | [Heaps PAK](SPEC.md#heaps-pak) | Game data | Heaps engine resource pak: "PAK" header with sizes, tree of directory and file entries with positions, sizes and Adler-32 checksums, DATA marker, file bytes. |
 | [Gran Turismo VOL](SPEC.md#gran-turismo-vol) | Game data | GTFS volume of Gran Turismo 2 (PlayStation, GT2.VOL): header, offset table of 2048-byte block addresses, directory of named entries, file data and block padding. |
-| [Saints Row 2 VPP_PC](SPEC.md#saints-row-2-vpp_pc) | Game data | Volition packfile version 4: header with names, flags and block sizes, 28-byte directory entries naming their files and extensions, name and extension pools, stored files or one zlib stream, 2048-byte padding. |
+| [Saints Row 2 VPP_PC](SPEC.md#saints-row-2-vpp_pc) | Game data | Volition packfile version 4: header with names, flags and block sizes, 28-byte directory entries naming their files and extensions, name and extension pools, stored files, one zlib stream or one zlib stream per file, 2048-byte padding. |
 | [Allegro DAT](SPEC.md#allegro-dat) | Game data | Allegro 4 datafile: slh./slh! packfile magic, ALL. object list, prop chunks (NAME, ORIG, DATE), typed objects with sizes, nested FILE datafiles, BMP depth, width and height. |
 | [Quake II MD2](SPEC.md#quake-ii-md2) | Game data | IDP2 header with counts and offsets, skins, texture coordinates, triangles, frames of byte-packed vertices, GL strips and fans. |
 | [Quake MDL](SPEC.md#quake-mdl) | Game data | 84-byte IDPO header with scale, origin, counts and effect flags, palette-indexed skins and skin groups, texture coordinates, triangles, single frames and frame groups with decoded vertices. |
@@ -100,7 +100,7 @@ Details and limits per format: [SPEC.md](SPEC.md).
 
 - Formats are grouped by category: images, audio, video, archives, executables, documents, databases, certificates and keys, 3D models, game data.
 - Each format page shows a sample; open or drop your own file on any page. Files never leave the browser.
-- Click a byte, a field or a block in the structure ribbon to see its offset, size, value and description.
+- Click a byte, a field or a block in the structure ribbon to see its offset, size, value and description. Click a region's name in the ribbon to select the whole region.
 - Unrecognised formats are shown as raw hex with a best-guess format name.
 - English by default (`/`), Turkish under `/tr/`. Light, dark or system theme.
 - Search formats by name or extension (`.dll`, `jar`, `image/webp`) from the header.

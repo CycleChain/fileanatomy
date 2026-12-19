@@ -152,4 +152,10 @@ describe('OBJ read-order tour', () => {
     expect(f).not.toContain('in all');
     same(c);
   });
+
+  test('mtllib with several files names them all; one name with a space stays one', () => {
+    expect(say(enc('mtllib a.mtl b.mtl\n'))[0]).toContain('Note the material libraries “a.mtl b.mtl”');
+    expect(say(enc('mtllib my file.mtl\n'))[0]).toContain('Note the material library “my file.mtl”');
+    same(enc('mtllib a.mtl b.mtl\n'));
+  });
 });

@@ -58,6 +58,16 @@ function profile(tags: [string, number[]][]) {
 const xyz = [...chars('XYZ '), 0, 0, 0, 0, ...u32(0xf6d6), ...u32(0x10000), ...u32(0xd32d)];
 
 describe('ICC read-order tour', () => {
+  test('the PCS illuminant is D50 when it rounds to it', () => {
+    const b = load('sample.icc');
+    put32(b, 76, 0xd32b);
+    expect(say(b)[12]).toContain('That is D50');
+    put32(b, 76, 0xd340);
+    expect(say(b)[12]).toContain('does not round to the D50 white');
+    b[8] = 5;
+    expect(say(b)[12]).toContain('an iccMAX profile may use another one');
+  });
+
   test('sample: header field by field, the tag table, then each tag’s data with the shared curve once', () => {
     const b = load('sample.icc');
     expect(parse(b, 'en').tour).toEqual(tour(b));
@@ -154,7 +164,7 @@ describe('ICC read-order tour', () => {
     expect(so[4]).toContain('not one of the seven classes');
     expect(so[5]).toContain('“Foo” is neither XYZ nor Lab');
     expect(so[11]).toContain('outside 0 to 3');
-    expect(so[12]).toContain('Z = -0x10000 ÷ 65536 = -1.0000. That is not the D50 white');
+    expect(so[12]).toContain('Z = -0x10000 ÷ 65536 = -1.0000. That does not round to the D50 white');
     expect(so[14]).toContain('which differs: the bytes do not match the ID');
     same(odd);
 

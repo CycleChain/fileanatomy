@@ -23,12 +23,35 @@ export const ENTRIES_MAX = 5000;
 
 const u16 = (b: Uint8Array, o: number) => b[o]! | (b[o + 1]! << 8);
 const u32 = (b: Uint8Array, o: number) => (b[o]! | (b[o + 1]! << 8) | (b[o + 2]! << 16) | (b[o + 3]! << 24)) >>> 0;
+const u64 = (b: Uint8Array, o: number) => u32(b, o) + u32(b, o + 4) * 2 ** 32;
 const utf = new TextDecoder();
 const cstr = (b: Uint8Array, o: number, n: number) => {
   const s = b.subarray(o, Math.min(b.length, o + n));
   const z = s.indexOf(0);
   return utf.decode(z < 0 ? s : s.subarray(0, z));
 };
+
+/** An entry's uncompressed size and local header offset: full (0xFFFFFFFF) 32-bit fields have their value in the ZIP64 extra record, in the order size, compressed size, offset. */
+function zipPlace(b: Uint8Array, p: number, q: number, end: number): [number, number] {
+  let size = u32(b, p + 24);
+  const packed = u32(b, p + 20);
+  let o = u32(b, p + 42);
+  for (; q + 4 <= end; q += 4 + u16(b, q + 2)) {
+    if (u16(b, q) !== 1) continue;
+    const z = Math.min(end, q + 4 + u16(b, q + 2));
+    let at = q + 4;
+    const next = (v: number) => {
+      if (v !== 0xffffffff || at + 8 > z) return v;
+      at += 8;
+      return u64(b, at - 8);
+    };
+    size = next(size);
+    next(packed);
+    o = next(o);
+    break;
+  }
+  return [size, o];
+}
 
 function zip(b: Uint8Array): ArchiveEntry[] {
   // the end record sits in the last 22 + 65535 bytes (its comment is at most 64 KB)
@@ -42,12 +65,22 @@ function zip(b: Uint8Array): ArchiveEntry[] {
   if (eocd < 0) return [];
   const out: ArchiveEntry[] = [];
   let p = u32(b, eocd + 16);
-  const count = u16(b, eocd + 10);
+  let count = u16(b, eocd + 10);
+  // ZIP64: a locator just before the end record points at the record with the 64-bit count and offset
+  const loc = eocd - 20;
+  const end64 = loc >= 0 && u32(b, loc) === 0x07064b50 ? u64(b, loc + 8) : -1;
+  if (end64 >= 0 && end64 + 56 <= loc && u32(b, end64) === 0x06064b50) {
+    if (count === 0xffff) count = u64(b, end64 + 32);
+    if (p === 0xffffffff) p = u64(b, end64 + 48);
+  }
   for (let i = 0; i < count && out.length < ENTRIES_MAX && p + 46 <= b.length && u32(b, p) === 0x02014b50; i++) {
     const nl = u16(b, p + 28);
     const path = utf.decode(b.subarray(p + 46, p + 46 + nl));
-    out.push({ path, size: u32(b, p + 24), o: u32(b, p + 42), dir: path.endsWith('/') });
-    p += 46 + nl + u16(b, p + 30) + u16(b, p + 32);
+    const x = p + 46 + nl;
+    const end = Math.min(b.length, x + u16(b, p + 30));
+    const [size, o] = zipPlace(b, p, x, end);
+    out.push({ path, size, o, dir: path.endsWith('/') });
+    p = x + u16(b, p + 30) + u16(b, p + 32);
   }
   return out;
 }

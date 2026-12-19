@@ -206,7 +206,7 @@ function tour(b: Uint8Array, B: Builder, w: Walk) {
         `18’er byte’lık ${num(Math.floor(n / 18))} arama noktası${rest ? `, artan ${size(t, rest)}` : ''}: her biri bir örnek numarası, ilk çerçeveden byte ofseti ve örnek sayısıdır. Atlama yapan oynatıcı bunları saklar; baştan çalan atlar.`,
       ),
       4: t('Tags, with little-endian lengths unlike the rest of FLAC. A player that shows no tags steps over them.', 'Etiketler; FLAC’ın geri kalanının aksine uzunlukları little-endian. Etiket göstermeyen oynatıcı onları atlar.'),
-      5: t('A CD cue sheet; a player steps over it.', 'Bir CD işaret sayfası; oynatıcı onu atlar.'),
+      5: t('A cue sheet: the tracks and index points of a CD, or other marked places in the audio; a player steps over it.', 'Bir işaret sayfası: bir CD’nin parçaları ve indeks noktaları ya da seste işaretlenmiş başka yerler; oynatıcı onu atlar.'),
       6: t('An embedded picture such as cover art; a player that shows none steps over it.', 'Kapak resmi gibi gömülü bir görsel; görsel göstermeyen oynatıcı onu atlar.'),
       127: t('Type 127 is forbidden, as it could pass for a frame sync code: a strict reader rejects the file.', '127 türü yasaktır, çünkü çerçeve eşleme koduyla karışabilir: katı bir okuyucu dosyayı reddeder.'),
     }[type] ?? t('A reserved type: a reader steps over it by its length.', 'Ayrılmış bir tür: okuyucu uzunluğuna bakarak atlar.'));
@@ -295,8 +295,8 @@ function tour(b: Uint8Array, B: Builder, w: Walk) {
   const fixed = !(b[s + 1]! & 1);
   const st: [number, number, string][] = [];
   st.push([s, 2, t(
-    `Read the first frame at ${hx(s)}. Sync ${hx(r.u16(s))}: 14 bits 11111111111110, a reserved 0, then blocking strategy ${fixed ? 0 : 1}, ${fixed ? 'a fixed block size: the coded number below counts frames' : 'a variable block size: the coded number below counts samples'}.`,
-    `${hx(s)} konumundaki ilk çerçeveyi oku. Eşleme ${hx(r.u16(s))}: 14 bit 11111111111110, ayrılmış bir 0, ardından blok stratejisi ${fixed ? 0 : 1}, ${fixed ? 'sabit blok boyutu: aşağıdaki kodlu numara çerçeveleri sayar' : 'değişken blok boyutu: aşağıdaki kodlu numara örnekleri sayar'}.`,
+    `Read the first frame at ${hx(s)}. Sync ${hx(r.u16(s))}: the 15-bit sync code 111111111111100, then blocking strategy ${fixed ? 0 : 1}, ${fixed ? 'a fixed block size: the coded number below counts frames' : 'a variable block size: the coded number below counts samples'}.`,
+    `${hx(s)} konumundaki ilk çerçeveyi oku. Eşleme ${hx(r.u16(s))}: 15 bitlik eşleme kodu 111111111111100, ardından blok stratejisi ${fixed ? 0 : 1}, ${fixed ? 'sabit blok boyutu: aşağıdaki kodlu numara çerçeveleri sayar' : 'değişken blok boyutu: aşağıdaki kodlu numara örnekleri sayar'}.`,
   )]);
   const v2 = b[s + 2]!, bsc = v2 >> 4, src = v2 & 15;
   const later = t('stored after the coded number', 'kodlu numaradan sonra saklanır');
@@ -406,8 +406,7 @@ export function flac(b: Uint8Array, B: Builder) {
   ];
   // frame header, RFC 9639 §9.1
   const SYNC_BITS = [
-    { at: 2, w: 14, name: t('Sync code', 'Eşleme kodu'), desc: t('Always 0b11111111111110.', 'Her zaman 0b11111111111110.') },
-    { at: 1, name: t('Reserved', 'Ayrılmış'), desc: t('Must be 0.', '0 olmalı.') },
+    { at: 1, w: 15, name: t('Sync code', 'Eşleme kodu'), desc: t('Always 0b111111111111100.', 'Her zaman 0b111111111111100.') },
     { at: 0, name: t('Blocking strategy', 'Blok stratejisi'), vals: { 0: t('fixed block size', 'sabit blok boyutu'), 1: t('variable block size', 'değişken blok boyutu') } },
   ];
   const code = (a: number[], tail: Record<number, string>) => ({ ...Object.fromEntries(a.flatMap((v, i) => (v > 0 ? [[i, String(v)]] : []))), ...tail });
@@ -606,7 +605,7 @@ export function flac(b: Uint8Array, B: Builder) {
 
     B.group(t(`Frame ${i + 1}`, `Çerçeve ${i + 1}`));
     const fixed = (b[s + 1]! & 1) === 0;
-    B.add(s, 2, 'sig', t('Sync code', 'Eşleme kodu'), hx(r.u16(s)) + ' · ' + (fixed ? t('fixed block size', 'sabit blok boyutu') : t('variable block size', 'değişken blok boyutu')), t('14-bit sync 0b11111111111110, a reserved 0 bit, then the blocking strategy bit.', '14 bit eşleme 0b11111111111110, ayrılmış bir 0 biti, ardından blok stratejisi biti.'));
+    B.add(s, 2, 'sig', t('Sync code', 'Eşleme kodu'), hx(r.u16(s)) + ' · ' + (fixed ? t('fixed block size', 'sabit blok boyutu') : t('variable block size', 'değişken blok boyutu')), t('15-bit sync code 0b111111111111100, then the blocking strategy bit.', '15 bitlik eşleme kodu 0b111111111111100, ardından blok stratejisi biti.'));
     B.bits(SYNC_BITS, false);
     B.add(s + 2, 1, 'hdr', t('Block size / sample rate', 'Blok boyutu / örnekleme hızı'), `${h.bs} ${t('samples', 'örnek')} · ${h.sr || streamRate} Hz`, t('High nibble codes the block size, low nibble the sample rate (0 = take it from STREAMINFO). Codes 6, 7, 12–14 store the value after the coded number.', 'Üst dörtlü blok boyutunu, alt dörtlü örnekleme hızını kodlar (0 = STREAMINFO’dan al). 6, 7, 12–14 kodlarında değer kodlu numaradan sonra gelir.'));
     B.bits(SIZE_BITS);

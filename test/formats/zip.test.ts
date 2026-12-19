@@ -3,13 +3,42 @@ import { zipSync } from 'fflate';
 import { crc32js } from '../../src/core/bytes';
 import { diagnose } from '../../src/core/diagnose';
 import { translator } from '../../src/core/i18n';
+import { parse } from '../../src/formats';
 import { zip } from '../../src/formats/zip';
-import { expectCoverage, field, run } from '../helpers';
+import { expectCoverage, field, mutations, run } from '../helpers';
 
 const check = (b: Uint8Array) => diagnose(run(zip, b), b, translator('en'));
 
 /** Little-endian bytes of n, `size` wide. */
 const le = (n: number, size: number) => Array.from({ length: size }, (_, i) => Number((BigInt(n) >> BigInt(8 * i)) & 255n));
+
+const hex = (s: string) => new Uint8Array(s.match(/../g)!.map((x) => parseInt(x, 16)));
+const put = (b: Uint8Array, o: number, bytes: number[]) => (b.set(bytes, o), b);
+const FF4 = [255, 255, 255, 255];
+
+// “hello hello hello hello” (23 bytes) as a.txt or stdin, written with ZIP64 local headers
+/** Python 3.12 zipfile, open(…, force_zip64=True), stored, to a seekable file. */
+const PY_SEEK = hex('504b03042d00000000000539a658e3513d8dffffffffffffffff05001400612e747874010010001700000000000000170000000000000068656c6c6f2068656c6c6f2068656c6c6f2068656c6c6f504b01022d032d00000000000539a658e3513d8d1700000017000000050000000000000000000000a40100000000612e747874504b05060000000001000100330000004e0000000000');
+/** The same to an unseekable stream: bit 3, zero sizes in the ZIP64 record, an 8-byte-wide data descriptor. */
+const PY_STREAM = hex('504b03042d00080000000539a65800000000ffffffffffffffff05001400612e747874010010000000000000000000000000000000000068656c6c6f2068656c6c6f2068656c6c6f2068656c6c6f504b0708e3513d8d17000000000000001700000000000000504b01022d032d00080000000539a658e3513d8d1700000017000000050000000000000000000000a40100000000612e747874504b0506000000000100010033000000660000000000');
+/** Info-ZIP zip 3.0, `zip -q - - | cat`: stdin, deflate, to a pipe. */
+const ZIP_PIPE = hex('504b03042d0008000800f67b935d00000000ffffffffffffffff010014002d0100100000000000000000000000000000000000cb48cdc9c957c8402701504b0708e3513d8d0a000000000000001700000000000000504b01021e032d0008000800f67b935de3513d8d0a00000017000000010000000000000001000000b011000000002d504b050600000000010001002f000000550000000000');
+
+/** [name, size, value] of the fields of the groups whose name starts with `g`. */
+const rows = (b: Uint8Array, g: string) => {
+  const m = run(zip, b);
+  return m.fields.filter((f) => m.groups[f.gi]!.name.startsWith(g)).map((f) => [f.name, f.n, f.val] as const);
+};
+const tour = (b: Uint8Array, lang: 'en' | 'tr' = 'en') => parse(b, lang).tour!;
+
+/** One stored entry whose central directory record has these 32-bit fields and this extra field. */
+const entry = ({ us = 5, cs = 5, off = 0, dk = 0, xf = [] as number[] }) => {
+  const data = new TextEncoder().encode('hello');
+  const crc = le(crc32js(data, 0, 5), 4);
+  const lfh = [0x50, 0x4b, 3, 4, 45, 0, ...le(0, 8), ...crc, ...le(5, 4), ...le(5, 4), 1, 0, 0, 0, 97, ...data];
+  const cd = [0x50, 0x4b, 1, 2, 45, 3, 45, 0, ...le(0, 8), ...crc, ...le(cs, 4), ...le(us, 4), 1, 0, ...le(xf.length, 2), 0, 0, ...le(dk, 2), ...le(0, 6), ...le(off, 4), 97, ...xf];
+  return new Uint8Array([...lfh, ...cd, 0x50, 0x4b, 5, 6, 0, 0, 0, 0, 1, 0, 1, 0, ...le(cd.length, 4), ...le(lfh.length, 4), 0, 0]);
+};
 
 describe('zip', () => {
   test('a stored entry with a data descriptor is checked against the central directory CRC', () => {
@@ -47,5 +76,207 @@ describe('zip', () => {
     expect(m.fields.some((f) => f.k === 'gap')).toBe(false);
     expect(check(b).status).toBe('healthy');
     expect(run(zip, b, 'tr').groups.map((g) => g.name)).toContain('ZIP64 merkezi dizin sonu bulucusu');
+  });
+
+  test('tour: a streamed entry leaves its sizes to the central directory, an encrypted one cannot be checked', () => {
+    const b = zipSync({ 'a.txt': new TextEncoder().encode('hello hello hello hello') });
+    const cd = b.findIndex((_, i) => b[i] === 0x50 && b[i + 1] === 0x4b && b[i + 2] === 1 && b[i + 3] === 2);
+    const says = (lang: 'en' | 'tr' = 'en') => parse(b, lang).tour!.map((s) => s.say).join('\n');
+    expect(says()).toContain('It repeats the name, method and sizes');
+    b[6] = b[cd + 8] = 9;
+    b.fill(0, 14, 26);
+    expect(says()).toContain('flag bit 3 is set and its CRC-32 and sizes are not filled in');
+    expect(says()).toContain('of data are encrypted (flag bit 0)');
+    expect(says('tr')).toContain('veri şifreli');
+  });
+
+  test('ZIP64 local sizes from a seekable writer are read from the extra field', () => {
+    const m = run(zip, PY_SEEK);
+    expectCoverage(m, PY_SEEK.length);
+    expect(m.fields.some((f) => f.k === 'gap' || f.bad)).toBe(false);
+    const f = rows(PY_SEEK, 'Local file');
+    expect(f).toContainEqual(['Compressed size', 4, '0xFFFFFFFF · ZIP64: 23 byte']);
+    expect(f.slice(f.findIndex((x) => x[0] === 'Extra field ID'))).toEqual([
+      ['Extra field ID', 2, '0x0001 · ZIP64 extended information'],
+      ['Extra field data size', 2, '16 byte'],
+      ['ZIP64 uncompressed size', 8, '23 byte'],
+      ['ZIP64 compressed size', 8, '23 byte'],
+      ['File data', 23, '23 byte · CRC valid'],
+    ]);
+    expect(check(PY_SEEK).status).toBe('healthy');
+    const at = (l: 'en' | 'tr') => tour(PY_SEEK, l).find((s) => s.o === 0)!;
+    expect(at('en').say).toContain('in the ZIP64 record of the extra field at 0x23: uncompressed size 23 bytes, compressed size 23 bytes.');
+    expect(at('tr').say).toContain('ek alanın 0x23 konumundaki ZIP64 kaydındadır: açık boyut 23 byte, sıkıştırılmış boyut 23 byte.');
+    expect(tour(PY_SEEK).map((s) => [s.o, s.n])).toEqual(tour(PY_SEEK, 'tr').map((s) => [s.o, s.n]));
+    // without the end records the local header alone is enough
+    const cut = PY_SEEK.subarray(0, 0x4e);
+    expectCoverage(run(zip, cut), cut.length);
+    expect(field(run(zip, cut), 'File data')?.val).toBe('23 byte · CRC valid');
+  });
+
+  test('ZIP64 data descriptors are 8 bytes wide, with and without an end record', () => {
+    for (const [b, n, val] of [[PY_STREAM, 23, '23 byte · CRC valid'], [ZIP_PIPE, 10, '10 byte']] as const) {
+      const end = b.findIndex((_, i) => b[i] === 0x50 && b[i + 2] === 1 && b[i + 3] === 2);
+      const twice = new Uint8Array([...b.subarray(0, end), ...b.subarray(0, end)]);
+      for (const x of [b, b.subarray(0, end), twice]) {
+        const m = run(zip, x);
+        expectCoverage(m, x.length);
+        expect(m.fields.some((f) => f.k === 'gap' || f.bad)).toBe(false);
+        expect(rows(x, 'Local file').find((f) => f[0] === 'File data')).toEqual(['File data', n, val]);
+        const dd = [['Signature', 4, 'PK 07 08'], ['CRC-32', 4, '0x8D3D51E3'], ['Compressed size', 8, `${n} byte`], ['Uncompressed size', 8, '23 byte']];
+        expect(rows(x, 'Data descriptor')).toEqual((x === twice ? [...dd, ...dd] : dd) as never);
+      }
+      expect(check(b).status).toBe('healthy');
+    }
+    const cut = PY_STREAM.subarray(0, 0x66);
+    expect(tour(cut)[1]!.say).toContain('at 0x37, and ends at 0x4E, where a data descriptor (PK 07 08) gives 23 bytes as the compressed size.');
+    expect(tour(cut, 'tr')[1]!.say).toContain('0x37 konumunda başlar ve 0x4E konumunda biter');
+    // cut inside the data: nothing gives the length, and no descriptor is made up from the data
+    const inside = run(zip, PY_STREAM.subarray(0, 0x4a));
+    expect(inside.groups.map((g) => g.name)).toEqual(['Local file · a.txt', 'Unmapped region']);
+    expect(inside.short).toBe(0x37);
+  });
+
+  test('the width of a data descriptor comes from its bytes, not from the ZIP64 record', () => {
+    const dd = (at: number, bytes: number[]) => {
+      // replaces the 24-byte descriptor and moves the directory offset in the EOCD
+      const b = new Uint8Array([...PY_STREAM.subarray(0, 0x4e), ...bytes, ...PY_STREAM.subarray(0x66)]);
+      put(b, b.length - 6, le(0x4e + bytes.length, 4));
+      expectCoverage(run(zip, b), b.length);
+      expect(run(zip, b).fields.some((f) => f.k === 'gap')).toBe(false);
+      return rows(b, 'Data descriptor').map((f) => f[1]).slice(at);
+    };
+    const crc = [0xe3, 0x51, 0x3d, 0x8d];
+    expect(dd(1, [0x50, 0x4b, 7, 8, ...crc, ...le(23, 4), ...le(23, 4)])).toEqual([4, 4, 4]);
+    expect(dd(0, [...crc, ...le(23, 8), ...le(23, 8)])).toEqual([4, 8, 8]);
+    expect(dd(0, [...crc, ...le(23, 4), ...le(23, 4)])).toEqual([4, 4, 4]);
+    // sizes that fit neither width: the next PK signature decides
+    expect(dd(1, [0x50, 0x4b, 7, 8, ...crc, ...le(99, 8), ...le(99, 8)])).toEqual([4, 8, 8]);
+    expect(dd(1, [0x50, 0x4b, 7, 8, ...crc, ...le(99, 4), ...le(99, 4)])).toEqual([4, 4, 4]);
+    // an empty file: zeros fit both widths
+    const empty = PY_STREAM.slice(0, 0x37);
+    for (const w of [4, 8]) {
+      const b = new Uint8Array([...empty, 0x50, 0x4b, 7, 8, ...le(0, 4 + 2 * w), ...empty, 0x50, 0x4b, 7, 8, ...le(0, 4 + 2 * w)]);
+      expectCoverage(run(zip, b), b.length);
+      expect(rows(b, 'Data descriptor').map((f) => f[1])).toEqual([4, 4, w, w, 4, 4, w, w]);
+    }
+  });
+
+  test('a central directory entry takes only its full fields from the ZIP64 record', () => {
+    const only = entry({ off: 0xffffffff, xf: [1, 0, 8, 0, ...le(0, 8)] });
+    const m = run(zip, only);
+    expectCoverage(m, only.length);
+    expect(m.fields.some((f) => f.k === 'gap' || f.bad)).toBe(false);
+    expect(field(m, 'ZIP64 local header offset')).toMatchObject({ n: 8, val: '0x0' });
+    expect(field(m, 'Local header offset')?.val).toBe('0xFFFFFFFF · ZIP64: 0x0');
+    expect(field(m, 'File data')?.val).toBe('5 byte · CRC valid');
+    expect(check(only).status).toBe('healthy');
+    const say = (l: 'en' | 'tr') => tour(only, l)[2]!.say;
+    expect(say('en')).toMatch(/Its local header is at 0x0\. .* at 0x53: local header offset 0x0\.$/);
+    expect(say('tr')).toMatch(/Yerel başlığı 0x0 konumunda\. .* 0x53 konumundaki ZIP64 kaydındadır: yerel başlık ofseti 0x0\.$/);
+    // every field, in the record's fixed order, after another record
+    const all = entry({ us: 0xffffffff, cs: 0xffffffff, off: 0xffffffff, dk: 0xffff, xf: [0x55, 0x54, 5, 0, 3, 0, 0, 0, 0, 1, 0, 28, 0, ...le(5, 8), ...le(5, 8), ...le(0, 8), ...le(0, 4), 0, 0, 0] });
+    expect(rows(all, 'Central').slice(-9)).toEqual([
+      ['File name', 1, 'a'],
+      ['Extra field record', 9, '0x5455 · extended timestamp · 5 byte'],
+      ['Extra field ID', 2, '0x0001 · ZIP64 extended information'],
+      ['Extra field data size', 2, '28 byte'],
+      ['ZIP64 uncompressed size', 8, '5 byte'],
+      ['ZIP64 compressed size', 8, '5 byte'],
+      ['ZIP64 local header offset', 8, '0x0'],
+      ['ZIP64 disk number start', 4, '0'],
+      ['Rest of the extra field', 3, '3 byte'],
+    ]);
+    expect(field(run(zip, all), 'File data')?.val).toBe('5 byte · CRC valid');
+  });
+
+  test('lying ZIP64 records: too short, too long, too large, past the end', () => {
+    const bad = (b: Uint8Array) => {
+      const m = run(zip, b);
+      expectCoverage(m, b.length);
+      expectCoverage(run(zip, b, 'tr'), b.length);
+      expect(() => [tour(b), tour(b, 'tr')]).not.toThrow();
+      return m.fields.filter((f) => f.bad || f.cut).map((f) => [f.name, f.val, f.bad]);
+    };
+    // 4 bytes cannot hold the offset
+    expect(bad(entry({ off: 0xffffffff, xf: [1, 0, 4, 0, 1, 2, 3, 4] }))).toEqual([['Extra field data size', '4 byte', 'value']]);
+    // the record says it is longer than the extra field
+    expect(bad(entry({ off: 0xffffffff, xf: [1, 0, 99, 0, ...le(0, 8)] }))).toEqual([['Extra field data size', '99 byte', 'value']]);
+    expect(bad(entry({ xf: [0x55, 0x54, 0xff, 0xff] }))).toEqual([['Extra field record', '0x5455 · extended timestamp · 65535 byte', 'value']]);
+    expect(bad(entry({ off: 0xffffffff, xf: [1, 0, 8, 0, ...FF4, ...FF4] }))).toEqual([['ZIP64 local header offset', '0xFFFFFFFFFFFFFFFF', 'eof']]);
+    expect(tour(entry({ off: 0xffffffff, xf: [1, 0, 8, 0, ...FF4, ...FF4] })).at(-1)!.say).toContain('Its local header is at 0xFFFFFFFFFFFFFFFF.');
+    // a compressed size past 2^53 runs to the end of the file
+    const huge = entry({ cs: 0xffffffff, xf: [1, 0, 8, 0, ...FF4, ...FF4] });
+    expect(bad(huge)).toEqual([['File data', '18446744073709551615 byte', undefined]]);
+    const open = entry({ us: 0xffffffff, xf: [1, 0, 8, 0, ...FF4, ...FF4] });
+    expect(bad(open)).toEqual([]);
+    expect(rows(open, 'Central')).toContainEqual(['Uncompressed size', 4, '0xFFFFFFFF · ZIP64: 18446744073709551615 byte']);
+    expect(tour(huge).map((s) => s.say).join()).toContain('18,446,744,073,709,551,615 bytes compressed');
+    expect(tour(huge, 'tr').map((s) => s.say).join()).toContain('sıkıştırılmış 18.446.744.073.709.551.615 byte');
+    // an extra field of nothing but tiny records is not listed without end
+    const many = entry({ xf: Array.from({ length: 1000 }, () => [0x55, 0x54, 0, 0]).flat() });
+    expect(bad(many)).toEqual([]);
+    expect(rows(many, 'Central').filter((x) => x[0] === 'Extra field record').length).toBe(64);
+  });
+
+  test('a descriptor that ends the file gets its width from the end, with no ZIP64 record', () => {
+    const data = [...new TextEncoder().encode('hello')];
+    const crc = le(crc32js(new Uint8Array(data), 0, 5), 4);
+    for (const w of [4, 8]) {
+      const one = [0x50, 0x4b, 3, 4, 45, 0, 8, 0, 0, 0, ...le(0, 16), 1, 0, 0, 0, 97, ...data, 0x50, 0x4b, 7, 8, ...crc, ...le(5, w), ...le(5, w)];
+      const b = new Uint8Array([...one, ...one]);
+      const m = run(zip, b);
+      expectCoverage(m, b.length);
+      expect(m.fields.some((f) => f.k === 'gap' || f.bad)).toBe(false);
+      expect(rows(b, 'Data descriptor').slice(-2)).toEqual([['Compressed size', w, '5 byte'], ['Uncompressed size', w, '5 byte']]);
+    }
+  });
+
+  test('entries that share one header or hide their end are read in time that follows the file size', () => {
+    const soon = (b: Uint8Array) => {
+      const t = performance.now();
+      const m = run(zip, b);
+      expect(performance.now() - t).toBeLessThan(2000);
+      return m;
+    };
+    // 5,000 directory entries on one local header whose extra field is 65,534 zeros and a 1
+    const lfh = new Uint8Array(31 + 65535);
+    put(lfh, 0, [0x50, 0x4b, 3, 4]);
+    put(lfh, 26, [1, 0, 0xff, 0xff, 97]);
+    lfh[lfh.length - 1] = 1;
+    const cd = [0x50, 0x4b, 1, 2, ...le(0, 24), 1, 0, ...le(0, 16), 97];
+    const dir = new Uint8Array(cd.length * 5000);
+    for (let i = 0; i < 5000; i++) dir.set(cd, i * cd.length);
+    const shared = new Uint8Array([...lfh, ...dir, 0x50, 0x4b, 5, 6, 0, 0, 0, 0, ...le(5000, 2), ...le(5000, 2), ...le(dir.length, 4), ...le(lfh.length, 4), 0, 0]);
+    expect(soon(shared).groups.filter((g) => g.name.startsWith('Local file')).length).toBe(1);
+    // no end record: 5,000 streamed headers whose descriptor never comes
+    const open = [0x50, 0x4b, 3, 4, 20, 0, 8, 0, 8, 0, ...le(0, 16), 1, 0, 0, 0, 97];
+    const lost = new Uint8Array(open.length * 5000 + (1 << 20)).fill(0x50);
+    for (let i = 0; i < 5000; i++) lost.set(open, i * open.length);
+    soon(lost);
+  });
+
+  test('five thousand files with Unix times and owners stay under the field limit', () => {
+    const xf = [0x55, 0x54, 5, 0, 3, 0, 0, 0, 0, 0x75, 0x78, 11, 0, 1, 4, 0, 0, 0, 0, 4, 0, 0, 0, 0];
+    const lfh = [0x50, 0x4b, 3, 4, ...le(0, 22), 1, 0, xf.length, 0, 97, ...xf];
+    const cd = (off: number) => [0x50, 0x4b, 1, 2, ...le(0, 24), 1, 0, xf.length, 0, ...le(0, 10), ...le(off, 4), 97, ...xf];
+    const n = 5000;
+    const all = Array.from({ length: n }, (_, i) => i);
+    const dir = all.flatMap((i) => cd(i * lfh.length));
+    const b = new Uint8Array([...all.flatMap(() => lfh), ...dir, 0x50, 0x4b, 5, 6, 0, 0, 0, 0, ...le(n, 2), ...le(n, 2), ...le(dir.length, 4), ...le(n * lfh.length, 4), 0, 0]);
+    const m = parse(b);
+    expect(m.full).toBeFalsy();
+    expect(m.fields.some((f) => f.k === 'gap')).toBe(false);
+  });
+
+  test('truncated and mutated ZIP64 archives are covered and never throw', () => {
+    const all = entry({ us: 0xffffffff, cs: 0xffffffff, off: 0xffffffff, dk: 0xffff, xf: [1, 0, 28, 0, ...le(5, 8), ...le(5, 8), ...le(0, 8), ...le(0, 4)] });
+    for (const b of [PY_SEEK, PY_STREAM, ZIP_PIPE, all]) {
+      for (let n = 1; n < b.length; n++) {
+        expectCoverage(run(zip, b.subarray(0, n)), n);
+        if (n > 4) expect(parse(b.subarray(0, n), 'tr').err).toBe('');
+      }
+      for (const c of mutations(b, 2000)) expectCoverage(run(zip, c), c.length);
+    }
   });
 });

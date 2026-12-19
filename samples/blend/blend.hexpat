@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma author CycleChain
-#pragma description Blender file (.blend, 17-byte header of Blender 4.1+)
+#pragma description Blender file (.blend, 17-byte header of Blender 5.0+)
 #pragma endian little
 
 // Header "BLENDER17-01v" + 4-digit version, then 32-byte block headers and data until ENDB.

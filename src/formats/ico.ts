@@ -225,8 +225,8 @@ function tour(b: Uint8Array, B: Builder) {
   const xs = stride(w, bpp);
   const xe = xo + xs * h;
   let alpha = '';
+  let seen = false;
   if (bpp === 32 && xe <= end) {
-    let seen = false;
     for (let i = xo + 3; !seen && i < xe; i += 4) seen = b[i] !== 0;
     alpha = seen ? t(' Some alpha bytes are not 0, so they give the transparency.', ' Bazı alfa byte’ları 0 değil; saydamlığı onlar verir.') : t(' Every alpha byte is 0, so the transparency comes from the AND mask.', ' Bütün alfa byte’ları 0; saydamlık AND maskesinden gelir.');
   }
@@ -236,7 +236,9 @@ function tour(b: Uint8Array, B: Builder) {
   const as = stride(w, 1);
   const ae = xe + as * h;
   const stop = off + e.size;
-  B.step(xe, Math.min(as * h, end - xe), t(`Then the AND mask: 1 bit per pixel, floor((${num(w)} + 31) / 32) × 4 = ${num(as)} bytes per row, ${num(h)} × ${num(as)} = ${size(t, as * h)} from ${hx(xe)} to ${hx(ae)}. A set bit makes its pixel transparent.`, `Ardından AND maskesi: piksel başına 1 bit, satır başına floor((${num(w)} + 31) / 32) × 4 = ${num(as)} byte, ${hx(xe)} konumundan ${hx(ae)} konumuna ${num(h)} × ${num(as)} = ${size(t, as * h)}. Biti 1 olan piksel saydamdır.`)
+  B.step(xe, Math.min(as * h, end - xe), t(`Then the AND mask: 1 bit per pixel, floor((${num(w)} + 31) / 32) × 4 = ${num(as)} bytes per row, ${num(h)} × ${num(as)} = ${size(t, as * h)} from ${hx(xe)} to ${hx(ae)}.`, `Ardından AND maskesi: piksel başına 1 bit, satır başına floor((${num(w)} + 31) / 32) × 4 = ${num(as)} byte, ${hx(xe)} konumundan ${hx(ae)} konumuna ${num(h)} × ${num(as)} = ${size(t, as * h)}.`)
+    + (seen ? t(' Normal drawing uses the alpha bytes, but the mask must still be there.', ' Normal çizim alfa byte’larını kullanır, ama maske yine de bulunmalıdır.')
+      : t(' A set bit makes its pixel transparent where the XOR colour is black; any other colour is XORed with the screen.', ' Biti 1 olan piksel, XOR rengi siyahsa saydamdır; başka bir renk ekranla XOR’lanır.'))
     + (ae > end ? t(` But the data ends at ${hx(end)}: the mask is cut short.`, ` Ama veri ${hx(end)} konumunda bitiyor: maske eksik.`)
       : ae === stop ? t(` That is exactly where the entry’s ${size(t, e.size)} end.`, ` Kaydın verdiği ${size(t, e.size)} tam orada biter.`)
       : t(` The entry gives ${size(t, e.size)}, so ${size(t, stop - ae)} after the mask are not part of the image.`, ` Kayıt ${size(t, e.size)} veriyor; maskeden sonraki ${size(t, stop - ae)} görüntünün parçası değil.`)));

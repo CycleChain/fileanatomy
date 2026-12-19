@@ -85,7 +85,7 @@ Nothing marks where one field ends: the specification fixes each width, and a re
 |---|---|---|---|
 | 0 | 4 | File profile name | [`NITF`](/magic/4e-49-54-46/) |
 | 4 | 5 | File version | `02.10` |
-| 9 | 2 | Complexity level | `03`, up to 2048 × 2048 px and 50 MB |
+| 9 | 2 | Complexity level | `03`, up to 2048 × 2048 px, under 50 MB |
 | 11 | 4 | Standard type | `BF01` |
 | 15 | 10 | Originating station | `FANATOMY` |
 | 25 | 14 | File date and time | `20260101000000` |

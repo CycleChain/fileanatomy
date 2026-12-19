@@ -143,4 +143,4 @@ No. The sections share the RIFF chunk layout, but there is no `RIFF` header, tot
 
 ### How does a reader skip an unknown PUD section?
 
-It reads the 4-byte length after the name and jumps ahead. So a reader that only knows `ERA ` can still step over `ERAX`, the tileset section of the expansion.
+It reads the 4-byte length after the name and jumps ahead. So a reader that only knows `ERA ` can still step over `ERAX`, the optional tileset section that game version 1.33 reads instead of `ERA `.

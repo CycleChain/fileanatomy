@@ -201,6 +201,8 @@ describe('BMP read-order tour', () => {
     const odd = load('sample.bmp');
     put16(odd, 28, 3);
     expect(say(odd)[5]).toContain('3 bits per pixel: not a depth BMP defines');
+    put16(odd, 28, 0);
+    expect(say(odd)[5]).toContain('0 bits per pixel: 0 leaves the depth to the JPEG or PNG stream');
     const one = load('sample.bmp');
     put32(one, 46, 1);
     expect(say(one)[7]).toContain('holds 1 entry of 4 bytes');

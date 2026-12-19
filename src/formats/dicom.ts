@@ -160,6 +160,7 @@ export function dicom(b: Uint8Array, B: Builder) {
   let wasCut = false;
   let sqItems = 0;
   let samples = 0;
+  let ybr422 = false;
   let frames = 0;
   // first Rows, Columns, Bits Allocated as US, the values the tour shows (the field view keeps the last ones)
   const px = { rows: 0, cols: 0, bits: 0 };
@@ -200,13 +201,15 @@ export function dicom(b: Uint8Array, B: Builder) {
     let sum = '';
     if (have) {
       const f = frames ? [frames] : [];
-      const xs = [px.rows, px.cols, ...f, samples || 1, px.bits];
+      // PS3.3 C.7.6.3.1.2: two Y share one CB and one CR, so native YBR_FULL_422 takes 2 samples per pixel, not the 3 it declares
+      const half = ybr422 && samples === 3;
+      const xs = [px.rows, px.cols, ...f, half ? 2 : samples || 1, px.bits];
       const all = xs.reduce((a, x) => a * BigInt(x), 1n);
       const want = (all + 7n) / 8n;
       const ok = BigInt(L) === want ? t(': it matches.', ': eşleşiyor.') : BigInt(L) === want + 1n && want & 1n ? t(': it matches, plus one pad byte that keeps the length even.', ': eşleşiyor; artı uzunluğu çift tutan bir dolgu byte’ı.') : t(`, but the element declares ${size(t, L)}: they do not match.`, `; ama öğe ${size(t, L)} bildiriyor: eşleşmiyorlar.`);
       sum = t(
-        ` Rows × Columns${f.length ? ' × Number of Frames' : ''} × Samples per Pixel × Bits Allocated / 8 = ${xs.map(num).join(' × ')} / 8 = ${num(want)}${all % 8n ? ', rounded up' : ''}`,
-        ` Satır × Sütun${f.length ? ' × Kare sayısı' : ''} × Piksel başına örnek × Ayrılan bit / 8 = ${xs.map(num).join(' × ')} / 8 = ${num(want)}${all % 8n ? ', yukarı yuvarlanmış' : ''}`,
+        ` Rows × Columns${f.length ? ' × Number of Frames' : ''} × ${half ? '2 (YBR_FULL_422 stores two samples per pixel, although Samples per Pixel is 3)' : 'Samples per Pixel'} × Bits Allocated / 8 = ${xs.map(num).join(' × ')} / 8 = ${num(want)}${all % 8n ? ', rounded up' : ''}`,
+        ` Satır × Sütun${f.length ? ' × Kare sayısı' : ''} × ${half ? '2 (piksel başına örnek 3 olsa da YBR_FULL_422 piksel başına iki örnek saklar)' : 'Piksel başına örnek'} × Ayrılan bit / 8 = ${xs.map(num).join(' × ')} / 8 = ${num(want)}${all % 8n ? ', yukarı yuvarlanmış' : ''}`,
       ) + ok + (samples ? '' : t(' Samples per Pixel is missing, 0 or not a US value, so this counts 1.', ' Piksel başına örnek yok, 0 ya da US değeri değil; burada 1 sayıldı.'));
     } else sum = frames < 0
       ? t(' Number of Frames is not a positive whole number, so the expected length cannot be worked out.', ' Kare sayısı pozitif bir tamsayı değil; beklenen uzunluk hesaplanamaz.')
@@ -328,6 +331,7 @@ export function dicom(b: Uint8Array, B: Builder) {
       wasCut = true;
       cutNote = t(` The last one, at ${hx(s)}, has undefined length, and the file ends before its delimiter: the file is cut.`, ` Sonuncusu (${hx(s)}) tanımsız uzunlukta ve dosya sınırlayıcısından önce bitiyor: dosya yarıda kesilmiş.`);
     }
+    if (tag === 0x00280004) ybr422 ||= r.str(q, Math.min(n, 16)).replace(/[\0 ]+$/, '') === 'YBR_FULL_422';
     if (!skip) from = s;
     skip++;
   }

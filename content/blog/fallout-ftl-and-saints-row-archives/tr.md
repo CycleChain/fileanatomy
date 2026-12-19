@@ -132,7 +132,7 @@ Ad ofseti 7, uzantı ofseti 4, veri ofseti `0x20`, boyutu 45 byte'tır; `0xFFFFF
 00001800: 7478 7400 7874 626c 0000 0000 0000 0000  txt.xtbl........
 ```
 
-İlk havuzda 7. ofsetteki ad `settings`, ikincide 4. ofsetteki uzantı `xtbl`'dir; dosya `settings.xtbl` olur. 0x2000 ofsetindeki veri bloğunda `readme.txt` 29 byte kaplar, ardından 3 byte dolgu gelir ve `settings.xtbl` 0x20 ofsetinde başlar. 77 byte'lık veri boyutu bu dolguyu da sayar. Bayrakların 0. biti açıksa veri bloğu tek bir zlib akışıdır ve dizin ofsetleri açılmış byte'ların içini gösterir.
+İlk havuzda 7. ofsetteki ad `settings`, ikincide 4. ofsetteki uzantı `xtbl`'dir; dosya `settings.xtbl` olur. 0x2000 ofsetindeki veri bloğunda `readme.txt` 29 byte kaplar, ardından 3 byte dolgu gelir ve `settings.xtbl` 0x20 ofsetinde başlar. 77 byte'lık veri boyutu bu dolguyu da sayar. Bayrakların 0. ve 1. bitleri birlikte açıksa veri bloğu tek bir zlib akışıdır ve dizin ofsetleri açılmış byte'ların içini gösterir.
 
 ## Sık sorulan sorular
 

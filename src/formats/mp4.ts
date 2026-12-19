@@ -530,6 +530,14 @@ const TOUR_TRAKS = 2;
 const EN = new Intl.NumberFormat('en');
 const TR = new Intl.NumberFormat('tr');
 
+/** Still-image brands: such a file is an image even when its meta box is missing. */
+const IMAGE_BRANDS = new Set(['avif', 'heic', 'heix', 'mif1']);
+/** Properties of the primary item, and of a grid’s first tile, the image tour reads one by one; with TOUR_REFS they keep it under MAX_STEPS. */
+const TOUR_PROPS = 7;
+const TOUR_TILE_PROPS = 4;
+/** Item references to or from the primary item the image tour names one by one. */
+const TOUR_REFS = 3;
+
 /** A box header: `n` is the size it declares (the rest of its parent for size 0, -1 when the 64-bit size is cut off); `z` is where reading inside it must stop. */
 interface Box {
   p: number;
@@ -548,8 +556,8 @@ function tour(b: Uint8Array, B: Builder) {
   const num = (x: number) => t(EN.format(x), TR.format(x)).replace('-', '−');
   const real = (x: number) => { const s = String(Number(x.toPrecision(4))); return t(s, s.replace('.', ',')); };
   const secs = (du: number, ts: number) => `${num(du)} / ${num(ts)} ${Number((du / ts).toPrecision(4)) === du / ts ? '=' : '≈'} ${real(du / ts)} ${t('s', 'saniye')}`;
-  /** `w` bytes (1, 4 or 8) at o as a number, or undefined when they do not all lie before z. */
-  const get = (o: number, w: number, z: number) => (o + w > z ? undefined : w === 8 ? Number(r.big(o)) : w === 4 ? r.u32(o) : b[o]!);
+  /** `w` bytes (0, 1, 2, 4 or 8; none read as 0) at o as a number, or undefined when they do not all lie before z. */
+  const get = (o: number, w: number, z: number) => (o + w > z ? undefined : w === 8 ? Number(r.big(o)) : w === 4 ? r.u32(o) : w === 2 ? r.u16(o) : w ? b[o]! : 0);
   const box = (p: number, z: number): Box => {
     const raw = r.u32(p);
     const h = raw === 1 ? 16 : 8;
@@ -590,14 +598,26 @@ function tour(b: Uint8Array, B: Builder) {
     return m ? t(`, inside the mdat at ${hx(m.p)}`, `; ${hx(m.p)} konumundaki mdat kutusunun içinde`) : t(', outside every mdat box', '; hiçbir mdat kutusunun içinde değil');
   };
 
+  /** The opening ftyp box; `more` is a sentence on what its brands mean, ending in a space. */
+  const ftyp = (x: Box, more = '') => {
+    const q = fld(x, 0);
+    const brands: string[] = [];
+    for (let o = q + 8; o + 4 <= x.z && brands.length < MAX_BRANDS; o += 4) brands.push(r.str(o, 4).trimEnd());
+    const major = get(q, 4, x.z) === undefined ? '' : r.str(q, 4).trimEnd();
+    B.step(0, Math.max(x.z, 8), t(
+      `Read the first box: a 4-byte big-endian size, then the type ftyp. Every box starts this way. ${major ? `Major brand ${major}${brands.length ? `, compatible with ${brands.join(', ')}` : x.p + x.n > len ? ', and the file ends before any compatible brand' : ', no compatible brands'}.` : 'It is too short to hold a major brand.'} `,
+      `İlk kutuyu oku: 4 byte’lık big-endian boyut, ardından tür: ftyp. Her kutu böyle başlar. ${major ? `Ana marka ${major}${brands.length ? `; uyumlu markalar ${brands.join(', ')}` : x.p + x.n > len ? '; dosya, uyumlu markalardan önce bitiyor' : '; uyumlu marka yok'}.` : 'Ana markayı taşıyamayacak kadar kısa.'} `,
+    ) + more + next(x));
+  };
+
   const top = list(0, len);
   if (!top.length) {
     if (len) B.step(0, len, t(`The file is ${size(t, len)} long, too short for one 8-byte box header: there is nothing to read.`, `Dosya ${size(t, len)} uzunluğunda; 8 byte’lık tek bir kutu başlığına bile yetmiyor: okunacak bir şey yok.`));
     return;
   }
   const mi = top.findIndex((x) => x.type === 'moov' && x.n >= x.h);
-  // a HEIF image (AVIF) keeps its items in meta and has no tracks: a player’s walk to moov does not describe it
-  if (mi < 0 && top.some((x) => x.type === 'meta')) return;
+  // a HEIF image (AVIF, HEIC) keeps its items in meta and has no tracks: a player’s walk to moov does not describe it
+  if (mi < 0 && (top.some((x) => x.type === 'meta') || (brands(b).some((x) => IMAGE_BRANDS.has(x)) && !top.some((x) => x.type === 'moof')))) return image();
   const moov = top[mi];
   const pre = mi < 0 ? top : top.slice(0, mi);
   const mdatBytes = pre.reduce((s, x) => s + (x.type === 'mdat' && x.n > 0 ? x.n : 0), 0);
@@ -610,16 +630,8 @@ function tour(b: Uint8Array, B: Builder) {
     }
     if (i >= TOUR_RUN && i < pre.length - 1) continue;
     const at = t(`At ${hx(x.p)}: ${label(x)}, ${size(t, Math.max(x.n, 0))}.`, `${hx(x.p)} konumunda ${label(x)} kutusu, ${size(t, Math.max(x.n, 0))}.`);
-    if (i === 0 && x.type === 'ftyp') {
-      const q = fld(x, 0);
-      const brands: string[] = [];
-      for (let o = q + 8; o + 4 <= x.z && brands.length < MAX_BRANDS; o += 4) brands.push(r.str(o, 4).trimEnd());
-      const major = get(q, 4, x.z) === undefined ? '' : r.str(q, 4).trimEnd();
-      B.step(0, Math.max(x.z, 8), t(
-        `Read the first box: a 4-byte big-endian size, then the type ftyp. Every box starts this way. ${major ? `Major brand ${major}${brands.length ? `, compatible with ${brands.join(', ')}` : x.p + x.n > len ? ', and the file ends before any compatible brand' : ', no compatible brands'}.` : 'It is too short to hold a major brand.'} `,
-        `İlk kutuyu oku: 4 byte’lık big-endian boyut, ardından tür: ftyp. Her kutu böyle başlar. ${major ? `Ana marka ${major}${brands.length ? `; uyumlu markalar ${brands.join(', ')}` : x.p + x.n > len ? '; dosya, uyumlu markalardan önce bitiyor' : '; uyumlu marka yok'}.` : 'Ana markayı taşıyamayacak kadar kısa.'} `,
-      ) + next(x));
-    } else if (i === 0) {
+    if (i === 0 && x.type === 'ftyp') ftyp(x);
+    else if (i === 0) {
       B.step(0, x.h, t(`The first box is ${label(x)}, not ftyp, so the file names no brands; a reader goes on box by box. Each box starts with a 4-byte big-endian size and a 4-byte type. `, `İlk kutu ftyp değil, ${label(x)}; dosya hiçbir marka bildirmiyor, okuyucu kutu kutu ilerler. Her kutu 4 byte’lık big-endian boyut ve 4 byte’lık türle başlar. `) + next(x));
     } else if (x.n < x.h) B.step(x.p, x.h, `${at} ${next(x)}`);
     else if (x.type === 'mdat') {
@@ -773,7 +785,7 @@ function tour(b: Uint8Array, B: Builder) {
   B.step(moof.p, moof.h, (moov
     ? t(`Go on after moov${skipped ? `, past ${plural(skipped, 'box', 'boxes')}` : ''}: at ${hx(moof.p)}, moof, ${size(t, moof.n)}, the first fragment.`, `moov’dan sonra ilerle${skipped ? ` (${num(skipped)} kutuyu geçerek)` : ''}: ${hx(moof.p)} konumunda moof kutusu, ${size(t, moof.n)}; ilk film parçası.`)
     : t(`Given that initialization segment, read the first fragment: at ${hx(moof.p)}, moof, ${size(t, moof.n)}.`, `O başlatma bölümüyle ilk film parçasını oku: ${hx(moof.p)} konumunda moof kutusu, ${size(t, moof.n)}.`))
-    + t(' It holds a traf per track, with a tfhd and a trun.', ' Her iz için tfhd ve trun içeren bir traf taşır.'));
+    + t(' It holds a traf for each track with samples in this fragment, with a tfhd and one or more trun boxes.', ' Bu film parçasında örneği olan her iz için, bir tfhd ve bir ya da daha çok trun içeren bir traf taşır.'));
   const traf = find(moof, 'traf');
   const tfhd = find(traf, 'tfhd');
   const trun = find(traf, 'trun');
@@ -831,5 +843,353 @@ function tour(b: Uint8Array, B: Builder) {
     B.step(p, z - p, t(`After this moof come ${plural(rest.length, 'box', 'boxes')} up to ${hx(z)}: ${list}. `, `Bu moof kutusundan sonra ${hx(z)} konumuna kadar ${num(rest.length)} kutu gelir: ${list}. `)
       + (more ? t(`A player reads each further moof the same way, with its own tfhd and trun.`, `Oynatıcı sonraki her moof kutusunu kendi tfhd ve trun kutularıyla aynı şekilde okur.`) : t('No further moof follows: the file holds one fragment.', 'Başka moof kutusu gelmiyor: dosyada tek film parçası var.'))
       + (last.n < last.h || last.p + last.n > len ? t(` The last box, at ${hx(last.p)}, does not end inside the file.`, ` ${hx(last.p)} konumundaki son kutu dosyanın içinde bitmiyor.`) : ''));
+  }
+
+  /** How an image reader walks a HEIF file (AVIF, HEIC): from meta to the primary item’s properties and first coded byte; a grid is followed into its first tile. */
+  function image() {
+    const first = top[0]!;
+    const told: Record<string, string> = {
+      avif: t('The avif brand says the main image is an AV1 image, or is built from AV1 images. ', 'avif markası, ana görselin bir AV1 görseli olduğunu ya da AV1 görsellerinden oluştuğunu söyler. '),
+      heic: t('The heic brand says the image is coded with HEVC. ', 'heic markası, görselin HEVC ile kodlandığını söyler. '),
+      heix: t('The heix brand says the image is coded with HEVC, in the Main 10 profile or a range extensions profile. ', 'heix markası, görselin HEVC’nin Main 10 ya da aralık genişletme (range extensions) profiliyle kodlandığını söyler. '),
+      mif1: t('The mif1 brand says this is a HEIF image, without naming a codec. ', 'mif1 markası bunun bir HEIF görseli olduğunu söyler, ama codec adı vermez. '),
+    };
+    const known = brands(b).find((x) => x in told);
+    if (first.type === 'ftyp') ftyp(first, known ? told[known] : '');
+    else if (first.type !== 'meta') B.step(0, first.h, t(`The first box is ${label(first)}, not ftyp, so the file names no brands. `, `İlk kutu ftyp değil, ${label(first)}; dosya hiçbir marka bildirmiyor. `) + next(first));
+
+    const at = top.findIndex((x) => x.type === 'meta');
+    const meta = top[at];
+    if (!meta) {
+      const last = top.at(-1)!;
+      B.step(last.p, last.h, t('The walk ends without a meta box. An image reader finds the items, their sizes and their offsets there, so it cannot show the image.', 'Okuma bir meta kutusu bulamadan biter. Görsel okuyucu öğeleri, boyutlarını ve ofsetlerini orada bulur; görseli gösteremez.')
+        + (last.n >= last.h && last.p + last.n > len ? t(` The last box, ${label(last)}, runs past the end of the file at ${hx(len)}.`, ` Son kutu olan ${label(last)}, ${hx(len)} konumundaki dosya sonunu aşıyor.`) : ''));
+      return;
+    }
+    const over = top.slice(1, at);
+    if (over.length) B.step(over[0]!.p, meta.p - over[0]!.p, t(`Step over ${plural(over.length, 'box', 'boxes')} by size (${label(over[0]!)}${over.length > 1 ? ', …' : ''}) to reach meta at ${hx(meta.p)}.`, `${num(over.length)} kutuyu (${label(over[0]!)}${over.length > 1 ? ', …' : ''}) boyutuna bakarak geç; meta ${hx(meta.p)} konumunda.`));
+    const lost = meta.p + meta.n > len;
+    B.step(meta.p, meta.h, t(`At ${hx(meta.p)}: meta, ${size(t, Math.max(meta.n, 0))}. It describes the image as items: what they are, their properties and where their bytes are. `, `${hx(meta.p)} konumunda meta kutusu, ${size(t, Math.max(meta.n, 0))}. Görseli öğeler olarak anlatır: ne olduklarını, özelliklerini ve byte’larının yerini. `) + next(meta));
+    if (meta.n < meta.h) return;
+
+    // QuickTime writes meta without version and flags, as in the field walk
+    const mk = list(get(fld(meta, 0), 4, meta.z) === 0 ? fld(meta, 4) : fld(meta, 0), meta.z);
+    const child = (type: string) => mk.find((x) => x.type === type && x.n >= x.h);
+    const version = (x: Box) => get(fld(x, 0), 1, x.z) ?? 0;
+    /** A step for a box that is missing or cut before the field the reader needs. */
+    const lack = (name: string, x: Box | undefined, en: string, tr: string) => B.step(x?.p ?? meta.p, 8, (x
+      ? x.p + x.n > len ? t(`The file ends at ${hx(len)}, inside ${name}`, `Dosya ${hx(len)} konumunda, ${name} kutusunun içinde bitiyor`) : t(`${name} is too short`, `${name} kutusu çok kısa`)
+      : lost ? t(`The file ends at ${hx(len)}, inside meta and before any ${name} box`, `Dosya ${hx(len)} konumunda, meta içinde bitiyor ve o noktaya kadar bir ${name} kutusu yok`) : t(`meta has no ${name} box`, `meta içinde ${name} kutusu yok`)) + t(`: ${en}.`, `: ${tr}.`));
+
+    const hdlr = child('hdlr');
+    if (hdlr && fld(hdlr, 12) <= hdlr.z) {
+      const handler = label({ ...hdlr, p: fld(hdlr, 4), type: r.str(fld(hdlr, 8), 4) });
+      const pict = handler === 'pict';
+      B.step(hdlr.p, hdlr.z - hdlr.p, pict ? t('hdlr: handler type pict, so this meta box describes still images.', 'hdlr: işleyici türü pict; bu meta kutusu durağan görselleri anlatıyor.')
+        : t(`hdlr: handler type ${handler}, not pict. This meta box does not describe a HEIF image, and an image reader stops here.`, `hdlr: işleyici türü pict değil, ${handler}. Bu meta kutusu bir HEIF görseli anlatmıyor; görsel okuyucu burada durur.`));
+      if (!pict) return;
+    } else lack('hdlr', hdlr, 'nothing says that meta describes a picture, and a strict reader stops here', 'meta’nın bir görsel anlattığını söyleyen bir şey yok; katı bir okuyucu burada durur');
+
+    const pitm = child('pitm');
+    const id = pitm && get(fld(pitm, 4), version(pitm) ? 4 : 2, pitm.z);
+    if (!pitm || id === undefined) return lack('pitm', pitm, 'the reader does not know which item to show', 'okuyucu hangi öğeyi göstereceğini bilemez');
+    B.step(pitm.p, pitm.z - pitm.p, t(`pitm: the primary item, the image to show, has item ID ${id}.`, `pitm: birincil öğenin, yani gösterilecek görselin öğe kimliği ${id}.`));
+
+    const iinf = child('iinf');
+    const types = new Map<number, { x: Box; type: string }>();
+    for (const x of iinf ? list(fld(iinf, version(iinf) ? 8 : 6), iinf.z) : []) {
+      // infe has an item type only since version 2
+      const v = version(x);
+      const w = v === 3 ? 4 : 2;
+      const k = x.type === 'infe' && v >= 2 && x.z >= fld(x, 4 + w + 6) ? get(fld(x, 4), w, x.z) : undefined;
+      if (k !== undefined && !types.has(k)) types.set(k, { x, type: label({ ...x, p: fld(x, 2 + w), type: r.str(fld(x, 6 + w), 4) }) });
+    }
+    const kindOf = (k: number) => types.get(k)?.type ?? '';
+    const what = (type: string) => type === 'av01' ? t('an image coded with AV1', 'AV1 ile kodlanmış bir görsel')
+      : type === 'hvc1' || type === 'hev1' ? t('an image coded with HEVC', 'HEVC ile kodlanmış bir görsel')
+      : type === 'grid' ? t('an image put together from tiles; its tiles are items of their own', 'karolardan oluşan bir görsel; karoların her biri ayrı bir öğe')
+      : t('a type this tour does not decode', 'bu turun çözmediği bir tür');
+    /** The infe entry of an item. */
+    const entry = (k: number) => {
+      const e = types.get(k);
+      if (e) B.step(e.x.p, e.x.z - e.x.p, t(`infe: item ${k} has type ${e.type}, ${what(e.type)}.`, `infe: ${k} numaralı öğenin türü ${e.type}; yani ${what(e.type)}.`));
+      else if (!iinf) lack('iinf', iinf, `nothing gives the type of item ${k}`, `${k} numaralı öğenin türünü veren bir şey yok`);
+      else B.step(iinf.p, 8, iinf.p + iinf.n > len
+        ? t(`The file ends at ${hx(len)}, inside iinf and before a complete infe entry for item ${k}: its type is unknown.`, `Dosya ${hx(len)} konumunda, iinf içinde ve ${k} numaralı öğenin eksiksiz infe kaydından önce bitiyor: türü bilinmiyor.`)
+        : t(`iinf has no infe entry that gives the type of item ${k}.`, `iinf içinde ${k} numaralı öğenin türünü veren bir infe kaydı yok.`));
+      return !!e;
+    };
+
+    const iprp = child('iprp');
+    const ipco = find(iprp, 'ipco');
+    const all = kids(ipco);
+    /** Item ID → its ipma entry: where it is, and the raw property indexes with the essential flag split off. */
+    const links = new Map<number, { o: number; n: number; wide: boolean; idx: { i: number; must: boolean }[] }>();
+    for (const x of kids(iprp).filter((x) => x.type === 'ipma')) {
+      const w = version(x) ? 4 : 2;
+      const wide = ((get(fld(x, 0), 4, x.z) ?? 0) & 1) === 1;
+      let o = fld(x, 8);
+      for (let left = get(fld(x, 4), 4, x.z) ?? 0; left > 0 && o + w + 1 <= x.z; left--) {
+        const k = get(o, w, x.z)!;
+        const n = w + 1 + b[o + w]! * (wide ? 2 : 1);
+        if (o + n > x.z) break;
+        const idx = Array.from({ length: b[o + w]! }, (_, i) => {
+          const v = wide ? r.u16(o + w + 1 + 2 * i) : b[o + w + 1 + i]!;
+          return wide ? { i: v & 0x7fff, must: v > 0x7fff } : { i: v & 0x7f, must: v > 0x7f };
+        });
+        if (!links.has(k)) links.set(k, { o, n, wide, idx });
+        o += n;
+      }
+    }
+    const prop = (k: number, type: string) => all[(links.get(k)?.idx.find((x) => all[x.i - 1]?.type === type)?.i ?? 0) - 1];
+    const auxType = (x: Box | undefined) => (x ? r.str(fld(x, 4), Math.max(0, Math.min(x.z - fld(x, 4), MAX_NAME))).split('\0')[0]! : '');
+    const isAlpha = (k: number) => ['urn:mpeg:mpegB:cicp:systems:auxiliary:alpha', 'urn:mpeg:hevc:2015:auxid:1'].includes(auxType(prop(k, 'auxC')));
+    /** What one property says, without its name. */
+    const value = (x: Box) => {
+      const q = fld(x, 0);
+      const u = (o: number, w = 1) => get(q + o, w, x.z);
+      const cut = t('it is cut off before its values', 'değerlerinden önce kesiliyor');
+      if (x.type === 'ispe') {
+        const [w, h] = [u(4, 4), u(8, 4)];
+        return w === undefined || h === undefined ? cut : t(`the image is ${num(w)} × ${num(h)} pixels`, `görsel ${num(w)} × ${num(h)} piksel`);
+      }
+      if (x.type === 'pixi') {
+        const n = u(4);
+        const bits = n === undefined || q + 5 + n > x.z ? undefined : [...b.subarray(q + 5, q + 5 + n)];
+        return !bits ? cut : t(`${plural(bits.length, 'channel')}, bits per channel ${bits.join(', ')}`, `${bits.length} kanal; kanal başına bit ${bits.join(', ')}`);
+      }
+      if (x.type === 'av1C') {
+        const [p, c] = [u(1), u(2)];
+        if (p === undefined || c === undefined || u(3) === undefined) return cut;
+        const bits = c & 0x40 ? (c & 0x20 ? 12 : 10) : 8;
+        const chroma = c & 0x10 ? t('one luma plane and no colour planes', 'yalnızca parlaklık düzlemi, renk düzlemi yok') : t('chroma ', 'renk örneklemesi ') + (c & 8 ? (c & 4 ? '4:2:0' : '4:2:2') : '4:4:4');
+        return t(`the decoder is set up for AV1 profile ${p >> 5}, ${bits} bits per sample, ${chroma}`, `kod çözücü ayarları AV1 profili ${p >> 5}, örnek başına ${bits} bit, ${chroma}`);
+      }
+      if (x.type === 'hvcC') {
+        const [p, d, l, n] = [u(1), u(17), u(21), u(22)];
+        return p === undefined || d === undefined || l === undefined || n === undefined ? cut
+          : t(`the decoder is set up for HEVC profile ${p & 31}, ${(d & 7) + 8} luma bits; the box holds ${plural(n, 'array')} of parameter sets, and a ${(l & 3) + 1}-byte length precedes each NAL unit`, `kod çözücü ayarları HEVC profili ${p & 31}, parlaklık için ${(d & 7) + 8} bit. Kutuda ${n} parametre kümesi dizisi var; her NAL biriminden önce ${(l & 3) + 1} byte’lık uzunluk gelir`);
+      }
+      if (x.type === 'colr') {
+        const type = q + 4 > x.z ? '' : r.str(q, 4);
+        if (type === 'prof' || type === 'rICC') return t(`colour given by an ICC profile of ${size(t, x.z - q - 4)} (type ${type})`, `renk ${size(t, x.z - q - 4)} uzunluğunda bir ICC profiliyle verilir (${type} türü)`);
+        const [p, f, m, g] = [u(4, 2), u(6, 2), u(8, 2), u(10)];
+        return !type ? cut : type !== 'nclx' ? t('a colour type this tour does not decode', 'bu turun çözmediği bir renk türü') : p === undefined || f === undefined || m === undefined || g === undefined ? cut
+          : t(`colour by code numbers (nclx): primaries ${p}, transfer ${f}, matrix ${m}, ${g >> 7 ? 'full' : 'limited'} range`, `renk kod numaralarıyla verilir (nclx): birinciller ${p}, aktarım ${f}, matris ${m}, ${g >> 7 ? 'tam' : 'sınırlı'} aralık`);
+      }
+      if (x.type === 'auxC') return t(`the auxiliary type is ${auxType(x) || 'empty'}`, `yardımcı tür ${auxType(x) || 'boş'}`);
+      const a = x.type === 'irot' || x.type === 'imir' ? u(0) : undefined;
+      if (a !== undefined) return x.type === 'irot' ? !(a & 3) ? t('angle 0, so the image is not turned', 'açı 0; yani görsel döndürülmez') : t(`after decoding, turn the image ${(a & 3) * 90}° anticlockwise`, `kod çözüldükten sonra görseli saat yönünün tersine ${(a & 3) * 90}° döndür`)
+        : a & 1 ? t('after decoding, mirror the image left to right', 'kod çözüldükten sonra görseli soldan sağa aynala') : t('after decoding, mirror the image top to bottom', 'kod çözüldükten sonra görseli yukarıdan aşağıya aynala');
+      return t('a property this tour does not decode', 'bu turun çözmediği bir özellik');
+    };
+    /** The ipma entry of an item, then each property box it points to. */
+    const properties = (k: number, max: number) => {
+      const a = links.get(k);
+      if (!a) {
+        if (!iprp || iprp.p + iprp.n > len) lack('iprp', iprp, `the size and decoder settings of item ${k} are missing`, `${k} numaralı öğenin boyutu ve kod çözücü ayarları eksik`);
+        else B.step(iprp.p, 8, t(`iprp has no ipma entry for item ${k}: its size and decoder settings are missing.`, `iprp içinde ${k} numaralı öğe için ipma kaydı yok: boyutu ve kod çözücü ayarları eksik.`));
+        return;
+      }
+      const refs = a.idx.filter((x) => x.i);
+      const names = refs.slice(0, 12).map((x) => x.i + (x.must ? t(' (essential)', ' (zorunlu)') : '')).join(', ') + (refs.length > 12 ? ', …' : '');
+      B.step(a.o, a.n, t(`ipma links item ${k} to ${refs.length ? `${plural(refs.length, 'property', 'properties')} in ipco, counted from 1: ${names}` : 'no properties'}.`, `ipma, ${k} numaralı öğeyi ${refs.length ? `ipco içindeki ${num(refs.length)} özelliğe bağlar; sayım 1’den başlar: ${names}` : 'hiçbir özelliğe bağlamaz'}.`)
+        + (refs.some((x) => x.must) ? t(` Essential is the top bit of the index, ${a.wide ? '0x8000' : '0x80'}: a reader that does not know such a property must not use the item.`, ` Zorunluluk, dizinin en üst bitidir (${a.wide ? '0x8000' : '0x80'}): böyle bir özelliği tanımayan okuyucu öğeyi kullanmamalıdır.`) : ''));
+      if (!all.length) return B.step(iprp!.p, 8, t('iprp has no ipco with a readable property: the values themselves are missing.', 'iprp içinde okunabilir bir özellik taşıyan ipco yok: değerlerin kendisi eksik.'));
+      for (const { i, must } of refs.slice(0, max)) {
+        const x = all[i - 1];
+        if (!x || x.n < x.h) B.step(a.o, a.n, t(`Property ${i} is not there: ipco holds ${plural(all.length, 'readable box', 'readable boxes')}.`, `${i} numaralı özellik yok: ipco içinde okunabilen ${num(all.length)} kutu var.`));
+        else B.step(x.p, x.z - x.p, t(`Property ${i}, ${label(x)}: ${value(x)}.${must ? ' Marked essential.' : ''}`, `${i} numaralı özellik, ${label(x)}: ${value(x)}.${must ? ' Zorunlu olarak işaretli.' : ''}`));
+      }
+      if (refs.length > max) B.step(a.o, a.n, t(`${plural(refs.length - max, 'more property', 'more properties')} of item ${k} follow the same way.`, `${k} numaralı öğenin ${num(refs.length - max)} özelliği daha aynı şekilde okunur.`));
+      const type = kindOf(k);
+      const gone = ['ispe', type === 'av01' ? 'av1C' : type === 'hvc1' || type === 'hev1' ? 'hvcC' : 'ispe'].filter((x, i, l) => l.indexOf(x) === i && !prop(k, x));
+      if (gone.length) B.step(a.o, a.n, t(`Item ${k} has no ${gone.join(' and no ')} property: ${gone[0] === 'ispe' ? 'its size' : 'its decoder configuration'} is missing here.`, `${k} numaralı öğenin ${gone.join(' ve ')} özelliği yok: ${gone[0] === 'ispe' ? 'boyutu' : 'kod çözücü yapılandırması'} burada eksik.`));
+    };
+
+    const iloc = child('iloc');
+    const iv = iloc ? version(iloc) : 0;
+    const [sa, sb] = [iloc && get(fld(iloc, 4), 1, iloc.z), iloc && get(fld(iloc, 5), 1, iloc.z)];
+    const [os, ls, bs, is] = [(sa ?? 0) >> 4, (sa ?? 0) & 15, (sb ?? 0) >> 4, iv ? (sb ?? 0) & 15 : 0];
+    const iw = iv === 2 ? 4 : 2;
+    const count = iloc && sb !== undefined ? get(fld(iloc, 6), iw, iloc.z) : undefined;
+    const sane = iv <= 2 && [os, ls, bs, is].every((x) => x === 0 || x === 4 || x === 8);
+    /** The iloc header; false when the table cannot be read. */
+    const table = () => {
+      if (!iloc || count === undefined) {
+        lack('iloc', iloc, 'the reader does not know where any item’s bytes are', 'okuyucu hiçbir öğenin byte’larının yerini bilemez');
+        return false;
+      }
+      B.step(iloc.p, fld(iloc, 6 + iw) - iloc.p, iv > 2 ? t(`iloc: version ${iv}. Only versions 0 to 2 are defined, so the table cannot be read.`, `iloc: sürüm ${iv}. Yalnızca 0 ile 2 arasındaki sürümler tanımlı; tablo okunamaz.`)
+        : t(`iloc (version ${iv}) says where the bytes of ${plural(count, 'item')} are. ${hx(sa!)} and ${hx(sb!)} set the field widths in bytes: extent offset ${os}, extent length ${ls}, base offset ${bs}${iv ? `, extent index ${is}` : ''}.`, `iloc (sürüm ${iv}), ${num(count)} öğenin byte’larının yerini söyler. ${hx(sa!)} ve ${hx(sb!)} alan genişliklerini byte olarak verir: veri parçası ofseti ${os}, veri parçası uzunluğu ${ls}, temel ofset ${bs}${iv ? `, veri parçası dizini ${is}` : ''}.`)
+          + (sane ? '' : t(' Only 0, 4 and 8 are allowed, so the table cannot be read.', ' Yalnızca 0, 4 ve 8 geçerlidir; tablo okunamaz.')));
+      return sane;
+    };
+    /** Where an item starts: the file offset and length of its first extent; undefined (with a step that says why) when there is none to jump to. */
+    const locate = (k: number) => {
+      const z = iloc!.z;
+      let o = fld(iloc!, 6 + iw);
+      for (let left = count!; left > 0; left--) {
+        const e = o + iw + (iv ? 2 : 0);
+        const ec = get(e + 2 + bs, 2, z);
+        if (ec === undefined) break;
+        const x0 = e + 4 + bs;
+        const w = is + os + ls;
+        const end = x0 + ec * w;
+        if (get(o, iw, z) !== k) {
+          o = end;
+          continue;
+        }
+        const cm = iv ? r.u16(o + iw) & 15 : 0;
+        const ref = r.u16(e);
+        const base = get(e + 2, bs, z)!;
+        const off = get(x0 + is, os, z);
+        const n = get(x0 + is + os, ls, z);
+        const say = (en: string, tr: string) => B.step(o, Math.min(end, z) - o, t(`iloc, item ${k}: ${en}`, `iloc, ${k} numaralı öğe: ${tr}`));
+        if (!ec) return void say('no extents, so it has no bytes.', 'veri parçası yok; yani byte’ı da yok.');
+        if (off === undefined || n === undefined) return void say('the entry is cut off before its first extent.', 'kayıt ilk veri parçasından önce kesiliyor.');
+        if (ref) return void say(`data reference ${ref}, not 0 (this file). Entry ${ref} of dref says where the data is; this tour does not follow it.`, `veri başvurusu 0 (bu dosya) değil, ${ref}. Verinin yerini dref içindeki ${ref}. kayıt söyler; bu tur onu izlemez.`);
+        if (cm > 1) return void (cm === 2 ? say('construction method 2, so its offsets count inside the bytes of another item; this tour does not follow that.', 'yapım yöntemi 2; ofsetler başka bir öğenin byte’ları içinden sayılır. Bu tur onu izlemez.')
+          : say(`construction method ${cm}, which is not defined: the bytes cannot be found.`, `yapım yöntemi ${cm}, tanımlı değil: byte’lar bulunamaz.`));
+        const idat = cm ? child('idat') : undefined;
+        const zero = idat ? fld(idat, 0) : 0;
+        const lim = idat ? idat.z : len;
+        const p = zero + base + off;
+        const how = !iv ? t('version 0 always counts from the start of the file', 'sürüm 0 her zaman dosyanın başından sayar')
+          : cm ? t(`construction method 1 counts from the start of the idat data${idat ? ` at ${hx(zero)}` : ''}`, `yapım yöntemi 1, idat verisinin başından${idat ? ` (${hx(zero)})` : ''} sayar`)
+          : t('construction method 0 counts from the start of the file', 'yapım yöntemi 0, dosyanın başından sayar');
+        const parts = [...(cm ? [hx(zero)] : []), ...(bs ? [hx(base)] : []), hx(off)];
+        const sum = parts.length > 1 ? `${parts.join(' + ')} = ${hx(p)}` : hx(p);
+        // ISO/IEC 14496-12, 8.11.3: for an only extent, a length that is zero or not stored means the whole source
+        const whole = ec === 1 && !n;
+        const bytes = whole ? t(`Its one extent has ${ls ? 'length 0' : 'no length field'}. That stands for the whole ${cm ? 'idat data' : 'file'}, not for an empty range; this tour does not follow it.`, `Tek veri parçasının ${ls ? 'uzunluğu 0' : 'uzunluk alanı yok'}. Bu, boş bir aralığı değil ${cm ? 'idat verisinin' : 'dosyanın'} tamamını belirtir; bu tur onu izlemez.`)
+          : ec === 1 ? t(`Its one extent starts at ${sum} and is ${size(t, n)} long.`, `Tek veri parçası ${sum} konumunda başlar; uzunluğu ${size(t, n)}.`)
+          : t(`It has ${num(ec)} extents, to be joined in this order; the first starts at ${sum} and is ${size(t, n)} long.`, `${num(ec)} veri parçası var; bu sırayla birleştirilir. İlki ${sum} konumunda başlar; uzunluğu ${size(t, n)}.`);
+        if (cm && !idat) return void say(`${how}, but meta has no idat box: the bytes are missing.`, `${how}, ama meta içinde idat kutusu yok: byte’lar eksik.`);
+        const bad = whole ? '' : !n ? t(' With length 0 there is nothing to jump to.', ' Uzunluk 0 olduğundan atlanacak bir yer yok.')
+          : p >= lim ? (idat ? t(` The idat data ends at ${hx(lim)}: the bytes are missing.`, ` idat verisi ise ${hx(lim)} konumunda bitiyor: byte’lar eksik.`) : t(` The file ends at ${hx(lim)}: the bytes are missing.`, ` Dosya ise ${hx(lim)} konumunda bitiyor: byte’lar eksik.`)) : '';
+        say(`${how}. ${bytes}${bad}`, `${how}. ${bytes}${bad}`);
+        if (bad || whole) return undefined;
+        const gone = p + n > lim ? (idat ? t(` The idat data ends at ${hx(lim)}, before the extent does.`, ` idat verisi, veri parçası bitmeden ${hx(lim)} konumunda bitiyor.`) : t(` The file ends at ${hx(len)}, before the extent does.`, ` Dosya, veri parçası bitmeden ${hx(len)} konumunda bitiyor.`)) : '';
+        return { p, n, z: Math.min(p + n, lim), only: ec === 1, where: (idat ? t(`, inside the idat box at ${hx(idat.p)}`, `; ${hx(idat.p)} konumundaki idat kutusunun içinde`) : mdatAt(p)) + '.' + gone };
+      }
+      B.step(iloc!.p, 8, iloc!.p + iloc!.n > len
+        ? t(`The file ends at ${hx(len)}, inside iloc and before the entry of item ${k}: its bytes cannot be found.`, `Dosya ${hx(len)} konumunda, iloc içinde ve ${k} numaralı öğenin kaydından önce bitiyor: byte’ları bulunamaz.`)
+        : t(`iloc has no entry for item ${k}: its bytes cannot be found.`, `iloc içinde ${k} numaralı öğe için kayıt yok: byte’ları bulunamaz.`));
+      return undefined;
+    };
+
+    /** AV1 item data: OBU headers up to the first frame. */
+    const obus = (p: number, z: number) => {
+      const names: Record<number, string> = {
+        1: t('a sequence header', 'dizi başlığı'), 2: t('a temporal delimiter, which is always empty', 'her zaman boş olan zaman ayırıcı'), 3: t('a frame header', 'kare başlığı'), 4: t('a tile group', 'karo grubu'),
+        5: t('metadata', 'meta veri'), 6: t('a frame, its header and coded tiles together', 'kare; başlığı ve kodlanmış karoları bir arada'), 7: t('a repeated frame header', 'yinelenen kare başlığı'), 8: t('a tile list', 'karo listesi'), 15: t('padding', 'dolgu'),
+      };
+      for (let k = 0; k < 4 && p < z; k++) {
+        const h = b[p]!;
+        const type = (h >> 3) & 15;
+        if (h & 0x80) return B.step(p, 1, t(`${hx(h)} at ${hx(p)} is not an AV1 OBU header: its top bit must be 0.`, `${hx(p)} konumundaki ${hx(h)} bir AV1 OBU başlığı değil: en üst biti 0 olmalı.`));
+        let q = p + 1 + ((h >> 2) & 1);
+        let n = Math.max(0, z - q);
+        if (h & 2) {
+          n = 0;
+          // leb128: seven bits a byte, lowest first; the top bit says another byte follows
+          for (let i = 0; ; i++) {
+            if (q >= z || i === 8) return B.step(p, Math.min(q, z) - p, t(`OBU header ${hx(h)} at ${hx(p)}: type ${type}, but its size field does not end.`, `${hx(p)} konumunda OBU başlığı ${hx(h)}: tür ${type}, ama boyut alanı bitmiyor.`));
+            n += (b[q]! & 127) * 128 ** i;
+            if (!(b[q++]! & 128)) break;
+          }
+        }
+        const head = t(`OBU header ${hx(h)} at ${hx(p)}: ${k ? '' : 'bits 6 to 3 give '}type ${type}, ${names[type] ?? 'reserved'}.`, `${hx(p)} konumunda OBU başlığı ${hx(h)}: ${k ? '' : '6-3. bitlere göre '}tür ${type}, ${names[type] ?? 'ayrılmış'}.`)
+          + (h & 2 ? t(`${k ? '' : ' Bit 1 is set, so a size follows.'} Its payload is ${size(t, n)}`, `${k ? '' : ' 1. bit açık; ardından boyut gelir.'} Yükü ${size(t, n)}`) : t(' Bit 1 is clear, so there is no size and the OBU fills the rest of the item', ' 1. bit kapalı; boyut yok ve OBU, öğenin kalanını kaplar'))
+          + (q + n > z ? t(`, more than the ${size(t, Math.max(0, z - q))} left here.`, `; burada ise ${size(t, Math.max(0, z - q))} kaldı.`) : n && h & 2 ? t(`, up to ${hx(q + n)}.`, `; ${hx(q + n)} konumunda biter.`) : '.');
+        const s = type === 1 && q < z && n ? b[q]! : undefined;
+        B.step(p, q - p + (s === undefined ? 0 : 1), head
+          + (s === undefined ? '' : t(` Its first byte ${hx(s)} gives profile ${s >> 5}, still_picture ${(s >> 4) & 1} and reduced_still_picture_header ${(s >> 3) & 1}.`, ` İlk byte’ı ${hx(s)}: profil ${s >> 5}, still_picture ${(s >> 4) & 1}, reduced_still_picture_header ${(s >> 3) & 1}.`))
+          + (type === 3 || type === 6 ? t(' Decoding the pixels starts here.', ' Piksellerin çözülmesi burada başlar.') : ''));
+        if (type === 3 || type === 6) return;
+        p = q + n;
+      }
+    };
+    /** HEVC item data: the first NAL unit, behind a length whose width hvcC gives. */
+    const nal = (k: number, p: number, z: number) => {
+      const c = prop(k, 'hvcC');
+      const l = c && get(fld(c, 21), 1, c.z);
+      if (l === undefined) return;
+      const w = (l & 3) + 1;
+      if (p + w + 2 > z) return B.step(p, z - p, t(`Too few bytes are left for a ${w}-byte NAL unit length and a 2-byte header.`, `${w} byte’lık NAL birimi uzunluğu ve 2 byte’lık başlık için yeterli byte yok.`));
+      let n = 0;
+      for (let i = 0; i < w; i++) n = n * 256 + b[p + i]!;
+      const type = (b[p + w]! >> 1) & 63;
+      const name: Record<number, string> = { 19: t(', a slice of an IDR picture, which needs no other picture', '; başka bir resme gerek duymayan IDR resminin bir dilimi'), 20: t(', a slice of an IDR picture, which needs no other picture', '; başka bir resme gerek duymayan IDR resminin bir dilimi'), 21: t(', a slice of a CRA picture', '; CRA resminin bir dilimi'), 32: t(', a video parameter set', '; video parametre kümesi'), 33: t(', a sequence parameter set', '; dizi parametre kümesi'), 34: t(', a picture parameter set', '; resim parametre kümesi'), 39: t(', supplemental information (SEI)', '; ek bilgi (SEI)') };
+      B.step(p, w + 2, t(`The first ${size(t, w)} ${w === 1 ? 'gives' : 'give'} the length of the first NAL unit, ${size(t, n)}. Its header byte ${hx(b[p + w]!)} gives type ${type} in bits 6 to 1${name[type] ?? ''}.`, `İlk ${size(t, w)}, ilk NAL biriminin uzunluğunu verir: ${size(t, n)}. Başlık byte’ı ${hx(b[p + w]!)}, 6-1. bitlerinde türü verir: ${type}${name[type] ?? ''}.`)
+        + (p + w + n > z ? t(` Only ${size(t, z - p - w)} of it are left here.`, ` Burada bunun yalnızca ${size(t, z - p - w)} kadarı var.`) : ''));
+    };
+    /** Jumps to an item’s first byte and, for AV1 and HEVC, into its first coded unit. */
+    const coded = (k: number) => {
+      const d = locate(k);
+      if (!d) return;
+      const type = kindOf(k);
+      const hevc = type === 'hvc1' || type === 'hev1';
+      const image = hevc || type === 'av01';
+      B.step(d.p, d.z - d.p, t(`Jump to ${hx(d.p)}: the first ${image ? 'coded ' : ''}byte of item ${k}. This ${d.only ? 'extent' : 'first extent'} is ${size(t, d.n)}${d.where}`, `${hx(d.p)} konumuna atla: ${k} numaralı öğenin ilk ${image ? 'kodlanmış ' : ''}byte’ı. ${d.only ? 'Bu' : 'Bu ilk'} veri parçası ${size(t, d.n)}${d.where}`));
+      if (type === 'av01') obus(d.p, d.z);
+      else if (hevc) nal(k, d.p, d.z);
+    };
+
+    if (!entry(id) && lost) return;
+    properties(id, TOUR_PROPS);
+
+    const iref = child('iref');
+    const rw = iref && version(iref) ? 4 : 2;
+    const refs = (iref ? list(fld(iref, 4), iref.z) : []).filter((x) => x.n >= x.h).map((x) => {
+      const n = Math.min(get(fld(x, rw), 2, x.z) ?? 0, Math.max(0, Math.floor((x.z - fld(x, rw + 2)) / rw)));
+      return { x, type: label(x), from: get(fld(x, 0), rw, x.z) ?? 0, to: Array.from({ length: n }, (_, i) => get(fld(x, rw + 2 + i * rw), rw, x.z)!) };
+    }).filter((x) => x.from === id || x.to.includes(id));
+    // what the image is built from comes first, then what hangs on it
+    const parts = refs.find((x) => x.type === 'dimg' && x.from === id);
+    const near = [...(parts ? [parts] : []), ...refs.filter((x) => x !== parts)];
+    const aux = near.slice(0, TOUR_REFS).find((x) => x.type === 'auxl' && x.from !== id)?.from;
+    if (!near.length) B.step(iref?.p ?? meta.p, 8, (iref ? t(`iref has no readable reference to or from item ${id}`, `iref içinde ${id} numaralı öğeyle ilgili okunabilen bir başvuru yok`)
+      : lost ? t(`The file ends at ${hx(len)}, inside meta, with no iref box before that point`, `Dosya ${hx(len)} konumunda, meta içinde bitiyor; o noktaya kadar iref kutusu yok`) : t('meta has no iref box', 'meta içinde iref kutusu yok'))
+      + (lost ? t(`: what is linked to item ${id} is not known.`, `: ${id} numaralı öğeye nelerin bağlı olduğu bilinmiyor.`)
+        : kindOf(id) === 'grid' ? t(': the tiles of the grid are not known.', ': grid’in karoları bilinmiyor.') : t(`: no alpha plane, thumbnail or metadata item is linked to item ${id}.`, `: ${id} numaralı öğeye bağlı bir alfa düzlemi, küçük resim ya da meta veri öğesi yok.`)));
+    for (const x of near.slice(0, TOUR_REFS)) {
+      const to = x.to.slice(0, 8).join(', ') + (x.to.length > 8 ? ', …' : '');
+      const say = x === parts ? t(`item ${id} is built from ${plural(x.to.length, 'item')}, in this order: ${to}`, `${id} numaralı öğe şu sırayla ${num(x.to.length)} öğeden oluşur: ${to}`)
+        : x.type === 'auxl' && x.from !== id ? t(`item ${x.from} is an auxiliary image of item ${id}${isAlpha(x.from) ? ', here its alpha plane' : ''}`, `${x.from} numaralı öğe, ${id} numaralı öğenin yardımcı görseli${isAlpha(x.from) ? '; burada alfa düzlemi' : ''}`)
+        : x.type === 'thmb' && x.from !== id ? t(`item ${x.from} is a thumbnail of item ${id}`, `${x.from} numaralı öğe, ${id} numaralı öğenin küçük resmi`)
+        : x.type === 'cdsc' && x.from !== id ? t(`item ${x.from}${kindOf(x.from) ? `, of type ${kindOf(x.from)},` : ''} holds metadata about item ${id}`, `${x.from} numaralı öğe${kindOf(x.from) ? ` (${kindOf(x.from)} türünde)` : ''}, ${id} numaralı öğe hakkında meta veri taşır`)
+        : x.type === 'prem' && x.from === id ? t(`the colours of item ${id} are already multiplied by the alpha in item ${to}`, `${id} numaralı öğenin renkleri ${to} numaralı öğedeki alfayla önceden çarpılmış`)
+        : t(`a reference from item ${x.from} to ${to}`, `${x.from} numaralı öğeden ${to} numaralı öğeye başvuru`);
+      B.step(x.x.p, x.x.z - x.x.p, `iref, ${x.type}: ${say}.`);
+      const c = x.type === 'auxl' && x.from === aux ? prop(aux!, 'auxC') : undefined;
+      if (c) B.step(c.p, c.z - c.p, t(`Item ${aux} has its own property auxC: ${value(c)}.`, `${aux} numaralı öğenin kendi auxC özelliği var: ${value(c)}.`));
+    }
+    if (near.length > TOUR_REFS) B.step(iref!.p, 8, t(`${plural(near.length - TOUR_REFS, 'more reference')} in iref involve${near.length - TOUR_REFS === 1 ? 's' : ''} item ${id}.`, `iref içinde ${id} numaralı öğeyle ilgili ${num(near.length - TOUR_REFS)} başvuru daha var.`));
+
+    if (!table()) return;
+    const type = kindOf(id);
+    if (type !== 'grid') coded(id);
+    else {
+      const d = locate(id);
+      const w = d && d.p + 2 <= d.z && b[d.p + 1]! & 1 ? 4 : 2;
+      const [wd, ht] = d ? [get(d.p + 4, w, d.z), get(d.p + 4 + w, w, d.z)] : [];
+      if (d && (wd === undefined || ht === undefined)) B.step(d.p, d.z - d.p, t(`Jump to ${hx(d.p)}: the grid description of item ${id}${d.where} It is cut off before the image size.`, `${hx(d.p)} konumuna atla: ${id} numaralı öğenin grid tanımı${d.where} Görsel boyutundan önce kesiliyor.`));
+      else if (d) {
+        const [rows, cols] = [b[d.p + 2]! + 1, b[d.p + 3]! + 1];
+        const have = parts?.to.length ?? 0;
+        B.step(d.p, 4 + 2 * w, t(`Jump to ${hx(d.p)}: the grid description of item ${id} (not pixels)${d.where} The bytes at ${hx(d.p + 2)} and ${hx(d.p + 3)} hold each count minus 1: ${plural(rows, 'row')}, ${plural(cols, 'column')}. The whole image is ${num(wd!)} × ${num(ht!)} pixels.`, `${hx(d.p)} konumuna atla: ${id} numaralı öğenin grid tanımı (piksel değil)${d.where} ${hx(d.p + 2)} ve ${hx(d.p + 3)} konumlarındaki byte’lar sayıların 1 eksiğini tutar: ${rows} satır, ${cols} sütun. Görselin tamamı ${num(wd!)} × ${num(ht!)} piksel.`)
+          + (parts && have !== rows * cols ? t(` That needs ${plural(rows * cols, 'tile')}, but dimg lists ${num(have)}.`, ` Bunun için ${num(rows * cols)} karo gerekir, ama dimg ${num(have)} karo listeliyor.`) : ''));
+      }
+      const tile = parts?.to[0];
+      if (tile !== undefined) {
+        entry(tile);
+        properties(tile, TOUR_TILE_PROPS);
+        coded(tile);
+      }
+    }
+    const d = aux === undefined ? undefined : locate(aux);
+    if (d) B.step(d.p, d.z - d.p, t(`Jump to ${hx(d.p)}: item ${aux}${isAlpha(aux!) ? ', the alpha plane' : ', the auxiliary image'}, ${size(t, d.n)}${d.where} It is an item of its own, read with its own properties.`, `${hx(d.p)} konumuna atla: ${aux} numaralı öğe${isAlpha(aux!) ? ', yani alfa düzlemi' : ', yani yardımcı görsel'}, ${size(t, d.n)}${d.where} Ayrı bir öğedir; kendi özellikleriyle okunur.`));
   }
 }

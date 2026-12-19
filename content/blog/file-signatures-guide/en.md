@@ -106,7 +106,7 @@ Some formats were designed before anyone expected a signature at the start, or r
 00000100: 0075 7374 6172 0030 3061 6e61 746f 6d79  .ustar.00anatomy
 ```
 
-**ISO 9660.** The first 32,768 bytes of a disc image are a system area for boot code. The primary volume descriptor starts at 0x8000 with type byte `01`, and `CD001` follows at offset 32769:
+**ISO 9660.** The first 32,768 bytes of a disc image are a system area the standard leaves undefined. The primary volume descriptor starts at 0x8000 with type byte `01`, and `CD001` follows at offset 32769:
 
 ```
 00008000: 0143 4430 3031 0100 4150 504c 4520 494e  .CD001..APPLE IN

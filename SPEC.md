@@ -524,7 +524,7 @@ Limits: as for MP4.
 - End of central directory record and archive comment
 
 Limits:
-- ZIP64 records are not followed.
+- ZIP64 end records and extra fields (0x0001) are followed; split (multi-disk) archives are not.
 - Without an end of central directory record, local headers are walked in order.
 - At most 5000 entries.
 
@@ -1058,7 +1058,7 @@ Specification: no official specification; Volition never published version 4. So
 - Header (0x000-0x17B, padded with zeros to 2048 bytes): magic 0x51890ACE (CE 0A 89 51), version 4, 65-byte short name, 256-byte path name, 3 bytes of alignment, flags (bit 0 compressed, bit 1 condensed), an unknown word, file count, package size, directory size, file names size, extensions size, uncompressed data size, compressed data size (0xFFFFFFFF when stored) and three unknown words
 - Directory at 0x800: one 28-byte entry per file with its name offset and extension offset (each showing the string it points to), an unknown word, data offset from the start of the data block, size, compressed size and the run-time package pointer (0 on disk)
 - File names and extensions: two pools of NUL-terminated strings, each starting on the next 2048-byte boundary; entries can share an extension
-- Data block on the next 2048-byte boundary: one field per stored file, named by its file name, with the bytes between files as padding; a compressed package's data is one zlib stream field
+- Data block on the next 2048-byte boundary: one field per stored file, named by its file name, with the bytes between files as padding; with flag bits 0 and 1 both set the data is one zlib stream field, with only bit 0 set each file is its own zlib stream
 - Padding after each block up to the next 2048-byte boundary; bytes past the package size in the header are trailing data
 
 Limits:
@@ -1129,7 +1129,7 @@ Specification: no official specification; Blizzard never published one and the f
 - OWNR and SIDE: one byte per player slot (players 1-8, unused 9-15, neutral), shown as controller and race
 - ERA / ERAX: the tileset (forest, winter, wasteland, swamp); DIM: width and height in tiles
 - MTXM: the tile map as one field with its tile count
-- UNIT: 8-byte records of position, type, owner and value; gold mines and oil patches show their resources (value × 2500), other units passive or active
+- UNIT: 8-byte records of position, type, owner and value; gold mines, oil patches and oil wells (0x56, 0x57) show their resources (value × 2500), other units passive or active
 - Other sections (UDTA, ALOW, UGRD, SGLD, SLBR, SOIL, AIPL, SQM, OILM, REGM) are one field each; bytes that do not start with a section name are trailing data
 
 Limits:

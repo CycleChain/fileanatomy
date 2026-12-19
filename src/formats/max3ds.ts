@@ -104,7 +104,12 @@ export function max3ds(b: Uint8Array, B: Builder) {
       if (s[1] + 2 < z) B.add(s[1] + 2, z - s[1] - 2, 'dat', t('Face indexes', 'Yüz dizinleri'), Array.from({ length: Math.min(c, 32, (z - s[1] - 2) >> 1) }, (_, i) => r.u16(s[1] + 2 + 2 * i)).join(', ') + (c > 32 ? '…' : ''));
       return;
     }
-    if (id === 0x4150) return list(4, (o) => hx(r.u32(o)), t('Face', 'Yüz'));
+    if (id === 0x4150) {
+      let p = d;
+      for (let i = 0; i < MAX_LIST && p + 4 <= z; i++, p += 4) B.add(p, 4, 'dat', `${t('Face', 'Yüz')} ${i}`, hx(r.u32(p)), t('One 32-bit smoothing group mask per face, in face order; there is no count of its own, the face list gives the number.', 'Yüz sırasıyla her yüz için bir 32 bit yumuşatma grubu maskesi; kendi sayacı yoktur, sayıyı yüz listesi verir.'));
+      if (p < z) B.add(p, z - p, 'dat', t('More data', 'Diğer veri'), by(z - p));
+      return;
+    }
     desc();
   };
 

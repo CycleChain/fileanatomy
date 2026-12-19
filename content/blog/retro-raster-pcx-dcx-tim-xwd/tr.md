@@ -10,9 +10,9 @@ PNG öncesinin dört bitmap biçimi oyun dosyalarında, faks arşivlerinde ve es
 
 Örnekler 993 byte'lık bir [PCX](/tr/pcx/), 4.386 byte'lık bir [DCX](/tr/dcx/), 128 byte'lık bir [TIM](/tr/tim/) ve 193 byte'lık bir [XWD](/tr/xwd/); aşağıdaki değerler bu sitenin ayrıştırıcılarından gelir.
 
-## PCX: tek sabit byte ve 128 byte'lık başlık
+## PCX: bir byte'lık işaret ve 128 byte'lık başlık
 
-PCX dosyası `0A` ile başlar. Bu, dosyadaki tek sabit byte'tır; bu yüzden okuyucu başlığın geri kalanını da denetlemelidir. PCX'in [sihirli sayı](/tr/glossary/magic-number/) sözlüğünde girdisi olmamasının nedeni budur.
+PCX dosyası `0A` ile başlar. Bu, ZSoft işaretidir. Tek byte zayıf bir kanıttır; bu yüzden okuyucu başlığın geri kalanını da denetlemelidir. PCX'in [sihirli sayı](/tr/glossary/magic-number/) sözlüğünde girdisi olmamasının nedeni budur.
 
 ```
 00000000: 0a05 0108 0000 0000 0f00 0700 6400 6400  ............d.d.
@@ -120,7 +120,7 @@ PCX ve DCX, bir DOS boyama programı için resmi anlatır: bir pencere, düzleml
 
 ### PCX'in neden sihirli sayısı yok?
 
-Tek sabit byte'ı 0. ofsetteki `0A`'dır. Okuyucu bunun yerine başlığı denetler: bilinen sürüm, 0 ya da 1 olan kodlama değeri, olağan derinlik ve düzlem sayısı, genişliğe yeten bir satır başına byte değeri.
+Her PCX dosyası ZSoft işaretiyle, 0. ofsetteki `0A` ile başlar, ama tek byte zayıf bir kanıttır. Okuyucu başlığı da denetler: bilinen sürüm, 0 ya da 1 olan kodlama değeri, olağan derinlik ve düzlem sayısı, genişliğe yeten bir satır başına byte değeri.
 
 ### PCX dosyasında 256 renkli palet nerede?
 

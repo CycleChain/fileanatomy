@@ -85,7 +85,7 @@ Bir alanın nerede bittiğini gösteren hiçbir işaret yoktur: genişlikleri be
 |---|---|---|---|
 | 0 | 4 | Dosya profili adı | [`NITF`](/tr/magic/4e-49-54-46/) |
 | 4 | 5 | Dosya sürümü | `02.10` |
-| 9 | 2 | Karmaşıklık düzeyi | `03`, en fazla 2048 × 2048 px ve 50 MB |
+| 9 | 2 | Karmaşıklık düzeyi | `03`, en fazla 2048 × 2048 px, 50 MB'tan küçük |
 | 11 | 4 | Standart türü | `BF01` |
 | 15 | 10 | Kaynak istasyon | `FANATOMY` |
 | 25 | 14 | Dosya tarihi ve saati | `20260101000000` |

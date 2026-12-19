@@ -365,8 +365,8 @@ export const TERMS: Term[] = [
   {
     slug: 'sync-word', name: (t) => t('Sync word', 'Eşzamanlama sözcüğü (sync word)'), also: ['frame sync', 'sync code'], see: ['magic-number'],
     def: (t) => t(
-      'A sync word is a bit pattern that marks the start of every frame in a stream, so a player can join mid-stream or skip damage: MP3 frames start with 11 set bits (FF Ex or FF Fx), ADTS AAC with FF F1 or FF F9, and FLAC frames with FF F8 (fixed block size) or FF F9 (variable block size).',
-      'Eşzamanlama sözcüğü, bir akıştaki her çerçevenin başını işaretleyen bir bit desenidir; oynatıcı akışın ortasından katılabilir ya da hasarı atlayabilir: MP3 çerçeveleri 11 bit 1 ile (FF Ex ya da FF Fx), ADTS AAC FF F1 ya da FF F9 ile, FLAC çerçeveleri FF F8 (sabit blok boyutu) ya da FF F9 (değişken blok boyutu) ile başlar.'),
+      'A sync word is a bit pattern that marks the start of every frame in a stream, so a player can join mid-stream or skip damage: MP3 frames start with 11 set bits (FF Ex or FF Fx), ADTS AAC with FF F1 or FF F9, or with FF F0 or FF F8 when a CRC follows the header, and FLAC frames with FF F8 (fixed block size) or FF F9 (variable block size).',
+      'Eşzamanlama sözcüğü, bir akıştaki her çerçevenin başını işaretleyen bir bit desenidir; oynatıcı akışın ortasından katılabilir ya da hasarı atlayabilir: MP3 çerçeveleri 11 bit 1 ile (FF Ex ya da FF Fx), ADTS AAC FF F1 ya da FF F9 ile, başlığı bir CRC izliyorsa FF F0 ya da FF F8 ile, FLAC çerçeveleri FF F8 (sabit blok boyutu) ya da FF F9 (değişken blok boyutu) ile başlar.'),
     uses: [{ f: /^(Sync word|Sync \/ version \/ layer|Sync code|Capture pattern)$/ }],
   },
   {

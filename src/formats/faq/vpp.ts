@@ -26,8 +26,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('Is the data in a VPP_PC file compressed?', 'VPP_PC dosyasındaki veri sıkıştırılmış mı?'),
     a: t(
-      'Only when bit 0 of the flags at offset 0x14C is set. Then the data block is one zlib stream whose length is the compressed data size at 0x16C, and the directory offsets point into the decompressed bytes. A stored package has 0xFFFFFFFF in that field.',
-      'Yalnızca 0x14C ofsetindeki bayrakların 0. biti açıksa. O zaman veri bloğu, uzunluğu 0x16C’deki sıkıştırılmış veri boyutu olan tek bir zlib akışıdır ve dizin ofsetleri açılmış byte’ların içine işaret eder. Düz saklanan bir pakette bu alan 0xFFFFFFFF’tir.',
+      'Only when bit 0 of the flags at offset 0x14C is set. With bit 1 set too, the data block is one zlib stream whose length is the compressed data size at 0x16C, and the directory offsets point into the decompressed bytes; with bit 1 clear, each file is its own zlib stream at its offset. A stored package has 0xFFFFFFFF in that field.',
+      'Yalnızca 0x14C ofsetindeki bayrakların 0. biti açıksa. 1. bit de açıksa veri bloğu, uzunluğu 0x16C’deki sıkıştırılmış veri boyutu olan tek bir zlib akışıdır ve dizin ofsetleri açılmış byte’ların içine işaret eder; 1. bit kapalıysa her dosya kendi ofsetinde ayrı bir zlib akışıdır. Düz saklanan bir pakette bu alan 0xFFFFFFFF’tir.',
     ),
   },
   {

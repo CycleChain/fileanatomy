@@ -29,6 +29,32 @@ describe('JPEG', async () => {
     expect(m.fields.filter((f) => f.k === 'gap').map((f) => [f.o, f.n])).toEqual([[93, 1]]);
   });
 
+  test('arithmetic and lossless frames: the scan fields name their own tables, predictor and coding', () => {
+    // [SOFn, coding, lossless]
+    const kinds: [number, string, boolean][] = [[0xc0, 'Huffman', false], [0xc2, 'Huffman', false], [0xc3, 'Huffman', true], [0xc7, 'Huffman', true], [0xc9, 'arithmetic', false], [0xca, 'arithmetic', false], [0xcb, 'arithmetic', true], [0xcd, 'arithmetic', false], [0xce, 'arithmetic', false], [0xcf, 'arithmetic', true]];
+    const f = b.findIndex((x, i) => x === 0xff && b[i + 1] === 0xc0);
+    for (const [sof, coding, lossless] of kinds) {
+      const c = b.slice();
+      c[f + 1] = sof;
+      const m = run(jpeg, c);
+      const scan = m.fields.slice(m.fields.findIndex((x) => x.val === 'FF DA · SOS'));
+      const text = JSON.stringify(scan);
+      expect(text).toContain(coding);
+      expect(text).not.toContain(coding === 'Huffman' ? 'rithmetic' : 'Huffman');
+      const names = scan.map((x) => x.name);
+      expect(names.includes('Spectral start')).toBe(!lossless);
+      expect(names.includes('Successive approximation')).toBe(!lossless);
+      expect(names.includes('Predictor') && names.includes('Point transform')).toBe(lossless);
+      expect(scan.find((x) => x.name === 'Component 1')?.val).toBe(lossless ? 'DC 0' : 'DC 0 · AC 0');
+      expect(/DCT/.test(scan.find((x) => x.name === 'Entropy-coded data')!.desc!)).toBe(!lossless);
+      expect(text.includes('differences from the reference frame, with no prediction')).toBe(sof === 0xc7 || sof === 0xcf);
+      const tr = run(jpeg, c, 'tr');
+      expect(tr.fields.map((x) => [x.o, x.n, x.k])).toEqual(m.fields.map((x) => [x.o, x.n, x.k]));
+      expect(JSON.stringify(tr.fields.slice(-12)).includes('Huffman')).toBe(coding === 'Huffman');
+      expectCoverage(m, c.length);
+    }
+  });
+
   test('Turkish: same offsets, Turkish names', () => {
     const en = run(jpeg, b);
     const tr = run(jpeg, b, 'tr');

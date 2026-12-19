@@ -11,6 +11,8 @@ describe('blend', () => {
     expectCoverage(m, b.length);
     expect(m.fields.some((f) => f.k === 'gap')).toBe(false);
     expect(field(m, 'Blender version')?.val).toBe('0502 · 5.2');
+    expect(field(m, 'Header size')?.desc).toContain('Blender 5.0 and later');
+    expect(field(run(blend, b, 'tr'), 'Başlık boyutu')?.desc).toContain('Blender 5.0 ve sonrası');
     expect(m.groups.map((g) => g.name)).toEqual(['Header', 'GLOB', 'OB · FileAnatomy', 'ME · Cube', 'MA · Orange', 'DNA1', 'ENDB']);
     expect(m.fields.some((f) => f.val === 'Mesh · MECube')).toBe(true);
     expect(m.fields.some((f) => /^\d+ structs$/.test(f.val))).toBe(true);

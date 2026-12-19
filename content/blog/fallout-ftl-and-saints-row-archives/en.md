@@ -132,7 +132,7 @@ Name offset 7, extension offset 4, data offset `0x20`, size 45 bytes, and a comp
 00001800: 7478 7400 7874 626c 0000 0000 0000 0000  txt.xtbl........
 ```
 
-Offset 7 in the first pool is `settings` and offset 4 in the second is `xtbl`: the file is `settings.xtbl`. In the data block at 0x2000, `readme.txt` takes 29 bytes, 3 bytes of padding follow, and `settings.xtbl` starts at 0x20. The 77-byte data size counts that padding. When bit 0 of the flags is set, the data block is one zlib stream instead, and the directory offsets point into the unpacked bytes.
+Offset 7 in the first pool is `settings` and offset 4 in the second is `xtbl`: the file is `settings.xtbl`. In the data block at 0x2000, `readme.txt` takes 29 bytes, 3 bytes of padding follow, and `settings.xtbl` starts at 0x20. The 77-byte data size counts that padding. When bits 0 and 1 of the flags are both set, the data block is one zlib stream instead, and the directory offsets point into the unpacked bytes.
 
 ## Frequently asked questions
 

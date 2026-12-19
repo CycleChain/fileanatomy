@@ -42,4 +42,12 @@ describe('ELF read-order tour', () => {
       for (const n of [10, 40, 70, 130, b.length - 20]) expect(() => tour(b.slice(0, n))).not.toThrow();
     }
   });
+
+  test('e_shstrndx 0: the section headers have no names', () => {
+    const b = load('samples/elf/presets/object.o');
+    b[62] = b[63] = 0;
+    const s = tour(b).map((x) => x.say).join('\n');
+    expect(s).toContain(', without names.');
+    expect(s).not.toContain('names in section 0');
+  });
 });

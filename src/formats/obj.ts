@@ -137,8 +137,10 @@ function tour(b: Uint8Array, B: Builder, w: Walk, count: Record<string, number>)
       : c.rest ? t(`The first says “${clip(c.rest)}”.`, `İlki: “${clip(c.rest)}”.`) : t('The first is empty.', 'İlki boş.')));
   const m = F.mtllib;
   key = m?.o ?? 0;
-  if (m) add(m.o, m.e - m.o, () => m.rest
-    ? t(`Note the material library “${clip(m.rest)}”: a separate .mtl file that holds the materials; it is not inside this file.`, `Malzeme kütüphanesini not et: “${clip(m.rest)}”, malzemeleri taşıyan ayrı bir .mtl dosyası; bu dosyanın içinde değil.`)
+  // counted by extension, since one name may hold spaces
+  if (m) add(m.o, m.e - m.o, () => (m.rest.match(/\.mtl(?=\s|$)/gi)?.length ?? 0) > 1
+    ? t(`Note the material libraries “${clip(m.rest)}”: separate .mtl files that hold the materials, searched in this order; they are not inside this file.`, `Malzeme kütüphanelerini not et: “${clip(m.rest)}”, malzemeleri taşıyan ve bu sırayla aranan ayrı .mtl dosyaları; bu dosyanın içinde değiller.`)
+    : m.rest ? t(`Note the material library “${clip(m.rest)}”: a separate .mtl file that holds the materials; it is not inside this file.`, `Malzeme kütüphanesini not et: “${clip(m.rest)}”, malzemeleri taşıyan ayrı bir .mtl dosyası; bu dosyanın içinde değil.`)
     : t(`The mtllib line at ${hx(m.o)} names no file.`, `${hx(m.o)} konumundaki mtllib satırı bir dosya adı vermiyor.`));
   const head = (o: number, e: number, kind: string, name: string, nv: number, later: boolean) => add(o, e - o, () => (kind === 'o'
     ? t(`Start ${name ? `object “${clip(name)}”` : 'an unnamed object'} at ${hx(o)}: the statements after it belong to it.`, `${hx(o)} konumunda ${name ? `“${clip(name)}” nesnesini` : 'adsız bir nesne'} başlat: ardından gelen ifadeler ona aittir.`)

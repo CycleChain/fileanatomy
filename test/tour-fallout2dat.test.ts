@@ -156,7 +156,7 @@ describe('Fallout 2 DAT read-order tour', () => {
     const b = load('sample.dat');
     const cut = b.slice(0, 100);
     expect(at(cut)).toEqual([[96, 4]]);
-    expect(last(cut)).toContain('but the file is 100 bytes long. The file is cut, has bytes added or a damaged footer');
+    expect(last(cut)).toContain('but the file is 100 bytes long. The file is cut, has bytes added or a damaged footer. Some readers accept extra bytes in front');
     expect(last(b.slice(0, 5))).toContain('only 5 bytes long; the footer alone needs 8');
     const big = b.slice();
     put32(big, 0xf6, 0xffffffff);

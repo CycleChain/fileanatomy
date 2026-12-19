@@ -488,7 +488,7 @@ function tour(b: Uint8Array, B: Builder) {
       if (simple) return step(k.p, data - k.p, say + t(` The frame data follows: ${size(t, Math.max(blk!.z - data, 0))} from ${hx(data)}.`, ` Ardından kare verisi gelir: ${hx(data)} konumundan ${size(t, Math.max(blk!.z - data, 0))}.`) + cut(k));
       const ref = g!.some((x) => x.id === 0xfb);
       const du = uint(g!.find((x) => x.id === 0x9b));
-      step(k.p, k.z - k.p, say + (ref ? t(' A ReferenceBlock names a frame it depends on.', ' Bir ReferenceBlock, bağlı olduğu kareyi belirtir.') : t(' It has no ReferenceBlock, so it names no frame it depends on.', ' ReferenceBlock yok; bağlı olduğu bir kare belirtmiyor.'))
+      step(k.p, k.z - k.p, say + (ref ? t(' It has a ReferenceBlock, so it needs another frame to be decoded; the value points to that frame by relative time, or is 0 when it is not known.', ' ReferenceBlock var; yani çözülmesi için başka bir kare gerekir. Değer o kareyi göreli zamanla gösterir, bilinmiyorsa 0’dır.') : t(' It has no ReferenceBlock, so it names no frame it depends on.', ' ReferenceBlock yok; bağlı olduğu bir kare belirtmiyor.'))
         + (du === undefined ? '' : t(` BlockDuration ${num(du)} units = ${secs(du)}.`, ` BlockDuration ${num(du)} birim = ${secs(du)}.`)) + cut(k));
     };
     const shown = new Set<number>([0, blocks[0]?.id === SIMPLE_BLOCK ? blocks.findIndex((k) => k.id === BLOCK_GROUP) : -1].filter((i) => i >= 0 && i < blocks.length));

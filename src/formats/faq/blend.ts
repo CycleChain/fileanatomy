@@ -19,8 +19,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('Why does the header start BLENDER17 in new files?', 'Yeni dosyalarda başlık neden BLENDER17 ile başlıyor?'),
     a: t(
-      'Blender 4.1 introduced a 17-byte header, "BLENDER17-01v" and a 4-digit version, with 32-byte block headers and 64-bit lengths. Older files have a 12-byte header such as BLENDER-v300, where - or _ is the pointer size and v or V the byte order.',
-      'Blender 4.1, 32 byte’lık blok başlıkları ve 64 bit uzunluklarla 17 byte’lık bir başlık ("BLENDER17-01v" ve 4 haneli sürüm) getirdi. Eski dosyalarda BLENDER-v300 gibi 12 byte’lık başlık vardır; - ya da _ işaretçi boyutunu, v ya da V bayt sırasını gösterir.',
+      'Blender 5.0 introduced a 17-byte header, "BLENDER17-01v" and a 4-digit version, with 32-byte block headers and 64-bit lengths. Older files have a 12-byte header such as BLENDER-v300, where - or _ is the pointer size and v or V the byte order.',
+      'Blender 5.0, 32 byte’lık blok başlıkları ve 64 bit uzunluklarla 17 byte’lık bir başlık ("BLENDER17-01v" ve 4 haneli sürüm) getirdi. Eski dosyalarda BLENDER-v300 gibi 12 byte’lık başlık vardır; - ya da _ işaretçi boyutunu, v ya da V bayt sırasını gösterir.',
     ),
   },
   {

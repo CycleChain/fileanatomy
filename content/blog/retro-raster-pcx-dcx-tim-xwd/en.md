@@ -10,9 +10,9 @@ Four pre-PNG bitmap formats still turn up in game rips, fax archives and old Uni
 
 The samples are a 993-byte [PCX](/pcx/), a 4,386-byte [DCX](/dcx/), a 128-byte [TIM](/tim/) and a 193-byte [XWD](/xwd/); the values below come from this site's parsers.
 
-## PCX: one fixed byte and a 128-byte header
+## PCX: a one-byte mark and a 128-byte header
 
-A PCX file starts with `0A`, its only fixed byte, so a reader must check the rest of the header too. That is why PCX has no [magic number](/glossary/magic-number/) dictionary entry.
+A PCX file starts with `0A`, the ZSoft mark. One byte is weak proof, so a reader must check the rest of the header too. That is why PCX has no [magic number](/glossary/magic-number/) dictionary entry.
 
 ```
 00000000: 0a05 0108 0000 0000 0f00 0700 6400 6400  ............d.d.
@@ -120,7 +120,7 @@ PCX and DCX describe a picture for a DOS paint program: a window, planes, a pale
 
 ### Why does PCX have no magic number?
 
-Its only fixed byte is `0A` at offset 0. A reader checks the header instead: known version, encoding 0 or 1, usual depth and planes, bytes per line that fit the width.
+Every PCX file starts with the ZSoft mark, `0A` at offset 0, but one byte is weak proof. A reader checks the header too: known version, encoding 0 or 1, usual depth and planes, bytes per line that fit the width.
 
 ### Where is the 256-colour palette in a PCX file?
 

@@ -51,6 +51,11 @@ function file(type: number, bpp: number, w: number, h: number, comp: number, res
 }
 
 describe('PIF read-order tour', () => {
+  test('3-bit pixels are packed in 4-bit slots', () => {
+    // 3 × 2 pixels, two to a byte: the second row starts in the high half of the second byte
+    expect(last(file(0x4942, 3, 3, 2, 0, [0x10, 0x32, 0x54]))).toContain('in byte 0x1C + ⌊3 / 2⌋ = 0x1D at bit 4,');
+  });
+
   test('sample: the headers, the colour table, a seek to 0x28, the RLE packets and the first lookup', () => {
     const b = load('sample.pif');
     expect(parse(b, 'en').tour).toEqual(tour(b));

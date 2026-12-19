@@ -54,7 +54,7 @@ describe('audio/video bit fields', () => {
     expect(bit(m, b, 'Last-block flag / type', 'Last block', 1)).toBe(1);
     expect(bit(m, b, 'Stream properties', 'Sample rate')).toBe(96000);
     expect(bit(m, b, 'Stream properties', 'Bits per sample − 1')).toBe(23);
-    expect(bit(m, b, 'Sync code', 'Sync code')).toBe(0x3ffe);
+    expect(bit(m, b, 'Sync code', 'Sync code')).toBe(0x7ffc);
     expect(bit(m, b, 'Block size / sample rate', 'Sample rate code')).toBe(11);
     expect(bit(m, b, 'Channels / sample size', 'Sample size code')).toBe(6);
     const s = await load('flac/presets/stereo.flac');

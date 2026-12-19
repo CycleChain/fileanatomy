@@ -211,6 +211,10 @@ describe('DICOM read-order tour', () => {
     expect(px([...us(0x28, 2, 0), ...us(0x28, 0x10, 0), ...us(0x28, 0x11, 2), ...us(0x28, 0x100, 8)])).toContain('Rows, Columns or Bits Allocated is missing before it, 0 or not a US value');
     expect(px([...us(0x28, 2, 0), ...us(0x28, 0x10, 1), ...us(0x28, 0x11, 2), ...us(0x28, 0x100, 8)])).toContain('= 2: it matches. Samples per Pixel is missing, 0 or not a US value, so this counts 1');
     expect(px([...el(0x28, 8, 'IS', str('0 ')), ...us(0x28, 0x10, 1), ...us(0x28, 0x11, 2), ...us(0x28, 0x100, 8)])).toContain('Number of Frames is not a positive whole number');
+    // native YBR_FULL_422 stores 2 samples per pixel though it declares 3 (PS3.3 C.7.6.3.1.2)
+    const ybr = (pi: string) => px([...us(0x28, 2, 3), ...el(0x28, 4, 'CS', str(pi)), ...us(0x28, 0x10, 1), ...us(0x28, 0x11, 1), ...us(0x28, 0x100, 8)]);
+    expect(ybr('YBR_FULL_422')).toContain('Samples per Pixel is 3) × Bits Allocated / 8 = 1 × 1 × 2 × 8 / 8 = 2: it matches.');
+    expect(ybr('YBR_FULL')).toContain('= 1 × 1 × 3 × 8 / 8 = 3, but the element declares 2 bytes');
     // the tour shows the first Rows, so the arithmetic uses it too
     expect(px([...us(0x28, 0x10, 1), ...us(0x28, 0x10, 4), ...us(0x28, 0x11, 2), ...us(0x28, 0x100, 8)])).toContain('= 1 × 2 × 1 × 8 / 8 = 2: it matches');
     const two = new Uint8Array([...dcm('1.2.840.10008.1.2.1', []).slice(0, 132), ...el(2, 0x10, 'UI', str('1.2.840.10008.1.2.1')), ...el(2, 0x10, 'UI', str('1.2.840.10008.1.2')), ...imp(8, 0x60, str('CT'))]);

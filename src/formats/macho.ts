@@ -1,8 +1,9 @@
-import { by, hx, reader } from '../core/bytes';
+import { at, by, H2, hx, reader } from '../core/bytes';
 import type { Int, Reader } from '../core/bytes';
 import type { T } from '../core/i18n';
-import { seq } from '../core/model';
+import { seq, size } from '../core/model';
 import type { Bit, Builder, Spec } from '../core/model';
+import { nums } from './bmp';
 import { goBuildInfo, markers, rustLibrary, toolchain } from './toolchain';
 
 const CPU: Record<number, string> = { 7: 'x86', 0x01000007: 'x86-64', 12: 'ARM', 0x0100000c: 'ARM64', 0x0200000c: 'ARM64_32', 18: 'PowerPC', 0x01000012: 'PowerPC64' };
@@ -154,6 +155,9 @@ const MAX_NAME = 256;
 export function macho(b: Uint8Array, B0: Builder) {
   const { t } = B0;
   const L = b.length;
+  // shortcut: the fields of 32-bit and fat/universal files are not mapped, only their tour is written. The registry does not match
+  // these magics, so the site does not show that tour yet; add a registry entry once the fields are mapped
+  if (L >= 4 && FOREIGN.has(reader(b, false).u32(0))) return tour(b, B0);
   // 0xFEEDFACF read little-endian means the usual little-endian file
   const r = reader(b, L >= 4 && b[0] === 0xcf);
   const be = reader(b, false);
@@ -200,7 +204,6 @@ export function macho(b: Uint8Array, B0: Builder) {
   const hr = seq(r, B, h._end, [['res', 4, 'hdr', 'reserved', undefined, t('Padding to 8-byte alignment; 64-bit only.', '8 byte hizalama dolgusu; yalnızca 64-bit’te.')]]);
   // a cut header or load commands, or segment data running past the end of the file: it was cut
   let need = 'res' in hr ? 32 + Number(h.size) : L + 1;
-  // shortcut: 32-bit (0xFEEDFACE) and fat/universal files are not parsed, upgrade when they get their own registry entry
 
   const sections: { seg: string; name: string; o: number; n: number; type: number; code: boolean }[] = [];
   const headers: [string, number][] = [];
@@ -434,6 +437,410 @@ export function macho(b: Uint8Array, B0: Builder) {
 
   if (need > L) B.short(L);
   fill(b, B, spans, segments);
+  tour(b, B);
+}
+
+const FAT = 0xcafebabe;
+const FAT_64 = 0xcafebabf;
+/** First four bytes, read big-endian, of files whose fields are not mapped: fat files and 32-bit images in either byte order. */
+const FOREIGN = new Set([FAT, FAT_64, 0xfeedface, 0xcefaedfe]);
+const DYLIBS = new Set([0xc, 0x20, 0x80000018, 0x8000001f, 0x80000023]);
+/** [cputype, thread state flavor, register, its offset in the state, its width], from <mach/…/thread_status.h>. */
+const PC: [number, number, string, number, number][] = [[7, 1, 'eip', 40, 4], [0x01000007, 4, 'rip', 128, 8], [12, 1, 'pc', 60, 4], [0x0100000c, 6, 'pc', 256, 8], [18, 1, 'srr0', 0, 4], [0x01000012, 5, 'srr0', 0, 8]];
+/** Steps spent on load commands; with the header and what the commands point to the tour stays under MAX_STEPS. */
+const TOUR_COMMANDS = 26;
+
+const cpuName = (cpu: number, sub: number) => (CPU[cpu] ?? hx(cpu)) + (cpu === 0x0100000c && (sub & 0xffffff) === 2 ? ' (arm64e)' : '');
+const hex = (b: Uint8Array, o: number, n: number) => Array.from(b.subarray(o, o + n), (x) => H2[x]).join(' ');
+
+/** The read-order tour: the slice of a fat file, the header, the load commands as the kernel and dyld take them, the tables they point to, then the first instruction. */
+function tour(b: Uint8Array, B: Builder) {
+  const { t } = B;
+  const L = b.length;
+  if (L < 4) return;
+  const be = reader(b, false);
+  const m = be.u32(0);
+  if (m !== FAT && m !== FAT_64) return image(b, B, 0, L);
+
+  B.step(0, 4, t(
+    `Read the first four bytes, ${hex(b, 0, 4)}: the magic ${hx(m)} of a fat (universal) file, which holds one whole Mach-O file per CPU. The fat header is always big-endian. Java class files start with CA FE BA BE too, so the next field has to make sense as a slice count.`,
+    `İlk dört byte’ı oku, ${hex(b, 0, 4)}: her işlemci için ayrı ve eksiksiz bir Mach-O dosyası taşıyan fat (evrensel) dosyanın ${hx(m)} imzası. Fat başlığı her zaman big-endian’dır. Java class dosyaları da CA FE BA BE ile başlar; bu yüzden sonraki alan dilim sayısı olarak anlamlı olmalıdır.`,
+  ));
+  if (L < 8) return;
+  const w = m === FAT_64 ? 32 : 20;
+  const n = be.u32(4);
+  const fits = Math.min(n, Math.floor((L - 8) / w));
+  B.step(4, 4, t(
+    `Read nfat_arch: ${n}. That many ${w}-byte ${w === 32 ? 'fat_arch_64' : 'fat_arch'} records follow, one per slice.`,
+    `nfat_arch değerini oku: ${n}. Ardından dilim başına bir tane olmak üzere bu sayıda ${w} byte’lık ${w === 32 ? 'fat_arch_64' : 'fat_arch'} kaydı gelir.`,
+  ) + (n && !fits ? t(` The file ends at ${hx(L)}, before the first record does.`, ` Dosya ilk kayıt bitmeden, ${hx(L)} konumunda bitiyor.`) : ''));
+  if (!fits) return;
+  const arch = (i: number) => {
+    const q = 8 + i * w;
+    const [o, s] = w === 32 ? [Number(be.big(q + 8)), Number(be.big(q + 16))] : [be.u32(q + 8), be.u32(q + 12)];
+    return { name: cpuName(be.u32(q), be.u32(q + 4)), o, s };
+  };
+  const list = Array.from({ length: Math.min(fits, 6) }, (_, i) => arch(i)).map((a) => t(`${a.name}, ${size(t, a.s)} at ${hx(a.o)}`, `${a.name}, ${hx(a.o)} konumunda ${size(t, a.s)}`)).join('; ') + (fits > 6 ? '; …' : '');
+  const a = arch(0);
+  B.step(8, fits * w, t(
+    `Read the slice ${fits === 1 ? 'record' : 'records'}: ${list}. The loader takes the one that suits the processor best. This walk goes into the first, ${a.name}.`,
+    `Dilim ${fits === 1 ? 'kaydını' : 'kayıtlarını'} oku: ${list}. Yükleyici, işlemciye en uygun olanı seçer. Bu okuma ilkine girer: ${a.name}.`,
+  ) + (fits < n ? t(` Only ${fits} of the ${n} records ${fits === 1 ? 'is' : 'are'} in the file, which ends at ${hx(L)}.`, ` ${n} kayıttan yalnızca ${fits} tanesi dosyada var; dosya ${hx(L)} konumunda bitiyor.`) : ''));
+  const end = Math.min(L, a.o + a.s);
+  if (a.o < 8 || a.o + 4 > end) return B.step(8, w, a.o < 8
+    ? t(`The slice offset ${hx(a.o)} points into the fat header, so the walk ends here.`, `Dilim ofseti ${hx(a.o)} fat başlığının içini gösteriyor; okuma burada biter.`)
+    : a.s < 4
+      ? t(`The slice is ${size(t, a.s)} long, too short for the 4-byte Mach-O magic, so the walk ends here.`, `Dilimin uzunluğu ${size(t, a.s)}; 4 byte’lık Mach-O imzasına yetmez ve okuma burada biter.`)
+      : a.o >= L
+        ? t(`The file ends at ${hx(L)}, before this slice starts at ${hx(a.o)}.`, `Dosya ${hx(L)} konumunda, bu dilim ${hx(a.o)} konumunda başlamadan bitiyor.`)
+        : t(`The file ends at ${hx(L)}, inside the 4-byte magic of this slice at ${hx(a.o)}.`, `Dosya ${hx(L)} konumunda, bu dilimin ${hx(a.o)} konumundaki 4 byte’lık imzasının içinde bitiyor.`));
+  if (at(b, a.o, '!<arch>')) return B.step(a.o, 8, t(
+    `At ${hx(a.o)} the slice starts with “!<arch>”, not with a Mach-O magic. It is a static library: an ar archive whose members are the object files.`,
+    `${hx(a.o)} konumundaki dilim bir Mach-O imzasıyla değil “!<arch>” ile başlıyor. Bu bir statik kütüphane: üyeleri nesne dosyaları olan bir ar arşivi.`,
+  ));
+  if (![0xfeedface, 0xcefaedfe, 0xfeedfacf, 0xcffaedfe].includes(be.u32(a.o))) return B.step(a.o, 4, t(
+    `At ${hx(a.o)} the slice starts with ${hex(b, a.o, 4)}, which is not a Mach-O magic, so the walk ends here.`,
+    `${hx(a.o)} konumundaki dilim ${hex(b, a.o, 4)} ile başlıyor; bu bir Mach-O imzası değil ve okuma burada biter.`,
+  ));
+  image(b, B, a.o, end);
+}
+
+/** The tour of one Mach-O image at [base, end); its offsets count from `base`, the steps and the told positions from the start of the file. */
+function image(b: Uint8Array, B: Builder, base: number, end: number) {
+  const { t } = B;
+  const num = nums(t);
+  const m = reader(b, false).u32(base);
+  const w = m === 0xfeedfacf || m === 0xcffaedfe;
+  if (!w && m !== 0xfeedface && m !== 0xcefaedfe) return;
+  const le = m === 0xcffaedfe || m === 0xcefaedfe;
+  const r = reader(b, le);
+  /** An offset of the image, with its place in the file when the image is a slice. */
+  const loc = (x: number) => (base ? t(`${hx(x)} (${hx(base + x)} in the file)`, `${hx(x)} (dosyada ${hx(base + x)})`) : hx(x));
+  const word = (o: number) => (w ? r.big(o) : BigInt(r.u32(o)));
+  const step = (o: number, n: number, say: string) => {
+    if (n > 0 && o < end) B.step(o, Math.min(n, end - o), say);
+  };
+  const str = (o: number, z: number) => r.str(o, Math.min(cstrLen(b, o, Math.min(z, end)), 100));
+  // a slice that its file cuts short ends where the file does
+  const sliced = end < b.length;
+  const endAt = sliced ? loc(end - base) : hx(end);
+
+  const bits = w ? 64 : 32;
+  const order = t(`${w ? '0xFEEDFACF' : '0xFEEDFACE'} stored ${le ? 'low' : 'high'} byte first. So this is a ${bits}-bit Mach-O file, and every field after it is ${le ? 'little' : 'big'}-endian.`, `${w ? '0xFEEDFACF' : '0xFEEDFACE'} imzası, ${le ? 'düşük' : 'yüksek'} byte önde yazılmış. Yani bu ${bits} bitlik bir Mach-O dosyası ve sonraki her alan ${le ? 'little' : 'big'}-endian.`);
+  step(base, 4, (base
+    ? t(`The slice starts at ${hx(base)}, and every offset in it counts from there. Its first four bytes are ${hex(b, base, 4)}: the magic `, `Dilim ${hx(base)} konumunda başlar ve içindeki her ofset buradan sayılır. İlk dört byte’ı ${hex(b, base, 4)}: `)
+    : t(`Read the first four bytes, ${hex(b, base, 4)}: the magic `, `İlk dört byte’ı oku, ${hex(b, base, 4)}: `)) + order);
+  const H = w ? 32 : 28;
+  if (base + H > end) return step(base + 4, end - base - 4, t(`The ${sliced ? 'slice' : 'file'} ends here, inside the ${H}-byte header.`, `${sliced ? 'Dilim' : 'Dosya'} burada, ${H} byte’lık başlığın içinde bitiyor.`));
+  const [cpu, sub, ft, ncmds, sizeofcmds, fl] = [4, 8, 12, 16, 20, 24].map((k) => r.u32(base + k)) as [number, number, number, number, number, number];
+  const listEnd = H + sizeofcmds;
+  // the list ends at sizeofcmds; a command that leaves it or the file stops the walk, as it stops the kernel
+  const lim = Math.min(end, base + listEnd);
+  const cmds: { q: number; cmd: number; z: number }[] = [];
+  let p = base + H;
+  let broken = false;
+  for (let i = 0; i < Math.min(ncmds, MAX_LOAD_COMMANDS); i++) {
+    const n = p + 8 <= lim ? r.u32(p + 4) : 0;
+    if (n < 8 || p + n > lim) {
+      broken = true;
+      break;
+    }
+    cmds.push({ q: p, cmd: r.u32(p), z: p + n });
+    p += n;
+  }
+  // XNU itself is an MH_EXECUTE file too, but no program is mapped at these addresses (VM_MIN_KERNEL_ADDRESS)
+  const kernel = ft === 2 && w && cmds.some((c) => c.cmd === 0x19 && c.z - c.q >= 72 && r.big(c.q + 24) >= 0xfffffe0000000000n);
+  const program = ft === 2 && !kernel;
+  const kind = FILETYPE[ft] ? `${ft} (MH_${FILETYPE[ft]})` : String(ft);
+  const what: Record<number, string> = {
+    1: t('It is an object file: input for the static linker, not something the kernel runs.', 'Bu bir nesne dosyası: çekirdeğin çalıştırdığı bir şey değil, statik bağlayıcının girdisi.'),
+    2: kernel ? t('It is a kernel, which the boot loader starts.', 'Bu bir çekirdek; onu önyükleyici başlatır.') : t('It is a program, which the kernel loads and starts.', 'Bu, çekirdeğin yükleyip başlattığı bir program.'),
+    6: t('It is a dynamic library: dyld reads it when a program asks for it.', 'Bu bir dinamik kütüphane: bir program istediğinde dyld okur.'),
+    7: t('It is the dynamic linker itself: the kernel loads it next to the program.', 'Bu, dinamik bağlayıcının kendisi: çekirdek onu programın yanına yükler.'),
+    8: t('It is a bundle: code that a running program loads through dyld, such as a plug-in.', 'Bu bir bundle: çalışan bir programın dyld üzerinden yüklediği kod, örneğin bir eklenti.'),
+    10: t('It holds only debug information: a debugger reads it, nothing runs it.', 'Yalnızca hata ayıklama bilgisi taşır: hata ayıklayıcı okur, çalıştırılmaz.'),
+  };
+  step(base + 4, 12, t(
+    `Read three fields: cputype ${hx(cpu)} (${cpuName(cpu, sub)}), cpusubtype ${hx(sub)} and filetype ${kind}.`,
+    `Üç alanı oku: cputype ${hx(cpu)} (${cpuName(cpu, sub)}), cpusubtype ${hx(sub)} ve filetype ${kind}.`,
+  ) + (what[ft] ? ' ' + what[ft] : ''));
+  step(base + 16, 8, t(
+    `Read ncmds ${num(ncmds)} and sizeofcmds ${num(sizeofcmds)}: the load ${ncmds === 1 ? 'command fills' : 'commands fill'} ${size(t, sizeofcmds)} right after the ${H}-byte header, up to ${loc(listEnd)}. Each starts with its type and its size, and the size leads to the next one.`,
+    `ncmds ${num(ncmds)} ve sizeofcmds ${num(sizeofcmds)} değerlerini oku: yükleme komutları ${H} byte’lık başlığın hemen ardında ${size(t, sizeofcmds)} yer tutar ve ${loc(listEnd)} konumunda biter. Her komut türü ve boyutuyla başlar; boyut bir sonrakine götürür.`,
+  ) + (program ? t(' The kernel goes through the list in four passes; this walk takes it in file order.', ' Çekirdek listeyi dört geçişte işler; bu okuma dosyadaki sırayı izler.') : ''));
+  const on = MH_FLAGS.filter(([x]) => fl & x).map(([, x]) => 'MH_' + x);
+  const pie = program && (fl & 0x200000) !== 0;
+  step(base + 24, H - 24, t(`Read flags ${hx(fl)}`, `flags değerini oku: ${hx(fl)}`) + (on.length ? t(`: ${on.join(', ')}.`, ` (${on.join(', ')}).`) : t(', none set.', ', hiçbiri açık değil.'))
+    + (pie ? t(' MH_PIE lets the kernel load the program at a random address, so every address below gets the same slide added.', ' MH_PIE, çekirdeğin programı rastgele bir adrese yüklemesini sağlar; aşağıdaki her adrese aynı kaydırma eklenir.') : '')
+    + (w ? t(' The last four bytes are reserved.', ' Son dört byte ayrılmıştır.') : ''));
+
+  type Seg = { q: number; i: number; name: string; va: bigint; vs: bigint; fo: number; fs: number; max: number; prot: number; ns: number };
+  type Sect = { name: string; addr: bigint; o: number; n: number; zero: boolean };
+  const [SEG, SECT, A] = w ? [72, 80, 8] : [56, 68, 4];
+  const segs: Seg[] = [];
+  const sects: Sect[] = [];
+  const sectsOf = new Map<number, Sect[]>();
+  for (const [i, c] of cmds.entries()) {
+    if (c.cmd !== (w ? 0x19 : 1) || c.z - c.q < SEG) continue;
+    const v = c.q + 24 + 4 * A;
+    const ns = Math.min(r.u32(v + 8), Math.floor((c.z - c.q - SEG) / SECT));
+    segs.push({ q: c.q, i, name: str(c.q + 8, c.q + 24), va: word(c.q + 24), vs: word(c.q + 24 + A), fo: Number(word(c.q + 24 + 2 * A)), fs: Number(word(c.q + 24 + 3 * A)), max: r.u32(v), prot: r.u32(v + 4), ns });
+    const mine = Array.from({ length: Math.min(ns, MAX_SECTIONS - sects.length) }, (_, k): Sect => {
+      const x = c.q + SEG + k * SECT;
+      return { name: str(x, x + 16), addr: word(x + 32), n: Number(word(x + 32 + A)), o: r.u32(x + 32 + 2 * A), zero: ZEROFILL.has(r.u32(x + 48 + 2 * A) & 255) };
+    });
+    sectsOf.set(i, mine);
+    sects.push(...mine);
+  }
+
+  const find = (...types: number[]) => cmds.find((c) => types.includes(c.cmd));
+  const main = cmds.find((c) => c.cmd === 0x80000028 && c.z - c.q >= 24);
+  const entryoff = main ? Number(r.big(main.q + 8)) : 0;
+  const dylinker = find(0xe);
+  // the segment with file offset 0 holds the header, so its address is where the header lands
+  const head = segs.find((g) => g.fo === 0 && g.fs > 0);
+  /** Start address from the register state of LC_UNIXTHREAD or LC_THREAD. */
+  const threadPc = (c: { q: number; z: number }) => {
+    for (let x = c.q + 8; x + 8 <= c.z; x += 8 + r.u32(x + 4) * 4) {
+      const g = PC.find((y) => y[0] === cpu && y[1] === r.u32(x));
+      if (g && x + 8 + g[3] + g[4] <= c.z) return { flavor: g[1], reg: g[2], pc: g[4] === 8 ? r.big(x + 8 + g[3]) : BigInt(r.u32(x + 8 + g[3])) };
+    }
+    return null;
+  };
+  /** A path stored in the command at the offset its third word gives. */
+  const path = (c: { q: number; z: number }) => (c.z - c.q >= 12 ? str(c.q + r.u32(c.q + 8), c.z) : '') || '?';
+  const link = (c: { q: number; z: number }): [number, number] => (c.z - c.q >= 16 ? [r.u32(c.q + 8), r.u32(c.q + 12)] : [0, 0]);
+
+  const lname = (cmd: number) => LC[cmd] ?? hx(cmd);
+  const says: [number, number, string][] = [];
+  const one = (i: number, en: string, tr: string) => says.push([cmds[i]!.q, cmds[i]!.z - cmds[i]!.q, t(`Load command ${i}, ${lname(cmds[i]!.cmd)}: ${en}`, `Yükleme komutu ${i}, ${lname(cmds[i]!.cmd)}: ${tr}`)]);
+
+  /** A sentence for a command the loader only notes or passes on. */
+  const note = (c: { q: number; cmd: number; z: number }) => {
+    const x = lname(c.cmd);
+    const n = c.z - c.q;
+    const [o, s] = link(c);
+    const data: Record<number, string> = {
+      0x80000034: t('the pointers dyld has to fix up', 'dyld’nin düzelteceği işaretçiler'),
+      0x80000033: t('the names this file exports', 'bu dosyanın dışa aktardığı adlar'),
+      0x26: t('the start of each function', 'her fonksiyonun başlangıcı'),
+      0x29: t('the data ranges inside the code', 'kodun içindeki veri aralıkları'),
+      0x1e: t('the references between segments', 'segmentler arasındaki başvurular'),
+      0x2b: t('the signing requirements of the linked libraries', 'bağlanan kütüphanelerin imza gereksinimleri'),
+      0x2e: t('optimization hints for the linker', 'bağlayıcı için iyileştirme ipuçları'),
+      0x36: t('atom information for the linker', 'bağlayıcı için atom bilgisi'),
+    };
+    if (data[c.cmd] && n >= 16) return s ? t(`${x} points to ${size(t, s)} at ${loc(o)}: ${data[c.cmd]}.`, `${x}, ${loc(o)} konumundaki ${size(t, s)} veriyi gösterir: ${data[c.cmd]}.`) : t(`${x} is empty: datasize is 0.`, `${x} boş: datasize 0.`);
+    if ((c.cmd === 0x22 || c.cmd === 0x80000022) && n >= 48) {
+      const parts = ['rebase', 'bind', 'weak_bind', 'lazy_bind', 'export'].flatMap((y, k) => (r.u32(c.q + 12 + k * 8) ? [`${y} ${loc(r.u32(c.q + 8 + k * 8))}`] : []));
+      return t(`${x} points to what dyld has to fix, bind and export: ${parts.join(', ') || 'nothing'}.`, `${x}, dyld’nin düzelteceği, bağlayacağı ve dışa aktaracağı veriyi gösterir: ${parts.join(', ') || 'hiçbiri'}.`);
+    }
+    if (c.cmd === 0x1b) return t('LC_UUID is the build ID that ties the file to its debug symbols.', 'LC_UUID, dosyayı hata ayıklama sembolleriyle eşleştiren derleme kimliğidir.');
+    if (c.cmd === 0x32 && n >= 24) return t(`LC_BUILD_VERSION asks for ${PLATFORM[r.u32(c.q + 8)] ?? 'platform ' + r.u32(c.q + 8)} ${xyz(r.u32(c.q + 12))} or later.`, `LC_BUILD_VERSION en az ${PLATFORM[r.u32(c.q + 8)] ?? 'platform ' + r.u32(c.q + 8)} ${xyz(r.u32(c.q + 12))} ister.`);
+    if ([0x24, 0x25, 0x2f, 0x30].includes(c.cmd) && n >= 16) return t(`${x} asks for version ${xyz(o)} or later of the system.`, `${x} sistemin en az ${xyz(o)} sürümünü ister.`);
+    if (c.cmd === 0x2a && n >= 16) return t(`LC_SOURCE_VERSION is the version of the source, ${srcVersion(r.big(c.q + 8))}.`, `LC_SOURCE_VERSION kaynak kodun sürümüdür: ${srcVersion(r.big(c.q + 8))}.`);
+    if (c.cmd === 0x8000001c) return t(`LC_RPATH adds ${path(c)} to the places dyld searches for @rpath libraries.`, `LC_RPATH, dyld’nin @rpath kütüphanelerini aradığı yerlere ${path(c)} yolunu ekler.`);
+    if ((c.cmd === 0x21 || c.cmd === 0x2c) && n >= 20) return r.u32(c.q + 16) ? t(`${x} has cryptid ${r.u32(c.q + 16)}: ${size(t, s)} from ${loc(o)} are encrypted, and the kernel decrypts them in memory.`, `${x} içinde cryptid ${r.u32(c.q + 16)}: ${loc(o)} konumundan başlayan ${size(t, s)} şifrelidir; çekirdek bunları bellekte çözer.`) : t(`${x} has cryptid 0: nothing is encrypted.`, `${x} içinde cryptid 0: hiçbir şey şifreli değil.`);
+    return t(`${x} is not needed on this walk; its size, ${size(t, n)}, leads past it.`, `${x} bu okumada gerekmez; ${size(t, n)} olan boyutu sonrakine geçirir.`);
+  };
+  const solo = new Set([2, 4, 5, 0xb, 0xd, 0xe, 0xf, 0x1d, 0x80000028]);
+  const plain = (c: { cmd: number }, i: number) => !solo.has(c.cmd) && !DYLIBS.has(c.cmd) && !sectsOf.has(i);
+
+  for (let i = 0; i < cmds.length; i++) {
+    const c = cmds[i]!;
+    const n = c.z - c.q;
+    const g = segs.find((x) => x.i === i);
+    if (g) {
+      const { fo, fs, va, vs } = g;
+      const where = `${lname(c.cmd)}${g.name ? ' ' + g.name : ''}`;
+      const add = (en: string, tr: string) => says.push([c.q, SEG, t(`Load command ${i}, ${where}: ${en}`, `Yükleme komutu ${i}, ${where}: ${tr}`)]);
+      const cut = base + fo + fs > end ? t(` The ${sliced ? 'slice' : 'file'} ends before that, at ${endAt}.`, ` ${sliced ? 'Dilim' : 'Dosya'} bundan önce, ${endAt} konumunda bitiyor.`) : '';
+      if (ft === 1) add(
+        `the one segment of an object file, with no name. It covers all sections: ${size(t, fs)} from ${loc(fo)}.${cut}`,
+        `nesne dosyasının adsız tek segmenti. Tüm bölümleri kapsar: ${loc(fo)} konumundan başlayan ${size(t, fs)}.${cut}`,
+      );
+      else if (!fs && !g.max && !g.prot && va === 0n && vs) add(
+        `filesize 0 and no access rights. Nothing comes from the file: addresses 0x0 to ${hx(vs)} stay closed, so a null pointer faults.`,
+        `filesize 0 ve hiçbir erişim izni yok. Dosyadan bir şey gelmez: 0x0 ile ${hx(vs)} arasındaki adresler kapalı kalır, böylece boş işaretçi hata verir.`,
+      );
+      else if (!fs) add(
+        `filesize 0, so nothing comes from the file. ${vs ? `It covers ${hx(vs)} bytes of memory at address ${hx(va)}, ${prot(g.prot)}.` : 'Its vmsize is 0 too.'}`,
+        `filesize 0, yani dosyadan bir şey gelmez. ${vs ? `Bellekte ${hx(va)} adresinden başlayan ${hx(vs)} byte’ı kapsar, ${prot(g.prot)}.` : 'vmsize da 0.'}`,
+      );
+      else add(
+        `map ${size(t, fs)} from ${loc(fo)} to address ${hx(va)}, ${prot(g.prot)}.${vs > BigInt(fs) ? ` It takes ${hx(vs)} bytes of memory; the part past the file data is zero.` : ''}${g === head ? ' The header and these load commands are part of it.' : ''}${g.name === '__LINKEDIT' ? ' It holds the tables that other load commands point to.' : ''}${cut}`,
+        `${loc(fo)} konumundan ${size(t, fs)} veriyi ${hx(va)} adresine eşle, ${prot(g.prot)}.${vs > BigInt(fs) ? ` Bellekte ${hx(vs)} byte yer tutar; dosya verisinden sonrası sıfırdır.` : ''}${g === head ? ' Başlık ve bu yükleme komutları da bunun içindedir.' : ''}${g.name === '__LINKEDIT' ? ' Diğer yükleme komutlarının gösterdiği tabloları tutar.' : ''}${cut}`,
+      );
+      const mine = sectsOf.get(i)!;
+      if (mine.length) {
+        const shown = mine.slice(0, 4).map((x) => (x.zero || !x.o ? t(`${x.name}, ${size(t, x.n)} with no bytes in the file`, `${x.name}, dosyada yeri olmayan ${size(t, x.n)}`) : t(`${x.name}, ${size(t, x.n)} at ${loc(x.o)}`, `${x.name}, ${loc(x.o)} konumunda ${size(t, x.n)}`))).join('; ') + (g.ns > 4 ? t(`; and ${num(g.ns - 4)} more`, ` ve ${num(g.ns - 4)} bölüm daha`) : '');
+        says.push([c.q + SEG, g.ns * SECT, t(
+          `${num(g.ns)} section ${g.ns === 1 ? 'header' : 'headers'} of ${SECT} bytes ${g.ns === 1 ? 'follows' : 'follow'}: ${shown}.`,
+          `Ardından ${SECT} byte’lık ${num(g.ns)} bölüm başlığı gelir: ${shown}.`,
+        ) + (program && g === head ? t(' The kernel maps whole segments and leaves these to linkers, dyld and debuggers.', ' Çekirdek segmentleri bütün olarak eşler; bunları bağlayıcılara, dyld’ye ve hata ayıklayıcılara bırakır.') : '')]);
+      }
+    } else if (DYLIBS.has(c.cmd)) {
+      let j = i;
+      while (j + 1 < cmds.length && DYLIBS.has(cmds[j + 1]!.cmd)) j++;
+      const run = j - i + 1;
+      const alone = run > 3 ? 2 : run;
+      for (let k = i; k < i + alone; k++) {
+        const d = cmds[k]!;
+        const v = d.z - d.q >= 24 ? t(` (current version ${xyz(r.u32(d.q + 16))}, compatibility version ${xyz(r.u32(d.q + 20))})`, ` (güncel sürüm ${xyz(r.u32(d.q + 16))}, uyumluluk sürümü ${xyz(r.u32(d.q + 20))})`) : '';
+        one(k,
+          `dyld ${d.cmd === 0x80000018 ? 'looks for' : d.cmd === 0x20 ? 'loads, on first use,' : 'must load'} ${path(d)}${v}.${d.cmd === 0x80000018 ? ' The library may be missing.' : d.cmd === 0x8000001f ? ' Its exports count as exports of this file.' : ''}`,
+          `dyld’nin ${d.cmd === 0x80000018 ? 'aradığı' : d.cmd === 0x20 ? 'ilk kullanımda yüklediği' : 'yüklemesi gereken'} kütüphane ${path(d)}${v}.${d.cmd === 0x80000018 ? ' Kütüphane bulunmayabilir.' : d.cmd === 0x8000001f ? ' Onun dışa aktardıkları bu dosyanınkiler sayılır.' : ''}`);
+      }
+      if (run > alone) {
+        const rest = cmds.slice(i + alone, j + 1);
+        const names = rest.slice(0, 3).map(path).join(', ') + (rest.length > 3 ? ', …' : '');
+        says.push([rest[0]!.q, cmds[j]!.z - rest[0]!.q, t(`Load commands ${i + alone} to ${j} name ${num(rest.length)} more libraries in the same way: ${names}`, `${i + alone} ile ${j} arasındaki yükleme komutları aynı şekilde ${num(rest.length)} kütüphane daha verir: ${names}`) + (rest.length > 3 ? '' : '.')]);
+      }
+      i = j;
+    } else if (c.cmd === 0xd) one(i, `the library names itself: ${path(c)}. A program linked against it stores this path.`, `kütüphane kendi adını verir: ${path(c)}. Ona bağlanan program bu yolu saklar.`);
+    else if (c.cmd === 0xe) one(i, `the kernel also loads ${path(c)}, the dynamic linker, and starts it before the program.`, `çekirdek dinamik bağlayıcı ${path(c)} dosyasını da yükler ve programdan önce onu başlatır.`);
+    else if (c.cmd === 0xf) one(i, `the dynamic linker names itself: ${path(c)}.`, `dinamik bağlayıcı kendi adını verir: ${path(c)}.`);
+    else if (c === main) {
+      const st = r.big(c.q + 16);
+      one(i,
+        `entryoff ${hx(entryoff)} counts from the Mach-O header, so main is at file offset ${base ? `${hx(base)} + ${hx(entryoff)} = ` : ''}${hx(base + entryoff)}. The kernel does not use this value; dyld does. stacksize ${hx(st)} ${st ? 'sets the size of the main stack' : 'leaves the main stack at its default size'}.`,
+        `entryoff ${hx(entryoff)} Mach-O başlığından sayılır; main ${base ? `${hx(base)} + ${hx(entryoff)} = ` : ''}${hx(base + entryoff)} dosya ofsetindedir. Bu değeri çekirdek değil dyld kullanır. stacksize ${hx(st)} ${st ? 'ana yığının boyutunu belirler' : 'ana yığını varsayılan boyutunda bırakır'}.`);
+    } else if (c.cmd === 5 || c.cmd === 4) {
+      const s = threadPc(c);
+      if (s) one(i,
+        `the start registers, thread state flavor ${s.flavor}. ${s.reg} is ${hx(s.pc)}: the address of the first instruction.`,
+        `başlangıç yazmaçları, iş parçacığı durumu türü ${s.flavor}. ${s.reg} değeri ${hx(s.pc)}: ilk komutun adresi.`);
+      else one(i, 'the register state of a thread.', 'bir iş parçacığının yazmaç durumu.');
+    } else if (c.cmd === 2 && n >= 24) one(i,
+      `${num(r.u32(c.q + 12))} symbols of ${w ? 16 : 12} bytes (${w ? 'nlist_64' : 'nlist'}) at ${loc(r.u32(c.q + 8))}, and ${size(t, r.u32(c.q + 20))} of names at ${loc(r.u32(c.q + 16))}.`,
+      `${loc(r.u32(c.q + 8))} konumunda ${w ? 16 : 12} byte’lık ${num(r.u32(c.q + 12))} sembol (${w ? 'nlist_64' : 'nlist'}), ${loc(r.u32(c.q + 16))} konumunda ${size(t, r.u32(c.q + 20))} ad.`);
+    else if (c.cmd === 0xb && n >= 80) {
+      const [lo, ex, un] = [12, 20, 28].map((k) => num(r.u32(c.q + k)));
+      one(i, `it splits the symbol table into three groups: ${lo} local, ${ex} defined external and ${un} undefined.`, `sembol tablosunu üç gruba ayırır: ${lo} yerel, ${ex} tanımlı dış ve ${un} tanımsız.`);
+    } else if (c.cmd === 0x1d && n >= 16) one(i,
+      `the code signature is ${size(t, link(c)[1])} at ${loc(link(c)[0])}.${program ? ' The kernel loads it before it maps the segments.' : ''}`,
+      `kod imzası ${loc(link(c)[0])} konumunda, ${size(t, link(c)[1])}.${program ? ' Çekirdek onu segmentleri eşlemeden önce yükler.' : ''}`);
+    else {
+      // up to three notes share a step when their commands are neighbours
+      let j = i;
+      while (j + 1 < cmds.length && j < i + 2 && plain(cmds[j + 1]!, j + 1)) j++;
+      const run = cmds.slice(i, j + 1);
+      const said = run.map(note).join(' ');
+      says.push([c.q, cmds[j]!.z - c.q, run.length === 1 ? t(`Load command ${i}. ${said}`, `Yükleme komutu ${i}. ${said}`) : t(`Load commands ${i} ${run.length === 2 ? 'and' : 'to'} ${j}. ${said}`, `Yükleme komutları ${i}${run.length === 2 ? ' ve ' : '–'}${j}. ${said}`)]);
+      i = j;
+    }
+  }
+  const cap = says.length > TOUR_COMMANDS ? TOUR_COMMANDS - 1 : says.length;
+  for (const s of says.slice(0, cap)) step(...s);
+  if (says.length > cap) {
+    const o = says[cap]![0];
+    step(o, p - o, t('The remaining load commands are read the same way, each by its type and size.', 'Kalan yükleme komutları da aynı şekilde, türleri ve boyutlarıyla okunur.'));
+  }
+  if (broken) {
+    const here = p < end;
+    return step(here ? p : base + 16, 8, t(
+      `Only ${num(cmds.length)} of the ${num(ncmds)} load commands can be read: ${base + listEnd > end ? `the ${sliced ? 'slice' : 'file'} ends at ${endAt}, before the list does` : `command ${cmds.length} at ${loc(p - base)} does not fit in sizeofcmds`}. A loader refuses such a file, and the walk ends here.`,
+      `${num(ncmds)} yükleme komutundan yalnızca ${num(cmds.length)} tanesi okunabilir: ${base + listEnd > end ? `${sliced ? 'dilim' : 'dosya'} liste bitmeden, ${endAt} konumunda bitiyor` : `${loc(p - base)} konumundaki ${cmds.length}. komut sizeofcmds içine sığmıyor`}. Yükleyici böyle bir dosyayı reddeder ve okuma burada biter.`,
+    ));
+  }
+
+  // what the commands point to
+  const sg = find(0x1d);
+  const [so, sn] = sg ? link(sg) : [0, 0];
+  const sig = base + so;
+  const be = reader(b, false);
+  if (sn >= 12 && sig + 12 <= end && be.u32(sig) === 0xfade0cc0) {
+    const count = Math.min(be.u32(sig + 8), MAX_BLOBS, Math.floor((end - sig - 12) / 8));
+    const blobs = Array.from({ length: count }, (_, k) => ({ type: be.u32(sig + 12 + k * 8), o: be.u32(sig + 16 + k * 8) }));
+    step(sig, 12 + count * 8, t(
+      `Jump to the code signature at ${loc(so)}. It is big-endian in every Mach-O file: magic 0xFADE0CC0, ${size(t, be.u32(sig + 4))}, and an index of ${count} ${count === 1 ? 'blob' : 'blobs'}${count ? ` (${blobs.slice(0, 5).map((x) => `${SLOT[x.type] ?? hx(x.type)} at +${hx(x.o)}`).join(', ')}${count > 5 ? ', …' : ''})` : ''}.`,
+      `${loc(so)} konumundaki kod imzasına atla. Her Mach-O dosyasında big-endian’dır: 0xFADE0CC0 imzası, ${size(t, be.u32(sig + 4))} ve ${count} blobluk bir dizin${count ? ` (${blobs.slice(0, 5).map((x) => `${SLOT[x.type] ?? hx(x.type)} +${hx(x.o)}`).join(', ')}${count > 5 ? ', …' : ''})` : ''}.`,
+    ));
+    const cd = blobs.find((x) => x.type === 0);
+    const q = sig + (cd?.o ?? 0);
+    if (cd && q + 44 <= end && be.u32(q) === 0xfade0c02) {
+      const page = b[q + 39]!;
+      const hash = ['?', 'SHA-1', 'SHA-256', 'SHA-256 (truncated)', 'SHA-384'][b[q + 37]!] ?? '?';
+      const slots = be.u32(q + 28);
+      step(q, 44, t(
+        `The CodeDirectory at ${loc(so + cd.o)} lists ${num(slots)} ${hash} ${slots === 1 ? 'hash' : 'hashes'}${page && page < 32 ? `, one per ${num(2 ** page)}-byte page` : ''}, for the first ${size(t, be.u32(q + 32))}. A page that does not match its hash is not valid.${be.u32(q + 12) & 2 ? ' The flags hold CS_ADHOC: no certificate stands behind the signature.' : ''}`,
+        `${loc(so + cd.o)} konumundaki CodeDirectory, ilk ${size(t, be.u32(q + 32))} için ${num(slots)} ${hash} özeti tutar${page && page < 32 ? `; ${num(2 ** page)} byte’lık her sayfaya bir tane` : ''}. Özeti tutmayan sayfa geçerli değildir.${be.u32(q + 12) & 2 ? ' Bayraklarda CS_ADHOC var: imzanın arkasında bir sertifika yok.' : ''}`,
+      ));
+    }
+  }
+  const fx = find(0x80000034);
+  const [fo, fn] = fx ? link(fx) : [0, 0];
+  if (fn >= 28 && base + fo + 28 <= end) {
+    const n = r.u32(base + fo + 16);
+    step(base + fo, 28, t(
+      `dyld reads the chained fixups header at ${loc(fo)}: imports_count is ${num(n)}${n ? `, so ${n === 1 ? 'one symbol has' : 'that many symbols have'} to be found in the libraries and written into the mapped pointers` : ', so no symbol has to be found in a library'}.`,
+      `dyld, ${loc(fo)} konumundaki zincirli düzeltme başlığını okur: imports_count ${num(n)}${n ? '; bu sayıda sembol kütüphanelerde bulunup bellekteki işaretçilere yazılmalıdır' : '; kütüphanelerde aranacak sembol yok'}.`,
+    ));
+  }
+  const sy = cmds.find((c) => c.cmd === 2 && c.z - c.q >= 24);
+  if (sy) {
+    const es = w ? 16 : 12;
+    const [o, n, st, ss] = [8, 12, 16, 20].map((k) => r.u32(sy.q + k)) as [number, number, number, number];
+    const x = base + o;
+    if (n && x + es <= end) {
+      const strx = r.u32(x);
+      const nm = strx && strx < ss && base + st + strx < end ? str(base + st + strx, base + st + ss) : '';
+      step(x, n * es, t(
+        `The symbol table at ${loc(o)} is what nm and debuggers read. Symbol 0 has n_strx ${hx(strx)}${nm ? `, the name ${nm}` : ''}, n_type ${hx(b[x + 4]!)} and n_value ${hx(word(x + 8))}.`,
+        `${loc(o)} konumundaki sembol tablosunu nm ve hata ayıklayıcılar okur. 0. sembolde n_strx ${hx(strx)}${nm ? ` (${nm} adı)` : ''}, n_type ${hx(b[x + 4]!)} ve n_value ${hx(word(x + 8))}.`,
+      ));
+      if (ss && base + st < end) step(base + st, ss, t(
+        `Each n_strx is an offset into the string table at ${loc(st)}${nm ? `: ${hx(st)} + ${hx(strx)} = ${hx(st + strx)} is where ${nm} starts` : ''}.`,
+        `Her n_strx, ${loc(st)} konumundaki string tablosunun içinde bir ofsettir${nm ? `: ${hx(st)} + ${hx(strx)} = ${hx(st + strx)} konumunda ${nm} başlar` : ''}.`,
+      ));
+    }
+  }
+
+  // the first instruction: LC_MAIN, a thread state, or the start of __text
+  const th = cmds.find((c) => c.cmd === 5) ?? cmds.find((c) => c.cmd === 4);
+  const tp = th && ft !== 4 ? threadPc(th) : null;
+  const text = sects.find((x) => x.name === '__text' && x.o && x.n && !x.zero);
+  const fixed = [0x0100000c, 0x0200000c, 18, 0x01000012].includes(cpu);
+  /** Four bytes where every instruction has that size; elsewhere up to 16, never past the section. */
+  const span = (o: number, s?: Sect) => Math.min(fixed ? 4 : 16, (s ? base + s.o + s.n : end) - o, end - o);
+  const bytes = (o: number, n: number) => (fixed && n === 4 ? t(` The first instruction is the four bytes ${hex(b, o, 4)}.`, ` İlk komut dört byte’tır: ${hex(b, o, 4)}.`) : t(` The code starts with the bytes ${hex(b, o, Math.min(4, n))}.`, ` Kod ${hex(b, o, Math.min(4, n))} byte’larıyla başlar.`));
+  const cr = find(0x21, 0x2c);
+  const crypt = (o: number) => {
+    if (!cr || cr.z - cr.q < 20 || !r.u32(cr.q + 16)) return false;
+    const [a, n] = link(cr);
+    return o - base >= a && o - base < a + n;
+  };
+  const code = (o: number, n: number) => (crypt(o) ? t(' These bytes are encrypted in the file, so they are not yet instructions.', ' Bu byte’lar dosyada şifrelidir; henüz komut değildir.') : bytes(o, n));
+  const inside = (o: number) => sects.find((x) => !x.zero && x.o && o >= base + x.o && o < base + x.o + x.n);
+  if (main || tp) {
+    const home = tp ? segs.find((g) => tp.pc >= g.va && tp.pc - g.va < BigInt(g.fs)) : head;
+    if (main) {
+      const o = base + entryoff;
+      if (o + 1 > end) return;
+      const n = span(o, inside(o));
+      step(o, n, t(
+        `Last, dyld calls main${head ? ` at address ${hx(head.va)} + ${hx(entryoff)} = ${hx(head.va + BigInt(entryoff))}${pie ? ', plus the slide' : ''}` : ''}. That is file offset ${hx(o)}.`,
+        `Son olarak dyld main’i çağırır${head ? `; adresi ${hx(head.va)} + ${hx(entryoff)} = ${hx(head.va + BigInt(entryoff))}${pie ? ' artı kaydırma' : ''}` : ''}. Bu, ${hx(o)} dosya ofsetidir.`,
+      ) + code(o, n));
+    } else if (tp && home) {
+      const rel = Number(tp.pc - home.va);
+      const o = base + home.fo + rel;
+      if (o + 1 > end) return;
+      const n = span(o, inside(o));
+      step(o, n, t(
+        `Last, ${dylinker ? 'once dyld is done, the program starts' : ft === 7 ? 'the kernel starts dyld' : program ? 'with no dynamic linker to run first, the kernel starts the program' : 'the code starts'} at ${hx(tp.pc)}. The address is in ${home.name || 'the segment'} (vmaddr ${hx(home.va)}, fileoff ${hx(home.fo)}), so the file offset is ${hx(tp.pc)} − ${hx(home.va)} + ${hx(home.fo)}${base ? ` + ${hx(base)}` : ''} = ${hx(o)}.`,
+        `Son olarak ${dylinker ? 'dyld işini bitirince program' : ft === 7 ? 'çekirdek dyld’yi' : program ? 'önce çalışacak bir dinamik bağlayıcı olmadığından çekirdek programı' : 'kod'} ${hx(tp.pc)} adresinde ${!dylinker && (ft === 7 || program) ? 'başlatır' : 'başlar'}. Bu adres ${home.name || 'segmentin'} içindedir (vmaddr ${hx(home.va)}, fileoff ${hx(home.fo)}); dosya ofseti ${hx(tp.pc)} − ${hx(home.va)} + ${hx(home.fo)}${base ? ` + ${hx(base)}` : ''} = ${hx(o)} olur.`,
+      ) + code(o, n));
+    }
+  } else if (text && base + text.o < end) {
+    const o = base + text.o;
+    const n = span(o, text);
+    step(o, n, (ft === 1
+      ? t(`Last, the code. An object file has no entry point, so a linker or disassembler starts at section __text, at ${loc(text.o)}.`, `Son olarak kod. Nesne dosyasının giriş noktası yoktur; bağlayıcı ya da disassembler ${loc(text.o)} konumundaki __text bölümünden başlar.`)
+      : ft === 6
+        ? t(`Last, the code. A library has no LC_MAIN: its code in section __text, at ${loc(text.o)}, waits until a program calls it.`, `Son olarak kod. Kütüphanede LC_MAIN yoktur: ${loc(text.o)} konumundaki __text bölümünde duran kodu bir program çağırana kadar bekler.`)
+        : t(`Last, the code. No load command gives an entry point; section __text starts at ${loc(text.o)}.`, `Son olarak kod. Hiçbir yükleme komutu giriş noktası vermiyor; __text bölümü ${loc(text.o)} konumunda başlar.`)) + code(o, n));
+  }
 }
 
 const linkeditDesc = (t: T): Record<string, string> => ({

@@ -79,7 +79,7 @@ function datafile(b: Uint8Array, r: Reader, B: Builder, p: number, end: number, 
   }
   if (p + 4 > end) return cut(b, B, end);
   const count = r.u32(p);
-  p = B.add(p, 4, 'len', t('Object count', 'Nesne sayısı'), String(count), t('Number of objects that follow, big-endian like every number in the datafile.', 'Ardından gelen nesne sayısı; veri dosyasındaki her sayı gibi big-endian.'));
+  p = B.add(p, 4, 'len', t('Object count', 'Nesne sayısı'), String(count), t('Number of objects that follow, big-endian like every count and size in the datafile.', 'Ardından gelen nesne sayısı; veri dosyasındaki her sayı ve boyut alanı gibi big-endian.'));
   for (let i = 0; i < count; i++) {
     if (p >= end) return cut(b, B, end);
     if (i === MAX_OBJECTS) {
@@ -214,7 +214,7 @@ function tour(b: Uint8Array, B: Builder) {
   if (len < 12) return flush(t(` The file ends at ${hx(len)}, before the 4-byte object count.`, ` Dosya ${hx(len)} konumunda, 4 byte’lık nesne sayısından önce bitiyor.`));
   const count = r.u32(8);
   const hex4 = (o: number) => [0, 1, 2, 3].map((i) => H2[b[o + i]!]).join(' ');
-  step(8, 4, `Read the object count at 0x8: ${hex4(8)}, big-endian like every number in a datafile, so ${num(count)} object${count === 1 ? '' : 's'} follow${count === 1 ? 's' : ''}.`, `0x8 konumundaki nesne sayısını oku: ${hex4(8)}; veri dosyasındaki her sayı gibi big-endian, yani ardından ${num(count)} nesne gelir.`);
+  step(8, 4, `Read the object count at 0x8: ${hex4(8)}, big-endian like every count and size in a datafile, so ${num(count)} object${count === 1 ? '' : 's'} follow${count === 1 ? 's' : ''}.`, `0x8 konumundaki nesne sayısını oku: ${hex4(8)}; veri dosyasındaki her sayı ve boyut alanı gibi big-endian, yani ardından ${num(count)} nesne gelir.`);
 
   // walk first, depth-first like Allegro’s loader, so the last object is known before anything is said
   const evs: (Obj | Miss)[] = [];

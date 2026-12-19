@@ -46,7 +46,7 @@ describe('Allegro datafile read-order tour', () => {
     const s = say(b);
     expect(s[0]).toContain('“slh.”: the file as a whole is not packed');
     expect(tour(b, 'tr')[3]!.say).toContain('1. nesne 0xC konumunda bir özellikle başlar');
-    expect(s[2]).toContain('00 00 00 02, big-endian like every number in a datafile, so 2 objects follow');
+    expect(s[2]).toContain('00 00 00 02, big-endian like every count and size in a datafile, so 2 objects follow');
     expect(s[3]).toContain('Object 1 starts at 0xC with a property: NAME “NOTE”');
     expect(s[4]).toContain('“DATA” (binary data), 25 bytes stored, 25 after loading.');
     expect(s[5]).toContain('It ends at 0x28 + 25 = 0x41');

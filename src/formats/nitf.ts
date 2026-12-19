@@ -90,12 +90,12 @@ export function nitf(b: Uint8Array, B: Builder) {
     : t(`The first 9 bytes are “${ver}”, neither NITF02.10 nor NSIF01.00.`, `İlk 9 byte “${ver}”; ne NITF02.10 ne de NSIF01.00.`), t('the profile and version', 'profil ve sürüm'));
   const cl = f('CLEVEL', 2, 'hdr', t('Complexity level', 'Karmaşıklık düzeyi'), t('The smallest reader class that must handle the file: it bounds image size, file size and segment counts.', 'Dosyayı işlemesi gereken en küçük okuyucu sınıfı: görüntü boyutunu, dosya boyutunu ve bölüm sayılarını sınırlar.'), (v) => {
     const l = levels[v];
-    return l ? t(`${v} (up to ${l[0]} × ${l[0]} px, ${l[1]})`, `${v} (en fazla ${l[0]} × ${l[0]} px, ${l[1]})`) : v === '09' ? t('09 (no limit)', '09 (sınırsız)') : v;
+    return l ? t(`${v} (up to ${l[0]} × ${l[0]} px, under ${l[1]})`, `${v} (en fazla ${l[0]} × ${l[0]} px, ${l[1]}’tan küçük)`) : v === '09' ? t('09 (beyond level 07)', '09 (07 düzeyinin ötesi)') : v;
   });
   const st = f('STYPE', 4, 'sig', t('Standard type', 'Standart türü'), t('Always BF01: the ISO/IEC 12087-5 Basic Image Interchange Format.', 'Her zaman BF01: ISO/IEC 12087-5 Temel Görüntü Değişim Biçimi.'));
   const lv = levels[cl];
   step(9, 6, t(`CLEVEL ${cl}`, `CLEVEL ${cl}`)
-    + (lv ? t(`: this level allows images up to ${lv[0]} × ${lv[0]} pixels and files up to ${lv[1]}.`, `: bu düzey en fazla ${lv[0]} × ${lv[0]} piksellik görüntülere ve en fazla ${lv[1]}’lık dosyalara izin verir.`) : cl === '09' ? t(': no size limit.', ': boyut sınırı yok.') : '.')
+    + (lv ? t(`: this level allows images up to ${lv[0]} × ${lv[0]} pixels and files smaller than ${lv[1]}.`, `: bu düzey en fazla ${lv[0]} × ${lv[0]} piksellik görüntülere ve ${lv[1]}’tan küçük dosyalara izin verir.`) : cl === '09' ? t(': the file goes past at least one limit of level 07, such as its 10 GB file size, but stays within the standard.', ': dosya 07 düzeyinin 10 GB’lık dosya boyutu gibi en az bir sınırını aşar, ama standardın sınırları içinde kalır.') : '.')
     + (st === 'BF01' ? t(' STYPE is BF01, as always.', ' STYPE her zamanki gibi BF01.') : t(` STYPE is “${st}”, not the BF01 the standard requires.`, ` STYPE “${st}”; standardın istediği BF01 değil.`)), t('CLEVEL and STYPE', 'CLEVEL ve STYPE'));
   const sc = r.str(119, 1);
   const scName = (classes as Record<string, string>)[sc];
@@ -362,13 +362,13 @@ export function nitf(b: Uint8Array, B: Builder) {
     const ncq = p;
     const nicom = int(f('NICOM', 1, 'len', t('Image comments', 'Görüntü yorumları'), t('Number of 80-character comments that follow.', 'Ardından gelen 80 karakterlik yorum sayısı.')));
     for (let i = 1; i <= nicom; i++) f('ICOM' + i, 80, 'str', t(`Image comment ${i}`, `Görüntü yorumu ${i}`));
-    const comps: Record<string, string> = { NC: t('not compressed', 'sıkıştırmasız'), NM: t('not compressed, block mask', 'sıkıştırmasız, blok maskeli'), C1: t('bi-level, ITU-T T.4', 'iki düzeyli, ITU-T T.4'), C3: 'JPEG', M3: t('JPEG, block mask', 'JPEG, blok maskeli'), C4: t('vector quantization', 'vektör nicemleme'), C5: t('lossless JPEG', 'kayıpsız JPEG'), C8: 'JPEG 2000', M8: t('JPEG 2000, block mask', 'JPEG 2000, blok maskeli'), I1: t('downsampled JPEG', 'alt örneklenmiş JPEG') };
-    const comp = f('IC', 2, 'hdr', t('Compression', 'Sıkıştırma'), t('NC: none. An M prefix means a block mask precedes the data.', 'NC: yok. M öneki verinin önünde bir blok maskesi olduğunu belirtir.'), yn(comps));
+    const comps: Record<string, string> = { NC: t('not compressed', 'sıkıştırmasız'), NM: t('not compressed, masked', 'sıkıştırmasız, maskeli'), C1: t('bi-level, ITU-T T.4', 'iki düzeyli, ITU-T T.4'), C3: 'JPEG', M3: t('JPEG, masked', 'JPEG, maskeli'), C4: t('vector quantization', 'vektör nicemleme'), C5: t('lossless JPEG', 'kayıpsız JPEG'), C8: 'JPEG 2000', M8: t('JPEG 2000, masked', 'JPEG 2000, maskeli'), I1: t('downsampled JPEG', 'alt örneklenmiş JPEG') };
+    const comp = f('IC', 2, 'hdr', t('Compression', 'Sıkıştırma'), t('NC: none. An M prefix means an image data mask table (block mask, pad pixel mask or both) precedes the data.', 'NC: yok. M öneki verinin önünde bir görüntü verisi maske tablosu (blok maskesi, dolgu pikseli maskesi ya da ikisi) olduğunu belirtir.'), yn(comps));
     const rate = comp !== 'NC' && comp !== 'NM' ? f('COMRAT', 4, 'hdr', t('Compression rate', 'Sıkıştırma oranı')) : '';
     const icName = comps[comp] ? ` (${comps[comp]})` : '';
     step(ncq, p - ncq, (nicom ? t(`NICOM ${nicom}: skip ${plural(nicom, 'comment')} of 80 bytes. `, `NICOM ${nicom}: 80 byte’lık ${nicom} yorumu atla. `) : t('NICOM 0: no comments. ', 'NICOM 0: yorum yok. '))
       + (comp === 'NC' ? t(`IC NC${icName}: the blocks are stored as plain pixel values.`, `IC NC${icName}: bloklar düz piksel değerleri olarak saklanır.`)
-        : comp === 'NM' ? t(`IC NM${icName}: plain pixel values, after a block mask.`, `IC NM${icName}: bir blok maskesinden sonra düz piksel değerleri.`)
+        : comp === 'NM' ? t(`IC NM${icName}: plain pixel values, after an image data mask table (a block mask, a pad pixel mask or both).`, `IC NM${icName}: bir görüntü verisi maske tablosundan (blok maskesi, dolgu pikseli maskesi ya da ikisi) sonra düz piksel değerleri.`)
           : comps[comp] ? t(`IC ${comp}${icName}, COMRAT ${rate}: the data is a compressed stream, which this walk does not decode.`, `IC ${comp}${icName}, COMRAT ${rate}: veri sıkıştırılmış bir akış; bu okuma onu çözmez.`)
             : t(`IC “${comp}” is not a compression code this page knows; COMRAT is “${rate}”.`, `IC “${comp}” bu sayfanın bildiği bir sıkıştırma kodu değil; COMRAT “${rate}”.`)), 'IC');
     const nbq = p;
@@ -413,7 +413,7 @@ export function nitf(b: Uint8Array, B: Builder) {
     if (p < data) ext('IXSHD', t('Image extended subheader data', 'Görüntü genişletilmiş alt başlık verisi'));
     const sh = data - s0;
     const starts = t(`The image data starts at ${hx(s0)} + ${sh} = ${hx(data)}, right after the subheader.`, `Görüntü verisi alt başlığın hemen ardından, ${hx(s0)} + ${sh} = ${hx(data)} konumunda başlar.`);
-    // the first stored value is the top-left pixel only for plain 8-bit values with no block mask in front
+    // the first stored value is the top-left pixel only for plain 8-bit values with no mask table in front
     const k = mode === 'P' ? bands : 1;
     const first = comp === 'NC' && nbpp === 8 && rows && cols && bands && k <= 4 && d >= k;
     if (first) {
@@ -425,7 +425,7 @@ export function nitf(b: Uint8Array, B: Builder) {
     if (d) step(data, d, (first ? '' : starts + ' ') + (comp === 'NC' && nbpp && nbpp % 8 === 0
       ? t(`Uncompressed, ${nbpr} × ${nbpc} blocks of ${bw} × ${bh} pixels × ${plural(bands, 'band')} × ${size(t, nbpp / 8)} make ${size(t, need)}${need === d ? ', which is LI' : `, but LI gives ${size(t, d)}`}.`, `Sıkıştırmasız ${nbpr} × ${nbpc} blok × ${bw} × ${bh} piksel × ${bands} bant × ${size(t, nbpp / 8)} = ${size(t, need)}${need === d ? '; LI de bunu verir' : `, ama LI ${size(t, d)} veriyor`}.`)
       : comp === 'NC' ? t(`LI gives ${size(t, d)}; NBPP ${nbpp} is not a whole number of bytes, so this walk does not check that size.`, `LI ${size(t, d)} veriyor; NBPP ${nbpp} tam sayıda byte değil, bu okuma o boyutu denetlemez.`)
-        : comp === 'NM' ? t(`LI gives ${size(t, d)}: a block mask, then the blocks.`, `LI ${size(t, d)} veriyor: önce blok maskesi, sonra bloklar.`)
+        : comp === 'NM' ? t(`LI gives ${size(t, d)}: the image data mask table, then the blocks.`, `LI ${size(t, d)} veriyor: önce görüntü verisi maske tablosu, sonra bloklar.`)
           : t(`LI gives ${size(t, d)} of ${comp} data, which this walk does not decode.`, `LI ${size(t, d)} ${comp} verisi veriyor; bu okuma onu çözmez.`))
       + t(` The data ends at ${hx(data)} + ${d} = ${hx(data + d)}.`, ` Veri ${hx(data)} + ${d} = ${hx(data + d)} konumunda biter.`) + tail, t('the image data', 'görüntü verisi'));
     else step(Math.max(s0, data - 1), 1, t(`LI is 0: the segment ends with its subheader at ${hx(s0)} + ${sh} = ${hx(data)}, with no image data.`, `LI 0: bölüm ${hx(s0)} + ${sh} = ${hx(data)} konumunda, alt başlığıyla biter; görüntü verisi yok.`) + tail, t('the last byte of the image subheader', 'görüntü alt başlığının son byte’ı'));

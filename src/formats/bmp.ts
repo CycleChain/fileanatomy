@@ -150,7 +150,7 @@ export function bmp(b: Uint8Array, B: Builder) {
   const r = reader(b, true);
   B.group(t('File header', 'Dosya başlığı'));
   const f = seq(r, B, 0, [
-    ['sig', 2, 'sig', t('Signature', 'İmza'), () => 'BM', t('“BM” marks a Windows bitmap. OS/2 used BA, CI, CP, IC and PT.', '“BM” Windows bit eşlemini belirtir. OS/2 BA, CI, CP, IC ve PT kullanırdı.')],
+    ['sig', 2, 'sig', t('Signature', 'İmza'), () => 'BM', t('“BM” marks a Windows or OS/2 bitmap. BA, CI, CP, IC and PT mark OS/2 bitmap arrays, icons and pointers.', '“BM” bir Windows ya da OS/2 bit eşlemini belirtir. BA, CI, CP, IC ve PT ise OS/2 bit eşlem dizilerini, simgelerini ve imleçlerini belirtir.')],
     ['size', 4, 'len', t('File size', 'Dosya boyutu'), (x) => by(x) + (Number(x) === b.length ? '' : t(' · differs from actual', ' · gerçek boyuttan farklı')), t('Size of the whole file in bytes.', 'Tüm dosyanın byte cinsinden boyutu.')],
     ['r1', 2, 'hdr', t('Reserved 1', 'Ayrılmış 1'), String, t('Application specific; usually 0.', 'Uygulamaya özel; genelde 0.')],
     ['r2', 2, 'hdr', t('Reserved 2', 'Ayrılmış 2'), String],
@@ -263,6 +263,7 @@ function tour(b: Uint8Array, B: Builder, d?: Dib, ras?: Raster | null) {
   B.step(core ? 22 : 26, 4, t(`Planes ${planes}, ${bpp} bit${bpp === 1 ? '' : 's'} per pixel: `, `Düzlem ${planes}, piksel başına ${bpp} bit: `) + ([1, 2, 4, 8].includes(bpp)
     ? t(`each pixel is an index into a colour table of up to 2^${bpp} = ${2 ** bpp} colours.`, `her piksel en çok 2^${bpp} = ${2 ** bpp} renklik bir renk tablosunda indekstir.`)
     : [16, 24, 32].includes(bpp) ? t('each pixel holds its colour directly.', 'her piksel rengini doğrudan taşır.')
+    : !bpp ? t('0 leaves the depth to the JPEG or PNG stream the bitmap holds.', '0, derinliği bit eşlemin taşıdığı JPEG ya da PNG akışına bırakır.')
     : t('not a depth BMP defines (1, 4, 8, 16, 24 or 32).', 'BMP’nin tanımladığı bir derinlik değil (1, 4, 8, 16, 24 ya da 32).'))
     + (planes === 1 ? '' : t(' Planes must be 1.', ' Düzlem sayısı 1 olmalı.')));
 

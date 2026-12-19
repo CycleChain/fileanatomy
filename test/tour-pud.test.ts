@@ -78,7 +78,7 @@ describe('PUD read-order tour', () => {
     expect(last(a)).toContain('Unit 2 at (6, 6): type 0x5F (orc start location), owner player 2');
     const x = load('presets/expansion.pud');
     expect(at(x)).toHaveLength(18);
-    expect(say(x)[5]).toContain('Tileset 1, winter; ERAX takes the place of ERA');
+    expect(say(x)[5]).toContain('Tileset 1, winter; game version 1.33 uses ERAX instead of ERA');
     expect(say(x).some((s) => s.includes('OILM'))).toBe(false);
     expect(at(x).slice(-3)).toEqual([[0x738, 8], [0x740, 8], [0x758, 8]]);
     expect(last(x)).toBe('Units 2 to 3 are read the same way. Unit 4 at (3, 3): type 0x3 (peon), owner player 1, value 1, active.');
@@ -175,5 +175,14 @@ describe('PUD read-order tour', () => {
     const start = performance.now();
     same(big);
     expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  test('oil wells hold resources, tilesets 4 to 255 are forest and races from 3 on are neutral', () => {
+    const b = join([...TYPE], section('ERA', [9, 0]), section('SIDE', [0, 7, ...new Array(14).fill(0)]), section('UNIT', [1, 0, 1, 0, 0x56, 0, 1, 0]));
+    const s = say(b).join('\n');
+    expect(s).toContain('Tileset 9, forest.');
+    expect(s).toContain('player 2: neutral');
+    expect(s).toContain('type 0x56, owner player 1, 1 × 2,500 = 2,500 oil.');
+    same(b);
   });
 });

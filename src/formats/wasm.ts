@@ -13,7 +13,7 @@ const sectionNames = (t: T): Record<number, [string, string]> => ({
   6: ['global', t('Global variables with their type and initial value.', 'Global değişkenler, türleri ve ilk değerleri.')],
   7: ['export', t('Names under which the host can reach module items.', 'Ortamın modül öğelerine eriştiği adlar.')],
   8: ['start', t('Function that runs automatically when the module is instantiated.', 'Modül örneklendiğinde kendiliğinden çalışan fonksiyon.')],
-  9: ['element', t('Segments that fill tables with function references.', 'Tabloları fonksiyon referanslarıyla dolduran segmentler.')],
+  9: ['element', t('Lists of references, most often to functions, usually for filling a table.', 'Çoğunlukla fonksiyonlara ait, genellikle bir tabloyu dolduran referans listeleri.')],
   10: ['code', t('Bodies of the defined functions: local variables and instructions.', 'Tanımlanan fonksiyonların gövdeleri: yerel değişkenler ve komutlar.')],
   11: ['data', t('Segments copied into linear memory.', 'Doğrusal belleğe kopyalanan segmentler.')],
   12: ['datacount', t('Number of data segments, announced before the code section.', 'Veri segmenti sayısı; code bölümünden önce bildirilir.')],
@@ -658,7 +658,7 @@ function tour(b: Uint8Array, B: Builder) {
               ? t(' Type 0 is 0x60, a function signature.', ' Tür 0: 0x60, fonksiyon imzası.')
               : t(` Type 0 is 0x60, a function: (${ps}) → (${rs}).`, ` Tür 0: 0x60, fonksiyon: (${ps}) → (${rs}).`);
           } else if (f === 0x4e) more += t(' Type 0 opens a recursion group (0x4E, GC).', ' Tür 0 bir özyineleme grubu açıyor (0x4E, GC).');
-          else if (f >= 0x4f && f <= 0x5f) more += t(` Type 0 starts with ${hx(f)}, a GC type form.`, ` Tür 0 ${hx(f)} ile başlıyor; GC tür biçimi.`);
+          else if ([0x4f, 0x50, 0x5e, 0x5f].includes(f)) more += t(` Type 0 starts with ${hx(f)}, a GC type form.`, ` Tür 0 ${hx(f)} ile başlıyor; GC tür biçimi.`);
           else more += t(` Type 0 starts with ${hx(f)}, not a type form the spec defines, so the module is invalid.`, ` Tür 0 ${hx(f)} ile başlıyor; belirtimin tanımladığı bir tür biçimi değil, modül geçersiz.`);
         }
       } else if (id === 2) {
@@ -746,7 +746,7 @@ function tour(b: Uint8Array, B: Builder) {
           : t(': an imported function.', ': içe aktarılan bir fonksiyon.'));
       } else if (id === 9) {
         const c = leb();
-        more = t(` ${pl(c, 'element segment', 'element segments')}; element segments fill tables with function references.`, ` Tabloları fonksiyon referanslarıyla dolduran ${num(c)} öğe segmenti.`);
+        more = t(` ${pl(c, 'element segment', 'element segments')}; an element segment is a list of references, most often to functions, usually for filling a table.`, ` ${num(c)} öğe segmenti. Her öğe segmenti, çoğunlukla fonksiyonlara ait ve genellikle bir tabloyu dolduran bir referans listesidir.`);
       } else if (id === 12) {
         dc = leb();
         more = t(` It announces ${pl(dc, 'data segment', 'data segments')} before the code, so memory.init and data.drop in the bodies can be checked in one pass.`, ` Koddan önce ${num(dc)} veri segmenti bildiriyor; böylece gövdelerdeki memory.init ve data.drop tek geçişte denetlenebilir.`);
@@ -811,7 +811,7 @@ function tour(b: Uint8Array, B: Builder) {
         more = t(` ${pl(c, 'data segment', 'data segments')}`, ` ${num(c)} veri segmenti`);
         if (c) {
           const m = leb();
-          more += [t(': segment 0 is active, copied into memory 0 at instantiation', '; segment 0 aktif, örnekleme anında bellek 0’a kopyalanır'), t(': segment 0 is passive, copied only by memory.init', '; segment 0 pasif, yalnızca memory.init ile kopyalanır'), t(': segment 0 is active with an explicit memory index', '; segment 0 aktif ve bellek indeksini kendisi belirtir')][m] ?? t(`: segment 0 has mode ${num(m)}, which the spec does not define`, `; segment 0’ın modu ${num(m)}, belirtim bunu tanımlamıyor`);
+          more += [t(': segment 0 is active, copied into memory 0 at instantiation', '; segment 0 aktif, örnekleme anında bellek 0’a kopyalanır'), t(': segment 0 is passive, copied only when the code asks for it, by memory.init or, into a GC array, by array.new_data or array.init_data', '; segment 0 pasif, yalnızca kod istediğinde kopyalanır: memory.init ile belleğe ya da array.new_data veya array.init_data ile bir GC dizisine'), t(': segment 0 is active with an explicit memory index', '; segment 0 aktif ve bellek indeksini kendisi belirtir')][m] ?? t(`: segment 0 has mode ${num(m)}, which the spec does not define`, `; segment 0’ın modu ${num(m)}, belirtim bunu tanımlamıyor`);
         }
         more += '.' + (dc >= 0 && dc !== c ? t(` The datacount section said ${num(dc)}, and the two must match, so the module is invalid.`, ` datacount bölümü ${num(dc)} demişti; ikisi eşit olmalı, modül geçersiz.`) : '');
       } else {

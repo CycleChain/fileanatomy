@@ -51,12 +51,16 @@ struct Entry {
     u32 compressed_size;
     u32 package_pointer;
     char name[] @ names_at + name_offset [[hidden]];
-    if (!header.flags.compressed)
+    // only bit 0 set: each file is its own zlib stream
+    if (header.flags.compressed && !header.flags.condensed && compressed_size != 0xFFFFFFFF)
+        u8 compressed_data[compressed_size] @ data_at + data_offset [[sealed]];
+    else if (!(header.flags.compressed && header.flags.condensed))
         u8 data[size] @ data_at + data_offset [[sealed]];
 };
 
 Entry directory[header.num_files] @ 0x800;
 char names[header.names_size] @ names_at;
 char extensions[header.extensions_size] @ extensions_at;
-if (header.flags.compressed)
+// bits 0 and 1 both set: the whole block is one zlib stream
+if (header.flags.compressed && header.flags.condensed)
     u8 compressed_data[header.compressed_data_size] @ data_at [[sealed]];

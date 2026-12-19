@@ -492,7 +492,7 @@ function tour(b: Uint8Array, B: Builder, h: Parsed) {
     if (k === 2) return t(`Skip ${label} (0x02): ${size(t, m.z - m.o)} of archive-wide properties.`, `${label} (0x02) bölümünü geç: ${size(t, m.z - m.o)} arşiv geneli özellik.`);
     if (k === 3) return t('Read property ID 0x03, AdditionalStreamsInfo: extra packed streams that the header itself refers to.', '0x03 özellik kimliğini oku, yani AdditionalStreamsInfo: başlığın kendisinin başvurduğu ek paketli akışlar.');
     if (k === 4) return t('Read property ID 0x04, MainStreamsInfo: it says where the packed streams are, how to unpack them and how to split them into files.', '0x04 özellik kimliğini oku, yani MainStreamsInfo: paketli akışların nerede olduğunu, nasıl açılacağını ve dosyalara nasıl bölüneceğini söyler.');
-    if (k === 5) return t(`Read FilesInfo: ${m.count === 1 ? '1 entry' : `${c} entries`}. Each property that follows is an ID, its size in bytes, then a value for every entry; the size lets a reader skip an ID it does not know.`, `FilesInfo bölümünü oku: ${c} kayıt. Ardından gelen her özellik bir kimlik, byte cinsinden boyutu ve her kayıt için bir değerdir; boyut, okuyucunun bilmediği bir kimliği atlamasını sağlar.`);
+    if (k === 5) return t(`Read FilesInfo: ${m.count === 1 ? '1 entry' : `${c} entries`}. Each property that follows is an ID, its size in bytes, then its data, usually a value for each entry that has one; the size lets a reader skip an ID it does not know.`, `FilesInfo bölümünü oku: ${c} kayıt. Ardından gelen her özellik bir kimlik, byte cinsinden boyut ve veriden oluşur; veri genellikle değeri olan her kayıt için bir değer tutar. Boyut, okuyucunun bilmediği bir kimliği atlamasını sağlar.`);
     if (k === 6) {
       pack = m;
       const st = 32 + m.pos!;
