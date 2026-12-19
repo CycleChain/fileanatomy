@@ -18,6 +18,8 @@ export type Demo = 'leb128' | 'endian' | 'crc32' | 'adler32' | 'entropy' | 'four
 export interface Term {
   slug: string;
   name: (t: T) => string;
+  /** Page title, when the searched word needs more than the generic “What is X?”. */
+  title?: (t: T) => string;
   /** Other names people search for. */
   also?: string[];
   /** Answer-first definition with an example in hex. */
@@ -56,9 +58,10 @@ export const TERMS: Term[] = [
   },
   {
     slug: 'varint', name: (t) => t('Variable-length integer (varint)', 'Değişken uzunluklu tamsayı (varint)'), also: ['vint', 'variable-length quantity'], demo: 'leb128', see: ['leb128', 'vlq', 'ebml'],
+    title: (t) => t('Varint: decode a variable-length integer byte by byte', 'Varint nedir? Değişken uzunluklu tamsayıyı byte byte çözme'),
     def: (t) => t(
-      'A varint is an integer stored in as few bytes as its value needs, with a marker that says where it ends: small numbers take one byte, so 05 is 5 while 96 01 is 150 in the LEB128 style. RAR 5 headers, 7-Zip headers and Matroska element sizes all use their own varint flavour.',
-      'Varint, değerinin gerektirdiği kadar az byte’ta saklanan ve nerede bittiğini söyleyen bir işaret taşıyan tamsayıdır: küçük sayılar tek byte alır; LEB128 tarzında 05, 5’tir ve 96 01, 150’dir. RAR 5 başlıkları, 7-Zip başlıkları ve Matroska öğe boyutları kendi varint türlerini kullanır.'),
+      'A varint is an integer stored in as few bytes as its value needs, with a marker that says where it ends: in LEB128 style, 05 is 5 and 96 01 is 150. Small numbers take one byte. RAR 5 headers, 7-Zip headers and Matroska element sizes all use their own varint flavour.',
+      'Varint, değerinin gerektirdiği kadar az byte’ta saklanan ve nerede bittiğini söyleyen bir işaret taşıyan tamsayıdır: LEB128 tarzında 05, 5’tir; 96 01, 150’dir. Küçük sayılar tek byte alır. RAR 5 başlıkları, 7-Zip başlıkları ve Matroska öğe boyutları kendi varint türlerini kullanır.'),
     uses: [{ k: 'rar', f: /^(Header size|Header type|Header flags|Archive flags|File flags|Unpacked size|Attributes|Compression|Host OS|Name length|Data size|End flags)$/ }, { k: 'sevenzip', f: /^(Property ID|Pack position|Pack streams|Pack sizes|Unpack sizes|File count|Property size|Files per folder|File sizes)$/ }, { k: 'mkv', f: /^Element size$/ }, { k: 'webm', f: /^Element size$/ }],
   },
   {
@@ -350,6 +353,7 @@ export const TERMS: Term[] = [
   },
   {
     slug: 'ifd', name: (t) => t('IFD (image file directory)', 'IFD (görüntü dosyası dizini)'), also: ['Image File Directory', 'TIFF IFD', 'IFD0', 'Exif IFD', 'tag directory'], see: ['exif', 'offset-table'],
+    title: (t) => t('IFD (image file directory): read TIFF and Exif tags in hex', 'IFD nedir? TIFF ve Exif etiketlerini hex olarak okuma'),
     def: (t) => t(
       'An IFD (Image File Directory) is the table of tags in a TIFF file or Exif block: a 2-byte count, then 12-byte entries of tag ID, type, count and value. It ends with the offset of the next IFD, or 00 00 00 00 after the last one; IFD0 describes the main image, and Exif metadata in JPEG files uses the same structure.',
       'IFD (Image File Directory), TIFF dosyalarının ve Exif’in etiket tablosudur: 2 byte’lık bir sayı, sonra etiket, tür, sayı ve değer tutan 12 byte’lık kayıtlar. Sonraki IFD’nin ofsetiyle ya da sonuncusundan sonra 00 00 00 00 ile biter; IFD0 ana görüntüyü tanımlar ve JPEG dosyalarındaki Exif meta verisi aynı yapıyı kullanır.'),
@@ -411,9 +415,10 @@ export const TERMS: Term[] = [
   },
   {
     slug: 'rva', name: (t) => t('RVA (relative virtual address)', 'RVA (göreli sanal adres)'), also: ['relative virtual address', 'virtual address'], see: ['entry-point', 'section'],
+    title: (t) => t('RVA (relative virtual address): convert it to a file offset', 'RVA (göreli sanal adres): dosya ofsetine nasıl çevrilir?'),
     def: (t) => t(
-      'An RVA is an address inside a loaded PE image, counted from the image base rather than from the start of the file; to find it in the file, take the section that contains it and add that section’s file offset minus its virtual address.',
-      'RVA, yüklenmiş bir PE görüntüsünün içinde, dosyanın başından değil görüntü tabanından sayılan bir adrestir; dosyada bulmak için onu içeren bölümü alıp o bölümün dosya ofsetini ekleyip sanal adresini çıkarın.'),
+      'An RVA (relative virtual address) is an address inside a loaded PE image, counted from the image base rather than from the start of the file. To find it in the file, take the section that contains it, subtract that section’s virtual address and add its file offset.',
+      'RVA (göreli sanal adres), yüklenmiş bir PE görüntüsünün içinde, dosyanın başından değil görüntü tabanından sayılan bir adrestir. Dosyada bulmak için onu içeren bölümü alın, RVA’dan bölümün sanal adresini çıkarın ve bölümün dosya ofsetini ekleyin.'),
     more: (t) => t(
       'A worked example: if the .text section has VirtualAddress 0x1000 and PointerToRawData 0x400, the RVA 0x1234 is at file offset 0x1234 − 0x1000 + 0x400 = 0x634. A virtual address (VA) is the image base plus the RVA, so with the usual 0x140000000 base of 64-bit programs the same code sits at 0x140001234 once loaded. RVAs fill the PE format: the entry point, the data directories (imports, exports, resources, relocations) and the import tables all store RVAs, while the section table and the certificate table use file offsets. An RVA that falls in no section, or in the zero-filled tail beyond a section’s SizeOfRawData, has no bytes in the file.',
       'Bir örnek: .text bölümünün VirtualAddress değeri 0x1000, PointerToRawData değeri 0x400 ise 0x1234 RVA’sı dosyada 0x1234 − 0x1000 + 0x400 = 0x634 ofsetindedir. Sanal adres (VA), görüntü tabanı artı RVA’dır; 64 bit programların olağan 0x140000000 tabanıyla aynı kod yüklendikten sonra 0x140001234’te durur. PE formatı RVA’larla doludur: giriş noktası, veri dizinleri (içe aktarmalar, dışa aktarmalar, kaynaklar, yer değiştirmeler) ve içe aktarma tabloları RVA saklar; bölüm tablosu ve sertifika tablosu ise dosya ofseti kullanır. Hiçbir bölüme düşmeyen ya da bir bölümün SizeOfRawData değerinin ötesindeki sıfırla doldurulan kısma düşen bir RVA’nın dosyada byte’ı yoktur.'),
@@ -471,6 +476,7 @@ export const TERMS: Term[] = [
   },
   {
     slug: 'dos-date-time', name: (t) => t('DOS date and time', 'DOS tarihi ve saati'), also: ['DOS date', 'DOS time', 'MS-DOS timestamp', 'FAT time'], demo: 'dosdate', see: ['unix-timestamp'],
+    title: (t) => t('DOS date and time: decode ZIP and FAT timestamps from hex', 'DOS tarihi ve saati: ZIP ve FAT zaman damgasını çözme'),
     def: (t) => t(
       'A DOS date and time is a timestamp packed into two 16-bit words: year minus 1980, month and day in one, hours, minutes and seconds ÷ 2 in the other. ZIP local and central headers store modification times this way, little-endian, so ZIP times are even seconds in local time.',
       'DOS tarihi ve saati, iki 16 bitlik sözcüğe sıkıştırılmış bir zaman damgasıdır: birinde yıl eksi 1980, ay ve gün; diğerinde saat, dakika ve saniye ÷ 2. ZIP yerel ve merkezi başlıkları değişiklik zamanlarını böyle, little-endian saklar; bu yüzden ZIP zamanları yerel saatle çift saniyedir.'),

@@ -15,7 +15,7 @@ import type { Preset } from '../core/presets';
 import { loadPresets } from './presets';
 import { postFaq } from './blog';
 import type { Post } from './blog';
-import { clip, dictionary, entriesFor, entriesInPost, entryPath, entryTitle, firstSentence, hexBlock, hitPath, identifyData, moreTitle, sectionName, SECTIONS, usedNames } from './dict';
+import { bytesRows, bytesText, clip, dictionary, entriesFor, entriesInPost, entryPath, entryTitle, firstSentence, hexBlock, hitPath, identifyData, moreTitle, sectionName, SECTIONS, usedNames } from './dict';
 import type { Entry, Section } from './dict';
 import { decode, DEMO_INPUT, parseHex } from './decode';
 import { identify } from './identify';
@@ -546,6 +546,7 @@ export async function dictEntryPage(lang: Lang, e: Entry, posts: Post[]): Promis
     entry: { h1, lead: e.lead(t), section: e.section, md: pathOf(lang, slug) + 'llms.txt' },
     facts,
     demo,
+    bytes: e.bytes ? { ...bytesText(t), rows: bytesRows(e, t) } : null,
     hits,
     more: e.more ? { title: moreTitle(e, t), text: e.more(t) } : null,
     uses: (e.uses ?? []).map((u) => ({ name: fmt(u.key).name, path: pathOf(lang, u.key), fields: usedNames(d, u, lang).join(', '), count: u.fields.length })),

@@ -13,7 +13,7 @@ import { TERMS } from './glossary';
 import { pathOf } from './paths';
 import { PATTERNS } from './patterns';
 import { loadPresets } from './presets';
-import { APART, EXTRA, LEAD, SHOWN, SIG_TERMS } from './signatures';
+import { APART, BYTES, EXTRA, LEAD, SHOWN, SIG_TERMS } from './signatures';
 
 export type Section = 'magic' | 'pattern' | 'glossary';
 export const SECTIONS: Section[] = ['magic', 'pattern', 'glossary'];
@@ -58,6 +58,10 @@ export interface Entry {
   /** Signature only: where the magic sits; negative counts from the end. */
   off?: number;
   ascii?: string;
+  /** Signature only: its bytes and the ones after them, [offset in the file, hex, meaning]; xx differs between files. */
+  bytes?: [number, string, (t: T) => string][];
+  /** Term only: replaces the generic page title. */
+  title?: (t: T) => string;
   uses?: Usage[];
   demo?: Demo;
   also?: string[];
@@ -113,6 +117,7 @@ function signatures(): Omit<Entry, 'hits' | 'page'>[] {
         return s.length + tail.length <= 160 ? s + tail : s + short;
       }),
       more: APART[slug],
+      bytes: BYTES[slug],
       terms: ['magic-number', ...(SIG_TERMS[slug] ?? [])],
     };
   });
@@ -212,7 +217,7 @@ async function build(): Promise<Dict> {
       return { s, o: x.o, n: Math.min(x.n, 32) };
     });
     return {
-      section: 'glossary' as const, slug: term.slug, name: term.name, code: '', lead: term.def, more: term.more,
+      section: 'glossary' as const, slug: term.slug, name: term.name, code: '', title: term.title, lead: term.def, more: term.more,
       keys: uses.map((u) => u.key), terms: term.see ?? [], hits, page: hits.length > 0,
       uses, demo: term.demo, also: term.also, see: term.see,
     };
@@ -239,6 +244,7 @@ export function entryTitle(e: Entry, t: T) {
   // bytes first: people search the hex they see ("50 4b 03 04"), and titles get cut at the end
   if (e.section === 'magic') return t(`${short(e.code)} file signature: ${n}`, `${short(e.code)} dosya imzası: ${n}`);
   if (e.section === 'pattern') return t(`${short(e.code)} byte pattern: ${n}`, `${short(e.code)} byte deseni: ${n}`);
+  if (e.title) return e.title(t);
   return t(`What is ${n}? Binary format glossary`, `${n} nedir? İkili format sözlüğü`);
 }
 
@@ -316,6 +322,14 @@ export function moreTitle(e: Entry, t: T) {
   return e.section === 'glossary' ? t('In practice', 'Pratikte') : t('Where it shows up', 'Nerede görülür');
 }
 
+/** Text of an entry's byte table, on its page and in its Markdown. */
+export const bytesText = (t: T) => ({
+  title: t('Byte by byte', 'Byte byte'),
+  note: t('Offsets count from the start of the file. xx is a byte that differs between files.', 'Ofsetler dosyanın başından sayılır. xx, dosyadan dosyaya değişen bir byte’tır.'),
+  head: [t('Offset', 'Ofset'), t('Bytes (hex)', 'Byte’lar (hex)'), t('Meaning', 'Anlamı')],
+});
+export const bytesRows = (e: Entry, t: T) => (e.bytes ?? []).map(([o, hex, what]) => ({ off: '0x' + o.toString(16).toUpperCase(), hex, what: what(t) }));
+
 export function entryMarkdown(d: Dict, e: Entry, lang: Lang, site: string) {
   const t = translator(lang);
   const fmt = (k: string) => FORMATS.find((f) => f.key === k)!;
@@ -325,6 +339,10 @@ export function entryMarkdown(d: Dict, e: Entry, lang: Lang, site: string) {
   if (e.off !== undefined) lines.push(`- ${t('Where', 'Yeri')}: ${where(e.off, t)}`);
   if (e.also?.length) lines.push(`- ${t('Also called', 'Diğer adları')}: ${e.also.join(', ')}`);
   lines.push(`- ${t('Page', 'Sayfa')}: ${site}${entryPath(lang, e)}`);
+  if (e.bytes) {
+    const { title, note, head } = bytesText(t);
+    lines.push('', `## ${title}`, '', note, '', `| ${head.join(' | ')} |`, '| --- | --- | --- |', ...bytesRows(e, t).map((r) => `| ${r.off} | ${r.hex} | ${r.what} |`));
+  }
   if (e.more) lines.push('', `## ${moreTitle(e, t)}`, '', e.more(t));
   if (e.hits.length) {
     lines.push('', `## ${t('In real files', 'Gerçek dosyalarda')}`, '');

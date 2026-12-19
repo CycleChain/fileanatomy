@@ -3,13 +3,14 @@ import { LANGS, translator } from '../src/core/i18n';
 import { FORMATS } from '../src/formats';
 import { MAGIC } from '../src/core/carve';
 import { adler32, decode, parseHex, varint } from '../src/site/decode';
-import { dictionary, entryPath, entryTitle, firstSentence, moreTitle, SECTIONS, sigSlug } from '../src/site/dict';
+import { bytesText, dictionary, entryMarkdown, entryPath, entryTitle, firstSentence, moreTitle, SECTIONS, sigSlug } from '../src/site/dict';
 import type { Entry } from '../src/site/dict';
 import { identify } from '../src/site/identify';
 import { PATTERNS } from '../src/site/patterns';
 import { identifyData } from '../src/site/dict';
 import { searchIndex, sectionLlms } from '../src/site/llms';
-import { dictEntryPage, dictIndexPage, formatPage, pathOf } from '../src/site/page';
+import { dictEntryPage, dictIndexPage, formatPage, pathOf, SITE } from '../src/site/page';
+import { BYTES } from '../src/site/signatures';
 
 const en = translator('en');
 const tr = translator('tr');
@@ -293,4 +294,59 @@ test('the thinnest glossary terms explain how they work in practice, in both lan
       expect(moreTitle(e, t)).toBe(lang === 'tr' ? 'Pratikte' : 'In practice');
     }
   }
+});
+
+test('byte-by-byte tables hold the signature, match every sample that shows it and say the same in both languages', async () => {
+  const d = await dictionary();
+  for (const [slug, rows] of Object.entries(BYTES)) {
+    const e = d.get('magic', slug)!;
+    expect(e?.page, slug).toBe(true);
+    expect(e.bytes).toBe(rows);
+    // the fixed bytes, in order, open with the signature itself
+    const fixed = rows.flatMap(([, hex]) => hex.split(' ')).filter((b) => b !== 'xx').join(' ');
+    expect(fixed.startsWith(e.code), slug).toBe(true);
+    let end = 0;
+    for (const [o, hex, what] of rows) {
+      expect(hex).toMatch(/^([0-9A-F]{2}|xx)( ([0-9A-F]{2}|xx))*$/);
+      expect(o, `${slug} 0x${o.toString(16)}: rows overlap`).toBeGreaterThanOrEqual(end);
+      const bytes = hex.split(' ');
+      end = o + bytes.length;
+      for (const h of e.hits)
+        bytes.forEach((b, i) => {
+          if (b !== 'xx') expect(h.s.bytes[o + i], `${slug} 0x${(o + i).toString(16)} in ${h.s.path}`).toBe(parseInt(b, 16));
+        });
+      expect(what(en).length).toBeGreaterThan(0);
+      expect(what(tr)).not.toBe(what(en));
+      // both languages quote the same example bytes
+      const quoted = (s: string) => (s.match(/\b[0-9A-F]{2}(?: [0-9A-F]{2})+\b/g) ?? []).sort();
+      expect(quoted(what(tr)), what(en)).toEqual(quoted(what(en)));
+    }
+    for (const lang of LANGS) {
+      const html = await dictEntryPage(lang, e, []);
+      expect(html.indexOf('id="bytes-h"')).toBeGreaterThan(html.indexOf('class="facts"'));
+      expect(html.indexOf('id="bytes-h"')).toBeLessThan(html.indexOf('id="real-h"'));
+      for (const h of bytesText(translator(lang)).head) expect(html).toContain(`<th scope="col">${h}</th>`);
+      expect(html).not.toMatch(/@each|@end|undefined/);
+      const md = entryMarkdown(d, e, lang, SITE);
+      for (const [, hex, what] of rows) {
+        expect(html).toContain(`<th scope="row">${hex}</th>`);
+        expect(md).toContain(`| ${hex} | ${what(translator(lang))} |`);
+      }
+    }
+  }
+  // an entry without a table has no section
+  expect(await dictEntryPage('en', d.get('magic', '66-4c-61-43')!, [])).not.toContain('id="bytes-h"');
+});
+
+test('four glossary terms have their own titles, the others keep the generic one', async () => {
+  const d = await dictionary();
+  const titles = (slug: string) => [en, tr].map((t) => entryTitle(d.get('glossary', slug)!, t));
+  expect(titles('rva')).toEqual(['RVA (relative virtual address): convert it to a file offset', 'RVA (göreli sanal adres): dosya ofsetine nasıl çevrilir?']);
+  expect(titles('varint')).toEqual(['Varint: decode a variable-length integer byte by byte', 'Varint nedir? Değişken uzunluklu tamsayıyı byte byte çözme']);
+  expect(titles('ifd')).toEqual(['IFD (image file directory): read TIFF and Exif tags in hex', 'IFD nedir? TIFF ve Exif etiketlerini hex olarak okuma']);
+  expect(titles('dos-date-time')).toEqual(['DOS date and time: decode ZIP and FAT timestamps from hex', 'DOS tarihi ve saati: ZIP ve FAT zaman damgasını çözme']);
+  expect(titles('crc-32')[0]).toMatch(/^What is .*\? Binary format glossary$/);
+  // their meta descriptions and the ones of the byte tables are whole sentences, not cut
+  for (const e of [...['rva', 'varint', 'ifd', 'dos-date-time'].map((s) => d.get('glossary', s)!), ...Object.keys(BYTES).map((s) => d.get('magic', s)!)])
+    for (const t of [en, tr]) expect(firstSentence(e.lead(t)), e.slug).not.toEndWith('…');
 });

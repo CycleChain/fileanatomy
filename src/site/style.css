@@ -695,7 +695,8 @@ body.drag .cslot{border-color:var(--sel)}
 .dtab th,.dtab td{border-bottom:1px solid var(--ln);padding:8px 10px}
 .dtab thead th{color:var(--mu);font-weight:500;font-size:14px}
 .dtab tbody th{font-weight:500;min-width:10em}
-.dtab td.v{font-size:14px;white-space:nowrap}
+.dtab td.v{font-size:14px;min-width:11ch}
+.dtab td.v+td.v{min-width:0}
 .dtab td.n{text-align:right}
 .dtab tr:target{background:color-mix(in srgb,var(--sel) 16%,transparent)}
 .dnote{font-size:14px;margin:14px 0 0}
@@ -732,6 +733,6 @@ body.drag .cslot{border-color:var(--sel)}
 #idt-out{white-space:normal}
 .idl{margin:0;padding-left:20px;font-family:inherit}
 .demo output p{margin:0 0 6px}
-@media(max-width:600px){.dhex{font-size:12px}.dtab{font-size:14px}.dtab th,.dtab td{padding:6px}.dlead{font-size:17px}}
+@media(max-width:600px){.dhex{font-size:12px}.dtab{font-size:14px}.dtab th,.dtab td{padding:6px}.dtab tbody th{min-width:0}.dtab td.v{font-size:12px}.dlead{font-size:17px}}
 /* the global min-width:0 let the scrolling category bar squeeze its links on top of each other */
 @media(max-width:760px){.cnav a{flex:none}}

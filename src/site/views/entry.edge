@@ -20,6 +20,26 @@
     <output for="demo-in" aria-live="polite">{{ demo.out }}</output>
   </section>
   @end
+  @if(bytes)
+  <section class="dsec" aria-labelledby="bytes-h">
+    <h2 id="bytes-h">{{ bytes.title }}</h2>
+    <p class="mu">{{ bytes.note }}</p>
+    <div class="dtw" role="region" aria-labelledby="bytes-h" tabindex="0">
+    <table class="dtab" aria-labelledby="bytes-h">
+      <thead><tr>
+        @each(h in bytes.head)
+        <th scope="col">{{ h }}</th>
+        @end
+      </tr></thead>
+      <tbody>
+        @each(r in bytes.rows)
+        <tr><td class="v">{{ r.off }}</td><th scope="row">{{ r.hex }}</th><td>{{ r.what }}</td></tr>
+        @end
+      </tbody>
+    </table>
+    </div>
+  </section>
+  @end
   <section class="dsec" aria-labelledby="real-h">
     <h2 id="real-h">{{ t('In real files', 'Gerçek dosyalarda') }}</h2>
     <p class="mu">{{ t('Bytes from the sample files on this site, read at build time. The highlighted bytes are the entry; colours show the kind of field each byte belongs to.', 'Bu sitedeki örnek dosyalardan, derleme sırasında okunan byte’lar. Vurgulu byte’lar bu kayıttır; renkler her byte’ın ait olduğu alan türünü gösterir.') }}</p>
