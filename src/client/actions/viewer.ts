@@ -572,11 +572,16 @@ function select(fi: number, from?: 'hex' | 'list') {
   const map = $('map');
   map.querySelector('.mn.on')?.classList.remove('on');
   map.querySelector(`.mn[data-f="${fi}"]:not([data-g])`)?.classList.add('on');
+  markSegment(s, fi);
+}
+
+/** Marks the ribbon segment that holds field `fi`. */
+function markSegment(s: State, fi: number) {
   const rib = $('rib');
   const old = rib.querySelector('.seg.on');
   old?.classList.remove('on');
   old?.removeAttribute('aria-current');
-  const seg = rib.firstElementChild?.children[Math.floor(f.gi / ribbonStep(s.m))];
+  const seg = rib.firstElementChild?.children[Math.floor(s.m.fields[fi]!.gi / ribbonStep(s.m))];
   seg?.classList.add('on');
   seg?.setAttribute('aria-current', 'true');
   reveal(seg);
@@ -601,6 +606,7 @@ function evidence(o: number, n: number, show = true) {
   const map = $('map');
   map.querySelector('.mn.on')?.classList.remove('on');
   map.querySelector(`.mn[data-f="${s.sel}"]:not([data-g])`)?.classList.add('on');
+  markSegment(s, s.sel);
   if (!show) return;
   $('viewer').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   $('hex').focus({ preventScroll: true });
@@ -881,13 +887,16 @@ export async function pick({ event, target }: Context) {
     const g = s.m.groups[Number(seg.dataset.g)]!;
     const bar = t.closest<HTMLElement>('.bar');
     const x = (event as MouseEvent | null)?.clientX;
-    // on the bar: the field under the pointer (bytes are spread evenly across it); on the label: the region's first field
+    // on the bar: the field under the pointer (bytes are spread evenly across it); on the label, or with the keyboard: the whole region
     if (bar && x !== undefined) {
       const r = bar.getBoundingClientRect();
       const o = g.o + Math.min(g.n - 1, Math.max(0, Math.floor(((x - r.left) / r.width) * g.n)));
       return select(fieldAt(s.m, o));
     }
-    return select(g.fs[0]!);
+    // past RIBBON_MAX regions a segment stands for several neighbours
+    const end = s.m.groups[Math.min(s.m.groups.length, Number(seg.dataset.g) + ribbonStep(s.m)) - 1]!;
+    evidence(g.o, end.o + end.n - g.o, false);
+    return showRow(s.sel, true);
   }
   const row = t.closest<HTMLElement>('tr[data-f]');
   if (row) return select(Number(row.dataset.f), 'list');

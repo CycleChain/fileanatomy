@@ -128,6 +128,16 @@ browser('the first click on the ribbon selects the field under the pointer', asy
   expect(first).toBe(await v.evaluate<string>(DETAILS));
 });
 
+browser('a click on a region name in the ribbon selects the whole region', async (engine) => {
+  await using v = await visit(engine, '/elf/');
+  await click(v, '#rib .seg:nth-child(2) .lb');
+  release();
+  expect(await until<string>(v, `document.querySelector('#hex i.rng') && ${DETAILS}`)).toMatch(/ELF header\n+0x10 – 0x3F · 48 byte/);
+  expect(await v.evaluate<number>(`document.querySelectorAll('#hex i.rng').length`)).toBe(48);
+  expect(await v.evaluate<string>(`document.querySelector('#rib .seg.on .lb').textContent`)).toBe('ELF header');
+  expect(await v.evaluate<string>(`document.querySelector('#lst tr[aria-current]').textContent`)).toContain('e_type');
+});
+
 browser('the Pixels tab draws the image without anything else being touched', async (engine) => {
   await using v = await visit(engine, '/bmp/');
   release();

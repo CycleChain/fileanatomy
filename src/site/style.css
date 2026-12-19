@@ -171,8 +171,10 @@ h1{font-size:clamp(32px,4vw,46px);line-height:1.05;letter-spacing:-.02em;margin:
 .seg:focus-visible{min-width:8px;z-index:2}
 @container (width < 4px){.seg .bar{margin-left:0;border-radius:0}}
 .seg.on{z-index:1;color:var(--ink);font-weight:500}
-.seg.on .bar{min-width:3px;box-shadow:inset 0 0 0 3px var(--sel)}
+/* an outline, not an inset shadow: the colour slices would cover the shadow */
+.seg.on .bar{min-width:3px;outline:3px solid var(--sel);outline-offset:-3px}
 .seg:hover .bar{filter:brightness(1.1)}
+.seg .lb:hover{color:var(--ink)}
 .ruler{display:flex;align-items:center;gap:14px;font:13px 'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums;color:var(--mu);margin-top:6px}
 .ruler span{white-space:nowrap}
 .ruler .r1{margin-left:auto}
@@ -278,7 +280,6 @@ tr.on td{background:color-mix(in srgb,var(--sel) 18%,transparent)}
 body.drag main{outline:3px dashed var(--sel);outline-offset:6px;border-radius:10px}
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}.side{display:contents}.det{order:-1}.lst{order:1;max-height:520px}.hex{height:460px}}
 @media(max-width:600px){.hex{font-size:13px}.r{gap:10px;padding:0 10px}.rt{height:90px}.det h2{font-size:21px}th,td{padding:5px 6px}}
-@media(prefers-reduced-motion:no-preference){.seg .bar{transition:box-shadow .18s}}
 /* AI dock: fixed to the bottom of pages with a viewer */
 body:has(.ask){padding-bottom:132px}
 .ask{position:fixed;z-index:30;left:50%;bottom:12px;translate:-50% 0;width:min(820px,calc(100% - 24px));display:grid;gap:6px}
@@ -733,6 +734,6 @@ body.drag .cslot{border-color:var(--sel)}
 #idt-out{white-space:normal}
 .idl{margin:0;padding-left:20px;font-family:inherit}
 .demo output p{margin:0 0 6px}
-@media(max-width:600px){.dhex{font-size:12px}.dtab{font-size:14px}.dtab th,.dtab td{padding:6px}.dtab tbody th{min-width:0}.dtab td.v{font-size:12px}.dlead{font-size:17px}}
+@media(max-width:600px){.dhex{font-size:12px}.dtab{font-size:14px}.dtab th,.dtab td{padding:6px 4px}.dtab tbody th{min-width:0}.dtab td.v{font-size:12px}.dlead{font-size:17px}}
 /* the global min-width:0 let the scrolling category bar squeeze its links on top of each other */
 @media(max-width:760px){.cnav a{flex:none}}

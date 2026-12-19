@@ -345,8 +345,9 @@ export function rangeDetails(m: Model, b: Uint8Array, lo: number, hi: number, la
   const text = [...bytes.subarray(0, 64)].map((v) => (v >= 32 && v < 127 ? String.fromCharCode(v) : '·')).join('') + (n > 64 ? '…' : '');
   const fields = first === last ? esc(m.fields[first]!.name) : `${last - first + 1} · ${esc(m.fields[first]!.name)} → ${esc(m.fields[last]!.name)}`;
   const rows = readings(bytes).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
-  return `<div class=dh><span><span class="dot rg"></span>${t('Byte range', 'Byte aralığı')}</span><button class=cp type=button cw-action="viewer#copy">${t('Copy hex', 'Hex’i kopyala')}</button></div>
-<h2>${by(n)}</h2><p class=gn>${hx(lo)} – ${hx(hi)}</p>
+  const region = m.groups.find((g) => g.o === lo && g.n === n);
+  return `<div class=dh><span><span class="dot rg"></span>${region ? t('Region', 'Bölge') : t('Byte range', 'Byte aralığı')}</span><button class=cp type=button cw-action="viewer#copy">${t('Copy hex', 'Hex’i kopyala')}</button></div>
+<h2>${region ? esc(region.name) : by(n)}</h2><p class=gn>${hx(lo)} – ${hx(hi)}${region ? ' · ' + by(n) : ''}</p>
 <dl><dt>${t('Start', 'Başlangıç')}</dt><dd>${hx(lo)} · ${lo}</dd><dt>${t('End', 'Bitiş')}</dt><dd>${hx(hi)} · ${hi}</dd><dt>${t('Fields', 'Alanlar')}</dt><dd>${fields}</dd><dt>${t('Bytes', 'Byte’lar')}</dt><dd>${shown}</dd><dt>${t('Text', 'Metin')}</dt><dd>${esc(text)}</dd>${rows}</dl>
 <p class=note>${t('Shift + click or Shift + arrows to change the range, Esc to clear.', 'Aralığı Shift + tıklama ya da Shift + oklarla değiştirin, Esc ile kaldırın.')}</p>`;
 }
