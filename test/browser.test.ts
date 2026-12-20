@@ -173,6 +173,59 @@ test.skipIf(!!why.Chrome)('Chrome: the first visit saves the code and the opened
   expect(await v.evaluate<string>(`location.pathname`)).toBe('/tr/');
 }, 60_000);
 
+test.skipIf(!!why.Chrome)('Chrome: a page opened before a deploy works offline after it, in its new version', async () => {
+  let deploy = 1;
+  const own = Bun.serve({
+    port: 0,
+    async fetch(req) {
+      const path = new URL(req.url).pathname.slice(1);
+      const hit = site.get(path === '' || path.endsWith('/') ? path + 'index.html' : path);
+      if (!hit || (deploy > 1 && path === 'tr/gif/')) return new Response('Not found', { status: 404 });
+      if (deploy === 1 || !/^(sw\.js|tr\/png\/)$/.test(path)) return serve(hit, req);
+      if (path === 'tr/png/') return new Response('<h1>PNG, second version</h1>', { headers: { 'content-type': 'text/html' } });
+      const js = await Bun.file('dist/sw.js').text();
+      const next = js.replace(/(["'`])(fa-)?[0-9a-f]{12}\1/, '$1$2second-build$1');
+      if (next === js) throw new Error('no version in sw.js');
+      return new Response(next, { headers: { 'content-type': 'text/javascript' } });
+    },
+  });
+  const at = (p: string) => new URL(p, own.url).href;
+  const has = (p: string) => `caches.match('${p}').then(Boolean)`;
+  await using v = open('Chrome');
+  for (const p of ['/tr/elf/', '/tr/png/', '/tr/gif/']) {
+    await v.navigate(at(p));
+    await until(v, has(p));
+    await Bun.sleep(1000); // a page left while it loads keeps the old worker busy, and Chrome holds the new one back
+  }
+  deploy = 2;
+  await v.navigate(at('/tr/elf/'));
+  await v.evaluate(`navigator.serviceWorker.getRegistration().then((r) => r.update()).then(() => 1)`);
+  await until(v, `caches.keys().then((k) => k.length === 1 && k[0] === 'fa-second-build')`);
+  expect(await v.evaluate<boolean>(has('/tr/gif/'))).toBe(false);
+  own.stop(true);
+  await v.navigate(at('/tr/png/'));
+  expect(await v.evaluate<string>(`document.querySelector('h1').textContent`)).toBe('PNG, second version');
+  await v.navigate(at('/tr/elf/'));
+  expect(await v.evaluate<string>(`document.querySelector('h1').textContent`)).toBe('ELF');
+}, 60_000);
+
+browser('the slice picker lists another processor\'s code of a universal file', async (engine) => {
+  await using v = await visit(engine, '/macho/');
+  release();
+  await until(v, `document.querySelector('#hex i')`);
+  await click(v, '#dis > summary');
+  await until(v, `document.querySelector('#dis-l tr[data-o]')`);
+  expect(await v.evaluate<boolean>(`document.querySelector('#dis-sw').hidden`)).toBe(true);
+  const preset = `[...document.querySelectorAll('button')].find((x) => /universal\\.o/.test(x.outerHTML))`;
+  await until(v, preset);
+  await v.evaluate(`${preset}.click()`);
+  await until(v, `!document.querySelector('#dis-sw').hidden`);
+  expect(await v.evaluate<string>(`[...document.querySelector('#dis-sl').options].map((x) => x.textContent).join()`)).toBe('x86,x86-64,ARM64');
+  await v.evaluate(`(() => { const s = document.querySelector('#dis-sl'); s.value = '2'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await until(v, `/^add w0/.test([...document.querySelectorAll('#dis-l tr[data-o]')].map((r) => r.querySelector('.dm').textContent + ' ' + r.querySelector('.dop').textContent).find((x) => x.startsWith('add')) ?? '')`);
+  expect(await v.evaluate<string>(`document.querySelector('#dis-fn').selectedOptions[0].textContent`)).toContain('_add');
+});
+
 /** Every format page that ships a read-order tour, with its steps' [o, n] and the sample it opens with, read from the built HTML. */
 const tours = stale
   ? []

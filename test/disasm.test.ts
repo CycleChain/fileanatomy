@@ -4,7 +4,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { decoderFrom } from '../src/client/disasm';
 import type { Decode } from '../src/client/disasm';
-import { findCode, listingHtml, readListing } from '../src/view/disasm';
+import { findCode, findCodes, listingHtml, readListing } from '../src/view/disasm';
 
 const DIR = 'test/fixtures/disasm/';
 const WASM = 'wasm/target/wasm32-unknown-unknown/release/fa_disasm.wasm';
@@ -85,16 +85,22 @@ describe('code locations from the headers', () => {
     expect([pe.o, pe.end]).toEqual([0x400, 0x410]); // ends at the section's virtual size, not its padding
   });
 
-  test('a fat Mach-O file shows its first decodable slice, at the slice\'s place in the file', async () => {
+  test('a fat Mach-O file gives every decodable slice, at the slice\'s place in the file', async () => {
     const b = await bytesOf('samples/macho/presets/universal.o');
-    const c = findCode(b)!;
-    expect([c.arch, c.fns.map((f) => [f.name, f.o, f.end])]).toEqual(['x86-32', [['_add', 488, 499]]]);
-    expect(b[488]).toBe(0x55); // push ebp
+    const all = findCodes(b);
+    expect(all.map((c) => [c.cpu, c.arch, c.fns.map((f) => f.name)])).toEqual([['x86', 'x86-32', ['_add']], ['x86-64', 'x86-64', ['_add']], ['ARM64', 'arm64', ['_add']]]);
+    expect([all[0]!.fns[0]!.o, all[0]!.fns[0]!.end]).toEqual([488, 499]);
+    for (const c of all) {
+      const f = c.fns[0]!;
+      const ins = readListing(dec(c.arch, b.subarray(f.o, f.end), f.addr, 256), f);
+      expect(ins.at(-1)!.text, c.cpu).toMatch(/^ret/); // each slice decodes to its own return
+    }
     const only64 = b.slice();
     only64[11] = 18; // the first record now says PowerPC
     only64[80 + 4] = 18; // and so does its slice
-    expect(findCode(only64)!.arch).toBe('x86-64');
-    expect(findCode(await bytesOf('samples/class/Anatomy.class'))).toBeNull();
+    expect(findCodes(only64).map((c) => c.arch)).toEqual(['x86-64', 'arm64']);
+    expect(findCodes(await bytesOf('samples/class/Anatomy.class'))).toEqual([]);
+    expect(findCodes(await bytesOf('samples/macho/hello.macho')).length).toBe(1);
   });
 
   test('PE exports name functions', async () => {

@@ -661,7 +661,7 @@ Spec: [Apple `mach-o/loader.h`](https://github.com/apple-oss-distributions/xnu/b
 Limits:
 - A slice that is a static library (`!<arch>`) is one field; its members are not mapped.
 - Offsets inside a slice are shown as stored, counted from the start of the slice.
-- The disassembly of a fat file shows its first slice with x86 or arm64 code.
+- The disassembly of a fat file lists its x86 and arm64 slices; slices for other processors are left out.
 - LC_NOTE, LC_LINKER_OPTION, LC_THREAD and other rare commands keep their body as one field.
 - Code signature page hashes are shown but not re-computed.
 - At most 10 000 symbols are listed one by one; the rest is one field.

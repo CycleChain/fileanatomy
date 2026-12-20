@@ -4,6 +4,7 @@
 import { esc } from '../core/bytes';
 import type { Lang } from '../core/i18n';
 import { translator } from '../core/i18n';
+import { cpuName } from '../formats/macho';
 
 export type Arch = 'x86-64' | 'x86-32' | 'arm64';
 /** The decoder's architecture number (see wasm/disasm/src/lib.rs). */
@@ -23,6 +24,8 @@ export interface Code {
   fmt: 'pe' | 'elf' | 'macho';
   arch: Arch;
   fns: Fn[];
+  /** The processor a slice of a fat Mach-O file is for. */
+  cpu?: string;
 }
 
 export interface Insn {
@@ -41,14 +44,20 @@ export const MAX_INSNS = 256;
 /** Functions listed at most; a stripped file has only its entry point. */
 const MAX_FNS = 2000;
 
-/** Code locations of an x86 or AArch64 PE, ELF or Mach-O file; null for anything else or malformed headers. */
+/** Code locations of every slice of a fat Mach-O file that can be decoded, or of the file itself; empty when there is none. */
+export function findCodes(b: Uint8Array): Code[] {
+  if (b.length >= 8 && b[0] === 0xca && b[1] === 0xfe && b[2] === 0xba && (b[3] === 0xbe || b[3] === 0xbf)) return fat(b);
+  const c = findCode(b);
+  return c ? [c] : [];
+}
+
+/** Code locations of an x86 or AArch64 PE, ELF or thin Mach-O file; null for anything else or malformed headers. */
 export function findCode(b: Uint8Array): Code | null {
   try {
     if (b[0] === 0x4d && b[1] === 0x5a) return pe(b);
     if (b[0] === 0x7f && b[1] === 0x45 && b[2] === 0x4c && b[3] === 0x46) return elf(b);
     const m = b.length >= 4 ? new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(0, true) : 0;
     if (m === 0xfeedfacf || m === 0xfeedface) return macho(b, m === 0xfeedfacf);
-    if (m === 0xbebafeca || m === 0xbfbafeca) return fat(b);
   } catch {
     // a header points past the end of the file
   }
@@ -194,19 +203,19 @@ function elf(b: Uint8Array): Code | null {
   return finish('elf', arch, ent, syms, b.length);
 }
 
-/** The first slice of a fat Mach-O file whose code can be decoded. */
-function fat(b: Uint8Array): Code | null {
+function fat(b: Uint8Array): Code[] {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const wide = b[3] === 0xbf;
   const count = v.getUint32(4);
-  if (count >= 45) return null; // a Java class file: its version, not a slice count
+  const out: Code[] = [];
+  if (count >= 45) return out; // a Java class file: its version, not a slice count
   for (let i = 0, q = 8; i < count && q + 20 <= b.length; i++, q += wide ? 32 : 20) {
     const o = wide ? Number(v.getBigUint64(q + 8)) : v.getUint32(q + 8);
     const n = wide ? Number(v.getBigUint64(q + 16)) : v.getUint32(q + 12);
-    const c = b[o] === 0xca ? null : findCode(b.subarray(o, o + n));
-    if (c) return { ...c, fns: c.fns.map((f) => ({ ...f, o: f.o + o, end: f.end + o })) };
+    const c = findCode(b.subarray(o, o + n));
+    if (c) out.push({ ...c, cpu: cpuName(v.getUint32(q), v.getUint32(q + 4)), fns: c.fns.map((f) => ({ ...f, o: f.o + o, end: f.end + o })) });
   }
-  return null;
+  return out;
 }
 
 function macho(b: Uint8Array, w: boolean): Code | null {

@@ -54,8 +54,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('Can I inspect a Mach-O file on this site?', 'Bir Mach-O dosyasını bu sitede inceleyebilir miyim?'),
     a: t(
-      'Yes, 64-bit, 32-bit and universal files: open the file here and it is parsed in your browser, it never leaves your device. You get the header, load commands, sections, symbols, __LINKEDIT data and the code signature with its hash slots, but page hashes are not re-computed. In a universal file the fat header and every slice are mapped, and the disassembly shows the first slice for x86 or arm64.',
-      'Evet, 64-bit, 32-bit ve evrensel dosyaları: dosyayı burada açın, tarayıcınızda çözümlenir ve cihazınızdan hiç çıkmaz. Başlığı, yükleme komutlarını, bölümleri, sembolleri, __LINKEDIT verisini ve özet yuvalarıyla kod imzasını görürsünüz; ancak sayfa özetleri yeniden hesaplanmaz. Evrensel dosyada fat başlığı ve her dilim eşlenir; disassembly x86 ya da arm64 için olan ilk dilimi gösterir.',
+      'Yes, 64-bit, 32-bit and universal files: open the file here and it is parsed in your browser, it never leaves your device. You get the header, load commands, sections, symbols, __LINKEDIT data and the code signature with its hash slots, but page hashes are not re-computed. In a universal file the fat header and every slice are mapped, and the disassembly lets you pick among the x86 and arm64 slices.',
+      'Evet, 64-bit, 32-bit ve evrensel dosyaları: dosyayı burada açın, tarayıcınızda çözümlenir ve cihazınızdan hiç çıkmaz. Başlığı, yükleme komutlarını, bölümleri, sembolleri, __LINKEDIT verisini ve özet yuvalarıyla kod imzasını görürsünüz; ancak sayfa özetleri yeniden hesaplanmaz. Evrensel dosyada fat başlığı ve her dilim eşlenir; disassembly panelinde x86 ve arm64 dilimleri arasından seçim yaparsınız.',
     ),
   },
   {

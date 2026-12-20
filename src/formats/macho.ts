@@ -539,7 +539,7 @@ const PC: [number, number, string, number, number][] = [[7, 1, 'eip', 40, 4], [0
 /** Steps spent on load commands; with the header and what the commands point to the tour stays under MAX_STEPS. */
 const TOUR_COMMANDS = 26;
 
-const cpuName = (cpu: number, sub: number) => (CPU[cpu] ?? hx(cpu)) + (cpu === 0x0100000c && (sub & 0xffffff) === 2 ? ' (arm64e)' : '');
+export const cpuName = (cpu: number, sub: number) => (CPU[cpu] ?? hx(cpu)) + (cpu === 0x0100000c && (sub & 0xffffff) === 2 ? ' (arm64e)' : '');
 const hex = (b: Uint8Array, o: number, n: number) => Array.from(b.subarray(o, o + n), (x) => H2[x]).join(' ');
 
 /** The read-order tour: the slice of a fat file, the header, the load commands as the kernel and dyld take them, the tables they point to, then the first instruction. */

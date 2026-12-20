@@ -5,7 +5,7 @@ import { esc } from '../../core/bytes';
 import type { Lang } from '../../core/i18n';
 import { translator } from '../../core/i18n';
 import type { Code } from '../../view/disasm';
-import { findCode, fnOptions, listingHtml, MAX_INSNS, readListing } from '../../view/disasm';
+import { findCodes, fnOptions, listingHtml, MAX_INSNS, readListing } from '../../view/disasm';
 import { loadDecoder } from '../disasm';
 import { keys as viewerKeys, state } from './viewer';
 
@@ -13,7 +13,7 @@ const lang = () => (document.documentElement.lang === 'tr' ? 'tr' : 'en') as Lan
 const $ = (id: string) => document.getElementById(id)!;
 
 /** The file the panel was filled for and what its headers say. */
-let shown: { b: Uint8Array; code: Code | null } | null = null;
+let shown: { b: Uint8Array; codes: Code[]; code: Code | null } | null = null;
 
 /** Puts a short message in the panel and announces it (the listing itself is not a live region). */
 function note(html: string) {
@@ -22,6 +22,15 @@ function note(html: string) {
 }
 
 const status = (text: string) => ($('dis-st').textContent = text);
+
+/** Puts the functions of the code now shown in their picker. */
+function functions() {
+  const code = shown!.code;
+  const sel = $('dis-fn') as HTMLSelectElement;
+  sel.innerHTML = code ? fnOptions(code, lang()) : '';
+  sel.disabled = !code;
+  $('dis-arch').textContent = code && shown!.codes.length < 2 ? code.arch : '';
+}
 
 /** Fills the panel for the file now shown, listing function `fi`. */
 async function fill(fi?: number) {
@@ -33,10 +42,11 @@ async function fill(fi?: number) {
     return note(t('Open a PE, ELF or Mach-O file to see its code.', 'Kodunu görmek için bir PE, ELF ya da Mach-O dosyası açın.'));
   }
   if (shown?.b !== s.b) {
-    shown = { b: s.b, code: findCode(s.b) };
-    sel.innerHTML = shown.code ? fnOptions(shown.code, lang()) : '';
-    sel.disabled = !shown.code;
-    $('dis-arch').textContent = shown.code ? shown.code.arch : '';
+    const codes = findCodes(s.b);
+    shown = { b: s.b, codes, code: codes[0] ?? null };
+    $('dis-sw').hidden = codes.length < 2;
+    $('dis-sl').innerHTML = codes.map((c, i) => `<option value="${i}">${esc(c.cpu)}</option>`).join('');
+    functions();
     fi = 0;
   }
   const code = shown.code;
@@ -89,6 +99,16 @@ export async function open({ element }: Context) {
 
 export async function fn({ element }: Context) {
   await fill(Number((element as HTMLSelectElement).value));
+}
+
+/** Another slice of a fat Mach-O file: it opens at the same function when it has one. */
+export async function slice({ element }: Context) {
+  const code = shown?.codes[Number((element as HTMLSelectElement).value)];
+  if (!code) return;
+  const was = shown!.code!.fns[Number(($('dis-fn') as HTMLSelectElement).value)]?.name;
+  shown!.code = code;
+  functions();
+  await fill(Math.max(0, code.fns.findIndex((f) => f.name === was)));
 }
 
 /** Selects the bytes of instruction row `row` in the hex view. */
