@@ -5,8 +5,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('How do I recognise an Allegro .dat file from its bytes?', 'Bir Allegro .dat dosyasını byte’larından nasıl tanırım?'),
     a: t(
-      'An Allegro 4 datafile starts with the packfile magic "slh." (73 6C 68 2E) when it is stored as is, followed by "ALL." (41 4C 4C 2E) and a 32-bit big-endian object count. A file that starts with "slh!" (73 6C 68 21) is the same datafile compressed with LZSS, so "ALL." only appears after unpacking.',
-      'Bir Allegro 4 veri dosyası olduğu gibi saklandığında "slh." (73 6C 68 2E) packfile sihirli sayısıyla başlar, ardından "ALL." (41 4C 4C 2E) ve 32 bit big-endian nesne sayısı gelir. "slh!" (73 6C 68 21) ile başlayan dosya LZSS ile sıkıştırılmış aynı veri dosyasıdır; "ALL." ancak açıldıktan sonra görünür.',
+      'An Allegro 4 datafile starts with the packfile magic "slh." (73 6C 68 2E) when it is stored as is, followed by "ALL." (41 4C 4C 2E) and a 32-bit big-endian object count. A datafile compressed as a whole with LZSS starts with "slh!" (73 6C 68 21) instead, and "ALL." only appears after unpacking. Allegro’s pack tool writes the same "slh!" in front of any file it compresses.',
+      'Bir Allegro 4 veri dosyası olduğu gibi saklandığında "slh." (73 6C 68 2E) packfile sihirli sayısıyla başlar, ardından "ALL." (41 4C 4C 2E) ve 32 bit big-endian nesne sayısı gelir. Tamamı LZSS ile sıkıştırılmış veri dosyası ise "slh!" (73 6C 68 21) ile başlar ve "ALL." ancak açıldıktan sonra görünür. Allegro’nun pack aracı sıkıştırdığı her dosyanın başına aynı "slh!" değerini yazar.',
     ),
   },
   {

@@ -70,7 +70,7 @@ types:
         size: 2
     instances:
       has_memo:
-        value: (version & 0x80) != 0
+        value: version != 0xfb and (version & 0x80) != 0
   column:
     seq:
       - id: name

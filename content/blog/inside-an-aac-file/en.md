@@ -46,7 +46,7 @@ The first frame, `FF F1 5C 40 1A 3F FC`, splits like this:
 | 11 | adts_buffer_fullness | `111 1111 1111` | `0x7FF`, variable bit rate |
 | 2 | number_of_raw_data_blocks_in_frame | `00` | 1 block (value plus 1) |
 
-The profile field holds the MPEG-4 audio object type minus 1. Its four values are AAC Main (0), AAC LC (1), AAC SSR (2) and AAC LTP (3).
+The profile field holds the MPEG-4 audio object type minus 1. Its four values are AAC Main (0), AAC LC (1), AAC SSR (2) and AAC LTP (3, reserved in MPEG-2).
 
 The sampling frequency index points into a fixed table of 13 rates: 96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000 and 7350 Hz. Index 7 in the sample gives 22050 Hz. Indexes 13 to 15 are not valid in ADTS.
 
@@ -118,7 +118,7 @@ A raw AAC file has no fixed signature. It starts with the 12-bit ADTS sync word 
 
 ### How long is an ADTS header?
 
-An ADTS header is 7 bytes, or 9 bytes when a CRC follows. The `protection_absent` bit decides which: 1 means no CRC and 7 bytes, 0 means a 16-bit CRC and 9 bytes.
+An ADTS header is 7 bytes, or 9 bytes when a CRC follows. The `protection_absent` bit decides which: 1 means no CRC and 7 bytes, 0 means a 16-bit CRC and 9 bytes. With a CRC, a frame of several raw data blocks also stores 2 bytes per block after the first.
 
 ### What is the difference between .aac and .m4a?
 

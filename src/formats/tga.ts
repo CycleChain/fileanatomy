@@ -298,7 +298,7 @@ function tour(b: Uint8Array, B: Builder) {
     }
     const ras: Raster = { w: 1, h: 1, o, stride: bpp, bpp: depth, top: true, enc: grey ? 'grey' : 'masks', m: masks(depth, desc) };
     const c = colourAt(b, ras, 0, 0)!;
-    if (grey) return [depth === 8 ? t(`${px}, grey level ${v}: ${rgb(c)}.`, `${px}, gri düzeyi ${v}: ${rgb(c)}.`) : t(`${px}: grey ${v & 255} in the low byte, alpha ${v >>> 8} in the high byte.`, `${px}: alt byte’ta gri ${v & 255}, üst byte’ta alfa ${v >>> 8}.`), null];
+    if (grey) return [depth === 8 ? t(`${px}, grey level ${v}: ${rgb(c)}.`, `${px}, gri düzeyi ${v}: ${rgb(c)}.`) : t(`${px}: grey ${v & 255} in the low byte, alpha ${v >>> 8} in the high byte. The TGA 2.0 text does not lay out 16-bit grey; this is how GIMP, Pillow and stb_image read it.`, `${px}: alt byte’ta gri ${v & 255}, üst byte’ta alfa ${v >>> 8}. TGA 2.0 metni 16 bitlik gri pikselin düzenini vermez; GIMP, Pillow ve stb_image böyle okur.`), null];
     const alpha = !!(desc & 15);
     if (depth === 24) return [t(`${px}: blue, green, red, so ${rgb(c)}.`, `${px}: mavi, yeşil, kırmızı; yani ${rgb(c)}.`), null];
     if (depth === 32) return [alpha ? t(`${px}: blue, green, red, alpha, so ${rgb(c)}, alpha ${c[3]}.`, `${px}: mavi, yeşil, kırmızı, alfa; yani ${rgb(c)}, alfa ${c[3]}.`)

@@ -20,7 +20,7 @@ Limits:
 
 ### JPEG
 
-[ITU-T T.81](https://www.w3.org/Graphics/JPEG/itu-t81.pdf), [JFIF 1.02](https://www.w3.org/Graphics/JPEG/jfif3.pdf), [Exif 2.32 (CIPA DC-008)](https://www.cipa.jp/std/documents/e/DC-008-Translation-2019-E.pdf)
+[ITU-T T.81](https://www.w3.org/Graphics/JPEG/itu-t81.pdf), [JFIF 1.02](https://www.w3.org/Graphics/JPEG/jfif3.pdf), [ITU-T T.872 (the Adobe APP14 segment)](https://www.itu.int/rec/T-REC-T.872-201206-I/en), [Exif 2.32 (CIPA DC-008)](https://www.cipa.jp/std/documents/e/DC-008-Translation-2019-E.pdf)
 
 - Markers and fill bytes; segment length
 - APP0 JFIF: version, density units and values, RGB thumbnail
@@ -75,7 +75,7 @@ Limits:
 
 ### BMP
 
-Spec: [Microsoft BITMAPINFOHEADER / BITMAPV5HEADER](https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-structures)
+Spec: [Microsoft BITMAPINFOHEADER / BITMAPV5HEADER](https://learn.microsoft.com/en-us/windows/win32/gdi/bitmap-structures), [Windows CE BITMAPINFOHEADER (BI_ALPHABITFIELDS)](https://learn.microsoft.com/en-us/previous-versions/windows/embedded/aa452885(v=msdn.10)), [Mozilla BMPHeaders.h (52 and 56-byte headers)](https://raw.githubusercontent.com/mozilla-firefox/firefox/main/image/BMPHeaders.h)
 
 Maps:
 - BITMAPFILEHEADER: `BM` signature, file size (compared with the real size), reserved words, pixel data offset
@@ -92,7 +92,7 @@ Limits:
 
 ### ICO / CUR
 
-Spec: [Microsoft Icons (ICONDIR / ICONDIRENTRY)](https://learn.microsoft.com/en-us/previous-versions/ms997538(v=msdn.10))
+Spec: [Microsoft Icons (ICONDIR / ICONDIRENTRY)](https://learn.microsoft.com/en-us/previous-versions/ms997538(v=msdn.10)), [Mozilla ICOFileHeaders.h (cursor hotspot fields)](https://github.com/mozilla-firefox/firefox/blob/main/image/ICOFileHeaders.h)
 
 Maps:
 - ICONDIR: reserved, type (1 icon, 2 cursor), image count
@@ -122,7 +122,7 @@ Limits:
 
 ### TGA
 
-Specification: Truevision TGA File Format Specification, version 2.0 (1989)
+Specification: [Truevision TGA File Format Specification, version 2.0 (1989)](https://www.opennet.ru/docs/formats/targa.pdf)
 
 Mapped structures:
 - 18-byte header: image ID length, colour map type, image type, colour map spec, origin, width, height, pixel depth, image descriptor (alpha bits, row order)
@@ -139,7 +139,7 @@ Limits:
 
 ### DDS
 
-Specification: [DDS_HEADER](https://learn.microsoft.com/en-us/windows/win32/direct3ddds/dds-header), [DDS_PIXELFORMAT](https://learn.microsoft.com/en-us/windows/win32/direct3ddds/dds-pixelformat), [DDS_HEADER_DXT10](https://learn.microsoft.com/en-us/windows/win32/direct3ddds/dds-header-dxt10)
+Specification: [DDS_HEADER](https://learn.microsoft.com/en-us/windows/win32/direct3ddds/dds-header), [DDS_PIXELFORMAT](https://learn.microsoft.com/en-us/windows/win32/direct3ddds/dds-pixelformat), [DDS_HEADER_DXT10](https://learn.microsoft.com/en-us/windows/win32/direct3ddds/dds-header-dxt10), [Textures with alpha channels (DXT2 to DXT5)](https://learn.microsoft.com/en-us/windows/win32/direct3d9/textures-with-alpha-channels)
 
 Mapped structures:
 - `DDS ` magic and the 124-byte header: flags, height, width, pitch or linear size, depth, mipmap count, reserved words (often the writing tool's name)
@@ -238,7 +238,7 @@ Limits:
 
 ### NITF
 
-Spec: [Joint BIIF Profile JBP-2024.1 (NSG Standards Registry), the current definition of NITF 2.1](https://nsgreg.nga.mil/doc/view?i=5582), [MIL-STD-2500C, NITF version 2.1 (EverySpec copy)](https://everyspec.com/MIL-STD/MIL-STD-2000-2999/MIL-STD-2500C_2997/), [NITF Extensions compendium STDI-0002](https://nsgreg.nga.mil/doc/view?i=5584)
+Spec: [Joint BIIF Profile JBP-2024.1 (NSG Standards Registry), the current definition of NITF 2.1](https://nsgreg.nga.mil/doc/view?i=5582), [MIL-STD-2500C, NITF version 2.1 (EverySpec copy)](https://everyspec.com/MIL-STD/MIL-STD-2000-2999/MIL-STD-2500C_2997/), [STANAG 4545 Edition 1, NSIF 1.0 (EverySpec copy)](https://everyspec.com/NATO/NATO-STANAG/STANAG-4545%28EDITION1%29_6294/), [NITF Extensions compendium STDI-0002](https://nsgreg.nga.mil/doc/view?i=5584), [MIL-STD-2500A, NITF version 2.0 (EverySpec copy)](https://everyspec.com/MIL-STD/MIL-STD-2000-2999/MIL-STD-2500A_2996/)
 
 Maps:
 - File header: profile and version (`NITF02.10` or `NSIF01.00`), complexity level, `BF01` standard type, originating station, date, title
@@ -317,7 +317,7 @@ Limits:
 
 ### WMF
 
-Specification: [[MS-WMF]: Windows Metafile Format](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-wmf/4813e7fd-52d0-4f42-965f-228c8b7488d2) (Microsoft Open Specifications); the placeable header is section 2.3.2.3, META_PLACEABLE
+Specification: [[MS-WMF]: Windows Metafile Format](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-wmf/4813e7fd-52d0-4f42-965f-228c8b7488d2) (Microsoft Open Specifications); the placeable header is section 2.3.2.3, META_PLACEABLE. [Microsoft KB Q66949, Aldus Placeable Metafiles (archived copy)](https://jeffpar.github.io/kbarchive/kb/066/Q66949/)
 
 Mapped structures:
 - Aldus placeable header (22 bytes, optional): key `0x9AC6CDD7`, handle, bounding box, units per inch, reserved, checksum (XOR of the first ten 16-bit words, verified)
@@ -432,7 +432,7 @@ Specification: ISO/IEC 13818-7 and 14496-3 (ADTS), [ADTS header layout](https://
 
 Mapped structures:
 - Leading ID3v2 tag header and frames as one block
-- Per ADTS frame: sync word with MPEG version and protection flag, profile and sample rate byte, channel configuration with frame length, buffer fullness and block count, CRC when present, raw data block
+- Per ADTS frame: sync word with MPEG version and protection flag, profile and sample rate byte, channel configuration with frame length, buffer fullness and block count, block positions (CRC frames with several blocks) and CRC when present, raw data block
 - Bytes that break the frame chain, up to the next valid frame
 
 Limits:
@@ -597,10 +597,10 @@ Limits:
 
 ### ISO 9660
 
-Specification: [ECMA-119](https://ecma-international.org/publications-and-standards/standards/ecma-119/), Joliet, IEEE P1282 (Rock Ridge), El Torito
+Specification: [ECMA-119](https://ecma-international.org/publications-and-standards/standards/ecma-119/), Joliet, [IEEE P1281 draft (SUSP)](https://web.archive.org/web/20170404132301/http://www.ymi.com/ymi/sites/default/files/pdf/Systems%20Use%20P1281.pdf), [IEEE P1282 draft (Rock Ridge)](https://web.archive.org/web/20160303170142/http://www.ymi.com/ymi/sites/default/files/pdf/Rockridge.pdf), El Torito
 
 Mapped structures:
-- System area (zeros, or an MBR on hybrid images)
+- System area (zeros, or an MBR on [hybrid images](https://wiki.syslinux.org/wiki/index.php?title=Isohybrid))
 - Volume descriptors: primary and supplementary (Joliet) with every field, boot record with the El Torito catalog pointer, terminator
 - L and M path tables, one entry per directory
 - Directory records of every directory in both trees: extent, length, time, flags, name, SUSP / Rock Ridge entries (PX, NM, TF, ER...)
@@ -742,7 +742,7 @@ Limits:
 
 ### DMG
 
-Specification: [UDIF format notes](https://newosxbook.com/DMG.html)
+Specification: [UDIF format notes](https://newosxbook.com/DMG.html), [Keramics UDIF notes](https://keramics.github.io/udif.html) (image flags)
 
 Mapped structures:
 - Data fork: every chunk of every blkx table, with its compression (zlib, bzip2, LZFSE, LZMA, ADC, raw) and the sectors it expands to, grouped by partition
@@ -755,7 +755,7 @@ Limits:
 
 ### MSI
 
-Specification: [MS-CFB Compound File Binary](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/), [Windows Installer database](https://learn.microsoft.com/en-us/windows/win32/msi/installer-database)
+Specification: [MS-CFB Compound File Binary](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-cfb/), [Windows Installer database](https://learn.microsoft.com/en-us/windows/win32/msi/installer-database), [Summary Information Stream Property Set](https://learn.microsoft.com/en-us/windows/win32/msi/summary-information-stream-property-set), [Wine dlls/msi/table.c](https://github.com/wine-mirror/wine/blob/master/dlls/msi/table.c) (stream names and table layout)
 
 Mapped structures:
 - Header: signature, versions, sector and mini sector shifts, sector counts, first directory, mini FAT and DIFAT sectors, the 109-entry DIFAT
@@ -773,7 +773,7 @@ Limits:
 
 ### PDF
 
-Specification: [ISO 32000-2 (PDF 2.0)](https://pdfa.org/resource/iso-32000-pdf/)
+Specifications: [ISO 32000-2 (PDF 2.0)](https://pdfa.org/resource/iso-32000-pdf/), [ISO 32000-1 (PDF 1.7)](https://opensource.adobe.com/dc-acrobat-sdk-docs/pdfstandards/PDF32000_2008.pdf)
 
 - Header: %PDF- signature, version, binary marker comment
 - Indirect objects: N G obj header, dictionary or value, endobj; object type in the group name
@@ -837,7 +837,7 @@ Limits:
 
 ### dBASE DBF
 
-Specification: [dBASE III PLUS / dBASE IV table file structure (Xbase file format description)](https://www.clicketyclick.dk/databases/xbase/format/dbf.html), [Microsoft Visual FoxPro: Table File Structure (.dbc, .dbf, .frx, .lbx, .mnx, .pjx, .scx, .vcx)](https://learn.microsoft.com/en-us/previous-versions/visualstudio/foxpro/st4a0s68(v=vs.80))
+Specification: [dBASE III PLUS / dBASE IV table file structure (Xbase file format description)](https://www.clicketyclick.dk/databases/xbase/format/dbf.html), [Microsoft Visual FoxPro: Table File Structure (.dbc, .dbf, .frx, .lbx, .mnx, .pjx, .scx, .vcx)](https://learn.microsoft.com/en-us/previous-versions/visualstudio/foxpro/st4a0s68(v=vs.80)), [Microsoft Visual FoxPro: RECCOUNT( ) Function](https://learn.microsoft.com/en-us/previous-versions/ctf3dt6d(v=vs.90))
 
 Mapped structures:
 - 32-byte header: version byte (version number, memo and SQL flag bits), last update date (YY MM DD), record count, header length, record length, incomplete transaction and encryption flags, multi-user area, production MDX flag or Visual FoxPro table flags (bits), language driver ID with its code page
@@ -888,7 +888,7 @@ Limits:
 
 ### X.509 / PEM
 
-Specifications: [RFC 5280 – X.509 certificate profile](https://www.rfc-editor.org/rfc/rfc5280), [RFC 7468 – PEM textual encodings](https://www.rfc-editor.org/rfc/rfc7468), [ITU-T X.690 – DER](https://www.itu.int/rec/T-REC-X.690), [RFC 5958 – PKCS#8 private keys](https://www.rfc-editor.org/rfc/rfc5958), [RFC 8018 – PKCS#5 / PBES2](https://www.rfc-editor.org/rfc/rfc8018), [RFC 1421 – Proc-Type / DEK-Info headers](https://www.rfc-editor.org/rfc/rfc1421)
+Specifications: [RFC 5280 – X.509 certificate profile](https://www.rfc-editor.org/rfc/rfc5280), [RFC 7468 – PEM textual encodings](https://www.rfc-editor.org/rfc/rfc7468), [ITU-T X.690 – DER](https://www.itu.int/rec/T-REC-X.690), [RFC 5958 – PKCS#8 private keys](https://www.rfc-editor.org/rfc/rfc5958), [RFC 8017 – PKCS#1 RSAPrivateKey](https://www.rfc-editor.org/rfc/rfc8017), [RFC 5915 – ECPrivateKey](https://www.rfc-editor.org/rfc/rfc5915), [RFC 8410 – Ed25519, Ed448, X25519 and X448 keys](https://www.rfc-editor.org/rfc/rfc8410), [RFC 8018 – PKCS#5 / PBES2](https://www.rfc-editor.org/rfc/rfc8018), [RFC 1421 – Proc-Type / DEK-Info headers](https://www.rfc-editor.org/rfc/rfc1421)
 
 Mapped structures:
 - PEM blocks (any label, up to 64 per file, so chains and key + certificate bundles): BEGIN and END lines, base64 body; each DER field is mapped back to the base64 characters that carry it
@@ -963,7 +963,7 @@ Limits:
 
 ### 3DS
 
-Specification: none published by Autodesk; [3DS chunk reference](https://en.wikipedia.org/wiki/.3ds)
+Specification: none published by Autodesk; [3DS chunk reference](https://en.wikipedia.org/wiki/.3ds), [3D Studio File Format Information](https://files.scene.org/view/resources/code/docs/3dsinfo.txt) (community notes: mesh version, camera bank in degrees), [3D-Studio File Format](https://www.cis.temple.edu/~latecki/Courses/CIS601-03/Lectures/Matlab/3d/DOC/3ds-fileformat.rtf) (community notes with reader code: camera lens in mm)
 
 Mapped structures:
 - Every chunk: ID with its name, length
@@ -977,7 +977,7 @@ Limits:
 
 ### Granny 3D
 
-Specification: none published by RAD Game Tools; layout from [LSLib](https://github.com/Norbyte/lslib/blob/master/LSLib/Granny/GR2/Format.cs)
+Specification: none published by RAD Game Tools; layout from [LSLib](https://github.com/Norbyte/lslib/blob/master/LSLib/Granny/GR2/Format.cs), names of the compression methods from [opengr2](https://github.com/arves100/opengr2/blob/HEAD/libopengrn/compression.h)
 
 Mapped structures:
 - Magic block: the 16-byte signature (byte order and pointer size), headers size, header format, reserved
@@ -1056,7 +1056,7 @@ Limits:
 
 ### Saints Row 2 VPP_PC
 
-Specification: no official specification; Volition never published version 4. Sources: [ASM and VPP file formats](https://saintsrowmods.com/forum/threads/asm-and-vpp-file-formats.8448) (Saints Row Mods forum, a Volition developer's description of the packfile header and entry), [Saints Row 2 VPP_PC](https://formats.kaitai.io/saints_row_2_vpp_pc/) (Kaitai Struct format gallery, community spec), [Volition VPP notes](https://saintsrowmods2.github.io/volition-docs/SRTT/formats/vpp) (later packfile versions)
+Specification: no official specification; Volition never published version 4. Sources: [ASM and VPP file formats](https://saintsrowmods.com/forum/threads/asm-and-vpp-file-formats.8448) (Saints Row Mods forum, a Volition developer's description of the packfile header and entry), [Saints Row 2 VPP_PC](https://formats.kaitai.io/saints_row_2_vpp_pc/) (Kaitai Struct format gallery, community spec), [Gibbed.Volition PackageFileV4.cs](https://github.com/gibbed/Gibbed.Volition/blob/HEAD/projects/Gibbed.Volition.FileFormats/PackageFileV4.cs) (rounding of the blocks to 2048 bytes), [Volition VPP notes](https://saintsrowmods2.github.io/volition-docs/SRTT/formats/vpp) (later packfile versions)
 
 - Header (0x000-0x17B, padded with zeros to 2048 bytes): magic 0x51890ACE (CE 0A 89 51), version 4, 65-byte short name, 256-byte path name, 3 bytes of alignment, flags (bit 0 compressed, bit 1 condensed), an unknown word, file count, package size, directory size, file names size, extensions size, uncompressed data size, compressed data size (0xFFFFFFFF when stored) and three unknown words
 - Directory at 0x800: one 28-byte entry per file with its name offset and extension offset (each showing the string it points to), an unknown word, data offset from the start of the data block, size, compressed size and the run-time package pointer (0 on disk)
@@ -1120,7 +1120,7 @@ Specification: no official document; the format is defined by id Software's rele
 Limits:
 - Texture coordinates, triangles and each frame's vertices are mapped row by row for the first 4096 rows; the rest of a table is one field.
 - Skin pixels are one field; the palette (gfx/palette.lmp) is not in the file, so colours are not shown.
-- Quake II MD2 (IDP2), Hexen II (RAPO) and Half-Life (IDST) models are other formats and are not read here.
+- Quake II MD2 (IDP2), Hexen II (RAPO) and Half-Life ([IDST](https://github.com/ValveSoftware/halflife/blob/master/utils/studiomdl/studiomdl.h)) models are other formats and are not read here.
 
 ### Warcraft II PUD
 

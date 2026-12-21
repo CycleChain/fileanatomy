@@ -48,7 +48,7 @@ Başlık 56 bittir. İlk 28 bit sabit başlıktır ve bir akışın her çerçev
 
 Bazı alanlar açıklama ister.
 
-Profil alanı, MPEG-4 ses nesne türünün bir eksiğini tutar. Alabileceği dört değer şunlardır: AAC Main (0), AAC LC (1), AAC SSR (2) ve AAC LTP (3).
+Profil alanı, MPEG-4 ses nesne türünün bir eksiğini tutar. Alabileceği dört değer şunlardır: AAC Main (0), AAC LC (1), AAC SSR (2) ve AAC LTP (3, MPEG-2'de ayrılmış).
 
 Örnekleme frekansı dizini, 13 hızlık sabit bir tabloyu gösterir: 96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000 ve 7350 Hz. Örnekteki 7 numaralı dizin 22050 Hz'e karşılık gelir. 13 ile 15 arasındaki dizinler ADTS'de geçerli değildir, bu yüzden eşleyici bunları reddeder.
 
@@ -120,7 +120,7 @@ Ham bir AAC dosyasının sabit bir imzası yoktur. Dosya 12 bitlik ADTS eşzaman
 
 ### ADTS başlığı kaç byte'tır?
 
-ADTS başlığı 7 byte'tır; ardından CRC geliyorsa 9 byte olur. Hangisi olduğunu `protection_absent` biti belirler. 1 ise CRC yoktur ve başlık 7 byte'tır; 0 ise 16 bitlik bir CRC gelir ve başlık 9 byte olur.
+ADTS başlığı 7 byte'tır; ardından CRC geliyorsa 9 byte olur. Hangisi olduğunu `protection_absent` biti belirler. 1 ise CRC yoktur ve başlık 7 byte'tır; 0 ise 16 bitlik bir CRC gelir ve başlık 9 byte olur. CRC varsa birden çok ham veri bloğu taşıyan çerçeve, ilkinden sonraki her blok için 2 byte daha saklar.
 
 ### .aac ile .m4a arasındaki fark nedir?
 

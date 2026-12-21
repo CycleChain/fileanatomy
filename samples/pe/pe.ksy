@@ -121,7 +121,7 @@ types:
         size: 20
       - id: e_lfanew
         type: u4
-        doc: File offset of the PE signature. The only DOS field Windows reads.
+        doc: File offset of the PE signature. Apart from the MZ signature, the only DOS header field that matters to Windows.
   pe_header:
     seq:
       - id: signature

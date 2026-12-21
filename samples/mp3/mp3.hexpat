@@ -272,7 +272,7 @@ struct ID3v1Tag {
     char comment[28];
     u8 zero_or_comment [[comment("ID3v1.1: 0 means the next byte is the track number")]];
     u8 track_or_comment;
-    u8 genre [[comment("Index into the ID3v1 genre list; 255 none")]];
+    u8 genre [[comment("Index into the ID3v1 genre list; FFmpeg writes 255 for unknown")]];
 } [[color("C4A000")]];
 
 // ---------- File ----------

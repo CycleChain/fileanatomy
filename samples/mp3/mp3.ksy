@@ -450,7 +450,7 @@ types:
         type: u1
       - id: genre
         type: u1
-        doc: Index into the fixed ID3v1 genre list; 255 means none.
+        doc: Index into the fixed ID3v1 genre list. Programs such as FFmpeg write 255 when the genre is unknown.
     instances:
       is_v1_1:
         value: zero_or_comment == 0 and track_or_comment != 0

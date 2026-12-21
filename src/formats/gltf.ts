@@ -374,7 +374,7 @@ function walk(b: Uint8Array, p: number, z: number, doc: Obj | null, bin: Bin | n
     ? '.'
     : extra > 0 && extra < 4
       ? t(`; the last ${size(t, extra)} of the chunk are padding to a multiple of 4.`, `; bloğun son ${size(t, extra)} 4’ün katına tamamlayan dolgu.`)
-      : t('. The format requires the chunk to hold the buffer plus at most 3 bytes of padding, and these do not fit that.', '. Biçim bloğun arabelleği ve en çok 3 byte dolguyu tutmasını ister; bu değerler buna uymuyor.')));
+      : t('. The published glTF 2.0.1 text expects the chunk to be as long as the buffer or up to 3 bytes longer, for padding, and these lengths do not fit that.', '. Yayımlanmış glTF 2.0.1 metnine göre blok arabellekle aynı uzunlukta ya da dolgu için ondan en çok 3 byte uzun olmalıdır; bu uzunluklar buna uymuyor.')));
 
   const oB = BigInt(bin.d) + BigInt(vo) + BigInt(ao);
   const sumO = `${hx(bin.d)} + ${num(vo)} + ${num(ao)} = 0x${oB.toString(16).toUpperCase()}`;

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { msi, msiEntries, msiMatch, msiName } from '../../src/formats/msi';
+import { msi, msiEntries, msiMatch, msiName, stringRefs } from '../../src/formats/msi';
 import { archiveEntries } from '../../src/core/archive';
 import { FORMATS } from '../../src/formats';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
@@ -24,6 +24,12 @@ describe('msi', () => {
     const b = await load('msi/sample.msi');
     expect(archiveEntries('MSI', b)).toEqual(msiEntries(b));
     expect(msiEntries(b).map((e) => e.path).sort()).toEqual(['!Property', '!_StringData', '!_StringPool', '!_Tables', '[5]SummaryInformation']);
+  });
+
+  test('string references are 3 bytes wide when the pool says so', () => {
+    const x = new Uint8Array([1, 0, 1, 2, 0, 0]);
+    expect(stringRefs(new Uint8Array([0xe4, 4, 0, 0]), x)).toEqual([1, 0x201, 0]);
+    expect(stringRefs(new Uint8Array([0xe4, 4, 0, 0x80]), x)).toEqual([0x10001, 2]);
   });
 
   test('matcher: MSI only', async () => {

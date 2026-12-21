@@ -209,7 +209,7 @@ function tour(b: Uint8Array, B: Builder, segs: Seg[]) {
     if (s.m === 0xd9) {
       const tail = b.length - s.o - 2;
       B.step(s.o, 2, tail
-        ? t(`FF D9 at ${at}, end of image: the decoder stops. What follows (${size(t, tail)}) is not part of the image; often an appended preview (MPF) or a motion-photo video.`, `${at} konumundaki FF D9, görüntü sonu: çözücü durur. Ardındaki ${size(t, tail)} görüntünün parçası değildir; çoğu zaman eklenmiş bir önizleme (MPF) ya da hareketli fotoğraf videosudur.`)
+        ? t(`FF D9 at ${at}, end of image: the decoder stops. What follows (${size(t, tail)}) is not part of the image. It can be another image, such as a preview (MPF), or the video of a motion photo.`, `${at} konumundaki FF D9, görüntü sonu: çözücü durur. Ardındaki ${size(t, tail)} görüntünün parçası değildir. Önizleme gibi başka bir görüntü (MPF) ya da hareketli fotoğrafın videosu olabilir.`)
         : t(`FF D9 at ${at}, end of image: the decoder stops. These are the last 2 bytes of the file.`, `${at} konumundaki FF D9, görüntü sonu: çözücü durur. Bunlar dosyanın son 2 byte’ıdır.`));
       steps++;
       i++;
@@ -524,7 +524,7 @@ export function jpeg(b: Uint8Array, B: Builder) {
   if (!eoi && p + 4 > len) B.short(Math.min(p, len));
   if (eoi && p < len) {
     B.group(t('Trailing data', 'Sondaki veri'));
-    B.add(p, len - p, 'dat', t('Data after EOI', 'EOI sonrası veri'), by(len - p), t('Bytes after the end-of-image marker: often an appended preview (MPF) or a video (motion photo).', 'Görüntü sonu işaretçisinden sonraki byte’lar: çoğu zaman eklenmiş önizleme (MPF) ya da video (hareketli fotoğraf).'));
+    B.add(p, len - p, 'dat', t('Data after EOI', 'EOI sonrası veri'), by(len - p), t('Bytes after the end-of-image marker. They can be another image, such as a preview (MPF), or a video (motion photo).', 'Görüntü sonu işaretçisinden sonraki byte’lar. Önizleme gibi başka bir görüntü (MPF) ya da video (hareketli fotoğraf) olabilir.'));
     B.trailing?.();
   }
 }

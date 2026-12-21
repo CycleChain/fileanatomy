@@ -221,8 +221,8 @@ export function elf(b: Uint8Array, B: Builder) {
   }
   if (shoff && se && shnum && sections.length) {
     const st = sections.find((x) => x.type === 2);
-    if (st) trait({ kind: 'debug', name: t('Symbol table', 'Sembol tablosu'), detail: t('not stripped', 'ayıklanmamış'), o: st.o, n: st.n, why: t('A SHT_SYMTAB section is present: function and variable names were kept, so the file was not stripped.', 'SHT_SYMTAB bölümü var: fonksiyon ve değişken adları korunmuş, yani dosya ayıklanmamış (strip edilmemiş).') });
-    else if (Number(h.type) !== 1) trait({ kind: 'debug', name: t('Stripped', 'Ayıklanmış'), detail: t('no SHT_SYMTAB', 'SHT_SYMTAB yok'), o: shoff, n: shnum * se, why: t('No section header in this table is a SHT_SYMTAB symbol table: the local symbol names were removed (stripped). The dynamic symbols needed to load the file remain.', 'Bu tablodaki hiçbir bölüm başlığı SHT_SYMTAB sembol tablosu değil: yerel sembol adları kaldırılmış (strip). Dosyayı yüklemek için gereken dinamik semboller durur.') });
+    if (st) trait({ kind: 'debug', name: t('Symbol table', 'Sembol tablosu'), detail: t('not stripped', 'ayıklanmamış'), o: st.o, n: st.n, why: t('A SHT_SYMTAB section is present: function and variable names were kept, so the symbols were not stripped.', 'SHT_SYMTAB bölümü var: fonksiyon ve değişken adları korunmuş, yani semboller ayıklanmamış (strip edilmemiş).') });
+    else if (Number(h.type) !== 1) trait({ kind: 'debug', name: t('Stripped', 'Ayıklanmış'), detail: t('no SHT_SYMTAB', 'SHT_SYMTAB yok'), o: shoff, n: shnum * se, why: t('No section header in this table is a SHT_SYMTAB symbol table: it was removed (stripped) or never written. Any dynamic symbols needed to load the file are kept separately, in SHT_DYNSYM.', 'Bu tablodaki hiçbir bölüm başlığı SHT_SYMTAB sembol tablosu değil: tablo kaldırılmış (strip) ya da hiç yazılmamış. Dosyayı yüklemek için gereken dinamik semboller varsa ayrı olarak, SHT_DYNSYM bölümünde tutulur.') });
   }
 
   // UPX writes l_info (l_checksum, then l_magic "UPX!") right after the program headers, and its PackHeader ("UPX!") at the end
@@ -390,8 +390,8 @@ function tour(b: Uint8Array, B: Builder, h: Record<string, Int>, c64: boolean, s
     const n = sym.es ? Math.floor(sym.sz / sym.es) : 0;
     const link = shdrs[sym.lk]?.name || '#' + sym.lk;
     B.step(sym.o, sym.sz, t(
-      `Last, the symbol table ${sym.name || SHT[sym.type]} at ${hx(sym.o)}: ${n} symbols of ${size(t, sym.es)}, their names in section ${sym.lk} (${link}). ${sym.type === 2 ? 'The file was not stripped.' : 'Only the dynamic symbols remain: the file was stripped.'}`,
-      `Son olarak ${hx(sym.o)} konumundaki ${sym.name || SHT[sym.type]} sembol tablosu: ${sym.es} byte’lık ${n} sembol; adları ${sym.lk}. bölümde (${link}). ${sym.type === 2 ? 'Dosya ayıklanmamış (strip edilmemiş).' : 'Yalnızca dinamik semboller kalmış: dosya ayıklanmış (strip).'}`,
+      `Last, the symbol table ${sym.name || SHT[sym.type]} at ${hx(sym.o)}: ${n} symbols of ${size(t, sym.es)}, their names in section ${sym.lk} (${link}). ${sym.type === 2 ? 'The symbols were not stripped.' : 'There are only dynamic symbols and no SHT_SYMTAB: the file was probably stripped.'}`,
+      `Son olarak ${hx(sym.o)} konumundaki ${sym.name || SHT[sym.type]} sembol tablosu: ${sym.es} byte’lık ${n} sembol; adları ${sym.lk}. bölümde (${link}). ${sym.type === 2 ? 'Semboller ayıklanmamış (strip edilmemiş).' : 'Yalnızca dinamik semboller var, SHT_SYMTAB yok: dosya büyük olasılıkla ayıklanmış (strip).'}`,
     ));
   }
 }

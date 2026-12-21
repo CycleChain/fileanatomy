@@ -33,8 +33,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('Which code page is a DBF file written in?', 'DBF dosyası hangi kod sayfasıyla yazılır?'),
     a: t(
-      'Byte 29, the language driver ID, names it: 0x01 is DOS code page 437, 0x03 Windows 1252, 0x57 ANSI 1252, 0x6B Turkish DOS 857 and 0xCA Turkish Windows 1254. When it is 0, as in many dBASE III files, the reader has to guess, and shapefiles often carry the code page in a separate .cpg file instead.',
-      '29. byte, dil sürücüsü kimliği, bunu söyler: 0x01 DOS kod sayfası 437, 0x03 Windows 1252, 0x57 ANSI 1252, 0x6B Türkçe DOS 857, 0xCA ise Türkçe Windows 1254’tür. Birçok dBASE III dosyasında olduğu gibi 0 ise okuyucu tahmin etmek zorundadır; shapefile’lar kod sayfasını çoğu zaman ayrı bir .cpg dosyasında taşır.',
+      'Byte 29, the language driver ID, names it: 0x01 is DOS code page 437, 0x03 Windows 1252, 0x57 the current ANSI code page (this site assumes 1252), 0x6B Turkish DOS 857 and 0xCA Turkish Windows 1254. When it is 0, as in many dBASE III files, the reader has to guess, and shapefiles often carry the code page in a separate .cpg file instead.',
+      '29. byte, dil sürücüsü kimliği, bunu söyler: 0x01 DOS kod sayfası 437, 0x03 Windows 1252, 0x57 geçerli ANSI kod sayfası (bu site 1252 varsayar), 0x6B Türkçe DOS 857, 0xCA ise Türkçe Windows 1254’tür. Birçok dBASE III dosyasında olduğu gibi 0 ise okuyucu tahmin etmek zorundadır; shapefile’lar kod sayfasını çoğu zaman ayrı bir .cpg dosyasında taşır.',
     ),
   },
 ];

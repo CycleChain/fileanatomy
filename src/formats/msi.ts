@@ -204,6 +204,12 @@ function strings(pool: Uint8Array, data: Uint8Array) {
   return out;
 }
 
+/** String references in a table stream, 2 bytes each, or 3 when the top bit of the string pool's first entry is set. */
+export function stringRefs(pool: Uint8Array, x: Uint8Array) {
+  const n = (pool[3] ?? 0) & 0x80 ? 3 : 2;
+  return Array.from({ length: Math.floor(x.length / n) }, (_, i) => x[n * i]! | (x[n * i + 1]! << 8) | (n === 3 ? x[n * i + 2]! << 16 : 0));
+}
+
 export function msi(b: Uint8Array, B: Builder) {
   const { t } = B;
   B.group(t('Header', 'Başlık'));
@@ -295,21 +301,19 @@ export function msi(b: Uint8Array, B: Builder) {
   let strs: string[] = [];
   // a damaged stream can stop the mapping below; the tour still runs to its last move
   try {
-    strs = pool && sdata ? strings(F.read(pool), F.read(sdata)) : [];
+    const poolBytes = pool ? F.read(pool) : new Uint8Array();
+    strs = pool && sdata ? strings(poolBytes, F.read(sdata)) : [];
     const value = (d: Dir) => {
       const n = named(d);
       if (n === '[5]SummaryInformation') return summary(F.read(d)) || by(d.size);
       if (n === '!_StringData') return strs.slice(1, 12).map((s) => JSON.stringify(s)).join(', ') + (strs.length > 12 ? ' …' : '');
       if (n === '!_StringPool') return t(`${strs.length - 1} strings`, `${strs.length - 1} dize`);
-      if (n === '!_Tables') {
-        const x = F.read(d);
-        return Array.from({ length: x.length >> 1 }, (_, i) => strs[x[2 * i]! | (x[2 * i + 1]! << 8)] ?? '?').join(', ');
-      }
+      if (n === '!_Tables') return stringRefs(poolBytes, F.read(d)).map((i) => strs[i] ?? '?').join(', ');
       if (n === '!Property') {
         // two string columns stored one after the other: Property ids, then Value ids
-        const x = F.read(d);
-        const rows = x.length >> 2;
-        const id = (i: number) => strs[x[2 * i]! | (x[2 * i + 1]! << 8)] ?? '?';
+        const x = stringRefs(poolBytes, F.read(d));
+        const rows = x.length >> 1;
+        const id = (i: number) => strs[x[i]!] ?? '?';
         return Array.from({ length: Math.min(rows, 20) }, (_, i) => `${id(i)} = ${id(rows + i)}`).join(', ');
       }
       return by(d.size);

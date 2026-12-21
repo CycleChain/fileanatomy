@@ -110,7 +110,7 @@ export function svg(b: Uint8Array, B: Builder) {
       const gt = s.indexOf('>', p);
       const e = sub >= 0 && (gt < 0 || sub < gt) ? end(s, s.indexOf(']', sub) < 0 ? s.length : s.indexOf(']', sub), '>') : end(s, p, '>');
       if (!rootSeen) w.doc ??= [p, e];
-      B.add(p, e - p, 'hdr', t('Document type', 'Belge türü'), utf(p, e - p), t('DOCTYPE pointing at the SVG 1.1 DTD; SVG 2 drops it, and it can declare entities.', 'SVG 1.1 DTD’sine işaret eden DOCTYPE; SVG 2’de kaldırıldı ve varlık (entity) tanımlayabilir.'));
+      B.add(p, e - p, 'hdr', t('Document type', 'Belge türü'), utf(p, e - p), t('The DOCTYPE; in SVG 1.1 files it usually points at the SVG 1.1 DTD. SVG 2 has no DTD. A DOCTYPE can also declare entities.', 'DOCTYPE; SVG 1.1 dosyalarında genellikle SVG 1.1 DTD’sine işaret eder. SVG 2’nin DTD’si yoktur. DOCTYPE varlık (entity) da tanımlayabilir.'));
       p = e;
       continue;
     }
@@ -295,7 +295,7 @@ function tour(b: Uint8Array, s: string, B: Builder, w: Walk) {
     const subset = !!m && /^\s*\[/.test(d.slice(m[0].length));
     B.step(o, e - o, t(`Read the DOCTYPE at ${hx(o)}`, `${hx(o)} konumundaki DOCTYPE’ı oku`) + (m ? t(`: root ${m[1]}`, `: kök ${m[1]}`) : '')
       + (pub ? t(`, public id “${clip(pub)}”`, `, genel kimlik “${clip(pub)}”`) : '') + (sys ? t(`, system id “${clip(sys)}”`, `, sistem kimliği “${clip(sys)}”`) : '')
-      + t('. SVG 2 drops the DOCTYPE', '. SVG 2 DOCTYPE kullanmaz') + (sys ? t(', and a parser that does not validate need not read the external DTD.', '; doğrulama yapmayan bir ayrıştırıcının harici DTD’yi okuması gerekmez.') : '.')
+      + t('. SVG 2 has no DTD of its own', '. SVG 2’nin kendi DTD’si yoktur') + (sys ? t(', and a parser that does not validate need not read the external DTD.', '; doğrulama yapmayan bir ayrıştırıcının harici DTD’yi okuması gerekmez.') : '.')
       + (subset ? t(' The internal subset in brackets is read: it can declare entities used later in the text.', ' Köşeli parantezdeki iç alt küme okunur: metinde sonra kullanılan varlıkları (entity) tanımlayabilir.') : ''));
   }
   if (w.notes.length) {

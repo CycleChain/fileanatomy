@@ -62,7 +62,7 @@ const LANG: Record<number, [string, string, string]> = {
   0x02: ['850', 'DOS Multilingual', 'DOS çok dilli'],
   0x03: ['1252', 'Windows ANSI', 'Windows ANSI'],
   0x04: ['10000', 'Macintosh', 'Macintosh'],
-  0x57: ['1252', 'ANSI', 'ANSI'],
+  0x57: ['1252', 'the current ANSI code page, assumed Western here', 'geçerli ANSI kod sayfası, burada Batı Avrupa varsayılıyor'],
   0x64: ['852', 'DOS Eastern European', 'DOS Doğu Avrupa'],
   0x65: ['866', 'DOS Russian', 'DOS Rusça'],
   0x6b: ['857', 'DOS Turkish', 'DOS Türkçe'],
@@ -176,7 +176,7 @@ function tour(b: Uint8Array, B: Builder) {
   const vfp = isVfp(ver);
   const [count, hl, rl] = [r.u32(4), r.u16(8), r.u16(10)];
   // dBASE marks a memo file in bit 7 of the version byte, Visual FoxPro in bit 1 of byte 28; FoxPro 2 (0xF5) by the version alone
-  const memo = vfp ? (b[28]! & 2 ? '.fpt' : '') : ver === 0xf5 ? '.fpt' : (ver & 7) === 3 && ver & 0x80 ? '.dbt' : '';
+  const memo = vfp ? (b[28]! & 2 ? '.fpt' : '') : ver === 0xf5 ? '.fpt' : ver !== 0xfb && (ver & 7) === 3 && ver & 0x80 ? '.dbt' : '';
   const name = versionName(t, ver);
   B.step(0, 1, t(`Read the 32-byte header from the start. The version byte is 0x${H2[ver]}: `, `32 byte’lık başlığı baştan oku. Sürüm byte’ı 0x${H2[ver]}: `)
     + (name ?? t('not a version this site knows, so the rest may not follow the dBASE layout', 'bu sitenin tanıdığı bir sürüm değil; geri kalanı dBASE düzenine uymayabilir'))
@@ -299,7 +299,7 @@ export function dbf(b: Uint8Array, B: Builder) {
   B.group(t('Header', 'Başlık'));
   B.add(0, 1, 'hdr', t('Version', 'Sürüm'), `0x${H2[ver]} (${versionName(t, ver) ?? t('unknown', 'bilinmiyor')})`, t('Which program wrote the table and whether a memo file (.dbt or .fpt) goes with it.', 'Tabloyu hangi programın yazdığı ve yanında bir memo dosyası (.dbt ya da .fpt) olup olmadığı.'));
   // the bit layout is dBASE's; FoxPro 2 (0xF5), FoxBASE (0xFB) and dBASE 5 (0x05) only use the whole byte
-  if ((ver & 7) === 3)
+  if ((ver & 7) === 3 && ver !== 0xfb)
     B.bits([
       { at: 0, w: 3, name: t('Version number', 'Sürüm numarası'), desc: t('3 for dBASE III and IV tables.', 'dBASE III ve IV tablolarında 3.') },
       { at: 3, name: t('dBASE IV memo', 'dBASE IV memo'), desc: t('A dBASE IV memo file goes with the table.', 'Tablonun yanında bir dBASE IV memo dosyası vardır.') },

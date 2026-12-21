@@ -658,8 +658,8 @@ export function pdf(b: Uint8Array, B: Builder) {
       const what = [on('StrF') && t('strings', 'dizeler'), locked && t('streams', 'akışlar')].filter(Boolean).join(t(' and ', ' ve '));
       const pass = d.get('Filter') === '/Standard';
       B.step(o, d.o + d.n - o, (x ? x.via + ' ' : '') + t(
-        `The /Encrypt dictionary (${keys(d, ['Filter', 'V', 'R'])}) says how to get the key${pass ? ' from a password, which may be empty' : ''}. ${what ? `Without the key the ${what} cannot be read; dictionaries, numbers and references can.` : 'Its crypt filters leave ordinary strings and streams unencrypted.'}`,
-        `/Encrypt sözlüğü (${keys(d, ['Filter', 'V', 'R'])}) anahtarın ${pass ? 'boş da olabilen bir paroladan ' : ''}nasıl elde edileceğini söyler. ${what ? `Anahtar olmadan ${what} okunamaz; sözlükler, sayılar ve başvurular okunur.` : 'Şifre filtreleri sıradan dizeleri ve akışları şifresiz bırakır.'}`,
+        `The /Encrypt dictionary (${keys(d, ['Filter', 'V', 'R'])}) says how to get the key${pass ? ' from a password, which may be empty' : ''}. ${what ? `Without the key the ${what} cannot be read; dictionaries, numbers and references outside them can.` : 'Its crypt filters leave ordinary strings and streams unencrypted.'}`,
+        `/Encrypt sözlüğü (${keys(d, ['Filter', 'V', 'R'])}) anahtarın ${pass ? 'boş da olabilen bir paroladan ' : ''}nasıl elde edileceğini söyler. ${what ? `Anahtar olmadan ${what} okunamaz; bunların dışındaki sözlükler, sayılar ve başvurular okunur.` : 'Şifre filtreleri sıradan dizeleri ve akışları şifresiz bırakır.'}`,
       ));
     }
 

@@ -47,8 +47,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('What usually breaks in a PDF?', 'PDF’te en sık ne bozulur?'),
     a: t(
-      'A truncated download loses the trailer, startxref and %%EOF, and editing a file with a tool that changes line endings shifts every byte offset. Most readers then rebuild the cross-reference table by scanning for obj keywords, often with a repair warning.',
-      'Yarım kalmış bir indirme trailer’ı, startxref’i ve %%EOF’u kaybeder; satır sonlarını değiştiren bir araçla düzenlemek ise tüm byte ofsetlerini kaydırır. Çoğu okuyucu bu durumda obj anahtar kelimelerini tarayarak çapraz başvuru tablosunu yeniden kurar ve genellikle bir onarım uyarısı gösterir.',
+      'A truncated download loses the trailer, startxref and %%EOF, and editing a file with a tool that changes line endings shifts every byte offset. The PDF standard lets a reader then rebuild the cross-reference table by scanning the file for objects. Acrobat, pdf.js and qpdf do this, and qpdf prints a warning.',
+      'Yarım kalmış bir indirme trailer’ı, startxref’i ve %%EOF’u kaybeder; satır sonlarını değiştiren bir araçla düzenlemek ise tüm byte ofsetlerini kaydırır. PDF standardı bu durumda okuyucunun dosyadaki nesneleri tarayarak çapraz başvuru tablosunu yeniden kurmasına izin verir. Acrobat, pdf.js ve qpdf bunu yapar, qpdf ayrıca bir uyarı yazar.',
     ),
   },
   {

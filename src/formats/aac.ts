@@ -28,6 +28,8 @@ export function aacMatch(b: Uint8Array) {
 }
 
 const PROFILE = (t: T) => [t('AAC Main', 'AAC Main'), 'AAC LC', 'AAC SSR', 'AAC LTP'];
+/** Profile 3 is LTP in MPEG-4 and reserved when the ID bit says MPEG-2. */
+const profile = (t: T, b1: number, b2: number) => (b1 & 8 && b2 >> 6 === 3 ? t('reserved in MPEG-2', 'MPEG-2’de ayrılmış') : PROFILE(t)[b2 >> 6]!);
 const CHANNELS = (t: T, c: number) => (c === 0 ? t('set in the stream', 'akışta tanımlı') : c === 7 ? t('8 channels (7.1)', '8 kanal (7.1)') : c === 1 ? t('1 channel (mono)', '1 kanal (mono)') : c === 2 ? t('2 channels (stereo)', '2 kanal (stereo)') : t(`${c} channels`, `${c} kanal`));
 
 export function aac(b: Uint8Array, B: Builder) {
@@ -40,7 +42,7 @@ export function aac(b: Uint8Array, B: Builder) {
     { at: 0, name: 'protection_absent', desc: t('1: no CRC follows the header; 0: a 16-bit CRC follows.', '1: başlıktan sonra CRC yok; 0: 16 bitlik CRC izler.') },
   ];
   const PROFILE_BITS = [
-    { at: 6, w: 2, name: t('Profile', 'Profil'), vals: Object.fromEntries(PROFILE(t).map((x, i) => [i, x])), desc: t('Audio object type minus 1.', 'Ses nesne türü eksi 1.') },
+    { at: 6, w: 2, name: t('Profile', 'Profil'), vals: Object.fromEntries(PROFILE(t).map((x, i) => [i, x])), desc: t('Audio object type minus 1. In MPEG-2, 3 is reserved.', 'Ses nesne türü eksi 1. MPEG-2’de 3 ayrılmıştır.') },
     { at: 2, w: 4, name: t('Sampling frequency index', 'Örnekleme frekansı dizini'), vals: Object.fromEntries(RATES.map((x, i) => [i, x + ' Hz'])) },
     { at: 1, name: t('Private bit', 'Özel bit'), desc: t('Free for the application; decoders ignore it.', 'Uygulamaya bırakılmış; çözücüler yok sayar.') },
     { at: 0, name: t('Channel configuration bit 2', 'Kanal yapılandırması bit 2'), desc: t('Top bit of the 3-bit channel configuration, which continues in the next byte.', '3 bitlik kanal yapılandırmasının üst biti; sonraki byte’ta sürer.') },
@@ -83,14 +85,19 @@ export function aac(b: Uint8Array, B: Builder) {
     B.group(t(`Frame ${i}`, `Çerçeve ${i}`));
     B.add(p, 2, 'sig', t('Sync word', 'Eşzamanlama sözcüğü'), `FFF, ${b1 & 8 ? 'MPEG-2' : 'MPEG-4'}, ${crc ? t('with CRC', 'CRC’li') : t('no CRC', 'CRC’siz')}`, t('12 bits of 1, then the MPEG version bit, layer (always 00) and protection_absent (1 means no CRC).', '12 adet 1 biti, ardından MPEG sürüm biti, katman (her zaman 00) ve protection_absent (1 ise CRC yok).'));
     B.bits(SYNC_BITS, false);
-    B.add(p + 2, 1, 'hdr', t('Profile and sample rate', 'Profil ve örnekleme hızı'), `${PROFILE(t)[b2 >> 6]}, ${RATES[(b2 >> 2) & 15]} Hz`, t('2 bits of audio object type minus 1, 4 bits of sampling frequency index, the private bit and the top bit of the channel configuration.', 'Ses nesne türü eksi 1 için 2 bit, örnekleme frekansı dizini için 4 bit, özel bit ve kanal yapılandırmasının en üst biti.'));
-    B.bits(PROFILE_BITS);
+    B.add(p + 2, 1, 'hdr', t('Profile and sample rate', 'Profil ve örnekleme hızı'), `${profile(t, b1, b2)}, ${RATES[(b2 >> 2) & 15]} Hz`, t('2 bits of audio object type minus 1, 4 bits of sampling frequency index, the private bit and the top bit of the channel configuration.', 'Ses nesne türü eksi 1 için 2 bit, örnekleme frekansı dizini için 4 bit, özel bit ve kanal yapılandırmasının en üst biti.'));
+    B.bits(b1 & 8 ? [{ ...PROFILE_BITS[0]!, vals: Object.fromEntries([0, 1, 2, 3].map((x) => [x, profile(t, b1, x << 6)])) }, ...PROFILE_BITS.slice(1)] : PROFILE_BITS);
     B.add(p + 3, 4, 'len', t('Channels and frame length', 'Kanallar ve çerçeve uzunluğu'), `${CHANNELS(t, ch)}, ${by(n)}, ${full === 0x7ff ? t('VBR', 'VBR') : t(`fullness ${hx(full)}`, `doluluk ${hx(full)}`)}, ${blocks === 1 ? t('1 block', '1 blok') : t(`${blocks} blocks`, `${blocks} blok`)}`, t('Channel configuration, four copyright bits, the 13-bit frame length including this header, the 11-bit buffer fullness (0x7FF means variable bit rate) and the number of raw data blocks minus 1.', 'Kanal yapılandırması, dört telif biti, bu başlık dahil 13 bitlik çerçeve uzunluğu, 11 bitlik arabellek doluluğu (0x7FF değişken bit hızı demektir) ve ham veri bloğu sayısı eksi 1.'));
     B.bits(LEN_BITS, false);
     if (p + n > b.length) B.bad(true);
-    let q = p + 7;
-    if (crc && q + 2 <= b.length) q = B.add(q, 2, 'chk', 'CRC', hx((b[q]! << 8) | b[q + 1]!), t('CRC-16 over the header and the protected bits of the raw data.', 'Başlık ve ham verinin korunan bitleri üzerinde CRC-16.'));
+    // a damaged frame can be shorter than its own header, so its fields stop at its end
     const end = Math.min(p + n, b.length);
+    let q = p + 7;
+    const pos = 2 * (blocks - 1);
+    if (crc && pos && q + pos <= end) q = B.add(q, pos, 'len', t('Block positions', 'Blok konumları'), Array.from({ length: blocks - 1 }, (_, k) => hx((b[p + 7 + 2 * k]! << 8) | b[p + 8 + 2 * k]!)).join(', '), t('raw_data_block_position: where each raw data block after the first starts, 2 bytes each.', 'raw_data_block_position: ilkinden sonraki her ham veri bloğunun başladığı yer, her biri 2 byte.'));
+    if (crc && q === p + 7 + pos && q + 2 <= end) q = B.add(q, 2, 'chk', 'CRC', hx((b[q]! << 8) | b[q + 1]!), pos
+      ? t('CRC-16 over the header and the block positions; each block ends with its own CRC.', 'Başlık ve blok konumları üzerinde CRC-16; her blok kendi CRC’siyle biter.')
+      : t('CRC-16 over the header and the protected bits of the raw data.', 'Başlık ve ham verinin korunan bitleri üzerinde CRC-16.'));
     if (q < end) B.add(q, end - q, 'dat', t('Raw data block', 'Ham veri bloğu'), by(end - q), t('Encoded AAC audio: 1024 samples per channel for each block.', 'Kodlanmış AAC sesi: her blok için kanal başına 1024 örnek.'));
     p = end;
     i++;
@@ -134,8 +141,8 @@ function tour(b: Uint8Array, B: Builder) {
     ? t(`The file ends ${size(t, len - p)} into the first frame header, which takes 7: there is no audio.`, `Dosya, 7 byte’lık ilk çerçeve başlığının yalnızca ${size(t, len - p)}’ını içeriyor: ses yok.`)
     : t(`No sync word 0xFFF starts a valid header at ${hx(p)}, and scanning to the end finds none followed by another: there is no audio.`, `${hx(p)} konumunda geçerli bir başlık başlatan 0xFFF eşzamanlama sözcüğü yok; sona kadar taramak da ardından bir başkası gelen bir başlık bulmuyor: ses yok.`)]);
   else if (f > p) st.push([p, f - p, t(
-    `No valid frame header at ${hx(p)}. The format’s rule for lost sync is to scan ahead for 0xFFF starting a valid header with another one right after its frame: the first is at ${hx(f)}, ${size(t, f - p)} on.`,
-    `${hx(p)} konumunda geçerli bir çerçeve başlığı yok. Biçimin eşzamanı yeniden bulma kuralı, ileride geçerli bir başlık başlatan ve çerçevesinin hemen ardından bir başkası gelen 0xFFF’yi aramaktır: ilki ${size(t, f - p)} ileride, ${hx(f)} konumunda.`,
+    `No valid frame header at ${hx(p)}. This site then scans ahead for 0xFFF starting a valid header with another one, or the end of the file, right after its frame: the first is at ${hx(f)}, ${size(t, f - p)} on.`,
+    `${hx(p)} konumunda geçerli bir çerçeve başlığı yok. Bu site o zaman ileride, geçerli bir başlık başlatan ve çerçevesinin hemen ardından bir başkası ya da dosyanın sonu gelen 0xFFF’yi arar: ilki ${size(t, f - p)} ileride, ${hx(f)} konumunda.`,
   )]);
   if (f >= len) {
     for (const [o, n, say] of st) B.step(o, n, say);
@@ -158,7 +165,7 @@ function tour(b: Uint8Array, B: Builder) {
     `Read the sync word at ${hx(f)}: ${bytes(f, 2)} starts with the 12 bits 0xFFF. The next 4 bits: ID ${mpeg2 ? '1, MPEG-2' : '0, MPEG-4'}; layer 00; protection_absent ${crc ? 0 : 1}, so ${crc ? 'a CRC-16 follows' : 'no CRC follows'} the 7-byte header.`,
     `${hx(f)} konumundaki eşzamanlama sözcüğünü oku: ${bytes(f, 2)}, 12 bitlik 0xFFF ile başlıyor. Sonraki 4 bit: ID ${mpeg2 ? '1, MPEG-2' : '0, MPEG-4'}; katman 00; protection_absent ${crc ? 0 : 1}, yani 7 byte’lık başlığın ardından ${crc ? 'CRC-16 gelir' : 'CRC gelmez'}.`,
   )]);
-  const name = mpeg2 && prof === 3 ? t('reserved in MPEG-2', 'MPEG-2’de ayrılmış') : PROFILE(t)[prof]!;
+  const name = profile(t, b1, b2);
   st.push([f + 2, 1, t(
     `Next byte, ${hb(f + 2)}: profile ${prof}, so the audio object type is ${prof} + 1 = ${prof + 1}, ${name}; sampling frequency index ${sfi}, ${num(rate)} Hz; private bit ${(b2 >> 1) & 1}; the top bit of the channel configuration, ${b2 & 1}.`,
     `Sonraki byte ${hb(f + 2)}: profil ${prof}, yani ses nesne türü ${prof} + 1 = ${prof + 1}, ${name}; örnekleme frekansı dizini ${sfi}, ${num(rate)} Hz; özel bit ${(b2 >> 1) & 1}; kanal yapılandırmasının üst biti ${b2 & 1}.`,
@@ -221,8 +228,8 @@ function tour(b: Uint8Array, B: Builder) {
     )]);
   }
   if (gap >= 0) st.push([gap, gapEnd - gap, t(
-    `${hx(gap)} holds ${bytes(gap, 2)}, not a valid frame header: sync is lost. The format’s rule is to scan ahead for 0xFFF starting a valid header with another one right after its frame: the next is at ${hx(gapEnd)}, ${size(t, gapEnd - gap)} on.`,
-    `${hx(gap)} konumunda ${bytes(gap, 2)} var, geçerli bir çerçeve başlığı değil: eşzaman kayboldu. Biçimin kuralı, ileride geçerli bir başlık başlatan ve çerçevesinin hemen ardından bir başkası gelen 0xFFF’yi aramaktır: sonraki ${size(t, gapEnd - gap)} ileride, ${hx(gapEnd)} konumunda.`,
+    `${hx(gap)} holds ${bytes(gap, 2)}, not a valid frame header: sync is lost. This site then scans ahead for 0xFFF starting a valid header with another one, or the end of the file, right after its frame: the next is at ${hx(gapEnd)}, ${size(t, gapEnd - gap)} on.`,
+    `${hx(gap)} konumunda ${bytes(gap, 2)} var, geçerli bir çerçeve başlığı değil: eşzaman kayboldu. Bu site o zaman ileride, geçerli bir başlık başlatan ve çerçevesinin hemen ardından bir başkası ya da dosyanın sonu gelen 0xFFF’yi arar: sonraki ${size(t, gapEnd - gap)} ileride, ${hx(gapEnd)} konumunda.`,
   )]);
 
   const L = frameAt(b, last);

@@ -147,7 +147,7 @@ The relocation makes the pointer at offset 0 of section 0 point to section 0 + 8
 
 ### How can I tell a binary FBX from an ASCII FBX?
 
-A binary FBX starts with `Kaydara FBX Binary`, two spaces and a zero byte. An ASCII FBX starts with a comment line that begins with a semicolon. In a binary file, the version at offset 23 sets the width of the node record fields.
+A binary FBX starts with `Kaydara FBX Binary`, two spaces and a zero byte. An ASCII FBX usually starts with a comment line that begins with a semicolon. In a binary file, the version at offset 23 sets the width of the node record fields.
 
 ### Why does every 3DS file start with MM?
 

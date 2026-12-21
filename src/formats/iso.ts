@@ -188,7 +188,7 @@ export function iso(b: Uint8Array, B: Builder) {
       // ECMA-119 8.5.3: only the supplementary descriptor defines this byte; in the primary one it is unused
       if (type === 2) B.bits([{ at: 0, name: t('Unregistered escape sequences', 'Kayıtsız kaçış dizileri'), desc: t('At least one escape sequence is not registered under ISO 2375.', 'En az bir kaçış dizisi ISO 2375’e göre kayıtlı değil.') }]);
       B.add(o + 8, 32, 'str', t('System identifier', 'Sistem tanımlayıcısı'), str(o + 8, 32));
-      B.add(o + 40, 32, 'str', t('Volume identifier', 'Birim tanımlayıcısı'), str(o + 40, 32), t('The disc label shown when it is mounted.', 'Bağlandığında gösterilen disk etiketi.'));
+      B.add(o + 40, 32, 'str', t('Volume identifier', 'Birim tanımlayıcısı'), str(o + 40, 32), t('The name of the volume. Windows and macOS usually give the disc this name.', 'Birimin adı. Windows ve macOS diske genellikle bu adı verir.'));
       B.add(o + 72, 8, 'hdr', t('Unused', 'Kullanılmıyor'), '8 byte');
       both(o + 80, 4, t('Volume space size', 'Birim alanı boyutu'), (v) => t(`${v} sectors (${by(v * S)})`, `${v} sektör (${by(v * S)})`));
       // the volume is larger than the file: the image was cut
@@ -351,7 +351,7 @@ function tour(b: Uint8Array, B: Builder, empty: boolean) {
     if (type === 1 && pvd < 0) {
       pvd = s;
       B.step(o, 7, head + t(' The primary descriptor: the volume and its directory tree start here.', ' Birincil tanımlayıcı: birim ve dizin ağacı buradan başlar.'));
-      B.step(o + 40, 32, t(`Read the volume identifier at ${hx(o + 40)}: “${clean(ascii(b, o + 40, 32))}”, the label shown when the disc is mounted.`, `${hx(o + 40)} konumundaki birim tanımlayıcısını oku: “${clean(ascii(b, o + 40, 32))}”; disk bağlanınca gösterilen etiket.`));
+      B.step(o + 40, 32, t(`Read the volume identifier at ${hx(o + 40)}: “${clean(ascii(b, o + 40, 32))}”, the name that Windows and macOS usually give the disc.`, `${hx(o + 40)} konumundaki birim tanımlayıcısını oku: “${clean(ascii(b, o + 40, 32))}”; Windows ve macOS diske genellikle bu adı verir.`));
       const n = r.u32(o + 80);
       const m = be.u32(o + 84);
       B.step(o + 80, 8, t(`Read the volume space size at ${hx(o + 80)}: ${many(n, 'sector')}. It is stored twice, little-endian then big-endian at ${hx(o + 84)}, so a reader on either kind of machine uses one copy`, `${hx(o + 80)} konumundaki birim alanı boyutunu oku: ${num(n)} sektör. İki kez saklanır, önce little-endian, sonra ${hx(o + 84)} konumunda big-endian; böylece her iki tür makinedeki okuyucu da kopyalardan birini kullanır`) + (n === m ? t('; the two agree.', '; ikisi aynı.') : t(`; here the big-endian copy says ${num(m)}, so they disagree.`, `; burada big-endian kopya ${num(m)} diyor, ikisi uyuşmuyor.`)));

@@ -355,7 +355,7 @@ export function mp3(b: Uint8Array, B: Builder) {
       B.add(o + 125, 1, 'hdr', t('Zero byte', 'Sıfır byte'), '0x00', t('ID3v1.1: a zero here means the next byte is a track number.', 'ID3v1.1: buradaki sıfır, sonraki byte’ın parça numarası olduğunu gösterir.'));
       B.add(o + 126, 1, 'hdr', t('Track number', 'Parça numarası'), b[o + 126]);
     } else B.add(o + 97, 30, 'str', t('Comment', 'Yorum'), s(o + 97, 30));
-    B.add(o + 127, 1, 'hdr', t('Genre', 'Tür'), b[o + 127] === 255 ? t('255 · none', '255 · yok') : b[o + 127], t('Index into the fixed ID3v1 genre list; 255 means none.', 'Sabit ID3v1 tür listesinde indeks; 255 yok demektir.'));
+    B.add(o + 127, 1, 'hdr', t('Genre', 'Tür'), b[o + 127] === 255 ? t('255 · none', '255 · yok') : b[o + 127], t('Index into the fixed ID3v1 genre list. Programs such as FFmpeg write 255 when the genre is unknown.', 'Sabit ID3v1 tür listesinde indeks. FFmpeg gibi programlar tür bilinmediğinde 255 yazar.'));
   }
   tour(b, B);
 }
@@ -445,8 +445,8 @@ function tour(b: Uint8Array, B: Builder) {
     return done();
   }
   if (f0 > p) st.push([p, f0 - p, t(
-    `No valid frame header at ${hx(p)}. The format’s rule for lost sync is to scan ahead for 11 sync bits, all set, that start a valid header: the first is at ${hx(f0)}, ${size(t, f0 - p)} on.`,
-    `${hx(p)} konumunda geçerli bir çerçeve başlığı yok. Biçimin eşzamanı yeniden bulma kuralı, ileride geçerli bir başlık başlatan 11 eşleme bitini (hepsi 1) aramaktır: ilki ${size(t, f0 - p)} ileride, ${hx(f0)} konumunda.`,
+    `No valid frame header at ${hx(p)}. This site then scans ahead for 11 sync bits, all set, that start a valid header: the first is at ${hx(f0)}, ${size(t, f0 - p)} on.`,
+    `${hx(p)} konumunda geçerli bir çerçeve başlığı yok. Bu site o zaman ileride, geçerli bir başlık başlatan 11 eşleme bitini (hepsi 1) arar: ilki ${size(t, f0 - p)} ileride, ${hx(f0)} konumunda.`,
   )]);
 
   const f = frameAt(b, f0)!;
@@ -623,8 +623,8 @@ function tour(b: Uint8Array, B: Builder) {
     ) + cutBy(f2, g.len) + (xing || vbri ? mdb(f2, g, false) : '')]);
   }
   if (gap >= 0) st.push([gap, gapEnd - gap, t(
-    `${hx(gap)} holds ${bytes(gap, 2)}, not a valid frame header: sync is lost. The format’s rule is to scan ahead for 11 sync bits, all set, that start a valid header: the next is at ${hx(gapEnd)}, ${size(t, gapEnd - gap)} on.`,
-    `${hx(gap)} konumunda ${bytes(gap, 2)} var, geçerli bir çerçeve başlığı değil: eşzaman kayboldu. Biçimin kuralı, ileride geçerli bir başlık başlatan 11 eşleme bitini (hepsi 1) aramaktır: sonraki ${size(t, gapEnd - gap)} ileride, ${hx(gapEnd)} konumunda.`,
+    `${hx(gap)} holds ${bytes(gap, 2)}, not a valid frame header: sync is lost. This site then scans ahead for 11 sync bits, all set, that start a valid header: the next is at ${hx(gapEnd)}, ${size(t, gapEnd - gap)} on.`,
+    `${hx(gap)} konumunda ${bytes(gap, 2)} var, geçerli bir çerçeve başlığı değil: eşzaman kayboldu. Bu site o zaman ileride, geçerli bir başlık başlatan 11 eşleme bitini (hepsi 1) arar: sonraki ${size(t, gapEnd - gap)} ileride, ${hx(gapEnd)} konumunda.`,
   )]);
 
   const lf = frameAt(b, last)!;

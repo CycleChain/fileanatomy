@@ -322,7 +322,7 @@ struct JPEG {
     Segment segments[while(!std::mem::eof() && std::mem::read_unsigned($, 1) == 0xFF &&
         ($ < 2 || !(std::mem::read_unsigned($ - 2, 1) == 0xFF && std::mem::read_unsigned($ - 1, 1) == 0xD9)))];
     if (!std::mem::eof())
-        u8 trailing_data[std::mem::size() - $] [[comment("Bytes after EOI, often an MPF preview or a motion-photo video")]];
+        u8 trailing_data[std::mem::size() - $] [[comment("Bytes after EOI, for example an MPF image or a motion-photo video")]];
 };
 
 JPEG file @ 0x00;

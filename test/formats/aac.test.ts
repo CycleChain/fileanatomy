@@ -49,6 +49,32 @@ describe('aac', () => {
     expect(field(m, 'Non-audio data')?.n).toBe(3);
   });
 
+  test('CRC with several blocks: the block positions come before the CRC', () => {
+    const f = frame(40, true);
+    f[6]! |= 2; // 3 raw data blocks
+    f.set([0, 9, 0, 18, 0xab, 0xcd], 7);
+    const m = run(aac, cat(f, frame(30)));
+    expectCoverage(m, 70);
+    expect(field(m, 'Block positions')).toMatchObject({ o: 7, n: 4, val: '0x9, 0x12' });
+    expect(field(m, 'CRC')).toMatchObject({ o: 11, n: 2, val: '0xABCD' });
+  });
+
+  test('a frame shorter than its own header does not reach into the next one', () => {
+    const f = frame(9, true);
+    f[6]! |= 3; // 4 raw data blocks need a 15-byte header
+    const m = run(aac, cat(f, frame(30)));
+    expectCoverage(m, 39);
+    expect(m.fields.some((x) => x.name === 'Sync word' && x.o === 9)).toBe(true);
+  });
+
+  test('profile 3 is LTP in MPEG-4 and reserved in MPEG-2', () => {
+    const f = frame(40);
+    f[2]! |= 0xc0;
+    expect(field(run(aac, f), 'Profile and sample rate')?.val).toContain('AAC LTP');
+    f[1]! |= 8;
+    expect(field(run(aac, f), 'Profile and sample rate')?.val).toContain('reserved in MPEG-2');
+  });
+
   test('matcher: needs two frames or one that fills the file; never MP3', async () => {
     expect(aacMatch(frame(40))).toBe(true);
     expect(aacMatch(cat(frame(40), new Uint8Array(10)))).toBe(false);

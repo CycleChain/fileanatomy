@@ -83,7 +83,7 @@ describe('hostile input', () => {
         expect(m.err).not.toStartWith('Parsing stopped');
       }
     }
-  }, 30_000); // every format at hundreds of cut points: several seconds of work
+  }, 90_000); // every format at hundreds of cut points: about 30 s of work on its own
 
   test('corrupted samples never hang or throw out of a parser', async () => {
     for (const { sample } of FORMATS) {

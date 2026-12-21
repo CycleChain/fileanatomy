@@ -30,7 +30,7 @@ seq:
   - id: trailing_data
     size-eos: true
     if: not _io.eof
-    doc: Bytes after EOI, often an appended MPF preview or a motion-photo video.
+    doc: Bytes after EOI, for example an appended MPF image or a motion-photo video.
 types:
   segment:
     seq:

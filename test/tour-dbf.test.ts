@@ -74,12 +74,20 @@ describe('DBF read-order tour', () => {
     expect(at(b).slice(10)).toEqual([[0xa0, 1], [0xa1, 1], [0xa2, 12], [0xae, 10], [0xb8, 1], [0xb9, 6], [0xbf, 30], [0xdd, 30], [0xfb, 1]]);
     const s = say(b);
     expect(s[0]).toContain('0x8B: dBASE IV, memo. Bit 7 is set, which says a .dbt memo file goes with the table; that is a separate file');
-    expect(s[5]).toContain('0x57: ANSI, code page 1252');
+    expect(s[5]).toContain('0x57: the current ANSI code page, assumed Western here, code page 1252');
     expect(s[8]).toContain('1 byte. In a record it takes byte 23.');
     expect(s[9]).toContain('6 bytes, 2 decimals');
     expect(s[13]).toContain('0xA1 + 13 = 0xAE, 10 bytes: block 1. It is a block number in the .dbt file; the memo itself is in that separate file');
     expect(s[14]).toContain('1 byte: T (true)');
     expect(s[15]).toContain('6 bytes: 1.50');
+    same(b);
+  });
+
+  test('FoxBASE 0xFB uses the whole version byte: no memo flag is read from bit 7', () => {
+    const b = load('presets/memo.dbf');
+    b[0] = 0xfb;
+    expect(say(b)[0]).toContain('0xFB: FoxBASE.');
+    expect(say(b)[0]).not.toContain('Bit 7');
     same(b);
   });
 

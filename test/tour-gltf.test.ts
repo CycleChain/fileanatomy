@@ -219,7 +219,7 @@ describe('glTF read-order tour', () => {
     expect(last(bin)).toContain('requires chunk 0 to be JSON');
     same(bin);
     const pad = glb(tri({}, {}, { byteLength: 20 }), TRI);
-    expect(say(pad).at(-2)).toContain('at most 3 bytes of padding');
+    expect(say(pad).at(-2)).toContain('up to 3 bytes longer, for padding');
     same(pad);
   });
 });

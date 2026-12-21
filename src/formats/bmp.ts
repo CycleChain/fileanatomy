@@ -181,7 +181,7 @@ export function bmp(b: Uint8Array, B: Builder) {
   // BI_RGB and BI_(ALPHA)BITFIELDS hold plain pixels; their masks sit right after the 40-byte header in every version
   const fields = d.comp === 3 || d.comp === 6;
   const masks: Masks | null = fields
-    ? (b.length >= 70 ? [r.u32(54), r.u32(58), r.u32(62), d.comp === 6 || hs >= 56 ? r.u32(66) : 0] : null)
+    ? (b.length >= 70 ? [r.u32(54), r.u32(58), r.u32(62), (d.comp === 6 && hs !== 52) || hs >= 56 ? r.u32(66) : 0] : null)
     : d.bpp === 16 ? RGB555 : d.bpp >= 24 ? BGR : null;
   const ras: Raster | null = off >= d.end && off < b.length && (d.comp === 0 || (fields && (d.bpp === 16 || d.bpp === 32))) && [1, 2, 4, 8, 16, 24, 32].includes(d.bpp) && (d.bpp > 8 ? masks : d.pal)
     ? { w: d.w, h: d.h, o: off, stride: row, bpp: d.bpp, top: d.top, ...(d.bpp > 8 ? { enc: 'masks', m: masks! } : { enc: 'pal', pal: { ...d.pal!, m: BGR } }) }
@@ -290,7 +290,7 @@ function tour(b: Uint8Array, B: Builder, d?: Dib, ras?: Raster | null) {
   }
 
   if (fields) {
-    const m = comp === 6 || hs >= 56 ? 4 : 3;
+    const m = (comp === 6 && hs !== 52) || hs >= 56 ? 4 : 3; // a 52-byte header ends after the blue mask
     if (54 + m * 4 <= len) {
       const list = [t('red', 'kırmızı'), t('green', 'yeşil'), t('blue', 'mavi'), t('alpha', 'alfa')].slice(0, m).map((x, i) => `${x} ${hx(r.u32(54 + i * 4))}`).join(', ');
       B.step(54, m * 4, t(`Read the bit masks at 0x36, right after the first 40 header bytes: ${list}.`, `0x36 konumundaki bit maskelerini oku; başlığın ilk 40 byte’ının hemen ardındadırlar: ${list}.`));

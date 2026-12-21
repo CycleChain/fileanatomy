@@ -147,7 +147,7 @@ Yeniden konumlama kaydı, 0. bölümün 0. ofsetindeki işaretçiyi 0. bölüm +
 
 ### Binary FBX ile ASCII FBX nasıl ayırt edilir?
 
-Binary FBX, `Kaydara FBX Binary`, iki boşluk ve bir sıfır byte ile başlar. ASCII FBX ise noktalı virgülle başlayan bir yorum satırıyla açılır. Binary dosyada 23. ofsetteki sürüm, düğüm kaydı alanlarının genişliğini belirler.
+Binary FBX, `Kaydara FBX Binary`, iki boşluk ve bir sıfır byte ile başlar. ASCII FBX ise genellikle noktalı virgülle başlayan bir yorum satırıyla açılır. Binary dosyada 23. ofsetteki sürüm, düğüm kaydı alanlarının genişliğini belirler.
 
 ### Her 3DS dosyası neden MM ile başlar?
 

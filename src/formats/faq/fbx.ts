@@ -5,8 +5,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('How do I recognise a binary FBX file?', 'İkili bir FBX dosyasını nasıl tanırım?'),
     a: t(
-      'It starts with the text "Kaydara FBX Binary", two spaces, a zero byte, 1A 00 and a 32-bit version such as 7400 (FBX 7.4). An ASCII FBX starts with a "; FBX" comment instead.',
-      '"Kaydara FBX Binary" metni, iki boşluk, bir sıfır byte, 1A 00 ve 7400 (FBX 7.4) gibi 32 bit bir sürümle başlar. ASCII FBX ise bunun yerine bir "; FBX" yorumuyla başlar.',
+      'It starts with the text "Kaydara FBX Binary", two spaces, a zero byte, 1A 00 and a 32-bit version such as 7400 (FBX 7.4). An ASCII FBX usually starts with a "; FBX" comment instead.',
+      '"Kaydara FBX Binary" metni, iki boşluk, bir sıfır byte, 1A 00 ve 7400 (FBX 7.4) gibi 32 bit bir sürümle başlar. ASCII FBX ise bunun yerine genellikle bir "; FBX" yorumuyla başlar.',
     ),
   },
   {

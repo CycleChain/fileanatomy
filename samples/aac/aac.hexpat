@@ -4,7 +4,7 @@
 #pragma MIME audio/aac
 #pragma endian big
 
-// ADTS frames: 7-byte header (9 with CRC), then the raw AAC data blocks.
+// ADTS frames: 7-byte header (9 with CRC, plus 2 per block after the first), then the raw AAC data blocks.
 // Spec: ISO/IEC 13818-7 / 14496-3, https://wiki.multimedia.cx/index.php/ADTS
 
 import std.mem;
@@ -29,9 +29,12 @@ bitfield AdtsHeader {
 
 struct Frame {
     be AdtsHeader header;
-    if (header.protection_absent == 0)
+    if (header.protection_absent == 0) {
+        if (header.raw_blocks_minus_1 > 0)
+            u16 raw_data_block_positions[header.raw_blocks_minus_1];
         u16 crc;
-    u8 data[header.frame_length - (header.protection_absent ? 7 : 9)];
+    }
+    u8 data[header.frame_length - (header.protection_absent ? 7 : 9 + 2 * header.raw_blocks_minus_1)];
 };
 
 Frame frames[while(!std::mem::eof())] @ 0x00;

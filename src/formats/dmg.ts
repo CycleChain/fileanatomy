@@ -85,7 +85,7 @@ function tour(b: Uint8Array, B: Builder) {
   const dfe = dfo + dfl;
   B.step(k, 4, t(`Start at the end: the trailer is the last 512 bytes, at ${num(len)} − 512 = ${hx(k)}. It starts with “koly”, the UDIF signature.`, `Sondan başla: kapanış son 512 byte, yani ${num(len)} − 512 = ${hx(k)} konumunda. “koly” ile başlıyor; bu UDIF imzası.`));
   B.step(k + 4, 8, t(`Version ${v}, header size ${size(t, hs)}`, `Sürüm ${v}, başlık boyutu ${size(t, hs)}`) + (v === 4 && hs === 512 ? t(': the values UDIF uses.', ': UDIF’in kullandığı değerler.') : t('; UDIF uses version 4 and 512 bytes.', '; UDIF sürüm 4 ve 512 byte kullanır.')));
-  B.step(k + 12, 4, t(`Flags ${hx(fl)}: bit 0, flattened, is ${fl & 1 ? 'set: data and resources live in the data fork, with no resource fork' : 'clear: the resources may live in a resource fork'}.`, `Bayraklar ${hx(fl)}: 0. bit (düzleştirilmiş) ${fl & 1 ? 'açık: veri ve kaynaklar veri çatalında, kaynak çatalı yok' : 'kapalı: kaynaklar bir kaynak çatalında olabilir'}.`)
+  B.step(k + 12, 4, t(`Flags ${hx(fl)}: bit 0, flattened, is ${fl & 1 ? 'set: the image is one self-contained file, with no separate resource fork' : 'clear: the resources may live in a separate resource fork'}.`, `Bayraklar ${hx(fl)}: 0. bit (düzleştirilmiş) ${fl & 1 ? 'açık: kalıp kendi içinde bütün tek bir dosya, ayrı bir kaynak çatalı yok' : 'kapalı: kaynaklar ayrı bir kaynak çatalında olabilir'}.`)
     + (fl & 4 ? t(' Bit 2, internet-enabled, is set too.', ' 2. bit (internet etkin) de açık.') : ''));
   B.step(k + 24, 16, t(`Read the data fork offset and length, ${hx(dfo)} and ${size(t, dfl)}: the chunks lie between ${hx(dfo)} and ${hx(dfe)}.`, `Veri çatalının konumunu ve uzunluğunu oku, ${hx(dfo)} ve ${size(t, dfl)}: parçalar ${hx(dfo)} ile ${hx(dfe)} arasında.`)
     + (dfe > k ? t(` That runs past the trailer at ${hx(k)}: the data fork is cut.`, ` Bu, ${hx(k)} konumundaki kapanışı aşıyor: veri çatalı kesik.`) : ''));
@@ -274,8 +274,8 @@ export function dmg(b: Uint8Array, B: Builder) {
   const fl = r.u32(q(12));
   s(12, 4, 'hdr', t('Flags', 'Bayraklar'), hx(fl) + (fl & 1 ? ' flattened' : '') + (fl & 4 ? ' internet-enabled' : ''));
   B.bits([
-    { at: 0, name: t('Flattened', 'Düzleştirilmiş'), desc: t('kUDIFFlagsFlattened: data and resources live in the data fork, with no resource fork.', 'kUDIFFlagsFlattened: veri ve kaynaklar veri çatalında; kaynak çatalı yok.') },
-    { at: 2, name: t('Internet-enabled', 'İnternet etkin'), desc: t('kUDIFFlagsInternetEnabled: the image is opened, copied out and trashed automatically after download.', 'kUDIFFlagsInternetEnabled: kalıp indirildikten sonra kendiliğinden açılır, içeriği kopyalanır ve çöpe atılır.') },
+    { at: 0, name: t('Flattened', 'Düzleştirilmiş'), desc: t('kUDIFFlagsFlattened: the image is one self-contained file, with no separate resource fork.', 'kUDIFFlagsFlattened: kalıp kendi içinde bütün tek bir dosya, ayrı bir kaynak çatalı yok.') },
+    { at: 2, name: t('Internet-enabled', 'İnternet etkin'), desc: t('kUDIFFlagsInternetEnabled: on older macOS versions a supporting browser copied the contents out after the download and moved the image to the trash. macOS 10.15 removed the hdiutil command that sets this flag.', 'kUDIFFlagsInternetEnabled: eski macOS sürümlerinde bunu destekleyen bir tarayıcı, indirme bitince içeriği dışarı kopyalar ve kalıbı çöpe taşırdı. Bu bayrağı ayarlayan hdiutil komutu macOS 10.15’te kaldırıldı.') },
   ], false);
   s(16, 8, 'hdr', t('Running data fork offset', 'Akan veri çatalı konumu'), hx(Number(r.big(q(16)))));
   s(24, 8, 'hdr', t('Data fork offset', 'Veri çatalı konumu'), hx(dfo));

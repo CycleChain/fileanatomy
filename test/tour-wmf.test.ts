@@ -140,7 +140,7 @@ describe('WMF read-order tour', () => {
     put16(b, 0x16, 7);
     put16(b, 0x18, 5);
     put16(b, 0x1a, 0x200);
-    expect(say(b)[3]).toContain('type 7, not 1 or 2, header size 5 words, where MS-WMF requires 9, version 0x0200, not 0x100 or 0x300');
+    expect(say(b)[3]).toContain('type 7, not 1 or 2, header size 5 words, not the 9 words its 18 bytes make, version 0x0200, not 0x100 or 0x300');
     put32(b, 0x22, 40);
     expect(last(b)).toContain('The largest record had 12 words; the header says 40');
     put32(b, 0x30, 1);
@@ -170,7 +170,7 @@ describe('WMF read-order tour', () => {
     expect(say(poly)[4]).toContain('5 points of 4 bytes each, but the record holds only 1');
     expect(say(poly)[5]).toContain('3 bytes of text, “ABC”');
     expect(say(poly)[6]).toContain('raster operation 0x00000000. The record ends at 0x46, before the 4-byte size of the bitmap header at 0x46');
-    expect(last(poly)).toContain('4 words, function 0x0000, META_EOF, where MS-WMF requires 3 words');
+    expect(last(poly)).toContain('4 words, function 0x0000, META_EOF, more than the 3 words its size and function take');
     same(poly);
   });
 

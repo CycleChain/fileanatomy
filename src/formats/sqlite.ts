@@ -323,11 +323,11 @@ export function sqlite(b: Uint8Array, B: Builder) {
     if (rv > 2) return;
     const fractions = [b[21]!, b[22]!, b[23]!].join(', ');
     if (fractions !== '64, 32, 32') {
-      B.step(21, 3, t(`The payload fractions at 0x15 are ${fractions}, but they must be 64, 32, 32: a reader refuses this file.`, `0x15 konumundaki yük oranları ${fractions}; 64, 32, 32 olmaları gerekir, okuyucu bu dosyayı reddeder.`) + stop);
+      B.step(21, 3, t(`The payload fractions at 0x15 are ${fractions}, but they must be 64, 32, 32: SQLite refuses this file.`, `0x15 konumundaki yük oranları ${fractions}; 64, 32, 32 olmaları gerekir, SQLite bu dosyayı reddeder.`) + stop);
       return;
     }
     if (Number(h.sf) > 4) {
-      B.step(44, 4, t(`The schema format at 0x2C is ${h.sf}, but only 1 to 4 are defined: a reader should refuse this file.`, `0x2C konumundaki şema biçimi ${h.sf}; yalnızca 1 ile 4 arası tanımlıdır, okuyucu bu dosyayı reddetmelidir.`) + stop);
+      B.step(44, 4, t(`The schema format at 0x2C is ${h.sf}, but only 1 to 4 are defined: SQLite refuses this file.`, `0x2C konumundaki şema biçimi ${h.sf}; yalnızca 1 ile 4 arası tanımlıdır, SQLite bu dosyayı reddeder.`) + stop);
       return;
     }
     const count = Number(h.pages);

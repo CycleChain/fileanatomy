@@ -91,6 +91,14 @@ describe('BMP read-order tour', () => {
     same(a);
   });
 
+  test('a 52-byte header has three masks even with compression 6', () => {
+    const b = load('presets/rgb565.bmp');
+    put32(b, 14, 52);
+    put32(b, 30, 6);
+    expect(tour(b).find((s) => s.o === 0x36)).toMatchObject({ n: 12 });
+    same(b);
+  });
+
   test('RLE8: the first pair and the end-of-bitmap escape', () => {
     const b = load('presets/rle8.bmp');
     expect(at(b).slice(6)).toEqual([[0x1e, 8], [0x36, 1024], [0x436, 2], [0x45c, 2]]);

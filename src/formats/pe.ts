@@ -197,7 +197,7 @@ export function pe(b: Uint8Array, B0: Builder) {
   ]);
   B.add(40, 20, 'dat', 'e_res2', '20 byte', t('Reserved.', 'Ayrılmış.'));
   const lfanew = L >= 64 ? r.u32(60) : 0;
-  B.add(60, 4, 'len', 'e_lfanew', hx(lfanew), t('File offset of the PE signature. The only DOS field Windows reads.', 'PE imzasının dosya ofseti. Windows’un okuduğu tek DOS alanı.'));
+  B.add(60, 4, 'len', 'e_lfanew', hx(lfanew), t('File offset of the PE signature. Apart from the MZ signature, the only DOS header field that matters to Windows.', 'PE imzasının dosya ofseti. MZ imzası dışında Windows için önemli olan tek DOS başlığı alanı.'));
 
   const isPE = lfanew >= 64 && lfanew + 24 <= L && r.u32(lfanew) === 0x4550;
   if (!isPE) {
@@ -265,7 +265,7 @@ export function pe(b: Uint8Array, B0: Builder) {
 
   B.step(0, 2, t('Check MZ (4D 5A) at offset 0: every PE file is also an MS-DOS executable.', '0. ofsetteki MZ’yi (4D 5A) denetle: her PE dosyası aynı zamanda bir MS-DOS çalıştırılabilir dosyasıdır.'));
   B.step(60, 4, isPE
-    ? t(`Skip the rest of the DOS header and read e_lfanew at offset 0x3C: ${hx(lfanew)}. Windows ignores everything in between, the DOS stub included.`, `DOS başlığının kalanını atla ve 0x3C ofsetindeki e_lfanew’i oku: ${hx(lfanew)}. Windows aradaki her şeyi, DOS saplaması dahil, yok sayar.`)
+    ? t(`Skip the rest of the DOS header and read e_lfanew at offset 0x3C: ${hx(lfanew)}. The DOS header fields in between do not matter to Windows, and the DOS stub is there for DOS.`, `DOS başlığının kalanını atla ve 0x3C ofsetindeki e_lfanew’i oku: ${hx(lfanew)}. Aradaki DOS başlığı alanlarının Windows için önemi yoktur, DOS saplaması da DOS içindir.`)
     : t(`Read e_lfanew at offset 0x3C: ${hx(lfanew)} does not lead to a PE signature, so this is a plain MS-DOS program and the walk ends here.`, `0x3C ofsetindeki e_lfanew’i oku: ${hx(lfanew)} bir PE imzasına çıkmıyor; bu düz bir MS-DOS programı, okuma burada biter.`));
   if (isPE) B.step(lfanew, 4, t(`Jump to ${hx(lfanew)} and check the signature PE\\0\\0 (50 45 00 00).`, `${hx(lfanew)} konumuna atla ve PE\\0\\0 (50 45 00 00) imzasını denetle.`));
 
