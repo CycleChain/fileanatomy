@@ -9,7 +9,7 @@ import type { Strings } from '../../core/strings';
 import { virtual } from '../virtual';
 import type { Virtual } from '../virtual';
 import { swallowClick } from '../click';
-import type { ArchiveEntry } from '../../core/archive';
+import type { ArchiveEntry } from '../../core/listing';
 import type { ParseRequest, ParseResult, ScanProgress, ScanResult, StringsResult, Viz } from '../parse-worker';
 import { reveal, sync as syncRibbon } from './ribbon';
 import { mapSvg } from '../../view/map';

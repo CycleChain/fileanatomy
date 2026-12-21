@@ -1,0 +1,163 @@
+// How each format is told: its key, name, category and matcher, in detection order. The browser gets this file as a
+// bundle of its own with only the matchers in it (scripts/build.ts), so naming a file's format does not download the parsers.
+import { at } from '../core/bytes';
+import { machoMatch } from './macho';
+import { avifMatch, movMatch } from './mp4';
+import { x509Match } from './x509';
+import { debMatch } from './deb';
+import { svgMatch } from './svg';
+import { tgaMatch } from './tga';
+import { ddsMatch } from './dds';
+import { aacMatch } from './aac';
+import { aviMatch } from './avi';
+import { mkvMatch, webmMatch } from './mkv';
+import { sevenZipMatch } from './sevenzip';
+import { rarMatch } from './rar';
+import { isoMatch } from './iso';
+import { apkMatch, docxMatch, pptxMatch, xlsxMatch } from './ooxml';
+import { dmgMatch } from './dmg';
+import { msiMatch } from './msi';
+import { objMatch } from './obj';
+import { gltfMatch } from './gltf';
+import { fbxMatch } from './fbx';
+import { blendMatch } from './blend';
+import { max3dsMatch } from './max3ds';
+import { gr2Match } from './gr2';
+import { dicomMatch } from './dicom';
+import { tiffMatch } from './tiff';
+import { gbrMatch } from './gbr';
+import { iccMatch } from './icc';
+import { nitfMatch } from './nitf';
+import { pcxMatch } from './pcx';
+import { dcxMatch } from './dcx';
+import { pifMatch } from './pif';
+import { timMatch } from './tim';
+import { wmfMatch } from './wmf';
+import { xwdMatch } from './xwd';
+import { dbfMatch } from './dbf';
+import { moMatch } from './mo';
+import { tsmMatch } from './tsm';
+import { wadMatch } from './wad';
+import { quakepakMatch } from './quakepak';
+import { heapspakMatch } from './heapspak';
+import { gtvolMatch } from './gtvol';
+import { vppMatch } from './vpp';
+import { allegroMatch } from './allegro';
+import { md2Match } from './md2';
+import { mdlMatch } from './mdl';
+import { pudMatch } from './pud';
+import { nbtMatch } from './nbt';
+import { homm2bmpMatch } from './homm2bmp';
+import { dune2pakMatch } from './dune2pak';
+import { aggMatch } from './agg';
+import { fallout1datMatch } from './fallout1dat';
+import { fallout2datMatch } from './fallout2dat';
+import { ftldatMatch } from './ftldat';
+import { rwsMatch } from './rws';
+
+export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security' | 'models' | 'games';
+
+const kind = <K extends string>(key: K, name: string, category: CategoryKey, match: (b: Uint8Array) => boolean) => ({ key, name, category, match });
+
+/** `match` is true when the file looks like the format; it gets the whole file and reads only its first bytes. The first match wins. */
+export const KINDS = [
+  kind('png', 'PNG', 'images', (b) => at(b, 0, '\x89PNG\r\n\x1a\n')),
+  kind('docx', 'DOCX', 'documents', docxMatch),
+  kind('xlsx', 'XLSX', 'documents', xlsxMatch),
+  kind('pptx', 'PPTX', 'documents', pptxMatch),
+  kind('apk', 'APK', 'executables', apkMatch),
+  kind('zip', 'ZIP', 'archives', (b) => at(b, 0, 'PK\x03\x04') || at(b, 0, 'PK\x05\x06')),
+  kind('elf', 'ELF', 'executables', (b) => at(b, 0, '\x7fELF')),
+  kind('jpeg', 'JPEG', 'images', (b) => at(b, 0, '\xff\xd8\xff')),
+  kind('gif', 'GIF', 'images', (b) => at(b, 0, 'GIF8')),
+  kind('webp', 'WebP', 'images', (b) => at(b, 0, 'RIFF') && at(b, 8, 'WEBP')),
+  kind('bmp', 'BMP', 'images', (b) => at(b, 0, 'BM') && b.length >= 18),
+  kind('wav', 'WAV', 'audio', (b) => at(b, 0, 'RIFF') && at(b, 8, 'WAVE')),
+  kind('flac', 'FLAC', 'audio', (b) => at(b, 0, 'fLaC')),
+  kind('ogg', 'Ogg', 'audio', (b) => at(b, 0, 'OggS')),
+  kind('gzip', 'gzip', 'archives', (b) => at(b, 0, '\x1f\x8b')),
+  kind('wasm', 'WebAssembly', 'executables', (b) => at(b, 0, '\0asm')),
+  kind('class', 'Java class', 'executables', (b) => at(b, 0, '\xca\xfe\xba\xbe') && b.length >= 8 && ((b[6]! << 8) | b[7]!) >= 45),
+  kind('sqlite', 'SQLite', 'databases', (b) => at(b, 0, 'SQLite format 3\0')),
+  kind('mo', 'gettext MO', 'databases', moMatch),
+  kind('tsm', 'InfluxDB TSM', 'databases', tsmMatch),
+  kind('pdf', 'PDF', 'documents', (b) => at(b, 0, '%PDF-')),
+  kind('pe', 'PE / EXE', 'executables', (b) => at(b, 0, 'MZ')),
+  kind('macho', 'Mach-O', 'executables', machoMatch),
+  kind('avif', 'AVIF', 'images', avifMatch),
+  kind('mov', 'QuickTime', 'video', movMatch),
+  kind('mp4', 'MP4', 'video', (b) => ['ftyp', 'styp', 'moov', 'mdat'].some((s) => at(b, 4, s))),
+  kind('tar', 'tar', 'archives', (b) => at(b, 257, 'ustar')),
+  kind('ico', 'ICO', 'images', (b) => (at(b, 0, '\0\0\x01\0') || at(b, 0, '\0\0\x02\0')) && b.length > 6 && b[4]! + b[5]! > 0),
+  kind('aac', 'AAC', 'audio', aacMatch),
+  kind('mp3', 'MP3', 'audio', (b) => at(b, 0, 'ID3') || (b.length >= 4 && b[0] === 0xff && (b[1]! & 0xe0) === 0xe0 && (b[1]! & 0x18) !== 0x08 && (b[1]! & 0x06) !== 0 && b[2]! >> 4 !== 15 && b[2]! >> 4 !== 0 && (b[2]! & 0x0c) !== 0x0c)),
+  kind('x509', 'X.509 / PEM', 'security', x509Match),
+  kind('deb', 'Debian package', 'executables', debMatch),
+  kind('svg', 'SVG', 'images', svgMatch),
+  kind('tga', 'TGA', 'images', tgaMatch),
+  kind('dds', 'DDS', 'images', ddsMatch),
+  kind('dicom', 'DICOM', 'images', dicomMatch),
+  kind('tiff', 'TIFF', 'images', tiffMatch),
+  kind('gbr', 'GIMP brush', 'images', gbrMatch),
+  kind('icc', 'ICC profile', 'images', iccMatch),
+  kind('nitf', 'NITF', 'images', nitfMatch),
+  kind('pcx', 'PCX', 'images', pcxMatch),
+  kind('dcx', 'DCX', 'images', dcxMatch),
+  kind('pif', 'PIF', 'images', pifMatch),
+  kind('tim', 'PSX TIM', 'images', timMatch),
+  kind('wmf', 'WMF', 'images', wmfMatch),
+  kind('xwd', 'XWD', 'images', xwdMatch),
+  kind('avi', 'AVI', 'video', aviMatch),
+  kind('mkv', 'Matroska', 'video', mkvMatch),
+  kind('webm', 'WebM', 'video', webmMatch),
+  kind('sevenzip', '7-Zip', 'archives', sevenZipMatch),
+  kind('rar', 'RAR', 'archives', rarMatch),
+  kind('iso', 'ISO 9660', 'archives', isoMatch),
+  kind('dmg', 'DMG', 'executables', dmgMatch),
+  kind('msi', 'MSI', 'executables', msiMatch),
+  kind('obj', 'OBJ', 'models', objMatch),
+  kind('gltf', 'glTF', 'models', gltfMatch),
+  kind('fbx', 'FBX', 'models', fbxMatch),
+  kind('blend', 'Blender', 'models', blendMatch),
+  kind('max3ds', '3DS', 'models', max3dsMatch),
+  kind('gr2', 'Granny 3D', 'models', gr2Match),
+  kind('wad', 'Doom WAD', 'games', wadMatch),
+  kind('quakepak', 'Quake PAK', 'games', quakepakMatch),
+  kind('heapspak', 'Heaps PAK', 'games', heapspakMatch),
+  kind('gtvol', 'Gran Turismo VOL', 'games', gtvolMatch),
+  kind('vpp', 'Saints Row 2 VPP_PC', 'games', vppMatch),
+  kind('allegro', 'Allegro DAT', 'games', allegroMatch),
+  kind('md2', 'Quake II MD2', 'games', md2Match),
+  kind('mdl', 'Quake MDL', 'games', mdlMatch),
+  kind('pud', 'Warcraft II PUD', 'games', pudMatch),
+  kind('nbt', 'Minecraft NBT', 'games', nbtMatch),
+  kind('homm2bmp', 'Heroes of Might and Magic BMP', 'games', homm2bmpMatch),
+  // Last: DBF has no magic, only a version byte and header lengths, so every magic-based format goes first.
+  kind('dbf', 'dBASE DBF', 'databases', dbfMatch),
+  // No magic either: these game archives are told only by their table arithmetic, so they come after every magic-based format.
+  kind('dune2pak', 'Dune II PAK', 'games', dune2pakMatch),
+  kind('agg', 'Heroes of Might and Magic AGG', 'games', aggMatch),
+  kind('fallout1dat', 'Fallout DAT', 'games', fallout1datMatch),
+  kind('fallout2dat', 'Fallout 2 DAT', 'games', fallout2datMatch),
+  kind('ftldat', 'FTL DAT', 'games', ftldatMatch),
+  kind('rws', 'RenderWare binary stream', 'games', rwsMatch),
+];
+export type FormatKey = (typeof KINDS)[number]['key'];
+
+/** Formats recognised by magic bytes but not parsed yet. */
+const GUESSES: [string, string][] = [
+
+  ['\x28\xb5\x2f\xfd', 'Zstandard'],
+  ['\xfd7zXZ', 'xz'],
+  ['BZh', 'bzip2'],
+  ['wOF2', 'WOFF2'],
+  ['\0\x01\0\0', 'TrueType font'],
+  ['OTTO', 'OpenType font'],
+];
+
+/** The first of `formats` that matches; the name alone for a file recognised but not parsed, '?' for the rest. */
+export function detectIn<F extends { name: string; match: (b: Uint8Array) => boolean }>(formats: F[], b: Uint8Array): { name: string; format: F | null } {
+  const format = formats.find((f) => f.match(b));
+  if (format) return { name: format.name, format };
+  return { name: GUESSES.find(([m]) => at(b, 0, m))?.[1] ?? '?', format: null };
+}

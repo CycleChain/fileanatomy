@@ -6,10 +6,10 @@ import type { Lang } from '../core/i18n';
 import { KIND_ORDER, kindLabel } from '../core/model';
 import type { Hashes, Kind, Model, Trait } from '../core/model';
 import type { Strings } from '../core/strings';
-import { ENTRIES_MAX } from '../core/archive';
+import { ENTRIES_MAX } from '../core/listing';
 import { diagnose } from '../core/diagnose';
 import { bitfield, hasBits } from './bits';
-import type { ArchiveEntry } from '../core/archive';
+import type { ArchiveEntry } from '../core/listing';
 
 /** Bytes in one hex window: 1024 rows. */
 export const windowSize = (cols: number) => cols * 1024;

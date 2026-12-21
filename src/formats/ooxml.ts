@@ -1,5 +1,5 @@
 import { at, by, hx, reader } from '../core/bytes';
-import { archiveEntries } from '../core/archive';
+import { listing } from '../core/listing';
 import type { T } from '../core/i18n';
 import type { Builder } from '../core/model';
 import { zip } from './zip';
@@ -7,7 +7,7 @@ import { zip } from './zip';
 // Office Open XML (docx, xlsx, pptx) and Android packages are ZIP archives with fixed part names.
 // The ZIP parser maps them; these wrappers name each part and, for APK, map the signing block.
 
-const names = (b: Uint8Array) => (at(b, 0, 'PK\x03\x04') ? (archiveEntries('ZIP', b) ?? []).map((e) => e.path) : []);
+const names = (b: Uint8Array) => (at(b, 0, 'PK\x03\x04') ? (listing('ZIP', b) ?? []).map((e) => e.path) : []);
 const ooxml = (b: Uint8Array, dir: string) => {
   const n = names(b);
   return n.includes('[Content_Types].xml') && n.some((x) => x.startsWith(dir));

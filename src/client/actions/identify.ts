@@ -42,8 +42,8 @@ async function inspect(f: File) {
   const b = new Uint8Array(await f.arrayBuffer());
   const box = document.getElementById('idt-hex') as HTMLTextAreaElement | null;
   if (box) box.value = [...b.subarray(0, 32)].map((v) => v.toString(16).padStart(2, '0').toUpperCase()).join(' ');
-  const { detect } = await import('../../formats');
-  const { format } = detect(b);
+  const { detectIn, KINDS } = await import('../../formats/kinds');
+  const { format } = detectIn(KINDS, b);
   show(identify(b, load(), true), b.length, format ? { name: format.name, key: format.key } : null);
 }
 

@@ -163,7 +163,8 @@ test.skipIf(!!why.Chrome)('Chrome: the first visit saves the code and the opened
   await v.navigate(at('/tr/elf/'));
   await until(v, `caches.match('/tr/elf/').then((p) => p && caches.match(document.querySelector('[data-src]').dataset.src)).then(Boolean)`);
   expect(await v.evaluate<boolean>(`caches.match('/tr/png/').then(Boolean)`)).toBe(false);
-  expect(asked.length).toBeLessThan(120);
+  // about 130 small files: the code, with one or two per format; the 476 pages would show here
+  expect(asked.length).toBeLessThan(200);
   own.stop(true);
   await v.navigate(at('/tr/elf/'));
   expect(await v.evaluate<string>(`document.querySelector('h1').textContent`)).toBe('ELF');

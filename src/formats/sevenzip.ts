@@ -1,6 +1,6 @@
 import { at, by, crc32, hx, reader } from '../core/bytes';
-import type { ArchiveEntry } from '../core/archive';
-import { ENTRIES_MAX } from '../core/archive';
+import type { ArchiveEntry } from '../core/listing';
+import { ENTRIES_MAX } from '../core/listing';
 import type { T } from '../core/i18n';
 import type { Builder } from '../core/model';
 import { size } from '../core/model';

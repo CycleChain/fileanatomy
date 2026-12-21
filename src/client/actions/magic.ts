@@ -15,8 +15,8 @@ const text = (b: Uint8Array) => [...b.subarray(0, HEAD)].map((v) => (v >= 32 && 
 async function show(el: Element, b: Uint8Array, label: string, file?: File) {
   const out = el.closest('.demo')?.querySelector('output');
   if (!out) return;
-  const { detect } = await import('../../formats');
-  const { name, format } = detect(b);
+  const { detectIn, KINDS } = await import('../../formats/kinds');
+  const { name, format } = detectIn(KINDS, b);
   out.replaceChildren();
   const line = (k: string, v: string) => {
     const p = document.createElement('div');

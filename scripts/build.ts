@@ -15,11 +15,16 @@ const WASM = 'wasm/target/wasm32-unknown-unknown/release/fa_core.wasm';
 const DISASM = 'wasm/target/wasm32-unknown-unknown/release/fa_disasm.wasm';
 
 await rm(OUT, { recursive: true, force: true });
+// Code splitting works by whole files, so a matcher imported from a format's file would bring its parser along.
+// The matchers are therefore bundled alone first, where the unused parsers drop out, and that text stands in for kinds.ts below.
+const kinds = await Bun.build({ entrypoints: ['src/formats/kinds.ts'], target: 'browser', minify: true });
+const kindsJs = await kinds.outputs[0]!.text();
 const result = await Bun.build({
   entrypoints: ['src/client/main.ts', 'src/client/parse-worker.ts', 'src/client/llm-worker.ts'],
   outdir: `${OUT}/assets`,
   target: 'browser',
   splitting: true,
+  plugins: [{ name: 'kinds', setup: (b) => void b.onLoad({ filter: /\/src\/formats\/kinds\.ts$/ }, () => ({ contents: kindsJs, loader: 'js' })) }],
   minify: true,
   naming: { entry: '[name].[ext]', chunk: '[name]-[hash].[ext]' },
 });
@@ -184,7 +189,7 @@ const files = (await Array.fromAsync(new Bun.Glob('**/*').scan({ cwd: OUT }))).s
 const hash = new Bun.CryptoHasher('sha256');
 for (const f of files) hash.update(f).update(await Bun.file(`${OUT}/${f}`).arrayBuffer());
 // Every first visit and every deploy downloads this list, so it holds the two home pages and the viewer's code only,
-// the 1.8 MB chunk with the parsers included: without it no file opens offline.
+// every format's parser included (1.9 MB before compression): without them no file opens offline.
 // Other pages, samples, the disassembler and the ~6 MB WebLLM runtime are cached when they are opened.
 const offline = files.filter((f) => /^(index\.html|tr\/index\.html|manifest\.webmanifest|assets\/.*)$/.test(f) && f !== 'assets/fa_disasm.wasm' && Bun.file(`${OUT}/${f}`).size < 4 << 20);
 const precache = offline.map((f) => (f.endsWith('index.html') ? f.slice(0, -'index.html'.length) || './' : f));

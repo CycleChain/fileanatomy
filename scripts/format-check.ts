@@ -103,7 +103,7 @@ if (import.meta.main) {
   for (const f of FORMATS.filter((x) => !keys.length || keys.includes(x.key))) {
     for (const g of gaps(f, ctx)) console.log(`${f.key} ${g}`), missing++;
   }
-  for (const k of keys.filter((k) => !FORMATS.some((f) => f.key === k))) console.log(`${k}: not registered in src/formats/index.ts FORMATS`), missing++;
+  for (const k of keys.filter((k) => !FORMATS.some((f) => f.key === k))) console.log(`${k}: not registered in src/formats/kinds.ts KINDS`), missing++;
   console.log(missing ? `${missing} missing` : 'complete');
   process.exit(missing ? 1 : 0);
 }
