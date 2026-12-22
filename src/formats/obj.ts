@@ -37,6 +37,8 @@ const STATEMENT = (t: T): Record<string, [string, string]> => ({
   usemtl: [t('Use material', 'Malzeme kullan'), t('Material for the faces that follow, from the .mtl file.', 'Ardından gelen yüzler için .mtl dosyasındaki malzeme.')],
 });
 
+/** Statements that end in a name or a command, which may hold “ #”: Blender and three.js take the rest of the line as the name. */
+const NAMED = new Set(['o', 'g', 'usemtl', 'mtllib', 'usemap', 'maplib', 'shadow_obj', 'trace_obj', 'call', 'csh']);
 /** The arguments of a statement without the comment that may end the line; a # inside a word, as in 1.#IND, is not a comment. */
 const bare = (s: string) => {
   const i = (' ' + s).search(/\s#/);
@@ -77,7 +79,7 @@ export function obj(b: Uint8Array, B: Builder) {
     const line = parts.map((x, i) => (i < parts.length - 1 ? x.replace(/\\\r?\n$/, ' ') : x)).join('').replace(/\r?\n$/, '');
     const word = /^\s*(\S+)/.exec(line)?.[1] ?? '';
     const args = line.trim().slice(word.length).trim();
-    const rest = bare(args);
+    const rest = NAMED.has(word) ? args : bare(args);
     if (word === 'o' || word === 'g') B.group(`${S[word]![0]} · ${rest}`);
     if (!word) B.add(p, e - p, 'str', t('Blank line', 'Boş satır'), '');
     else if (word.startsWith('#')) B.add(p, e - p, 'str', t('Comment', 'Yorum'), line.slice(line.indexOf('#') + 1).trim());

@@ -205,6 +205,9 @@ describe('listing', () => {
     const fn = c.fns[0]!;
     const ins = readListing(dec(c.arch, b.subarray(fn.o, fn.end), fn.addr, 256), fn);
     const en = listingHtml(c, ins, b, 'en');
+    // a narrow screen hides the byte column by class: the heading must go with its cells
+    expect(en).toContain('<th scope=col class=db>Bytes</th>');
+    expect(en).toContain('<td class=db>');
     expect(en).toContain(`data-o="${fn.o}" data-n="4"`);
     expect(en).toContain('&lt;_mix&gt;');
     expect(en).toContain('Stopped at the return.');

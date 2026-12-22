@@ -2,6 +2,7 @@
 title: TIFF, Exif ve ICC profillerinin içi, byte byte
 description: Exif bir TIFF dizin ağacıdır; ICC profili ise 128 byte'lık başlık ve etiket tablosudur. 496 byte'lık bir TIFF'i ve 584 byte'lık bir profili elle okuyoruz.
 date: 2026-12-11
+updated: 2026-12-22
 tags: tiff, exif, icc, renk yönetimi, üst veri
 formats: tiff, icc
 ---
@@ -48,7 +49,7 @@ IFD0'ın son iki etiketi başka IFD'leri gösterir. `0x8769` etiketi Exif IFD'si
 
 `0x146` ofsetindeki `01 00 00 00 7D 00 00 00`, 1/125 eder: 0,008 saniyelik pozlama. Sonraki çift, 14/5, FNumber değeridir: f/2.8. Diğer Exif girdileri ISOSpeedRatings 100, DateTimeOriginal `2026:01:01 00:00:00` ve ColorSpace 1 (sRGB) değerleridir.
 
-[Exif](/tr/glossary/exif/) bundan ibarettir. Bir [JPEG](/tr/jpeg/) dosyasında APP1 segmenti `Exif` ve iki sıfır byte'ı, ardından bu yapıyı taşır: TIFF başlığı, IFD0, Exif IFD'si. Ofsetler bu TIFF başlığından sayılır; yani Exif'li bir JPEG, içinde küçük bir TIFF dosyası taşır.
+[Exif](/tr/glossary/exif/) bundan ibarettir. Bir [JPEG](/tr/jpeg/) dosyasında APP1 segmenti `Exif` ve iki sıfır byte'ı, ardından bu yapıyı taşır: TIFF başlığı, IFD0, Exif IFD'si. Ofsetler bu TIFF başlığından sayılır; yani Exif'li bir JPEG, içinde küçük bir TIFF dosyası taşır. [HEIC](/tr/heic/) fotoğrafı aynı yapıyı [`Exif` türünde bir öğe](/tr/blog/inside-a-heic-photo/) olarak taşır.
 
 ## GPS IFD'si
 
@@ -124,7 +125,7 @@ Fonksiyon türü 3'te önce doğrusal bir parça, ardından bir üs eğrisi geli
 
 ### Exif, TIFF'ten ayrı bir dosya formatı mı?
 
-Hayır. Exif verisi, Exif standardının eklediği etiketlerle birlikte bir TIFF başlığı ve IFD'lerden oluşur. JPEG'de APP1 segmentinde, `Exif` ve iki sıfır byte'ın ardında durur. TIFF dosyasında Exif IFD'si, `0x8769` etiketiyle IFD0'a bağlanır.
+Hayır. Exif verisi, Exif standardının eklediği etiketlerle birlikte bir TIFF başlığı ve IFD'lerden oluşur. JPEG'de APP1 segmentinde, `Exif` ve iki sıfır byte'ın ardında, HEIC fotoğrafında ise `Exif` türünde bir öğede durur. TIFF dosyasında Exif IFD'si, `0x8769` etiketiyle IFD0'a bağlanır.
 
 ### rTRC, gTRC ve bTRC neden aynı ofseti gösteriyor?
 

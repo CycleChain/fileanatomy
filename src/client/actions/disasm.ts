@@ -52,10 +52,15 @@ async function fill(fi?: number) {
   const code = shown.code;
   if (!code)
     return note(
-      esc(t(
-        `No x86 or AArch64 code found: the panel reads PE, ELF and Mach-O headers, and this file is ${s.m.fmt}.`,
-        `x86 ya da AArch64 kodu bulunamadı: panel PE, ELF ve Mach-O başlıklarını okur; bu dosya ${s.m.fmt}.`,
-      )),
+      esc(/^(PE|ELF|Mach-O)/.test(s.m.fmt)
+        ? t(
+          `No x86 or AArch64 code found in this ${s.m.fmt} file. The panel does not decode other processors.`,
+          `Bu ${s.m.fmt} dosyasında x86 ya da AArch64 kodu bulunamadı. Panel başka işlemcilerin kodunu çözmez.`,
+        )
+        : t(
+          `The panel reads the code of PE, ELF and Mach-O files, and this file is ${s.m.fmt}.`,
+          `Panel PE, ELF ve Mach-O dosyalarının kodunu okur; bu dosya ${s.m.fmt}.`,
+        )),
     );
   if (fi !== undefined) sel.value = String(fi);
   const fn = code.fns[Number(sel.value)] ?? code.fns[0]!;

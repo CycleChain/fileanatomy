@@ -166,10 +166,32 @@ Mapped structures:
 - pitm primary item; iloc field sizes and each item's extents; infe item ID, type and name
 - ispe width and height, pixi bits per channel, av1C profile, level, bit depth and chroma subsampling, colr nclx primaries, transfer, matrix and range, irot
 - ipma property associations with essential flags; mdat as the coded image
+- The other HEIF boxes listed under [HEIC](#heic), read by the same code
 
 Limits:
 - At most 1 000 iloc and ipma entries are decoded.
 - The AV1 bitstream itself is not decoded.
+- An Exif item is one field after its 4-byte offset; its tags are decoded in HEIC files only.
+
+### HEIC
+
+Specification: ISO/IEC 23008-12 (HEIF), ISO/IEC 14496-12 (ISO base media file format), ISO/IEC 14496-15 (hvcC and NAL unit storage), [ITU-T H.265](https://www.itu.int/rec/T-REC-H.265) (HEVC), [HEIF technical information](https://nokiatech.github.io/heif/technical.html), [image/heic registration](https://www.iana.org/assignments/media-types/image/heic)
+
+Mapped structures:
+- Every box: size (32 or 64 bit), type, body, recursively for meta, iinf, iref, iprp and ipco
+- ftyp brands. A major brand of heic, heix, heim, heis, hevc, hevx, hevm, hevs, mif1, mif2 or msf1 is read as HEIC, unless avif or avis is among the brands; behind another major brand, one of these counts only when meta follows ftyp
+- pitm primary item; infe item ID, type, name and hidden flag; iref references (dimg, thmb, cdsc, auxl) with their item IDs; grpl entity groups
+- hvcC: profile, level, chroma format, bit depths, NAL length size, and the VPS, SPS and PPS NAL units with their headers
+- ispe, pixi, colr (nclx codes or an ICC profile), irot, imir, clap, auxC, clli, mdcv and amve; ipma associations with essential flags
+- iloc field sizes and extents, in the file (construction method 0) or in idat (method 1); grid descriptions with rows, columns and output size
+- mdat by item: each NAL unit with its length, header and coded data; the Exif item as TIFF directories with named tags; XMP as text; bytes no item points to
+
+Limits:
+- The bodies of the slices and of the VPS, SPS and PPS are named, not decoded.
+- iloc construction method 2 (data inside another item) is named but not followed.
+- At most 1 000 iloc and ipma entries are decoded.
+- Items of other types, such as tmap and uri, are one field each.
+- Files with the mif3 brand, whose compact mini box replaces meta, are not covered.
 
 ### DICOM
 
@@ -180,7 +202,7 @@ Mapped structures:
 - File Meta Information (group 0002, always explicit VR little endian): group length, version, SOP class and instance UIDs, transfer syntax UID, implementation class UID and version name
 - Every data element as its own group named by tag and attribute name: tag, VR, reserved bytes, 16- or 32-bit length, value (strings trimmed, UIDs named, numbers with units, short binaries as hex)
 - Data sets in explicit VR little endian, implicit VR little endian and explicit VR big endian, chosen by the transfer syntax. When the first element has no VR letters and its length fits as implicit VR, the data set is read as implicit VR and the transfer syntax is reported
-- Text values decoded with a single-valued Specific Character Set (0008,0005): UTF-8, GB18030, GBK and the single-byte sets
+- Text values (SH, LO, ST, LT, PN, UC and UT) decoded with Specific Character Set (0008,0005), which an item can redefine: UTF-8, GB18030, GBK, the single-byte sets, and ISO 2022 code extensions for every defined term ([PS3.5 section 6.1.2.5](https://dicom.nema.org/medical/dicom/current/output/html/part05.html#sect_6.1.2.5), [PS3.3 section C.12.1.1.2](https://dicom.nema.org/medical/dicom/current/output/html/part03.html#sect_C.12.1.1.2)). An unknown escape sequence, or a byte no active set gives a character for, is written in octal, such as `\033`
 - Sequences (SQ, and UN of undefined length) with defined or undefined length: items, item delimiters and sequence delimiters, nested elements marked with `>`. A file that ends before the delimiter of an undefined length is reported as cut at every depth; a wrong tag in place of the delimiter is a warning
 - Pixel Data (7FE0,0010) with its size from Rows, Columns and Bits Allocated of the same data set (an icon in an item has its own); encapsulated pixel data as the Basic Offset Table and one field per compressed fragment
 
@@ -188,7 +210,6 @@ Limits:
 - Only a curated set of common attributes is named; other tags show as unknown or private attributes, and their VR is UN in implicit VR files.
 - A deflated data set (1.2.840.10008.1.2.1.99) is one field; it is not inflated.
 - Files without the preamble and `DICM` (bare data sets) are not recognised.
-- Text in several character sets (ISO 2022 escape sequences) is shown byte by byte as Latin-1.
 - At most 5 000 elements are mapped one by one, and sequences nested deeper than 64 levels are one field; both are still walked to find where they end and whether the file is cut.
 
 ### TIFF
@@ -773,7 +794,7 @@ Specification: [UDIF format notes](https://newosxbook.com/DMG.html), [Keramics U
 Mapped structures:
 - Data fork: every chunk of every blkx table, with its compression (zlib, bzip2, LZFSE, LZMA, ADC, raw) and the sectors it expands to, grouped by partition
 - Bytes of the data fork that no chunk uses
-- Data checksum (up to 16 MiB) and master checksum recomputed, shown as valid/MISMATCH
+- Data checksum and master checksum recomputed, whatever the size of the data fork, shown as valid/MISMATCH
 - XML property list, with the number of chunks and partitions
 - koly trailer: version, flags, data and resource fork offsets and lengths, segment fields, data and master checksums, XML offset and length, image variant, sector count
 
@@ -950,7 +971,7 @@ Limits:
 Specification: [Wavefront OBJ](https://paulbourke.net/dataformats/obj/)
 
 Mapped structures:
-- Every line: comments, v, vt, vn, vp (numbered), f, l, p (numbered faces), o and g (each object or group is its own region), s, mtllib, usemtl; the other statements of the format, such as curves and surfaces, under one common name; a statement continued with a backslash is one field; a comment that ends a statement (a # at the start of a word) is not part of its values
+- Every line: comments, v, vt, vn, vp (numbered), f, l, p (numbered faces), o and g (each object or group is its own region), s, mtllib, usemtl; the other statements of the format, such as curves and surfaces, under one common name; a statement continued with a backslash is one field; a comment that ends a statement (a # at the start of a word) is not part of its values, except where the rest of the line is a name (o, g, usemtl, mtllib, usemap, maplib, shadow_obj, trace_obj) or a command (call, csh): there the # stays, as in the readers of Blender and three.js for the first four
 - Detection: the first 4 KiB must hold only OBJ statements, or the extensions vw (skin weights) and t (OpenSubdiv tags), and at least one v; when they hold only comments, the first 64 KiB
 
 Limits:

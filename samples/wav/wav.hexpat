@@ -7,6 +7,8 @@
 // RIFF WAVE audio. Specs:
 //   https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/WAVE/Docs/riffmci.pdf
 //   https://learn.microsoft.com/en-us/windows/win32/api/mmreg/ns-mmreg-waveformatextensible
+// A chunk that runs past the end of the file is cut there, a missing pad byte is
+// noticed, and bytes appended after the RIFF chunk are shown as trailing.
 // RF64/BW64 (ds64 64-bit sizes) is not covered.
 
 import std.mem;
@@ -22,62 +24,125 @@ enum WaveFormat : u16 {
     Extensible = 0xFFFE
 };
 
+fn read_u32(u128 at) {
+    return std::mem::read_unsigned(at, 4, std::mem::Endian::Little);
+};
+
+// Whether a chunk that fits the file starts at this offset.
+fn is_whole(u128 at) {
+    if (at + 8 > std::mem::size()) return false;
+    return at + 8 + read_u32(at + 4) <= std::mem::size();
+};
+
+fn is_known(u128 at) {
+    if (!is_whole(at)) return false;
+    str id = std::mem::read_string(at, 4);
+    return id == "fmt " || id == "data" || id == "LIST" || id == "fact" || id == "cue " || id == "smpl"
+        || id == "bext" || id == "iXML" || id == "id3 " || id == "JUNK" || id == "PAD ";
+};
+
+// Past the end of the RIFF chunk only a chunk that fits the file counts;
+// audio that runs past the end is a file cut short.
+fn is_chunk(u128 at) {
+    if (at + 8 > std::mem::size()) return false;
+    if (is_whole(at)) return true;
+    u32 riff_size = read_u32(4);
+    if (riff_size == 0 || riff_size == 0xFFFFFFFF || at < 8 + riff_size) return true;
+    return std::mem::read_string(at, 4) == "data";
+};
+
+// One bit per speaker, from the least significant bit; channels are stored in this order.
+bitfield ChannelMask {
+    front_left : 1;
+    front_right : 1;
+    front_center : 1;
+    low_frequency : 1;
+    back_left : 1;
+    back_right : 1;
+    front_left_of_center : 1;
+    front_right_of_center : 1;
+    back_center : 1;
+    side_left : 1;
+    side_right : 1;
+    top_center : 1;
+    top_front_left : 1;
+    top_front_center : 1;
+    top_front_right : 1;
+    top_back_left : 1;
+    top_back_center : 1;
+    top_back_right : 1;
+    reserved : 14;
+};
+
 struct SubFormatGuid {
-    WaveFormat format_tag [[comment("The real format tag")]];
-    u8 suffix[14] [[comment("Fixed GUID tail 00 00 00 00 10 00 80 00 00 AA 00 38 9B 71")]];
+    WaveFormat format_tag [[comment("The real format tag, when the rest is the fixed tail")]];
+    u8 suffix[14] [[comment("00 00 00 00 10 00 80 00 00 AA 00 38 9B 71 in a GUID that stands for a format tag")]];
 };
 
 struct SubChunk {
-    char id[4] [[comment("INFO: INAM title, IART artist, ISFT software, ICMT comment...")]];
-    u32 len;
-    if (parent.list_type == "INFO")
-        char text[len] [[comment("Zero-terminated text")]];
-    else
-        u8 data[len];
-    if (len % 2 == 1 && $ < std::mem::size())
+    char id[4] [[comment("INFO: INAM title, IART artist, IPRD album, ICMT comment, ICRD date, IGNR genre, ISFT software, ICOP copyright, IENG engineer, ITRK track")]];
+    u32 len [[comment("Size of the data, excluding this header and the pad byte")]];
+    auto here = parent.end - $;
+    if (len < here) here = len;
+    if (here > 0) {
+        if (parent.list_type == "INFO")
+            char text[here] [[comment("Zero-terminated text")]];
+        else
+            u8 data[here];
+    }
+    if (len % 2 == 1 && $ < parent.end)
         padding[1];
 };
 
 struct Chunk {
-    char id[4] [[color("4F9DDE"), comment("Chunk ID")]];
-    u32 len [[color("E0A040"), comment("Size of the chunk data, excluding header and pad byte")]];
-    auto end = $ + len;
-    if (id == "fmt ") {
+    char id[4] [[color("4F9DDE"), comment("fmt codec, data audio, LIST metadata, fact sample count, cue positions, smpl sampler settings, bext Broadcast Wave, iXML metadata, id3 tag, JUNK/PAD filler")]];
+    u32 len [[color("E0A040"), comment("Size of the chunk data, excluding header and pad byte; FFFFFFFF in data: not known (stream)")]];
+    auto here = std::mem::size() - $;
+    if (len < here) here = len;
+    auto end = $ + here;
+    if (id == "fmt " && here >= 16) {
         WaveFormat format_tag [[comment("Codec; 0xFFFE means the real codec is in sub_format")]];
         u16 channels [[comment("1 mono, 2 stereo; interleaved")]];
         u32 sample_rate [[comment("Samples per second per channel (Hz)")]];
-        u32 byte_rate [[comment("sample_rate * block_align")]];
-        u16 block_align [[comment("Bytes in one sample frame (all channels)")]];
+        u32 byte_rate [[comment("Average bytes per second; for PCM, sample_rate * block_align")]];
+        u16 block_align [[comment("Bytes in one sample frame (all channels), or in one block of ADPCM")]];
         u16 bits_per_sample;
-        if ($ < end) {
+        if (here >= 18) {
             u16 cb_size [[comment("Bytes of codec-specific data that follow")]];
-            if (format_tag == WaveFormat::Extensible && cb_size >= 22 && len >= 40) {
-                u16 valid_bits_per_sample [[comment("Bits actually used inside each container sample")]];
-                u32 channel_mask [[comment("Speaker positions: bit 0 front left, bit 1 front right, bit 2 centre...")]];
+            if (format_tag == WaveFormat::Extensible && cb_size >= 22 && here >= 40) {
+                u16 valid_bits_per_sample [[comment("Bits of precision inside each sample")]];
+                ChannelMask channel_mask [[comment("Speaker of each channel")]];
                 SubFormatGuid sub_format;
+            } else if ((format_tag == WaveFormat::MS_ADPCM || format_tag == WaveFormat::IMA_ADPCM) && cb_size >= 2 && here >= 20) {
+                u16 samples_per_block [[comment("Samples per channel that one ADPCM block decodes to")]];
             }
         }
         if ($ < end)
-            u8 extra[end - $];
-    } else if (id == "LIST") {
+            u8 extra[end - $] [[comment("Remaining codec-specific bytes")]];
+    } else if (id == "LIST" && here >= 4) {
         char list_type[4] [[comment("INFO: text metadata; adtl: cue labels and notes")]];
-        SubChunk subchunks[while($ < end)];
-    } else if (id == "fact") {
+        SubChunk subchunks[while($ + 8 <= end)];
+        if ($ < end)
+            u8 rest[end - $] [[comment("Bytes after the last complete sub-chunk")]];
+    } else if (id == "fact" && here >= 4) {
         u32 sample_length [[comment("Samples per channel; required for non-PCM data")]];
         if ($ < end)
             u8 extra[end - $];
-    } else {
-        u8 data[len] [[comment("Raw chunk data: samples for data; cue, smpl, bext, iXML, id3, JUNK... undecoded")]];
+    } else if (here > 0) {
+        u8 data[here] [[comment("Raw chunk data: the audio in data; other chunks undecoded")]];
     }
-    if (len % 2 == 1 && $ < std::mem::size())
+    // some writers leave the pad byte out; then the next chunk starts at once
+    if (len % 2 == 1 && $ < std::mem::size() && !is_known($))
         padding[1] [[comment("Pad byte for 2-byte alignment")]];
 };
 
 struct WAV {
     char magic[4] [[comment("RIFF")]];
-    u32 riff_size [[comment("File size minus 8")]];
+    u32 riff_size [[comment("File size minus 8; 0 or FFFFFFFF is left by programs that write a stream")]];
     char form_type[4] [[comment("WAVE")]];
-    Chunk chunks[while(!std::mem::eof())];
+    Chunk chunks[while(is_chunk($))];
+    if ($ < std::mem::size())
+        u8 trailing[std::mem::size() - $] [[comment("Fewer bytes than a chunk header, or data appended after the RIFF chunk")]];
 };
 
 WAV file @ 0x00;

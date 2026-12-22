@@ -72,7 +72,7 @@ describe('obj', () => {
   });
 
   test('a comment at the end of a statement is not part of it', () => {
-    const b = text('v 0 0 0 # a b\nv 1 0 0\nv 0 1 0\nv 1.#IND 0 0\nusemtl red # x\nf 1 2 3 # tri\nf 1 2 3\n');
+    const b = text('v 0 0 0 # a b\nv 1 0 0\nv 0 1 0\nv 1.#IND 0 0\nusemtl red\nf 1 2 3 # tri\nf 1 2 3\n');
     const m = parse(b);
     expectCoverage(m, b.length);
     expect(field(m, 'Vertex 1')).toMatchObject({ val: '0 0 0', desc: 'Geometric vertex: x y z and an optional w (default 1). Comment on the line: a b' });
@@ -85,6 +85,14 @@ describe('obj', () => {
     expect(say).toContain('2 triangles)');
     expect(say).not.toContain('more number');
     expect(say).not.toContain('# a b');
+  });
+
+  test('a name keeps its #, a list of numbers does not', () => {
+    const m = parse(text('mtllib set #1.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\no Cube #2\ng wheel # left\nusemtl red # x\nusemap wood #3\ns 1 # smooth\nf 1 2 3 # tri\n'));
+    for (const [name, val] of [['Material library', 'set #1.mtl'], ['Object name', 'Cube #2'], ['Group name', 'wheel # left'], ['Use material', 'red # x'], ['Statement', 'wood #3'], ['Smoothing group', '1'], ['Face 1', '1 2 3']] as const) expect([name, field(m, name)?.val]).toEqual([name, val]);
+    expect(m.groups.map((g) => g.name)).toContain('Object name · Cube #2');
+    const say = m.tour!.map((s) => s.say).join('\n');
+    for (const x of ['“set #1.mtl”', '“Cube #2”', '“red # x”']) expect(say).toContain(x);
   });
 
   test('matcher: skin weights (vw) and OpenSubdiv tags (t) are allowed, other words are not', () => {

@@ -6,8 +6,6 @@ import type { Builder } from '../core/model';
 const MAX_CHUNKS = 20_000;
 /** Partition entries the tour names one by one before it summarises the rest. */
 const SHOW = 6;
-/** The tour computes a data fork CRC-32 only up to this size. */
-const CK_MAX = 16 << 20;
 
 /** UDIF: the 512-byte "koly" trailer at the very end of the file. */
 export const dmgMatch = (b: Uint8Array) => b.length >= 512 && at(b, b.length - 512, 'koly') && ((b[b.length - 508]! << 24) | (b[b.length - 507]! << 16) | (b[b.length - 506]! << 8) | b[b.length - 505]!) === 4;
@@ -217,8 +215,8 @@ function tour(b: Uint8Array, B: Builder, ok: Checks = {}) {
   B.step(k + 80, 136, dt === 0 ? t('No data checksum is set (type 0).', 'Veri sağlaması ayarlanmamış (tür 0).')
     : dt !== 2 || db !== 32 ? t(`The data checksum has type ${dt}, ${db} bits, not the CRC-32 this walk checks.`, `Veri sağlamasının türü ${dt}, ${db} bit; bu okumanın denetlediği CRC-32 değil.`)
     : dfe > k ? dh + t(', covers the data fork, which is cut here: it cannot be checked.', ', veri çatalını kapsıyor; çatal burada kesik, denetlenemez.')
-    : dfl > CK_MAX ? dh + t(`, covers the ${size(t, dfl)} data fork; this walk does not compute it over 16 MiB.`, `, ${size(t, dfl)}’lık veri çatalını kapsıyor; bu okuma 16 MiB’ın üstünde hesaplamaz.`)
     : (() => {
+      // no size cap: the page opens files up to 512 MiB, and the parse worker's whole-file hashes take about ten times as long as this
       const c = crc32(b, dfo, dfe);
       ok.data = c === ds;
       return t(`Check the data checksum: the CRC-32 of the data fork, ${hx(dfo)} to ${hx(dfe)}, is ${hx(c)}, and the trailer holds ${hx(ds)}: ${c === ds ? 'they match.' : 'they differ, so the data fork is damaged.'}`, `Veri sağlamasını denetle: veri çatalının (${hx(dfo)}–${hx(dfe)}) CRC-32’si ${hx(c)}, kapanışta ${hx(ds)} yazıyor: ${c === ds ? 'eşleşiyorlar.' : 'eşleşmiyorlar; veri çatalı bozuk.'}`);

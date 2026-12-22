@@ -2,8 +2,9 @@
 title: Chunk, kutu ve atom: kapsayıcı formatlar nasıl çalışır
 description: PNG ve RIFF blokları, MP4 kutuları, Matroska öğeleri, Ogg sayfaları, FLAC ve GLB blokları: tek bir tür-uzunluk-değer fikri, yedi byte düzeninde.
 date: 2026-12-11
+updated: 2026-12-22
 tags: kapsayıcı formatlar, chunk, kutu, atom, riff, ebml, mp4
-formats: png, wav, webp, avi, mp4, mov, avif, mkv, webm, ogg, flac, gltf
+formats: png, wav, webp, avi, mp4, mov, avif, heic, mkv, webm, ogg, flac, gltf
 ---
 
 Kapsayıcı format, ses ve video akışları, görüntüler ya da meta veri gibi başka verileri, her biri bir tür ve bir uzunlukla başlayan, kendini tanımlayan bloklar içinde tutan bir dosya formatıdır. Medya ve binary formatların çoğu bu şekilde çalışır. Okuyucu türe bakar, onunla ilgilenip ilgilenmediğine karar verir ve uzunluğu kullanarak bir sonraki bloğa atlar. PNG bu bloklara chunk der, RIFF (WAV, WebP, AVI) de chunk der, MP4 kutu (box) der, QuickTime atom derdi, Matroska öğe (element) der, Ogg veriyi sayfalara, FLAC ise meta veri bloklarına böler. Fikir aynıdır; byte düzenleri birkaç kararda ayrılır: önce hangisi gelir, uzunluk ne kadar geniştir, uzunluk başlığı da sayar mı, hangi [byte sırası](/tr/glossary/endianness/) kullanılır ve bir sağlama var mı. Bu yazı her düzeni bu sitedeki örnek dosyalardan okuyor.
@@ -80,9 +81,9 @@ RIFF, bir liste türü ve ardından başka bloklar taşıyan `LIST` bloklarıyla
 
 32 bitlik boyut, bir RIFF dosyasını 4 GiB ile sınırlar. Uzun AVI kayıtları bunu OpenDML ile aşar: form türü `AVI ` olan ilk `RIFF` bloğundan sonra dosya, türü `AVIX` olan başka `RIFF` bloklarıyla devam eder. Büyük WAV dosyaları ise RF64 kullanır: `RIFF` yerine `RF64` yazar, boyutu `FF FF FF FF` yapar ve 64 bitlik boyutları bir `ds64` bloğunda tutar. RIFX, RIFF'in nadir görülen big-endian türevidir.
 
-## ISO BMFF kutuları: MP4, MOV, AVIF
+## ISO BMFF kutuları: MP4, MOV, AVIF, HEIC
 
-MP4, MOV, 3GP, HEIF ve AVIF'in arkasındaki yapı olan ISO temel medya dosya formatı bloklarına kutu der. Tasarımın kaynağı olan QuickTime ise onlara atom derdi. Her kutu 4 byte'lık big-endian bir boyut, 4 byte'lık bir tür ve yükten oluşur; burada boyut başlık dahil bütün kutuyu sayar.
+MP4, MOV, 3GP, AVIF ve HEIC'in arkasındaki yapı olan ISO temel medya dosya formatı bloklarına kutu der. Tasarımın kaynağı olan QuickTime ise onlara atom derdi. Her kutu 4 byte'lık big-endian bir boyut, 4 byte'lık bir tür ve yükten oluşur; burada boyut başlık dahil bütün kutuyu sayar.
 
 [MP4 örneğinde](/tr/mp4/) üç üst düzey kutu ve küçük bir kutu daha var:
 
@@ -102,7 +103,7 @@ Kutular iç içe geçer. `moov`'un içinde codec tanımına giden yol `moov › 
 - **Boyut 1:** gerçek boyut türün hemen ardından 64 bitlik bir sayı olarak gelir. 4 GiB'tan büyük kutular içindir; uzun videolarda `mdat` için sık görülür.
 - **Boyut 0:** kutu dosyanın sonuna kadar sürer. Böylece bir kayıt cihazı `mdat`'ı ne kadar uzun olacağını bilmeden yazmaya başlayabilir.
 
-`ftyp` içindeki markalar okuyuculara hangi kuralların geçerli olduğunu söyler. MP4 örneği `isom` ve uyumlu markalar olarak `isom iso2 avc1 mp41` der. [QuickTime örneği](/tr/mov/) `qt  `, [AVIF örneği](/tr/avif/) ise `mif1 miaf MA1B` ile birlikte `avif` der. Kutu sözdizimi aynı, sözcük dağarcığı farklı.
+`ftyp` içindeki markalar okuyuculara hangi kuralların geçerli olduğunu söyler. MP4 örneği `isom` ve uyumlu markalar olarak `isom iso2 avc1 mp41` der. [QuickTime örneği](/tr/mov/) `qt  `, [AVIF örneği](/tr/avif/) `mif1 miaf MA1B` ile birlikte `avif`, [HEIC örneği](/tr/heic/) ise `mif1 miaf MiHB` ile birlikte `heic` der. Kutu sözdizimi aynı, sözcük dağarcığı farklı. Görsel kutularını [HEIC yazısı](/tr/blog/inside-a-heic-photo/) tek tek geziyor.
 
 ## Matroska ve WebM: EBML öğeleri
 
@@ -163,7 +164,7 @@ Binary glTF bir 3B sahneyi tek dosyaya sarar: 12 byte'lık bir başlık (`glTF`,
 |---|---|---|---|---|---|---|
 | PNG | chunk | uzunluk, tür, veri, CRC | 32 bit | yalnızca veri | big | blok başına CRC-32 |
 | RIFF (WAV, WebP, AVI) | chunk | tür, uzunluk, veri, dolgu | 32 bit | yalnızca veri, dolgu hariç | little | yok |
-| ISO BMFF (MP4, MOV, AVIF) | kutu / atom | boyut, tür, yük | 32 bit, 64 bit kaçış | bütün kutu | big | yok |
+| ISO BMFF (MP4, MOV, AVIF, HEIC) | kutu / atom | boyut, tür, yük | 32 bit, 64 bit kaçış | bütün kutu | big | yok |
 | Matroska / WebM | öğe | kimlik, boyut, veri | değişken (1–8 byte) | yalnızca veri | big | isteğe bağlı CRC-32 öğesi |
 | Ogg | sayfa | başlık, segment tablosu, segmentler | segment byte'ları | segment başına | little | sayfa başına CRC-32 |
 | FLAC | meta veri bloğu | son bayrağı + tür, uzunluk, veri | 24 bit | yalnızca veri | big | çerçevelerde CRC-8 ve CRC-16 |

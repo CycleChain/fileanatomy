@@ -20,6 +20,7 @@ import { sqlite } from './sqlite';
 import { pdf } from './pdf';
 import { pe } from './pe';
 import { macho } from './macho';
+import { heic } from './heic';
 import { mp4 } from './mp4';
 import { tar } from './tar';
 import { ico } from './ico';
@@ -239,6 +240,11 @@ const ABOUT: Record<FormatKey, About> = {
     parser: mp4, sample: 'avif/sample.avif', exts: ['avif', 'avifs'], mime: 'image/avif',
     summary: (t) => t('AV1 Image File Format: HEIF boxes around an AV1-coded image. ftyp carries the avif brand; meta holds the pict handler, the primary item, item locations (iloc), item info, and properties such as size (ispe), bit depth (pixi), AV1 config and colour; mdat holds the AV1 data.', 'AV1 Image File Format: AV1 ile kodlanmış bir görselin etrafındaki HEIF kutuları. ftyp avif markasını taşır; meta pict işleyicisini, birincil öğeyi, öğe konumlarını (iloc), öğe bilgisini ve boyut (ispe), bit derinliği (pixi), AV1 yapılandırması ve renk gibi özellikleri tutar; mdat AV1 verisini taşır.'),
     sampleNote: (t) => t('Sample: an 8×8 gradient, 8-bit 4:2:0 (302 bytes), encoded with avifenc for this project.', 'Örnek: 8×8 gradyan, 8 bit 4:2:0 (302 byte); bu proje için avifenc ile kodlandı.'),
+  },
+  heic: {
+    parser: heic, sample: 'heic/sample.heic', exts: ['heic', 'heif', 'heics', 'hif'], mime: 'image/heic',
+    summary: (t) => t('HEIF photo as phones and macOS write it: boxes around images coded with HEVC. meta lists the items (tiles, grid, thumbnail, Exif, XMP), links them and gives each its size, HEVC configuration, colour, rotation and place; mdat holds the coded data. Also covers other HEIF images without an AVIF brand.', 'Telefonların ve macOS’un yazdığı HEIF fotoğrafı: HEVC ile kodlanmış görsellerin etrafındaki kutular. meta öğeleri (karolar, grid, küçük resim, Exif, XMP) listeler, birbirine bağlar ve her birinin boyutunu, HEVC yapılandırmasını, rengini, dönüşünü ve yerini verir; mdat kodlanmış veriyi taşır. AVIF markası taşımayan diğer HEIF görselleri de buraya girer.'),
+    sampleNote: (t) => t('Sample: a 120×100 picture drawn for this project, stored as a phone does: a grid of four 64×64 HEVC tiles, a thumbnail and an Exif item with invented camera values (2 080 bytes).', 'Örnek: bu proje için çizilmiş 120×100 bir resim; telefonların yaptığı gibi saklanır: dört adet 64×64 HEVC karosundan oluşan bir grid, bir küçük resim ve uydurma kamera değerleri taşıyan bir Exif öğesi (2 080 byte).'),
   },
   mov: {
     parser: mp4, sample: 'mov/sample.mov', exts: ['mov', 'qt'], mime: 'video/quicktime',

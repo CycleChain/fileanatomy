@@ -57,18 +57,38 @@ const boxDesc = (t: T): Record<string, string> => ({
   pnot: t('QuickTime preview pointer.', 'QuickTime önizleme işaretçisi.'),
   pitm: t('Primary item: the ID of the image a viewer shows.', 'Birincil öğe: görüntüleyicinin gösterdiği görselin kimliği.'),
   iinf: t('Item information: one infe box per item (image, Exif, XMP...).', 'Öğe bilgisi: her öğe (görsel, Exif, XMP...) için bir infe kutusu.'),
-  infe: t('Item info entry: item ID, type (av01, grid, Exif, mime) and name.', 'Öğe bilgi kaydı: öğe kimliği, türü (av01, grid, Exif, mime) ve adı.'),
+  infe: t('Item info entry: item ID, type (hvc1, av01, grid, Exif, mime) and name.', 'Öğe bilgi kaydı: öğe kimliği, türü (hvc1, av01, grid, Exif, mime) ve adı.'),
   iloc: t('Item locations: where each item’s bytes are, as extents in the file or in idat.', 'Öğe konumları: her öğenin byte’larının dosyada ya da idat’ta nerede olduğu.'),
   iref: t('Item references: thumbnails, alpha planes, grid tiles and metadata linked to images.', 'Öğe başvuruları: görsellere bağlı küçük resimler, alfa düzlemleri, grid parçaları ve meta veri.'),
   iprp: t('Item properties: the property container and the item-to-property links.', 'Öğe özellikleri: özellik kapsayıcısı ve öğe-özellik bağlantıları.'),
-  ipco: t('Item property container: ispe, pixi, av1C, colr and other properties, referenced by index.', 'Öğe özellik kapsayıcısı: dizinle başvurulan ispe, pixi, av1C, colr ve diğer özellikler.'),
+  ipco: t('Item property container: ispe, pixi, hvcC, av1C, colr and other properties, referenced by index.', 'Öğe özellik kapsayıcısı: dizinle başvurulan ispe, pixi, hvcC, av1C, colr ve diğer özellikler.'),
   ipma: t('Item property associations: which properties (1-based indexes into ipco) apply to each item.', 'Öğe özellik ilişkileri: her öğeye hangi özelliklerin (ipco’ya 1’den başlayan dizinler) uygulandığı.'),
   ispe: t('Image spatial extents: width and height of the image.', 'Görsel boyutları: görselin genişliği ve yüksekliği.'),
   pixi: t('Pixel information: channel count and bits per channel.', 'Piksel bilgisi: kanal sayısı ve kanal başına bit.'),
   av1C: t('AV1 codec configuration: profile, level, bit depth, chroma subsampling.', 'AV1 codec yapılandırması: profil, seviye, bit derinliği, renk alt örneklemesi.'),
   idat: t('Item data stored inside the meta box, for small items.', 'Küçük öğeler için meta kutusunun içinde saklanan öğe verisi.'),
   irot: t('Image rotation in steps of 90° anticlockwise.', 'Saat yönünün tersine 90° adımlarla görsel döndürme.'),
+  imir: t('Image mirroring, top to bottom or left to right.', 'Görseli aynalama; yukarıdan aşağıya ya da soldan sağa.'),
+  clap: t('Clean aperture: the part of the picture to show, as fractions; the rest is cropped.', 'Temiz açıklık: resmin gösterilecek bölümü, kesirlerle; kalanı kırpılır.'),
   auxC: t('Auxiliary type, such as an alpha plane URN.', 'Yardımcı tür; örneğin bir alfa düzlemi URN’si.'),
+  clli: t('Content light level: how bright the brightest pixel and the brightest average are.', 'İçerik ışık düzeyi: en parlak pikselin ve en parlak ortalamanın ne kadar parlak olduğu.'),
+  mdcv: t('Mastering display colour volume: the colours and brightness range of the screen the content was made on.', 'Ana ekran renk hacmi: içeriğin hazırlandığı ekranın renkleri ve parlaklık aralığı.'),
+  amve: t('Ambient viewing environment: the surrounding light the content was made for.', 'Ortam ışığı: içeriğin hazırlandığı çevre aydınlatması.'),
+  dimg: t('Derived image: the item is built from the items listed, in their order.', 'Türetilmiş görsel: öğe, listelenen öğelerden bu sırayla oluşturulur.'),
+  thmb: t('Thumbnail: the item is a small version of the item listed.', 'Küçük resim: öğe, listelenen öğenin küçük hâlidir.'),
+  auxl: t('Auxiliary image: the item adds to the item listed, for example as its alpha plane.', 'Yardımcı görsel: öğe, listelenen öğeyi tamamlar; örneğin onun alfa düzlemidir.'),
+  cdsc: t('Content description: the item is metadata about the items listed.', 'İçerik tanımı: öğe, listelenen öğelere ait meta veridir.'),
+  grpl: t('Entity groups: items that belong together.', 'Varlık grupları: birbirine ait öğeler.'),
+  altr: t('Alternatives: a reader shows one item of the group, the first it can handle.', 'Seçenekler: okuyucu gruptan tek bir öğeyi, işleyebildiği ilk öğeyi gösterir.'),
+});
+
+/** The same boxes in a HEIF image, which has items instead of tracks and frames. */
+const imageDesc = (t: T): Record<string, string> => ({
+  hdlr: t('Handler: pict says that this meta box describes images.', 'İşleyici: pict, bu meta kutusunun görselleri anlattığını söyler.'),
+  mdat: t('Media data: the bytes of the items, coded images and metadata; iloc says where each one starts.', 'Medya verisi: öğelerin byte’ları, yani kodlanmış görseller ve meta veri; her birinin nerede başladığını iloc söyler.'),
+  dref: t('Data reference table: the files the item data may be in.', 'Veri başvuru tablosu: öğe verisinin bulunabileceği dosyalar.'),
+  'url ': t('Data reference URL; flag 1 means “in this file”.', 'Veri başvuru URL’si; bayrak 1 “bu dosyada” demektir.'),
+  hvcC: t('HEVC decoder configuration: profile, level, bit depth, chroma format and the parameter sets.', 'HEVC çözücü yapılandırması: profil, seviye, bit derinliği, renk biçimi ve parametre kümeleri.'),
 });
 
 /** A box at 0 is ftyp: its major brand, then compatible brands up to the box end. */
@@ -81,11 +101,22 @@ function brands(b: Uint8Array) {
 }
 /** AVIF: ftyp with the avif (still) or avis (sequence) brand. */
 export const avifMatch = (b: Uint8Array) => brands(b).some((x) => x === 'avif' || x === 'avis');
+/** The structural brands of HEIF and the brands of its HEVC images and sequences (ISO/IEC 23008-12, 10.2, 10.3 and B.4). */
+const HEIF = new Set(['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'hevm', 'hevs', 'mif1', 'mif2', 'msf1']);
+/**
+ * HEIF without the AVIF brands, whatever codec it holds: a file that says only mif1 names none and still counts.
+ * Behind another major brand a HEIF brand is not enough, since a film may list one: meta must be the box after ftyp.
+ */
+export const heicMatch = (b: Uint8Array) => {
+  const [major, ...more] = brands(b);
+  if (major === undefined || avifMatch(b)) return false;
+  return HEIF.has(major) || (more.some((x) => HEIF.has(x)) && at(b, reader(b, false).u32(0) + 4, 'meta'));
+};
 /** QuickTime: major brand "qt  ", or an old file with no ftyp that starts with a QuickTime atom. */
 export const movMatch = (b: Uint8Array) =>
   at(b, 4, 'ftyp') ? at(b, 8, 'qt  ') : b.length >= 8 && ['moov', 'wide', 'free', 'skip', 'pnot', 'mdat'].some((s) => at(b, 4, s)) && ((b[0]! << 24) | (b[1]! << 16) | (b[2]! << 8) | b[3]!) >>> 0 >= 8;
 
-const CONTAINERS = new Set(['iprp', 'ipco', 'moov', 'trak', 'edts', 'mdia', 'minf', 'dinf', 'stbl', 'udta', 'mvex', 'moof', 'traf', 'mfra', 'ilst', 'sinf', 'schi']);
+const CONTAINERS = new Set(['iprp', 'ipco', 'grpl', 'moov', 'trak', 'edts', 'mdia', 'minf', 'dinf', 'stbl', 'udta', 'mvex', 'moof', 'traf', 'mfra', 'ilst', 'sinf', 'schi']);
 const VISUAL = new Set(['avc1', 'avc3', 'hvc1', 'hev1', 'av01', 'vp09', 'mp4v', 'encv']);
 const AUDIO = new Set(['mp4a', 'Opus', 'fLaC', 'ac-3', 'ec-3', 'alac', 'enca']);
 // Full boxes whose body is an entry count and a table: [bytes per entry in version 0, in version 1].
@@ -97,6 +128,12 @@ const MAX_BRANDS = 64;
 /** An unused slot in the fixed-length brand list QuickTime writes. */
 const NO_BRAND = '\0\0\0\0';
 const MAC_EPOCH = 2082844800;
+/** Coded units of one HEVC item listed one by one. */
+const MAX_NALS = 256;
+/** NAL unit types seen in images and their configuration (ITU-T H.265, table 7-1). */
+const NAL: Record<number, string> = { 1: 'TRAIL_R', 19: 'IDR_W_RADL', 20: 'IDR_N_LP', 21: 'CRA_NUT', 32: 'VPS_NUT', 33: 'SPS_NUT', 34: 'PPS_NUT', 39: 'PREFIX_SEI_NUT', 40: 'SUFFIX_SEI_NUT' };
+const nalType = (x: number) => x + (NAL[x] ? ' · ' + NAL[x] : '');
+const CODED = new Set(['hvc1', 'hev1', 'av01', 'avc1', 'vvc1', 'jpeg', 'j2k1']);
 // names are cut to 160 chars for display anyway; decoding a huge box body would only waste time
 const MAX_NAME = 512;
 
@@ -104,9 +141,23 @@ const fix16 = (x: Int) => (Number(x) / 65536).toFixed(4).replace(/\.?0+$/, '');
 const fix8 = (x: Int) => (Number(x) / 256).toFixed(2).replace(/\.?0+$/, '');
 const s8_8 = (x: Int) => fix8((Number(x) << 16) >> 16);
 
-export function mp4(b: Uint8Array, B: Builder) {
+/** A part of a HEIF item: its place counts from the start of the file, or of idat with method 1. */
+interface Extent { id: number; idat: boolean; o: number; n: number; k: number; of: number }
+
+/** `exif` reads the TIFF structure of a HEIF Exif item; without it the item stays one field. */
+export function mp4(b: Uint8Array, B: Builder, exif?: (b: Uint8Array, B: Builder) => void) {
   const { t } = B;
-  const D = boxDesc(t);
+  const img = avifMatch(b) || heicMatch(b);
+  const D = { ...boxDesc(t), ...(img ? imageDesc(t) : {}) };
+  // what the boxes of a HEIF image say about its items, for mapping mdat and idat after the walk
+  const kinds = new Map<number, string>();
+  const extents: Extent[] = [];
+  const stores: { q: number; z: number; type: string }[] = [];
+  const nalWidths = new Set<number>();
+  let refW = 2;
+  let tracks = false;
+  // iloc says more than `extents` holds: it was read in part, or an extent without a length stands for its whole source
+  let more = false;
   const r = reader(b, false);
   let boxes = 0;
   const time = (x: Int) => {
@@ -131,6 +182,19 @@ export function mp4(b: Uint8Array, B: Builder) {
     return b[p]!;
   };
 
+  /** The 2-byte header of an HEVC NAL unit. */
+  const nalHeader = (q: number) => {
+    const x = r.u16(q);
+    B.add(q, 2, 'hdr', t('NAL unit header', 'NAL birimi başlığı'), nalType((x >> 9) & 63), t('Two bytes at the start of every HEVC NAL unit; they say what the unit holds.', 'Her HEVC NAL biriminin başındaki iki byte; birimin ne taşıdığını söyler.'));
+    B.bits([
+      { at: 15, name: 'forbidden_zero_bit', desc: t('Always 0.', 'Her zaman 0.') },
+      { at: 9, w: 6, name: 'nal_unit_type', desc: t('What the unit holds: 32 VPS, 33 SPS, 34 PPS, 19 and 20 a slice of an IDR picture.', 'Birimin içeriği: 32 VPS, 33 SPS, 34 PPS, 19 ve 20 bir IDR resminin dilimi.'), vals: NAL },
+      { at: 3, w: 6, name: 'nuh_layer_id', desc: t('Layer the unit belongs to; 0 is the base layer.', 'Birimin ait olduğu katman; 0 temel katmandır.') },
+      { at: 0, w: 3, name: 'nuh_temporal_id_plus1', desc: t('Temporal sub-layer plus 1; never 0.', 'Zamansal alt katman artı 1; hiçbir zaman 0 değildir.') },
+    ], false);
+    return q + 2;
+  };
+
   /** Decodes the body [p, z) of a box; whatever stays unread becomes one data field. */
   const body = (type: string, p: number, z: number, depth: number, path: string) => {
     let q = p;
@@ -142,16 +206,18 @@ export function mp4(b: Uint8Array, B: Builder) {
       q = v._end;
       return v;
     };
+    // the boxes of an image’s meta, as against those of a track in the same file
+    const still = img && !path.startsWith('moov');
     if (type === 'ftyp' || type === 'styp') {
       if (fits(8)) {
-        B.add(q, 4, 'str', t('Major brand', 'Ana marka'), r.str(q, 4), t('The specification this file is best read with, e.g. isom, mp42, M4A, qt.', 'Dosyanın en iyi okunduğu spesifikasyon, ör. isom, mp42, M4A, qt.'));
+        B.add(q, 4, 'str', t('Major brand', 'Ana marka'), r.str(q, 4), still ? t('The specification this file is best read with, e.g. heic, avif, mif1.', 'Dosyanın en iyi okunduğu spesifikasyon, ör. heic, avif, mif1.') : t('The specification this file is best read with, e.g. isom, mp42, M4A, qt.', 'Dosyanın en iyi okunduğu spesifikasyon, ör. isom, mp42, M4A, qt.'));
         B.add(q + 4, 4, 'hdr', t('Minor version', 'Alt sürüm'), hx(r.u32(q + 4)));
         q += 8;
         const list: string[] = [];
         for (let i = 0; i < MAX_BRANDS && fits(4); i++, q += 4) list.push(r.str(q, 4));
         const named = list.filter((x) => x !== NO_BRAND).map((x) => x.trimEnd());
         const empty = list.length - named.length;
-        if (list.length) B.add(q - list.length * 4, list.length * 4, 'str', t('Compatible brands', 'Uyumlu markalar'), [named.join(', '), empty && t(`${empty} empty`, `${empty} boş`)].filter(Boolean).join(' · '), t('Four-character brands; a reader that supports any one of them can play the file.', 'Dört karakterli markalar; bunlardan birini destekleyen okuyucu dosyayı oynatabilir.'));
+        if (list.length) B.add(q - list.length * 4, list.length * 4, 'str', t('Compatible brands', 'Uyumlu markalar'), [named.join(', '), empty && t(`${empty} empty`, `${empty} boş`)].filter(Boolean).join(' · '), still ? t('Four-character brands; a reader that supports any one of them can open the image.', 'Dört karakterli markalar; bunlardan birini destekleyen okuyucu görseli açabilir.') : t('Four-character brands; a reader that supports any one of them can play the file.', 'Dört karakterli markalar; bunlardan birini destekleyen okuyucu dosyayı oynatabilir.'));
       }
     } else if ((type === 'mvhd' || type === 'tkhd' || type === 'mdhd') && fits(4)) {
       const v = full(q);
@@ -211,13 +277,13 @@ export function mp4(b: Uint8Array, B: Builder) {
       q = pd
         ? B.add(q, 4, 'hdr', t('Component type', 'Bileşen türü'), /^[ -~]{4}$/.test(ct) ? ct + (ct === 'mhlr' ? t(' · media handler', ' · medya işleyicisi') : ct === 'dhlr' ? t(' · data handler', ' · veri işleyicisi') : '') : hx(pd), t('QuickTime names the kind of handler here; ISO files keep it 0.', 'QuickTime işleyicinin çeşidini buraya yazar; ISO dosyalarında 0’dır.'))
         : B.add(q, 4, 'hdr', t('Pre-defined', 'Önceden tanımlı'), pd);
-      B.add(q, 4, 'str', t('Handler type', 'İşleyici türü'), r.str(q, 4), t('vide video, soun audio, subt subtitles, meta metadata, hint hints.', 'vide video, soun ses, subt altyazı, meta meta veri, hint ipucu.'));
+      B.add(q, 4, 'str', t('Handler type', 'İşleyici türü'), r.str(q, 4), still ? t('pict in a HEIF image.', 'HEIF görsellerinde pict.') : t('vide video, soun audio, subt subtitles, meta metadata, hint hints.', 'vide video, soun ses, subt altyazı, meta meta veri, hint ipucu.'));
       q = B.add(q + 4, 12, 'hdr', t('Reserved', 'Ayrılmış'), '12 byte');
       if (q < z) {
         // QuickTime counts the name in its first byte; some MP4 writers do too, and then nothing follows it
         const n = b[q]!;
         const counted = pd ? n <= z - q - 1 : n > 0 && n === z - q - 1 && b[z - 1] !== 0;
-        q = B.add(q, z - q, 'str', t('Name', 'Ad'), (counted ? r.utf(q + 1, n) : r.utf(q, Math.min(z - q, MAX_NAME))).replace(/\0+$/, ''), counted ? t('Human-readable track name; the first byte is its length.', 'İnsan tarafından okunabilir iz adı; ilk byte uzunluğudur.') : t('Human-readable, null-terminated track name.', 'İnsan tarafından okunabilir, null ile biten iz adı.'));
+        q = B.add(q, z - q, 'str', t('Name', 'Ad'), (counted ? r.utf(q + 1, n) : r.utf(q, Math.min(z - q, MAX_NAME))).replace(/\0+$/, ''), still ? t('Human-readable name of the handler; often empty.', 'İşleyicinin insan tarafından okunabilir adı; çoğu zaman boştur.') : counted ? t('Human-readable track name; the first byte is its length.', 'İnsan tarafından okunabilir iz adı; ilk byte uzunluğudur.') : t('Human-readable, null-terminated track name.', 'İnsan tarafından okunabilir, null ile biten iz adı.'));
       }
     } else if (type === 'vmhd' && fits(12)) {
       full(q);
@@ -334,17 +400,27 @@ export function mp4(b: Uint8Array, B: Builder) {
       walk(q, z, depth + 1, path);
       return;
     } else if (type === 'iref' && fits(4)) {
-      full(q);
+      refW = full(q) ? 4 : 2;
       walk(q + 4, z, depth + 1, path);
       return;
+    } else if (/(^|› )iref › [^›]+$/.test(path) && fits(refW + 2)) {
+      q = B.add(q, refW, 'hdr', t('From item', 'Kaynak öğe'), refW === 4 ? r.u32(q) : r.u16(q), t('ID of the item the reference starts from.', 'Başvurunun çıktığı öğenin kimliği.'));
+      q = ids(B.add(q, 2, 'len', t('Reference count', 'Başvuru sayısı'), r.u16(q)), z, r.u16(q), refW, t('To items', 'Hedef öğeler'), t('IDs of the items the reference points to, in order.', 'Başvurunun gösterdiği öğelerin kimlikleri, sırayla.'));
+    } else if (/(^|› )grpl › [^›]+$/.test(path) && fits(12)) {
+      full(q);
+      q = B.add(q + 4, 4, 'hdr', t('Group ID', 'Grup kimliği'), r.u32(q + 4));
+      q = ids(B.add(q, 4, 'len', t('Entry count', 'Kayıt sayısı'), r.u32(q)), z, r.u32(q), 4, t('Members', 'Üyeler'), t('IDs of the items in the group, in order.', 'Gruptaki öğelerin kimlikleri, sırayla.'));
     } else if (type === 'infe' && fits(4)) {
       const v = full(q);
+      if (v >= 2) B.bits([{ at: 0, name: t('Hidden', 'Gizli'), desc: t('The item is not meant to be shown on its own, like a tile of a grid.', 'Öğe tek başına gösterilmek için değildir; örneğin bir grid karosu.') }], false);
       q += 4;
       if (v >= 2 && fits(v === 3 ? 10 : 8)) {
+        const id = v === 3 ? r.u32(q) : r.u16(q);
         q = B.add(q, v === 3 ? 4 : 2, 'hdr', t('Item ID', 'Öğe kimliği'), v === 3 ? r.u32(q) : r.u16(q));
         q = B.add(q, 2, 'hdr', t('Protection index', 'Koruma indeksi'), r.u16(q), t('0 when the item is not encrypted.', 'Öğe şifreli değilse 0.'));
         const it = r.str(q, 4);
-        q = B.add(q, 4, 'sig', t('Item type', 'Öğe türü'), it, t('av01 an AV1 image, grid a tiled image, Exif metadata, mime a typed blob such as XMP.', 'av01 AV1 görseli, grid parçalı görsel, Exif meta verisi, mime XMP gibi türü belli bir veri.'));
+        q = B.add(q, 4, 'sig', t('Item type', 'Öğe türü'), it, t('hvc1 an HEVC image, av01 an AV1 image, grid a tiled image, Exif metadata, mime a typed blob such as XMP.', 'hvc1 HEVC görseli, av01 AV1 görseli, grid parçalı görsel, Exif meta verisi, mime XMP gibi türü belli bir veri.'));
+        if (!kinds.has(id)) kinds.set(id, it);
         let e = q;
         while (e < z && b[e]) e++;
         if (e < z) q = B.add(q, e + 1 - q, 'str', t('Item name', 'Öğe adı'), r.utf(q, Math.min(e - q, MAX_NAME)));
@@ -352,7 +428,10 @@ export function mp4(b: Uint8Array, B: Builder) {
           e = q;
           while (e < z && b[e]) e++;
           q = B.add(q, Math.min(e + 1, z) - q, 'str', t('Content type', 'İçerik türü'), r.utf(q, Math.min(e - q, MAX_NAME)));
-        }
+          // compressed XMP is no text to show
+          if (q < z && b[q]) kinds.set(id, 'mime · ' + t('packed', 'sıkıştırılmış'));
+          if (q < z) q = B.add(q, z - q, 'str', t('Content encoding', 'İçerik kodlaması'), r.utf(q, Math.min(z - q, MAX_NAME)).replace(/\0+$/, ''), t('How the bytes are packed, such as gzip; empty when they are stored as they are.', 'Byte’ların nasıl sıkıştırıldığı, ör. gzip; olduğu gibi saklanıyorsa boştur.'));
+        } else if (it === 'uri ' && q < z) q = B.add(q, z - q, 'str', t('Item URI type', 'Öğe URI türü'), r.utf(q, Math.min(z - q, MAX_NAME)).replace(/\0+$/, ''), t('A URI that says what kind of data the item is.', 'Öğenin ne tür veri olduğunu söyleyen bir URI.'));
       }
     } else if (type === 'iloc' && fits(8)) {
       const v = full(q);
@@ -370,6 +449,7 @@ export function mp4(b: Uint8Array, B: Builder) {
       const n = iw === 4 ? r.u32(q) : r.u16(q);
       q = B.add(q, iw, 'len', t('Item count', 'Öğe sayısı'), n);
       const num = (o: number, w: number) => (w === 8 ? Number(r.big(o)) : w === 4 ? r.u32(o) : w === 2 ? r.u16(o) : 0);
+      more ||= n > 1000;
       for (let i = 0; i < Math.min(n, 1000); i++) {
         const start = q;
         const head = iw + (v ? 2 : 0) + 2 + bs + 2;
@@ -377,22 +457,30 @@ export function mp4(b: Uint8Array, B: Builder) {
         const id = num(q, iw);
         const cm = v ? r.u16(q + iw) & 15 : 0;
         let e = q + iw + (v ? 2 : 0) + 2;
+        // 0 is this file; any other value is an entry of dref, which may name another file
+        const ref = r.u16(e - 2);
         const base = num(e, bs);
         e += bs;
         const ec = r.u16(e);
         e += 2;
         const ext: string[] = [];
         let past = false;
-        for (let k = 0; k < ec && e + is + os + ls <= z; k++) {
+        // extents without any field are all alike, and their count costs no bytes: one is enough
+        for (let k = 0; k < (is + os + ls ? ec : Math.min(ec, 1)) && e + is + os + ls <= z; k++) {
           e += is;
           const off = num(e, os), len = num(e + os, ls);
           e += os + ls;
           if (k < 3) ext.push(`${hx(base + off)}+${len}`);
+          if (cm < 2 && !ref) {
+            if (len && extents.length < MAX_BOXES) extents.push({ id, idat: cm === 1, o: base + off, n: len, k, of: ec });
+            else more ||= !!len || ec === 1;
+          }
           // file-offset extents (method 0) must lie inside the file
-          past ||= cm === 0 && base + off + len > b.length;
+          past ||= cm === 0 && !ref && base + off + len > b.length;
         }
         q = Math.min(e, z);
-        B.add(start, q - start, 'hdr', t('Item location', 'Öğe konumu'), t(`item ${id}${cm === 1 ? ' in idat' : ''}: ${ec} extent${ec === 1 ? '' : 's'} ${ext.join(', ')}`, `öğe ${id}${cm === 1 ? ' idat içinde' : ''}: ${ec} parça ${ext.join(', ')}`), i ? '' : t('Item ID, construction method (0 file offset, 1 idat), base offset, then offset and length of each extent.', 'Öğe kimliği, yapım yöntemi (0 dosya konumu, 1 idat), temel konum, ardından her parçanın konumu ve uzunluğu.'));
+        const [enRef, trRef] = ref ? [` with data reference ${ref}`, ` ${ref} numaralı veri başvurusunda`] : ['', ''];
+        B.add(start, q - start, 'hdr', t('Item location', 'Öğe konumu'), t(`item ${id}${enRef}${cm === 1 ? ' in idat' : cm === 2 ? ' in another item' : ''}: ${ec} extent${ec === 1 ? '' : 's'} ${ext.join(', ')}`, `öğe ${id}${trRef}${cm === 1 ? ' idat içinde' : cm === 2 ? ' başka bir öğenin içinde' : ''}: ${ec} parça ${ext.join(', ')}`), i ? '' : t('Item ID, construction method (0 file offset, 1 idat, 2 another item; from version 1 on), base offset, then offset and length of each extent.', 'Öğe kimliği, yapım yöntemi (0 dosya konumu, 1 idat, 2 başka bir öğe; sürüm 1’den itibaren), temel konum, ardından her parçanın konumu ve uzunluğu.'));
         if (past) B.bad(true);
       }
     } else if (type === 'ispe' && fits(12)) {
@@ -434,6 +522,59 @@ export function mp4(b: Uint8Array, B: Builder) {
         { at: 0, w: 4, name: 'initial_presentation_delay_minus_one' },
       ]);
       if (q < z) q = B.add(q, z - q, 'dat', t('Config OBUs', 'Yapılandırma OBU’ları'), by(z - q), t('The AV1 sequence header OBU.', 'AV1 dizi başlığı OBU’su.'));
+    } else if (type === 'hvcC' && fits(23)) {
+      // ISO/IEC 14496-15, 8.3.3.1: HEVCDecoderConfigurationRecord
+      s([['cv', 1, 'hdr', t('Configuration version', 'Yapılandırma sürümü'), undefined, t('Always 1.', 'Her zaman 1.')]]);
+      const pr = b[q]! & 31;
+      q = B.add(q, 1, 'hdr', t('Profile', 'Profil'), pr + ({ 1: ' · Main', 2: ' · Main 10', 3: ' · Main Still Picture', 4: ' · Range Extensions' }[pr] ?? ''));
+      B.bits([
+        { at: 6, w: 2, name: 'general_profile_space', desc: t('Always 0 so far.', 'Şimdilik her zaman 0.') },
+        { at: 5, name: 'general_tier_flag', desc: t('High tier instead of Main tier.', 'Main yerine High katmanı.') },
+        { at: 0, w: 5, name: 'general_profile_idc', desc: t('The set of coding tools the stream may use.', 'Akışın kullanabileceği kodlama araçları kümesi.'), vals: { 1: 'Main', 2: 'Main 10', 3: 'Main Still Picture', 4: 'Range Extensions' } },
+      ]);
+      s([['pc', 4, 'hdr', t('Profile compatibility', 'Profil uyumluluğu'), hx, t('One bit per profile, profile 0 in the top bit: the profiles whose decoders can read this stream.', 'Her profil için bir bit; profil 0 en üst bittedir. Bu akışı hangi profillerin çözücülerinin okuyabildiğini söyler.')]]);
+      q = B.add(q, 6, 'hdr', t('Constraint flags', 'Kısıt bayrakları'), Array.from(b.subarray(q, q + 6), (x) => x.toString(16).toUpperCase().padStart(2, '0')).join(' '), t('Limits the stream promises to keep, such as intra coding only.', 'Akışın uymayı vaat ettiği sınırlar; örneğin yalnızca kare içi kodlama.'));
+      s([
+        ['lv', 1, 'hdr', t('Level', 'Seviye'), (x) => `${x} · ${Number((Number(x) / 30).toFixed(2))}`, t('30 times the level number, which limits the picture size and the rate.', 'Seviye numarasının 30 katı; seviye, resim boyutunu ve hızı sınırlar.')],
+        ['ms', 2, 'hdr', t('Minimum spatial segmentation', 'En az uzamsal bölümleme'), (x) => String(Number(x) & 0xfff), t('Hint for parallel decoding, in the low 12 bits; the top 4 bits are reserved.', 'Paralel çözme için ipucu; alt 12 bittedir, üst 4 bit ayrılmıştır.')],
+        ['pt', 1, 'hdr', t('Parallelism type', 'Paralellik türü'), (x) => String(Number(x) & 3), t('0 unknown or mixed, 1 slices, 2 tiles, 3 wavefronts; low 2 bits.', '0 bilinmiyor ya da karışık, 1 dilimler, 2 karolar, 3 dalga cephesi; alt 2 bit.')],
+        ['cf', 1, 'hdr', t('Chroma format', 'Renk biçimi'), (x) => (Number(x) & 3) + ' · ' + [t('monochrome', 'tek renk'), '4:2:0', '4:2:2', '4:4:4'][Number(x) & 3], t('Low 2 bits.', 'Alt 2 bit.')],
+        ['bl', 1, 'hdr', t('Luma bit depth', 'Parlaklık bit derinliği'), (x) => (Number(x) & 7) + 8 + ' bit', t('Stored minus 8, in the low 3 bits.', '8 eksiği saklanır; alt 3 bit.')],
+        ['bc', 1, 'hdr', t('Chroma bit depth', 'Renk bit derinliği'), (x) => (Number(x) & 7) + 8 + ' bit', t('Stored minus 8, in the low 3 bits.', '8 eksiği saklanır; alt 3 bit.')],
+        ['fr', 2, 'hdr', t('Average frame rate', 'Ortalama kare hızı'), (x) => (x ? `${x} · ${Number(x) / 256} fps` : t('0 · not given', '0 · verilmemiş')), t('Frames per 256 seconds.', '256 saniyedeki kare sayısı.')],
+      ]);
+      const l = (b[q]! & 3) + 1;
+      nalWidths.add(l);
+      q = B.add(q, 1, 'hdr', t('Layers and NAL length size', 'Katmanlar ve NAL uzunluk boyutu'), t(`${l}-byte NAL lengths`, `${l} byte’lık NAL uzunlukları`));
+      B.bits([
+        { at: 6, w: 2, name: 'constantFrameRate', desc: t('1 when the frame rate is constant, 0 when it may not be.', 'Kare hızı sabitse 1, olmayabilirse 0.') },
+        { at: 3, w: 3, name: 'numTemporalLayers', desc: t('Number of temporal layers; 0 when unknown.', 'Zamansal katman sayısı; bilinmiyorsa 0.') },
+        { at: 2, name: 'temporalIdNested', desc: t('A reader may switch to a higher temporal layer at any point.', 'Okuyucu her noktada daha yüksek bir zamansal katmana geçebilir.') },
+        { at: 0, w: 2, name: 'lengthSizeMinusOne', desc: t('Bytes of the length before each NAL unit in the coded data, minus 1.', 'Kodlanmış veride her NAL biriminden önceki uzunluğun byte sayısı, eksi 1.') },
+      ]);
+      const arrays = b[q]!;
+      q = B.add(q, 1, 'len', t('Array count', 'Dizi sayısı'), arrays, t('Arrays of parameter sets, one for each NAL unit type.', 'Parametre kümesi dizileri; her NAL birimi türü için bir tane.'));
+      for (let a = 0; a < arrays && fits(3); a++) {
+        const nt = b[q]! & 63;
+        q = B.add(q, 1, 'hdr', t('Array of NAL units', 'NAL birimi dizisi'), nalType(nt));
+        B.bits([
+          { at: 7, name: 'array_completeness', desc: t('All units of this type are here, none in the coded data.', 'Bu türdeki tüm birimler burada; kodlanmış veride yok.') },
+          { at: 0, w: 6, name: 'NAL_unit_type', vals: NAL },
+        ]);
+        const n = r.u16(q);
+        q = B.add(q, 2, 'len', t('NAL unit count', 'NAL birimi sayısı'), n);
+        for (let i = 0; i < n && fits(2); i++) {
+          const L = r.u16(q);
+          q = B.add(q, 2, 'len', t('NAL unit length', 'NAL birimi uzunluğu'), by(L));
+          if (!fits(L)) {
+            B.bad(z >= b.length);
+            return finish(q, z, type);
+          }
+          const e = q + L;
+          if (L >= 2) q = nalHeader(q);
+          if (q < e) q = B.add(q, e - q, 'dat', { 32: t('Video parameter set (VPS)', 'Video parametre kümesi (VPS)'), 33: t('Sequence parameter set (SPS)', 'Dizi parametre kümesi (SPS)'), 34: t('Picture parameter set (PPS)', 'Resim parametre kümesi (PPS)') }[nt] ?? t('NAL unit data', 'NAL birimi verisi'), by(e - q), { 32: t('Settings that hold for all layers of the stream.', 'Akışın tüm katmanları için geçerli ayarlar.'), 33: t('Picture size, chroma format, bit depth and coding tools.', 'Resim boyutu, renk biçimi, bit derinliği ve kodlama araçları.'), 34: t('Settings of single pictures, such as the first quantiser value.', 'Tek tek resimlerin ayarları; örneğin ilk niceleme değeri.') }[nt] ?? '');
+        }
+      }
     } else if (type === 'ipma' && fits(8)) {
       const v = full(q);
       const fl = r.u32(q) & 1;
@@ -463,9 +604,48 @@ export function mp4(b: Uint8Array, B: Builder) {
           ['mc', 2, 'hdr', t('Matrix coefficients', 'Matris katsayıları'), (x) => x + ({ 0: ' · identity (RGB)', 1: ' · BT.709', 6: ' · BT.601', 9: ' · BT.2020' }[Number(x)] ?? '')],
         ]);
         q = B.add(q, 1, 'hdr', t('Full range', 'Tam aralık'), b[q]! >> 7 ? t('yes', 'evet') : t('no', 'hayır'));
-      }
+      } else if ((ct === 'prof' || ct === 'rICC') && q < z) q = B.add(q, z - q, 'dat', t('ICC profile', 'ICC profili'), by(z - q), t('A complete ICC profile, the same bytes as an .icc file.', 'Tam bir ICC profili; .icc dosyasındaki byte’ların aynısı.'));
     } else if (type === 'irot' && fits(1)) {
-      q = B.add(q, 1, 'hdr', t('Angle', 'Açı'), ((b[q]! & 3) * 90) + '°');
+      q = B.add(q, 1, 'hdr', t('Angle', 'Açı'), ((b[q]! & 3) * 90) + '°', t('Anticlockwise, in the low 2 bits as a count of 90° steps.', 'Saat yönünün tersine; alt 2 bitte 90° adımlarının sayısı.'));
+    } else if (type === 'imir' && fits(1)) {
+      q = B.add(q, 1, 'hdr', t('Axis', 'Eksen'), b[q]! & 1 ? t('1 · left and right swap', '1 · sol ile sağ yer değiştirir') : t('0 · top and bottom swap', '0 · üst ile alt yer değiştirir'), t('Low bit.', 'En alt bit.'));
+    } else if (type === 'clap' && fits(32)) {
+      const den = t('Denominator of the value before it.', 'Önceki değerin paydası.');
+      const off = t('Centre of the clean area minus the centre of the picture; signed.', 'Temiz alanın merkezi eksi resmin merkezi; işaretli.');
+      const i32 = (x: Int) => String(Number(x) | 0);
+      s([
+        ['wn', 4, 'hdr', t('Width numerator', 'Genişlik payı')], ['wd', 4, 'hdr', t('Width denominator', 'Genişlik paydası'), undefined, den],
+        ['hn', 4, 'hdr', t('Height numerator', 'Yükseklik payı')], ['hd', 4, 'hdr', t('Height denominator', 'Yükseklik paydası'), undefined, den],
+        ['xn', 4, 'hdr', t('Horizontal offset numerator', 'Yatay kayma payı'), i32, off], ['xd', 4, 'hdr', t('Horizontal offset denominator', 'Yatay kayma paydası'), undefined, den],
+        ['yn', 4, 'hdr', t('Vertical offset numerator', 'Dikey kayma payı'), i32, off], ['yd', 4, 'hdr', t('Vertical offset denominator', 'Dikey kayma paydası'), undefined, den],
+      ]);
+    } else if (type === 'clli' && fits(4)) {
+      const nits = (x: Int) => x + ' cd/m²';
+      s([
+        ['mc', 2, 'hdr', t('Maximum content light level', 'En yüksek içerik ışık düzeyi'), nits, t('Upper bound for the brightest pixel; 0 when not given.', 'En parlak piksel için üst sınır; verilmemişse 0.')],
+        ['mf', 2, 'hdr', t('Maximum picture average light level', 'En yüksek resim ortalama ışık düzeyi'), nits, t('Upper bound for the average of a picture; 0 when not given.', 'Bir resmin ortalaması için üst sınır; verilmemişse 0.')],
+      ]);
+    } else if (type === 'mdcv' && fits(24)) {
+      const xy = (o: number) => `${(r.u16(o) * 2 / 1e5).toFixed(4)}, ${(r.u16(o + 2) * 2 / 1e5).toFixed(4)}`;
+      for (const name of [t('Green primary', 'Yeşil birincil'), t('Blue primary', 'Mavi birincil'), t('Red primary', 'Kırmızı birincil'), t('White point', 'Beyaz noktası')]) q = B.add(q, 4, 'hdr', name, xy(q), t('CIE x and y, stored in steps of 0.00002.', 'CIE x ve y; 0,00002’lik adımlarla saklanır.'));
+      s([
+        ['mx', 4, 'hdr', t('Maximum luminance', 'En yüksek parlaklık'), (x) => Number(x) / 1e4 + ' cd/m²', t('Stored in steps of 0.0001 cd/m².', '0,0001 cd/m² adımlarıyla saklanır.')],
+        ['mn', 4, 'hdr', t('Minimum luminance', 'En düşük parlaklık'), (x) => Number(x) / 1e4 + ' cd/m²', t('Stored in steps of 0.0001 cd/m².', '0,0001 cd/m² adımlarıyla saklanır.')],
+      ]);
+    } else if (type === 'amve' && fits(8)) {
+      const xy = (x: Int) => (Number(x) * 2 / 1e5).toFixed(4);
+      s([
+        ['il', 4, 'hdr', t('Ambient illuminance', 'Ortam aydınlatması'), (x) => Number(x) / 1e4 + ' lux', t('Stored in steps of 0.0001 lux.', '0,0001 lux adımlarıyla saklanır.')],
+        ['ax', 2, 'hdr', t('Ambient light x', 'Ortam ışığı x'), xy, t('CIE x of the light, stored in steps of 0.00002.', 'Işığın CIE x değeri; 0,00002’lik adımlarla saklanır.')],
+        ['ay', 2, 'hdr', t('Ambient light y', 'Ortam ışığı y'), xy, t('CIE y of the light, stored in steps of 0.00002.', 'Işığın CIE y değeri; 0,00002’lik adımlarla saklanır.')],
+      ]);
+    } else if (type === 'auxC' && fits(5)) {
+      full(q);
+      q += 4;
+      let e = q;
+      while (e < z && b[e]) e++;
+      q = B.add(q, Math.min(e + 1, z) - q, 'str', t('Auxiliary type', 'Yardımcı tür'), r.utf(q, Math.min(e - q, MAX_NAME)), t('A URN that names the use of the auxiliary image, such as alpha or depth.', 'Yardımcı görselin ne işe yaradığını adlandıran URN; örneğin alfa ya da derinlik.'));
+      if (q < z) q = B.add(q, z - q, 'dat', t('Auxiliary subtype', 'Yardımcı alt tür'), by(z - q), t('More detail, in a form the auxiliary type defines.', 'Biçimini yardımcı türün belirlediği ek ayrıntı.'));
     } else if (CONTAINERS.has(type)) {
       walk(q, z, depth + 1, path);
       return;
@@ -475,9 +655,103 @@ export function mp4(b: Uint8Array, B: Builder) {
 
   const finish = (q: number, z: number, type: string) => {
     if (q >= z) return;
+    if (img && (type === 'mdat' || type === 'idat')) return void stores.push({ q, z, type });
     const big = type === 'mdat';
     const free = type === 'free' || type === 'skip';
     B.add(q, z - q, 'dat', big ? t('Media data', 'Medya verisi') : free ? t('Free space', 'Boş alan') : t('Box data', 'Kutu verisi'), by(z - q), big ? D.mdat! : free ? D.free! : t('Body of this box; this site does not decode it field by field.', 'Bu kutunun gövdesi; bu site alan alan çözmüyor.'));
+  };
+
+  /** A list of `n` item IDs of `w` bytes each, as one field. */
+  const ids = (q: number, z: number, n: number, w: number, name: string, desc: string) => {
+    const k = Math.min(n, Math.floor((z - q) / w));
+    if (!k) return q;
+    B.add(q, k * w, 'hdr', name, Array.from({ length: Math.min(k, 40) }, (_, i) => (w === 4 ? r.u32(q + i * w) : r.u16(q + i * w))).join(', ') + (k > 40 ? ', …' : ''), desc);
+    return q + k * w;
+  };
+
+  /** Maps mdat and idat of a HEIF image item by item; runs last, since the boxes that describe them may come after them. */
+  const items = () => {
+    const zero = stores.find((x) => x.type === 'idat');
+    // an extent that leaves its store is cut at its end
+    const at = extents.filter((x) => !x.idat || (zero && zero.q + x.o < zero.z)).map((x) => (x.idat ? { ...x, o: zero!.q + x.o } : x)).sort((x, y) => x.o - y.o || y.n - x.n);
+    let i = 0;
+    for (const { q, z, type } of stores.sort((x, y) => x.q - y.q)) {
+      while (i < at.length && at[i]!.o < q) i++;
+      const own = i < at.length && at[i]!.o < z;
+      let p = q;
+      const rest = (e: number) => {
+        if (e <= p) return;
+        B.group(t(`${type} data`, `${type} verisi`));
+        // with tracks in the file, their samples share mdat with the items
+        if (own && !tracks && !more) B.add(p, e - p, 'dat', t('Unreferenced bytes', 'Başvurulmayan byte’lar'), by(e - p), t('No item location points here.', 'Hiçbir öğe konumu burayı göstermiyor.'));
+        else B.add(p, e - p, 'dat', type === 'mdat' ? t('Media data', 'Medya verisi') : t('Item data', 'Öğe verisi'), by(e - p), D[type]);
+        p = e;
+      };
+      for (; i < at.length && at[i]!.o < z; i++) {
+        const x = at[i]!;
+        const e = Math.min(x.o + x.n, z);
+        rest(x.o);
+        // two items may share bytes: the first keeps them
+        if (e <= p) continue;
+        const kind = kinds.get(x.id) ?? '?';
+        B.group(t(`Item ${x.id} · ${kind}`, `Öğe ${x.id} · ${kind}`) + (x.of > 1 ? t(` · extent ${x.k + 1}`, ` · veri parçası ${x.k + 1}`) : ''));
+        if (p === x.o && x.of === 1) p = item(kind, p, e, x.n > e - x.o);
+        if (p < e) p = B.add(p, e - p, 'dat', CODED.has(kind) ? t('Coded image data', 'Kodlanmış görsel verisi') : t('Item data', 'Öğe verisi'), by(e - p), kind === 'tmap' ? t('Tone map: how to combine the base image with the gain map for a brighter screen.', 'Ton eşlemesi: daha parlak bir ekran için temel görselin kazanç haritasıyla nasıl birleştirileceği.') : '');
+      }
+      rest(z);
+    }
+  };
+
+  /** Decodes one whole item in [p, z) as far as its type allows and returns where it stopped; `cut` when the item goes on past z. */
+  const item = (kind: string, p: number, z: number, cut: boolean): number => {
+    if ((kind === 'hvc1' || kind === 'hev1') && nalWidths.size === 1) {
+      const [w] = nalWidths as Set<number> & [number];
+      for (let k = 0; k < MAX_NALS && p + w + 2 <= z; k++) {
+        const n = w === 4 ? r.u32(p) : w === 2 ? r.u16(p) : w === 1 ? b[p]! : r.u32(p - 1) & 0xffffff;
+        B.add(p, w, 'len', t('NAL unit length', 'NAL birimi uzunluğu'), by(n), t('Bytes of the NAL unit that follows; hvcC says how wide this number is.', 'Ardından gelen NAL biriminin byte sayısı; bu sayının genişliğini hvcC söyler.'));
+        p += w;
+        if (n < 2 || n > z - p) {
+          if (n < 2 || !cut) B.bad();
+          return p;
+        }
+        nalHeader(p);
+        const type = (b[p]! >> 1) & 63;
+        if (n > 2) B.add(p + 2, n - 2, 'dat', type < 32 ? t('Coded image data', 'Kodlanmış görsel verisi') : t('NAL unit data', 'NAL birimi verisi'), by(n - 2), type < 32 ? t('A slice: its header, then the entropy-coded blocks of the picture.', 'Bir dilim: önce başlığı, sonra resmin entropi kodlu blokları.') : '');
+        p += n;
+      }
+    } else if (kind === 'grid' && p + 8 <= z) {
+      const w = b[p + 1]! & 1 ? 4 : 2;
+      if (p + 4 + 2 * w > z) return p;
+      const less = t('Stored minus 1.', '1 eksiği saklanır.');
+      const px = (x: Int) => x + ' px';
+      p = seq(r, B, p, [
+        ['v', 1, 'hdr', t('Version', 'Sürüm')],
+        ['f', 1, 'hdr', t('Flags', 'Bayraklar'), hx],
+      ])._end;
+      B.bits([{ at: 0, name: t('32-bit sizes', '32 bit boyutlar'), desc: t('Width and height take 4 bytes each instead of 2.', 'Genişlik ve yükseklik 2 yerine 4’er byte tutar.') }]);
+      p = seq(r, B, p, [
+        ['r', 1, 'len', t('Rows', 'Satırlar'), (x) => String(Number(x) + 1), less],
+        ['c', 1, 'len', t('Columns', 'Sütunlar'), (x) => String(Number(x) + 1), less],
+        ['w', w, 'len', t('Output width', 'Çıktı genişliği'), px, t('The tiles may cover more; the right edge is cut to this width.', 'Karolar daha fazlasını kaplayabilir; sağ kenar bu genişliğe kırpılır.')],
+        ['h', w, 'len', t('Output height', 'Çıktı yüksekliği'), px, t('The tiles may cover more; the bottom edge is cut to this height.', 'Karolar daha fazlasını kaplayabilir; alt kenar bu yüksekliğe kırpılır.')],
+      ])._end;
+    } else if (kind === 'Exif' && p + 4 <= z) {
+      const off = r.u32(p);
+      p = B.add(p, 4, 'len', t('TIFF header offset', 'TIFF başlığı ofseti'), by(off), t('Bytes to skip after this field to reach the TIFF header.', 'TIFF başlığına ulaşmak için bu alandan sonra atlanacak byte sayısı.'));
+      if (off > z - p) {
+        if (!cut) B.bad();
+        return p;
+      }
+      if (off) p = off === 6 && at(b, p, 'Exif\0\0') ? B.add(p, 6, 'sig', t('Exif identifier', 'Exif tanımlayıcısı'), 'Exif\\0\\0', t('The same six bytes that open Exif data in a JPEG.', 'JPEG’de Exif verisini açan altı byte’ın aynısı.')) : B.add(p, off, 'dat', t('Bytes before the TIFF header', 'TIFF başlığından önceki byte’lar'), by(off));
+      if (exif && (at(b, p, 'II*\0') || at(b, p, 'MM\0*')) && p + 8 <= z) {
+        const o = p;
+        // faults inside the metadata do not mean that the image file was cut or has data appended
+        exif(b.subarray(o, z), { ...B, group: (name) => B.group('Exif · ' + name), add: (q, n, k, name, val, desc) => B.add(o + q, n, k, name, val, desc), bad: (how) => B.bad(typeof how === 'string' ? how : false), step() {}, short() {}, trailing() {}, raster: undefined });
+        return z;
+      }
+      if (p < z) return B.add(p, z - p, 'dat', t('TIFF data', 'TIFF verisi'), by(z - p), t('Exif tags in a TIFF structure.', 'TIFF yapısında Exif etiketleri.'));
+    } else if (kind === 'mime') return B.add(p, z - p, 'str', t('Metadata text', 'Meta veri metni'), r.utf(p, Math.min(z - p, MAX_NAME)), t('Its content type is in the infe box of the item; application/rdf+xml is XMP.', 'İçerik türü öğenin infe kutusundadır; application/rdf+xml, XMP demektir.'));
+    return p;
   };
 
   /** Table body: one field however many entries; a few entries are decoded for the value. */
@@ -536,6 +810,7 @@ export function mp4(b: Uint8Array, B: Builder) {
         B.add(p + h, 16, 'hdr', t('Extended type', 'Genişletilmiş tür'), Array.from(b.subarray(p + h, p + h + 16), (x) => x.toString(16).padStart(2, '0')).join(''));
         h += 16;
       }
+      tracks ||= type === 'moov' && !depth;
       body(type, p + h, end, depth, path);
       p = end;
     }
@@ -546,6 +821,7 @@ export function mp4(b: Uint8Array, B: Builder) {
   };
 
   walk(0, b.length, 0, '');
+  if (stores.length) items();
   tour(b, B);
 }
 
@@ -559,7 +835,7 @@ const EN = new Intl.NumberFormat('en');
 const TR = new Intl.NumberFormat('tr');
 
 /** Still-image brands: such a file is an image even when its meta box is missing. */
-const IMAGE_BRANDS = new Set(['avif', 'heic', 'heix', 'mif1']);
+const IMAGE_BRANDS = new Set(['avif', 'heic', 'heix', 'heim', 'heis', 'mif1', 'mif2']);
 /** Properties of the primary item, and of a grid’s first tile, the image tour reads one by one; with TOUR_REFS they keep it under MAX_STEPS. */
 const TOUR_PROPS = 7;
 const TOUR_TILE_PROPS = 4;
@@ -645,7 +921,8 @@ function tour(b: Uint8Array, B: Builder) {
   }
   const mi = top.findIndex((x) => x.type === 'moov' && x.n >= x.h);
   // a HEIF image (AVIF, HEIC) keeps its items in meta and has no tracks: a player’s walk to moov does not describe it
-  if (mi < 0 && (top.some((x) => x.type === 'meta') || (brands(b).some((x) => IMAGE_BRANDS.has(x)) && !top.some((x) => x.type === 'moof')))) return image();
+  const images = top.some((x) => x.type === 'meta') && IMAGE_BRANDS.has(brands(b)[0] ?? '');
+  if (images || (mi < 0 && (top.some((x) => x.type === 'meta') || (brands(b).some((x) => IMAGE_BRANDS.has(x)) && !top.some((x) => x.type === 'moof'))))) return image();
   const moov = top[mi];
   const pre = mi < 0 ? top : top.slice(0, mi);
   const mdatBytes = pre.reduce((s, x) => s + (x.type === 'mdat' && x.n > 0 ? x.n : 0), 0);
@@ -882,7 +1159,8 @@ function tour(b: Uint8Array, B: Builder) {
       heix: t('The heix brand says the image is coded with HEVC, in the Main 10 profile or a range extensions profile. ', 'heix markası, görselin HEVC’nin Main 10 ya da aralık genişletme (range extensions) profiliyle kodlandığını söyler. '),
       mif1: t('The mif1 brand says this is a HEIF image, without naming a codec. ', 'mif1 markası bunun bir HEIF görseli olduğunu söyler, ama codec adı vermez. '),
     };
-    const known = brands(b).find((x) => x in told);
+    const said = brands(b).filter((x) => x in told);
+    const known = said.find((x) => x !== 'mif1') ?? said[0];
     if (first.type === 'ftyp') ftyp(first, known ? told[known] : '');
     else if (first.type !== 'meta') B.step(0, first.h, t(`The first box is ${label(first)}, not ftyp, so the file names no brands. `, `İlk kutu ftyp değil, ${label(first)}; dosya hiçbir marka bildirmiyor. `) + next(first));
 
@@ -1006,6 +1284,18 @@ function tour(b: Uint8Array, B: Builder) {
           : t(`colour by code numbers (nclx): primaries ${p}, transfer ${f}, matrix ${m}, ${g >> 7 ? 'full' : 'limited'} range`, `renk kod numaralarıyla verilir (nclx): birinciller ${p}, aktarım ${f}, matris ${m}, ${g >> 7 ? 'tam' : 'sınırlı'} aralık`);
       }
       if (x.type === 'auxC') return t(`the auxiliary type is ${auxType(x) || 'empty'}`, `yardımcı tür ${auxType(x) || 'boş'}`);
+      if (x.type === 'clap') {
+        const [wn, wd, hn, hd] = [u(0, 4), u(4, 4), u(8, 4), u(12, 4)];
+        return !wn || !wd || !hn || !hd ? cut : t(`crop the picture to a clean area of ${real(wn / wd)} × ${real(hn / hd)} pixels`, `resmi ${real(wn / wd)} × ${real(hn / hd)} piksellik temiz alana kırp`);
+      }
+      if (x.type === 'clli') {
+        const [m, f] = [u(0, 2), u(2, 2)];
+        return m === undefined || f === undefined ? cut : t(`the brightest pixel is at most ${num(m)} cd/m², the average at most ${num(f)}`, `en parlak piksel en çok ${num(m)} cd/m², ortalama en çok ${num(f)}`);
+      }
+      if (x.type === 'mdcv') {
+        const [m, l] = [u(16, 4), u(20, 4)];
+        return m === undefined || l === undefined ? cut : t(`made on a screen that shows from ${real(l / 1e4)} to ${real(m / 1e4)} cd/m²`, `${real(l / 1e4)} ile ${real(m / 1e4)} cd/m² arasını gösteren bir ekranda hazırlanmış`);
+      }
       const a = x.type === 'irot' || x.type === 'imir' ? u(0) : undefined;
       if (a !== undefined) return x.type === 'irot' ? !(a & 3) ? t('angle 0, so the image is not turned', 'açı 0; yani görsel döndürülmez') : t(`after decoding, turn the image ${(a & 3) * 90}° anticlockwise`, `kod çözüldükten sonra görseli saat yönünün tersine ${(a & 3) * 90}° döndür`)
         : a & 1 ? t('after decoding, mirror the image left to right', 'kod çözüldükten sonra görseli soldan sağa aynala') : t('after decoding, mirror the image top to bottom', 'kod çözüldükten sonra görseli yukarıdan aşağıya aynala');
@@ -1207,8 +1497,11 @@ function tour(b: Uint8Array, B: Builder) {
       else if (d) {
         const [rows, cols] = [b[d.p + 2]! + 1, b[d.p + 3]! + 1];
         const have = parts?.to.length ?? 0;
+        const size0 = parts && prop(parts.to[0]!, 'ispe');
+        const [tw, th] = size0 ? [get(fld(size0, 4), 4, size0.z), get(fld(size0, 8), 4, size0.z)] : [];
+        const cover = tw && th && have === rows * cols ? ` ${t(`The tiles are ${num(tw)} × ${num(th)} pixels each and are laid out row by row; together they cover ${num(cols * tw)} × ${num(rows * th)}`, `Karoların her biri ${num(tw)} × ${num(th)} piksel ve satır satır dizilir; birlikte ${num(cols * tw)} × ${num(rows * th)} piksel kaplar`)}${cols * tw > wd! || rows * th > ht! ? t(', so the reader cuts off what is too much on the right and at the bottom.', '; okuyucu sağdaki ve alttaki fazlalığı keser.') : '.'}` : '';
         B.step(d.p, 4 + 2 * w, t(`Jump to ${hx(d.p)}: the grid description of item ${id} (not pixels)${d.where} The bytes at ${hx(d.p + 2)} and ${hx(d.p + 3)} hold each count minus 1: ${plural(rows, 'row')}, ${plural(cols, 'column')}. The whole image is ${num(wd!)} × ${num(ht!)} pixels.`, `${hx(d.p)} konumuna atla: ${id} numaralı öğenin grid tanımı (piksel değil)${d.where} ${hx(d.p + 2)} ve ${hx(d.p + 3)} konumlarındaki byte’lar sayıların 1 eksiğini tutar: ${rows} satır, ${cols} sütun. Görselin tamamı ${num(wd!)} × ${num(ht!)} piksel.`)
-          + (parts && have !== rows * cols ? t(` That needs ${plural(rows * cols, 'tile')}, but dimg lists ${num(have)}.`, ` Bunun için ${num(rows * cols)} karo gerekir, ama dimg ${num(have)} karo listeliyor.`) : ''));
+          + (parts && have !== rows * cols ? t(` That needs ${plural(rows * cols, 'tile')}, but dimg lists ${num(have)}.`, ` Bunun için ${num(rows * cols)} karo gerekir, ama dimg ${num(have)} karo listeliyor.`) : '') + cover);
       }
       const tile = parts?.to[0];
       if (tile !== undefined) {

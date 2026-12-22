@@ -286,6 +286,76 @@ describe('dicom: cut files, implicit data under an explicit UID, icons and chara
     expect(value(check(b).m, '(0010,0020) Patient ID')).toBe('ü');
   });
 
+  describe('ISO 2022 code extensions (PS3.5 6.1.2.5)', () => {
+    const hex = (h: string) => Array.from(h.replace(/\s/g, '').matchAll(/../g), (x) => parseInt(x[0], 16));
+    const latin = (s: string) => Array.from(s, (c) => c.charCodeAt(0));
+    const read = (cs: string, v: number[], vr = 'PN') => value(check(file(EXP, [...el(8, 5, 'CS', str(cs)), ...el(0x10, 0x10, vr, v)])).m, '(0010,0010) Patient’s Name');
+
+    test('the byte examples of PS3.5 Annexes H, I and K', () => {
+      // H.3-1, H.3-2, I.2-1, K.2-1 and K.3-1
+      expect(read('\\ISO 2022 IR 87', hex('59616d6164615e5461726f753d 1b2442 3b334544 1b2842 5e 1b2442 42404f3a 1b2842 3d 1b2442 2464245e2440 1b2842 5e 1b2442 243f246d2426 1b2842'))).toBe('Yamada^Tarou=山田^太郎=やまだ^たろう');
+      expect(read('ISO 2022 IR 13\\ISO 2022 IR 87', hex('d4cfc0de5ec0dbb33d 1b2442 3b334544 1b284a 5e 1b2442 42404f3a 1b284a 3d 1b2442 2464245e2440 1b284a 5e 1b2442 243f246d2426 1b284a'))).toBe('ﾔﾏﾀﾞ^ﾀﾛｳ=山田^太郎=やまだ^たろう');
+      expect(read('\\ISO 2022 IR 149', hex('486f6e675e47696c646f6e673d 1b242943 fbf3 5e 1b242943 d1ced4d7 3d 1b242943 c8ab 5e 1b242943 b1e6b5bf'))).toBe('Hong^Gildong=洪^吉洞=홍^길동');
+      expect(read('\\ISO 2022 IR 58', hex('5a68616e675e5869616f446f6e673d 1b242941 d5c5 5e 1b242941 d0a1b6ab 3d20'))).toBe('Zhang^XiaoDong=张^小东=');
+      expect(read('\\ISO 2022 IR 58', hex('312e 1b242941 b5dad2bbd0d0cec4d7d6a1a3 0d0a 322e 1b242941 b5dab6fed0d0cec4d7d6a1a3 0d0a'), 'LT')).toBe('1.第一行文字。\r\n2.第二行文字。\r\n');
+    });
+
+    test('every escape sequence of PS3.3 tables C.12-3 and C.12-4', () => {
+      // characters from Python’s codecs
+      for (const [esc, byte, ch] of [
+        ['-A', 0xfc, 'ü'], ['-B', 0xa3, 'Ł'], ['-C', 0xa6, 'Ĥ'], ['-D', 0xa2, 'ĸ'], ['-L', 0xb8, 'И'], ['-G', 0xc7, 'ا'], ['-F', 0xc1, 'Α'],
+        ['-H', 0xe0, 'א'], ['-M', 0xd0, 'Ğ'], ['-b', 0xa4, '€'], ['-T', 0xa1, 'ก'], [')I', 0xd4, 'ﾔ'],
+      ] as const) expect([esc, read('\\ISO 2022 IR 6', [0x41, 0x1b, ...latin(esc), byte])]).toEqual([esc, `A${ch}`]);
+      expect(read('\\ISO 2022 IR 159', [0x1b, ...latin('$(D0!'), 0x1b, ...latin('(BA')])).toBe('丂A');
+    });
+
+    test('the first value comes back at each delimiter, but not at the same bytes inside a character', () => {
+      // 3D 5C, 3D 5E and 5E 3D are characters of JIS X 0208
+      const inside = [0x1b, ...latin('$B=\\=^^='), 0x1b, ...latin('(B')];
+      expect(read('\\ISO 2022 IR 87', inside)).toBe('旬殉渊');
+      const greek = [0xc1, 0x1b, ...latin('-F'), 0xc1];
+      const all = (d: number, vr: string) => read('ISO 2022 IR 100\\ISO 2022 IR 126', [...greek, d, 0xc1], vr);
+      expect(all(0x5e, 'PN')).toBe('ÁΑ^Á');
+      expect(all(0x3d, 'PN')).toBe('ÁΑ=Á');
+      expect(all(0x5c, 'LO')).toBe('ÁΑ\\Á');
+      expect(all(0x5e, 'LO')).toBe('ÁΑ^Α');
+      expect(all(0x5c, 'LT')).toBe('ÁΑ\\Α');
+      for (const c of [10, 12, 13]) expect(all(c, 'LT')).toBe(`ÁΑ${String.fromCharCode(c)}Á`);
+    });
+
+    test('a single ISO 2022 value, and ISO_IR 13 where 5C is a yen sign', () => {
+      expect(read('ISO 2022 IR 100', [0x4d, 0xfc])).toBe('Mü');
+      expect(read('ISO 2022 IR 149', hex('c8ab5eb1e6b5bf'))).toBe('홍^길동');
+      expect(read('ISO 2022 IR 87', [0x41, 0x1b, ...latin('$B;3'), 0x1b, ...latin('(B')])).toBe('A山');
+      for (const cs of ['ISO_IR 13', 'ISO 2022 IR 13']) {
+        expect(read(cs, [0xd4, 0x5c, 0x7e, 0x41], 'ST')).toBe('ﾔ¥‾A');
+        expect(read(cs, [0xd4, 0x5c, 0x7e, 0x41], 'LO')).toBe('ﾔ\\‾A');
+      }
+    });
+
+    test('unknown escapes and bytes without a character are written in octal', () => {
+      expect(read('\\ISO 2022 IR 87', [0x1b, ...latin('$@;3'), 0xfc])).toBe('\\033$@;3\\374');
+      expect(read('\\ISO 2022 IR 87', [0x47, 0xfc, 0x6e, 0x41])).toBe('G\\374nA');
+      expect(read('ISO_IR 192\\ISO 2022 IR 87', [0xc3, 0xbc])).toBe('ü');
+      // half a character at the end of a value, and one that the 200-byte excerpt cuts
+      expect(read('\\ISO 2022 IR 149', [0x1b, ...latin('$)C'), 0xc8, 0xab, 0xb1, 0x20])).toBe('홍\\261');
+      expect(read('\\ISO 2022 IR 149', [0x1b, ...latin('$)CA'), ...new Array(120).fill([0xc8, 0xab]).flat(), 0x20])).toBe('A' + '홍'.repeat(97));
+      // 4 + 120 + n bytes, then an escape sequence that the excerpt cuts
+      for (let n = 73; n < 76; n++) expect(read('\\ISO 2022 IR 149', [0x1b, ...latin('$)C'), ...new Array(60).fill([0xc8, 0xab]).flat(), ...new Array(n).fill(0x41), 0x1b, ...latin('$)C'), 0xc8, 0xab, ...(n % 2 ? [0x20] : [])])).toBe('홍'.repeat(60) + 'A'.repeat(n));
+      for (let i = 0; i < 256; i++) for (const j of [0, 0x1b, 0x24, 0x5c, 0xa1, 0xff]) read('ISO 2022 IR 13\\ISO 2022 IR 159', [0x1b, 0x24, i, j, i, 0x1b, j, i]);
+    });
+
+    test('items inherit the set or name their own; codes keep the default', () => {
+      const kr = hex('1b242943c8ab');
+      const b = file(EXP, [...el(8, 5, 'CS', str('\\ISO 2022 IR 149')), ...el(8, 0x1140, 'SQ', [...mark(ITEM, el(0x10, 0x10, 'PN', kr)), ...mark(ITEM, [...el(8, 5, 'CS', str('ISO_IR 192')), ...el(0x10, 0x20, 'LO', [0xc3, 0xbc])])]), ...el(0x10, 0x40, 'CS', kr), ...el(0x10, 0x20, 'LO', kr)]);
+      const { m } = check(b);
+      expect(value(m, '> (0010,0010) Patient’s Name')).toBe('홍');
+      expect(value(m, '> (0010,0020) Patient ID')).toBe('ü');
+      expect(value(m, '(0010,0020) Patient ID')).toBe('홍');
+      expect(value(m, '(0010,0040) Patient’s Sex')).toBe('\x1b$)CÈ«');
+    });
+  });
+
   test('one damaged VR in explicit data does not make the data set implicit', () => {
     const b = file(EXP, [...el(8, 0x60, 'CS', str('OT')), ...el(0x10, 0x10, 'PN', str('A^B ')), ...el(0x10, 0x4000, 'OB', new Array(140_000).fill(0x41))]);
     const o = b.length - 140_012 - 12 - 10;

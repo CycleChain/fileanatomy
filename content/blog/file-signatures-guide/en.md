@@ -2,6 +2,7 @@
 title: File signatures: a field guide to magic bytes
 description: File signature table with hex, ASCII and offset for PNG, PDF, ZIP (50 4B 03 04), EXE (4D 5A), JPEG, gzip and more, read from real files.
 date: 2026-12-11
+updated: 2026-12-22
 tags: file signatures, magic bytes, file type detection, hex
 formats: png, pdf, zip, elf, pe, macho, class, wasm, tar, iso
 ---
@@ -33,7 +34,7 @@ Each row was read from a sample file with `xxd`. The hex links to the dictionary
 | [WebAssembly](/wasm/) | [`00 61 73 6D`](/magic/00-61-73-6d/) | `.asm` | 0 |
 | [SQLite](/sqlite/) | [`53 51 4C 69 74 65 20 66 6F 72 6D 61 74 20 33 00`](/magic/53-51-4c-69/) | `SQLite format 3.` | 0 |
 | [WAV](/wav/), [AVI](/avi/), [WebP](/webp/) | [`52 49 46 46`](/magic/52-49-46-46/) | `RIFF` | 0 |
-| [MP4](/mp4/), [MOV](/mov/), [AVIF](/avif/) | [`66 74 79 70`](/magic/66-74-79-70/) | `ftyp` | 4 |
+| [MP4](/mp4/), [MOV](/mov/), [AVIF](/avif/), [HEIC](/heic/) | [`66 74 79 70`](/magic/66-74-79-70/) | `ftyp` | 4 |
 | [MP3](/mp3/) with an ID3 tag | [`49 44 33`](/magic/49-44-33/) | `ID3` | 0 |
 | [FLAC](/flac/) | [`66 4C 61 43`](/magic/66-4c-61-43/) | `fLaC` | 0 |
 | [Ogg](/ogg/) | [`4F 67 67 53`](/magic/4f-67-67-53/) | `OggS` | 0 |
@@ -112,7 +113,7 @@ Some formats were designed before anyone expected a signature at the start, or r
 00008000: 0143 4430 3031 0100 4150 504c 4520 494e  .CD001..APPLE IN
 ```
 
-**MP4, MOV and AVIF.** The first box of an ISO base media file is usually `ftyp`. Its four-byte size comes first, so the type `66 74 79 70` sits at offset 4. The sample MP4 opens with `00 00 00 20 66 74 79 70`.
+**MP4, MOV, AVIF and HEIC.** The first box of an ISO base media file is usually `ftyp`. Its four-byte size comes first, so the type `66 74 79 70` sits at offset 4. The sample MP4 opens with `00 00 00 20 66 74 79 70`.
 
 **PE.** `MZ` at offset 0 only says "DOS executable header". The real signature `PE\0\0` sits wherever the 32-bit field at offset 0x3C points. In [hello.exe](/pe/) that field is `B0 00 00 00`, and the bytes at 0xB0 are `50 45 00 00`. The [PE, ELF and Mach-O comparison](/blog/pe-elf-macho-compared/) follows that pointer further.
 
@@ -146,7 +147,7 @@ A signature often names the box rather than the thing in it. A careful reader th
 - **ZIP.** DOCX, XLSX, PPTX, APK, JAR and EPUB files all start with `50 4B 03 04`. The entry names inside tell them apart: `word/document.xml` for Word, `AndroidManifest.xml` for an Android app. The [ZIP article](/blog/why-zip-is-read-from-the-end/) explains why those names are read from the end of the file.
 - **RIFF.** `RIFF` opens WAV, WebP and AVI files. The form type at offset 8 decides: `WAVE` in [tone.wav](/wav/), `WEBP` in [sample.webp](/webp/), `AVI ` (with a trailing space) in [sample.avi](/avi/).
 - **EBML.** Matroska and WebM share `1A 45 DF A3`. The DocType element inside the header says which. In [sample.mkv](/mkv/) the string `matroska` sits at offset 0x18.
-- **ISO base media.** The major brand right after `ftyp` separates the family: `isom` in the MP4 sample, `qt  ` in the QuickTime sample and `avif` in the AVIF sample, each at offset 8.
+- **ISO base media.** The major brand after `ftyp` separates the family: `isom` in the MP4 sample, `qt  ` in QuickTime, `avif` in AVIF and `heic` in HEIC, each at offset 8.
 
 The [container formats article](/blog/container-formats-chunks-boxes-atoms/) shows how these boxes and chunks nest.
 
@@ -183,7 +184,7 @@ Some formats have no usable signature at all. A BMP starts with `BM`, MP3 frames
 
 A signature is a byte sequence, but some of them are numbers written in a particular [byte order](/glossary/endianness/). The 64-bit Mach-O magic is the number `0xFEEDFACF`. Written little-endian, as on x86-64 and ARM64, it appears as `CF FA ED FE`. A big-endian Mach-O file would start `FE ED FA CF`. The class file version `00 3D` is big-endian, because the JVM format uses network byte order throughout.
 
-TIFF, and therefore the Exif block inside JPEG photos, puts the byte order into the signature itself: `49 49` (`II`) for little-endian, `4D 4D` (`MM`) for big-endian, then the number 42. In the [JPEG sample](/jpeg/) the Exif block at offset 0x1E reads `4D 4D 00 2A`: big-endian, then 42 in big-endian.
+TIFF, and therefore the Exif block inside JPEG and HEIC photos, puts the byte order into the signature itself: `49 49` (`II`) for little-endian, `4D 4D` (`MM`) for big-endian, then the number 42. In the [JPEG sample](/jpeg/) the Exif block at offset 0x1E reads `4D 4D 00 2A`: big-endian, then 42 in big-endian.
 
 ## Text files and byte order marks
 

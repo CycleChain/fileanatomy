@@ -2,8 +2,9 @@
 title: File metadata and privacy: what your files say about you
 description: Names, dates, software, devices and deleted data hide next to a file's content: where they sit in JPEG, PNG, PDF, DOCX, ZIP, tar and gzip, with real bytes.
 date: 2026-12-11
+updated: 2026-12-22
 tags: metadata, privacy, exif, xmp, document properties, forensics
-formats: jpeg, png, webp, wav, pdf, docx, zip, gzip, tar, sevenzip, iso, gltf, sqlite, pe, macho
+formats: jpeg, heic, png, webp, wav, pdf, docx, zip, gzip, tar, sevenzip, iso, gltf, sqlite, pe, macho
 ---
 
 Almost every file format has fields that describe the file rather than hold its content: who made it, when, with which software, on which device, and sometimes where. When you send a file, you send those fields too. A photo can carry the camera model and GPS position in its Exif block, a Word document the author's name in `docProps/core.xml`, a tar archive the user name of whoever packed it, an executable the version of the compiler that built it. None of this shows up when you look at the picture or read the text. This article shows where these fields sit, byte by byte, in the sample files on this site, and how to check a file before you share it.
@@ -17,6 +18,7 @@ Each row is a field in a sample file on this site, with its offset and its value
 | [JPEG](/jpeg/) | Exif `Make` (tag `0x010F`) | 0x50 | `File Anatomy` |
 | JPEG | Exif `Software` (tag `0x0131`) | 0x48 | `PIL` |
 | JPEG | comment segment (`FF FE`) | 0x62 | `File Anatomy sample` |
+| [HEIC](/heic/) | Exif `Make`, GPS position | 0x70C, 0x7BA | `Example Phones`, 12° 34' 56" N 65° 43' 21" E (invented) |
 | [PNG](/png/) | `tEXt` chunk, keyword `Comment` | 0x29 | `binary atlas sample` |
 | [WebP](/webp/) | `XMP ` chunk | 0x7A | a 114-byte XMP packet |
 | [WAV](/wav/) | `LIST`/`INFO`, `INAM` and `ISFT` | 0x38, 0x52 | `File Anatomy tone`, `mkwav.py` |
@@ -47,6 +49,8 @@ JPEG photos from cameras and phones carry an Exif block in an APP1 segment. Exif
 
 The [JPEG sample](/jpeg/) has `FF E1` at 0x14, 72 bytes long, then `Exif\0\0`, then `4D 4D 00 2A` (big-endian TIFF). IFD0 at 0x26 holds three entries. The first, tag `01 0F` (Make), type 2 (ASCII), count 13, points to offset 0x32 in the TIFF block, which is 0x50 in the file, where `File Anatomy` is stored. Tag `01 12` is Orientation, value 1. Tag `01 31` is Software, `PIL`, short enough to fit in the entry itself.
 
+A [HEIC](/heic/) photo keeps the same TIFF block in an item of type `Exif`; the [HEIC article](/blog/inside-a-heic-photo/) finds the GPS position in it.
+
 A real phone photo has many more entries. The ones that matter most for privacy:
 
 | Tag | Name | What it reveals |
@@ -59,7 +63,7 @@ A real phone photo has many more entries. The ones that matter most for privacy:
 
 Exif can also hold a thumbnail in a second IFD. Some editors crop or retouch the main image and leave the old thumbnail in place, so the thumbnail can show what was cropped away.
 
-XMP is a second metadata system, an XML packet that Adobe introduced. JPEG stores it in another APP1 segment, PNG in an `iTXt` chunk, WebP in an `XMP ` chunk. The [WebP sample](/webp/) has one at 0x72, an empty RDF document. XMP often carries editing history: the software, the original file name and the edit steps.
+XMP is a second metadata system, an XML packet that Adobe introduced. JPEG stores it in another APP1 segment, PNG in an `iTXt` chunk, WebP in an `XMP ` chunk, HEIC in an item of type `mime`. The [WebP sample](/webp/) has one at 0x72, an empty RDF document. XMP often carries editing history: the software, the original file name and the edit steps.
 
 PNG has its own text chunks: `tEXt` (Latin-1), `zTXt` (compressed) and `iTXt` (UTF-8). The sample's `tEXt` chunk at 0x21 holds the keyword `Comment` and the text `binary atlas sample`. Screenshot tools and image editors often write their name or the source window title here.
 

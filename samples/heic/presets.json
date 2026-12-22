@@ -1,0 +1,18 @@
+[
+  { "id": "sample", "file": "sample.heic", "en": "Grid, like a phone photo", "tr": "Grid, telefon fotoğrafı gibi" },
+  { "id": "single", "file": "presets/single.heic", "en": "One image", "tr": "Tek görsel",
+    "note_en": "No tiles: the primary item is a single hvc1 image of 64×48 pixels, and meta has no iref and no idat.",
+    "note_tr": "Karo yok: birincil öğe 64×48 piksellik tek bir hvc1 görseli; meta içinde iref ve idat bulunmaz." },
+  { "id": "alpha", "file": "presets/alpha.heic", "en": "With alpha", "tr": "Alfalı",
+    "note_en": "A second hvc1 item is the alpha plane: iref links it with auxl, auxC names it urn:mpeg:hevc:2015:auxid:1, and its hvcC is monochrome.",
+    "note_tr": "İkinci bir hvc1 öğesi alfa düzlemidir: iref onu auxl ile bağlar, auxC adını urn:mpeg:hevc:2015:auxid:1 olarak verir ve hvcC kutusu tek renklidir." },
+  { "id": "hdr10", "file": "presets/hdr10.heic", "en": "10-bit HDR", "tr": "10 bit HDR",
+    "note_en": "Major brand heix, 10 bits per channel, BT.2020 primaries with the PQ transfer in colr, and the clli and mdcv light level boxes.",
+    "note_tr": "Ana marka heix, kanal başına 10 bit, colr içinde BT.2020 birincilleri ve PQ aktarımı, ayrıca clli ve mdcv ışık düzeyi kutuları." },
+  { "id": "rotated", "file": "presets/rotated.heic", "en": "Cropped, turned, mirrored", "tr": "Kırpılmış, döndürülmüş, aynalanmış",
+    "note_en": "The same coded picture as “One image”, with three more properties: clap crops it to 48×40, irot turns it 270° anticlockwise and imir swaps left and right.",
+    "note_tr": "“Tek görsel” ile aynı kodlanmış resim, üç özellik fazlasıyla: clap onu 48×40 piksele kırpar, irot saat yönünün tersine 270° döndürür, imir sol ile sağı yer değiştirir." },
+  { "id": "metadata", "file": "presets/metadata.heic", "en": "Exif and XMP", "tr": "Exif ve XMP",
+    "note_en": "Two metadata items described by cdsc references: an Exif item with invented camera values and an XMP item of type mime.",
+    "note_tr": "cdsc başvurularıyla bağlanan iki meta veri öğesi: uydurma kamera değerleri taşıyan bir Exif öğesi ve mime türünde bir XMP öğesi." }
+]

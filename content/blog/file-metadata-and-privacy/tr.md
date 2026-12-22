@@ -2,8 +2,9 @@
 title: Dosya meta verisi ve gizlilik: dosyalar sizi nasıl anlatır
 description: Adlar, tarihler, yazılımlar, cihazlar ve silinmiş veri dosyanın içeriğinin yanında saklanır: JPEG, PNG, PDF, DOCX, ZIP, tar ve gzip'te nerede durdukları.
 date: 2026-12-11
+updated: 2026-12-22
 tags: meta veri, gizlilik, exif, xmp, belge özellikleri, adli analiz
-formats: jpeg, png, webp, wav, pdf, docx, zip, gzip, tar, sevenzip, iso, gltf, sqlite, pe, macho
+formats: jpeg, heic, png, webp, wav, pdf, docx, zip, gzip, tar, sevenzip, iso, gltf, sqlite, pe, macho
 ---
 
 Neredeyse her dosya formatında içeriği taşımak yerine dosyayı tanımlayan alanlar bulunur: onu kimin yaptığı, ne zaman, hangi yazılımla, hangi cihazda ve bazen nerede. Bir dosya gönderdiğinizde bu alanları da gönderirsiniz. Bir fotoğraf Exif bloğunda kamera modelini ve GPS konumunu, bir Word belgesi `docProps/core.xml` içinde yazarın adını, bir tar arşivi onu paketleyen kişinin kullanıcı adını, bir çalıştırılabilir dosya da onu derleyen derleyicinin sürümünü taşıyabilir. Resme baktığınızda ya da metni okuduğunuzda bunların hiçbiri görünmez. Bu yazı bu alanların bu sitedeki örnek dosyalarda byte byte nerede durduğunu ve bir dosyayı paylaşmadan önce nasıl kontrol edeceğinizi gösteriyor.
@@ -17,6 +18,7 @@ Her satır bu sitedeki bir örnek dosyada bulunan bir alandır; ofseti ve saklan
 | [JPEG](/tr/jpeg/) | Exif `Make` (etiket `0x010F`) | 0x50 | `File Anatomy` |
 | JPEG | Exif `Software` (etiket `0x0131`) | 0x48 | `PIL` |
 | JPEG | yorum segmenti (`FF FE`) | 0x62 | `File Anatomy sample` |
+| [HEIC](/tr/heic/) | Exif `Make`, GPS konumu | 0x70C, 0x7BA | `Example Phones`, 12° 34' 56" K 65° 43' 21" D (uydurma) |
 | [PNG](/tr/png/) | `tEXt` bloğu, anahtar sözcük `Comment` | 0x29 | `binary atlas sample` |
 | [WebP](/tr/webp/) | `XMP ` bloğu | 0x7A | 114 byte'lık bir XMP paketi |
 | [WAV](/tr/wav/) | `LIST`/`INFO`, `INAM` ve `ISFT` | 0x38, 0x52 | `File Anatomy tone`, `mkwav.py` |
@@ -47,6 +49,8 @@ Kameralardan ve telefonlardan gelen JPEG fotoğraflar bir APP1 segmentinde Exif 
 
 [JPEG örneğinde](/tr/jpeg/) 0x14'te 72 byte uzunluğunda `FF E1`, ardından `Exif\0\0`, ardından `4D 4D 00 2A` (big-endian TIFF) gelir. 0x26'daki IFD0 üç kayıt tutar. İlki olan `01 0F` etiketi (Make), tür 2 (ASCII), sayı 13, TIFF bloğu içinde 0x32 ofsetini gösterir; bu dosyada 0x50'dir ve orada `File Anatomy` saklıdır. `01 12` etiketi Orientation'dır, değeri 1. `01 31` etiketi Software'dir: kaydın içine sığacak kadar kısa olan `PIL`.
 
+[HEIC](/tr/heic/) fotoğrafı aynı TIFF bloğunu `Exif` türünde bir öğede saklar; [HEIC yazısı](/tr/blog/inside-a-heic-photo/) içindeki GPS konumunu buluyor.
+
 Gerçek bir telefon fotoğrafında çok daha fazla kayıt bulunur. Gizlilik açısından en önemlileri:
 
 | Etiket | Ad | Ne ortaya çıkarır |
@@ -59,7 +63,7 @@ Gerçek bir telefon fotoğrafında çok daha fazla kayıt bulunur. Gizlilik aç�
 
 Exif ikinci bir IFD'de küçük resim (thumbnail) de taşıyabilir. Bazı düzenleyiciler ana görüntüyü kırpar ya da rötuşlar ama eski küçük resmi yerinde bırakır; bu yüzden küçük resim kırpılıp atılan kısmı gösterebilir.
 
-XMP ikinci bir meta veri sistemidir; Adobe'nin getirdiği bir XML paketi. JPEG onu başka bir APP1 segmentinde, PNG bir `iTXt` bloğunda, WebP ise bir `XMP ` bloğunda saklar. [WebP örneğinde](/tr/webp/) 0x72'de boş bir RDF belgesi olan bir XMP bloğu var. XMP çoğu zaman düzenleme geçmişini taşır: yazılımı, özgün dosya adını ve düzenleme adımlarını.
+XMP ikinci bir meta veri sistemidir; Adobe'nin getirdiği bir XML paketi. JPEG onu başka bir APP1 segmentinde, PNG bir `iTXt` bloğunda, WebP bir `XMP ` bloğunda, HEIC ise `mime` türünde bir öğede saklar. [WebP örneğinde](/tr/webp/) 0x72'de boş bir RDF belgesi olan bir XMP bloğu var. XMP çoğu zaman düzenleme geçmişini taşır: yazılımı, özgün dosya adını ve düzenleme adımlarını.
 
 PNG'nin kendi metin blokları vardır: `tEXt` (Latin-1), `zTXt` (sıkıştırılmış) ve `iTXt` (UTF-8). Örneğin 0x21'deki `tEXt` bloğu `Comment` anahtar sözcüğünü ve `binary atlas sample` metnini tutar. Ekran görüntüsü araçları ve görüntü düzenleyiciler buraya çoğu zaman kendi adlarını ya da kaynak pencerenin başlığını yazar.
 

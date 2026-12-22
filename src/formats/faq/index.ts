@@ -31,6 +31,7 @@ import { faq as avi } from './avi';
 import { faq as mkv } from './mkv';
 import { faq as webm } from './webm';
 import { faq as avif } from './avif';
+import { faq as heic } from './heic';
 import { faq as mov } from './mov';
 import { faq as sevenzip } from './sevenzip';
 import { faq as rar } from './rar';
@@ -82,7 +83,7 @@ import { faq as rws } from './rws';
 export type { Faq };
 
 const ALL: Record<string, (t: T) => Faq[]> = {
-  bmp, class: cls, elf, flac, gif, gzip, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, webp, x509, zip, deb, svg, tga, dds, aac, avi, mkv, webm, avif, mov, sevenzip, rar, iso, docx, xlsx, pptx, apk, dmg, msi, obj, gltf, fbx, blend, max3ds, gr2, dicom, tiff, gbr, icc, nitf, pcx, dcx, pif, tim, wmf, xwd, dbf, mo, tsm, wad, quakepak, heapspak, gtvol, vpp, allegro, md2, mdl, pud, nbt, homm2bmp, dune2pak, agg, fallout1dat, fallout2dat, ftldat, rws,
+  bmp, class: cls, elf, flac, gif, gzip, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, webp, x509, zip, deb, svg, tga, dds, aac, avi, mkv, webm, avif, heic, mov, sevenzip, rar, iso, docx, xlsx, pptx, apk, dmg, msi, obj, gltf, fbx, blend, max3ds, gr2, dicom, tiff, gbr, icc, nitf, pcx, dcx, pif, tim, wmf, xwd, dbf, mo, tsm, wad, quakepak, heapspak, gtvol, vpp, allegro, md2, mdl, pud, nbt, homm2bmp, dune2pak, agg, fallout1dat, fallout2dat, ftldat, rws,
 };
 
 /** The FAQ of a format in the translator's language; empty when it has none. */

@@ -38,7 +38,7 @@ export const MAGIC: [string, string, number][] = [
   ['pdf', '%PDF-', 0],
   ['pe', 'MZ', 0],
   ['macho', '\xcf\xfa\xed\xfe', 0],
-  ...['avif', 'mov', 'mp4'].map((k): [string, string, number] => [k, 'ftyp', 4]),
+  ...['avif', 'heic', 'mov', 'mp4'].map((k): [string, string, number] => [k, 'ftyp', 4]),
   ['tar', 'ustar', 257],
   ['x509', '-----BEGIN ', 0],
   ['deb', '!<arch>\ndebian', 0],

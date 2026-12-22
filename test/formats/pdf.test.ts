@@ -66,6 +66,15 @@ describe('PDF', () => {
     for (const c of mutations(b, 300)) expectCoverage(run(pdf, c), c.length);
   });
 
+  test('a subsection that counts too many entries does not read the trailer as one', () => {
+    const b = enc('%PDF-1.4\nxref\n1 2\n0000000000 65535 f \ntrailer\n<< /Size 2 >>\nstartxref\n9\n%%EOF\n');
+    const m = run(pdf, b);
+    expectCoverage(m, b.length);
+    expect(JSON.stringify(m.fields)).not.toContain('NaN');
+    expect(m.fields.filter((f) => /^Entry /.test(f.name)).length).toBe(1);
+    expect(field(m, 'Trailer dictionary')?.val).toContain('/Size 2');
+  });
+
   test('xref entries pointing at a long whitespace run stay fast', () => {
     const head = '%PDF-1.4\n1';
     const xref = '\nxref\n0 5000\n' + '0000000009 00000 n \n'.repeat(5000) + 'startxref\n9\n'.repeat(5000);

@@ -2,8 +2,9 @@
 title: Chunks, boxes and atoms: how container formats work
 description: PNG and RIFF chunks, MP4 boxes, Matroska elements, Ogg pages, FLAC blocks and GLB chunks: one type-length-value idea in seven byte layouts, with real hex.
 date: 2026-12-11
+updated: 2026-12-22
 tags: container formats, chunks, boxes, atoms, riff, ebml, mp4
-formats: png, wav, webp, avi, mp4, mov, avif, mkv, webm, ogg, flac, gltf
+formats: png, wav, webp, avi, mp4, mov, avif, heic, mkv, webm, ogg, flac, gltf
 ---
 
 A container format is a file format that holds other data, such as audio and video streams, images or metadata, in self-describing blocks that each start with a type and a length. Most media and binary formats work this way. A reader looks at the type, decides whether it cares, and uses the length to jump to the next block. PNG calls these blocks chunks, RIFF (WAV, WebP, AVI) calls them chunks too, MP4 calls them boxes, QuickTime called them atoms, Matroska calls them elements, Ogg groups data into pages and FLAC into metadata blocks. The idea is the same, and the byte layouts differ in a few decisions: which comes first, how wide the length is, whether the length counts the header, which [byte order](/glossary/endianness/) is used and whether there is a checksum. This article reads each layout from the sample files on this site.
@@ -80,9 +81,9 @@ RIFF nests with `LIST` chunks, which carry a list type and then more chunks. An 
 
 The 32-bit size caps a RIFF file at 4 GiB. Long AVI recordings get around it with OpenDML: after the first `RIFF` chunk with form type `AVI `, the file continues with more `RIFF` chunks of type `AVIX`. Large WAV files use RF64 instead, which replaces `RIFF` with `RF64`, sets the size to `FF FF FF FF` and keeps 64-bit sizes in a `ds64` chunk. RIFX is the rare big-endian variant of RIFF.
 
-## ISO BMFF boxes: MP4, MOV, AVIF
+## ISO BMFF boxes: MP4, MOV, AVIF, HEIC
 
-The ISO base media file format, the structure behind MP4, MOV, 3GP, HEIF and AVIF, calls its blocks boxes. QuickTime, where the design came from, called them atoms. Each box is a 4-byte big-endian size, a 4-byte type and the payload, and here the size counts the whole box, header included.
+The ISO base media file format, the structure behind MP4, MOV, 3GP, AVIF and HEIC, calls its blocks boxes. QuickTime, where the design came from, called them atoms. Each box is a 4-byte big-endian size, a 4-byte type and the payload, and here the size counts the whole box, header included.
 
 The [MP4 sample](/mp4/) has three top-level boxes plus a small one:
 
@@ -102,7 +103,7 @@ Two special sizes exist:
 - **Size 1:** the real size follows the type as a 64-bit number, for boxes over 4 GiB, which is common for `mdat` in long videos.
 - **Size 0:** the box extends to the end of the file, so a recorder can start writing `mdat` before it knows how long it will be.
 
-Brands in `ftyp` tell readers which rules apply. The MP4 sample says `isom` with compatible brands `isom iso2 avc1 mp41`. The [QuickTime sample](/mov/) says `qt  `, and the [AVIF sample](/avif/) says `avif` with `mif1 miaf MA1B`. Same box syntax, different vocabularies.
+Brands in `ftyp` tell readers which rules apply. The MP4 sample says `isom` with compatible brands `isom iso2 avc1 mp41`. The [QuickTime sample](/mov/) says `qt  `, the [AVIF sample](/avif/) says `avif` with `mif1 miaf MA1B`, and the [HEIC sample](/heic/) says `heic` with `mif1 miaf MiHB`. Same box syntax, different vocabularies. The [HEIC article](/blog/inside-a-heic-photo/) walks through the image boxes.
 
 ## Matroska and WebM: EBML elements
 
@@ -163,7 +164,7 @@ In the [glTF sample](/gltf/) the header says 1,944 bytes (`98 07 00 00`). The JS
 |---|---|---|---|---|---|---|
 | PNG | chunk | length, type, data, CRC | 32 bit | data only | big | CRC-32 per chunk |
 | RIFF (WAV, WebP, AVI) | chunk | type, length, data, pad | 32 bit | data only, pad excluded | little | none |
-| ISO BMFF (MP4, MOV, AVIF) | box / atom | size, type, payload | 32 bit, 64-bit escape | whole box | big | none |
+| ISO BMFF (MP4, MOV, AVIF, HEIC) | box / atom | size, type, payload | 32 bit, 64-bit escape | whole box | big | none |
 | Matroska / WebM | element | ID, size, data | variable (1 to 8 bytes) | data only | big | optional CRC-32 element |
 | Ogg | page | header, lacing table, segments | lacing bytes | per segment | little | CRC-32 per page |
 | FLAC | metadata block | last flag + type, length, data | 24 bit | data only | big | frames have CRC-8 and CRC-16 |

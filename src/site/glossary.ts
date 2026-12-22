@@ -104,8 +104,8 @@ export const TERMS: Term[] = [
   {
     slug: 'box', name: (t) => t('Box (atom)', 'Kutu (atom)'), also: ['atom', 'ISO BMFF box'], see: ['fourcc', 'chunk'],
     def: (t) => t(
-      'A box, called an atom in QuickTime, is the building block of MP4, MOV, AVIF and HEIF files: a 32-bit big-endian size, a FourCC type such as 6D 6F 6F 76 (“moov”), then data that may hold more boxes. A size of 1 means a 64-bit size follows.',
-      'Kutu (QuickTime’ta atom), MP4, MOV, AVIF ve HEIF dosyalarının yapı taşıdır: 32 bit big-endian bir boyut, 6D 6F 6F 76 (“moov”) gibi bir FourCC türü, ardından başka kutular içerebilen veri. Boyutun 1 olması, ardından 64 bit bir boyut geldiğini gösterir.'),
+      'A box, called an atom in QuickTime, is the building block of MP4, MOV, AVIF and HEIC files: a 32-bit big-endian size, a FourCC type such as 6D 6F 6F 76 (“moov”), then data that may hold more boxes. A size of 1 means a 64-bit size follows.',
+      'Kutu (QuickTime’ta atom), MP4, MOV, AVIF ve HEIC dosyalarının yapı taşıdır: 32 bit big-endian bir boyut, 6D 6F 6F 76 (“moov”) gibi bir FourCC türü, ardından başka kutular içerebilen veri. Boyutun 1 olması, ardından 64 bit bir boyut geldiğini gösterir.'),
     uses: [{ f: /^Box (size|type)$/ }],
   },
   {
@@ -347,20 +347,20 @@ export const TERMS: Term[] = [
   {
     slug: 'exif', name: () => 'Exif', also: ['APP1', 'EXIF metadata'], see: ['ifd', 'marker', 'endianness'],
     def: (t) => t(
-      'Exif is camera metadata stored in a JPEG APP1 segment (FF E1) that starts with 45 78 69 66 00 00 (“Exif\\0\\0”) followed by a small TIFF structure: a byte order mark (49 49 or 4D 4D), the number 42 and IFDs of tags such as camera model, date and GPS position.',
-      'Exif, bir JPEG APP1 segmentinde (FF E1) saklanan kamera meta verisidir; 45 78 69 66 00 00 (“Exif\\0\\0”) ile başlar ve küçük bir TIFF yapısı izler: bir byte sırası işareti (49 49 ya da 4D 4D), 42 sayısı ve kamera modeli, tarih ve GPS konumu gibi etiketlerin IFD’leri.'),
-    uses: [{ k: 'jpeg', g: /Exif/ }, { k: 'tiff', g: /^Exif IFD$/ }],
+      'Exif is camera metadata stored in a JPEG APP1 segment (FF E1) that starts with 45 78 69 66 00 00 (“Exif\\0\\0”) followed by a small TIFF structure: a byte order mark (49 49 or 4D 4D), the number 42 and IFDs of tags such as camera model, date and GPS position. A HEIC photo keeps the same block as an item of type Exif, after a 4-byte offset.',
+      'Exif, bir JPEG APP1 segmentinde (FF E1) saklanan kamera meta verisidir; 45 78 69 66 00 00 (“Exif\\0\\0”) ile başlar ve küçük bir TIFF yapısı izler: bir byte sırası işareti (49 49 ya da 4D 4D), 42 sayısı ve kamera modeli, tarih ve GPS konumu gibi etiketlerin IFD’leri. HEIC fotoğrafı aynı bloğu, 4 byte’lık bir ofsetin ardından, Exif türünde bir öğe olarak saklar.'),
+    uses: [{ k: 'jpeg', g: /Exif/ }, { k: 'heic', g: /^Exif · / }, { k: 'tiff', g: /^Exif IFD$/ }],
   },
   {
     slug: 'ifd', name: (t) => t('IFD (image file directory)', 'IFD (görüntü dosyası dizini)'), also: ['Image File Directory', 'TIFF IFD', 'IFD0', 'Exif IFD', 'tag directory'], see: ['exif', 'offset-table'],
     title: (t) => t('IFD (image file directory): read TIFF and Exif tags in hex', 'IFD nedir? TIFF ve Exif etiketlerini hex olarak okuma'),
     def: (t) => t(
-      'An IFD (Image File Directory) is the table of tags in a TIFF file or Exif block: a 2-byte count, then 12-byte entries of tag ID, type, count and value. It ends with the offset of the next IFD, or 00 00 00 00 after the last one; IFD0 describes the main image, and Exif metadata in JPEG files uses the same structure.',
-      'IFD (Image File Directory), TIFF dosyalarının ve Exif’in etiket tablosudur: 2 byte’lık bir sayı, sonra etiket, tür, sayı ve değer tutan 12 byte’lık kayıtlar. Sonraki IFD’nin ofsetiyle ya da sonuncusundan sonra 00 00 00 00 ile biter; IFD0 ana görüntüyü tanımlar ve JPEG dosyalarındaki Exif meta verisi aynı yapıyı kullanır.'),
+      'An IFD (Image File Directory) is the table of tags in a TIFF file or Exif block: a 2-byte count, then 12-byte entries of tag ID, type, count and value. It ends with the offset of the next IFD, or 00 00 00 00 after the last one; IFD0 describes the main image, and Exif metadata in JPEG and HEIC files uses the same structure.',
+      'IFD (Image File Directory), TIFF dosyalarının ve Exif’in etiket tablosudur: 2 byte’lık bir sayı, sonra etiket, tür, sayı ve değer tutan 12 byte’lık kayıtlar. Sonraki IFD’nin ofsetiyle ya da sonuncusundan sonra 00 00 00 00 ile biter; IFD0 ana görüntüyü tanımlar ve JPEG ve HEIC dosyalarındaki Exif meta verisi aynı yapıyı kullanır.'),
     more: (t) => t(
       'A worked example from a little-endian TIFF: 49 49 2A 00 08 00 00 00 is the header, pointing to the first IFD at offset 8; there 0F 00 says 15 entries follow, and the first, 00 01 04 00 01 00 00 00 08 00 00 00, is tag 0x0100 (ImageWidth), type 4 (LONG), count 1, value 8 pixels. The last four bytes of the 8-byte TIFF header give the offset of the first IFD, and each IFD starts with a 2-byte entry count. A value of up to four bytes is stored inside the entry itself; anything longer, such as a string, a rational or an array, is stored elsewhere and the entry holds its offset. Field types include 2 for ASCII, 3 for a 16-bit SHORT, 4 for a 32-bit LONG and 5 for a RATIONAL, two LONGs as numerator and denominator. Multi-page TIFFs chain one IFD per page; Exif hangs sub-IFDs off tags such as 0x8769 (Exif IFD) and 0x8825 (GPS), and in a JPEG every offset counts from the start of the TIFF header inside the APP1 segment, not from the start of the file. An offset that points outside the file or back into an earlier IFD is a classic sign of a damaged or hostile file.',
       'Little-endian bir TIFF’ten bir örnek: 49 49 2A 00 08 00 00 00 başlıktır ve 8 ofsetindeki ilk IFD’yi gösterir; orada 0F 00, ardından 15 kayıt geldiğini söyler; ilk kayıt, 00 01 04 00 01 00 00 00 08 00 00 00, 0x0100 etiketi (ImageWidth), 4 türü (LONG), 1 sayısı ve 8 piksel değeridir. 8 byte’lık TIFF başlığının son dört byte’ı ilk IFD’nin ofsetini verir; her IFD 2 byte’lık bir kayıt sayısıyla başlar. Dört byte’a kadar bir değer kaydın içinde saklanır; bir dize, bir rasyonel sayı ya da bir dizi gibi daha uzun olanlar başka yerde saklanır ve kayıt onların ofsetini tutar. Alan türleri arasında ASCII için 2, 16 bitlik SHORT için 3, 32 bitlik LONG için 4 ve pay ile paydadan oluşan iki LONG olan RATIONAL için 5 bulunur. Çok sayfalı TIFF’ler her sayfa için bir IFD zincirler; Exif, 0x8769 (Exif IFD) ve 0x8825 (GPS) gibi etiketlere alt IFD’ler bağlar ve bir JPEG’de her ofset dosyanın başından değil, APP1 segmentinin içindeki TIFF başlığının başından sayılır. Dosyanın dışını ya da önceki bir IFD’yi gösteren bir ofset, hasarlı ya da kötü niyetli bir dosyanın klasik işaretidir.'),
-    uses: [{ k: 'jpeg', f: /^(Entry count|Next IFD offset|IFD\d+ offset)$/ }, { k: 'tiff', f: /^(Entry count|Next IFD offset|IFD\d+ offset)$/ }],
+    uses: [{ k: 'jpeg', f: /^(Entry count|Next IFD offset|IFD\d+ offset)$/ }, { k: 'tiff', f: /^(Entry count|Next IFD offset|IFD\d+ offset)$/ }, { k: 'heic', f: /^(Next IFD offset|IFD\d+ offset)$/ }],
   },
   {
     slug: 'sync-word', name: (t) => t('Sync word', 'Eşzamanlama sözcüğü (sync word)'), also: ['frame sync', 'sync code'], see: ['magic-number'],

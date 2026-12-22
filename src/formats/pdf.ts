@@ -220,12 +220,17 @@ export function pdf(b: Uint8Array, B: Builder) {
         B.add(p, he - p, 'len', t('Subsection header', 'Alt bölüm başlığı'), t(`objects ${first}–${first + cnt[0] - 1} · ${cnt[0]} entries`, `nesne ${first}–${first + cnt[0] - 1} · ${cnt[0]} kayıt`), t('First object number and entry count of this subsection.', 'Bu alt bölümün ilk nesne numarası ve kayıt sayısı.'));
         p = he;
         const w = entrySize(p);
-        const m = Math.min(cnt[0], Math.floor((n - p) / w));
+        let m = Math.min(cnt[0], Math.floor((n - p) / w));
         // shortcut: entries past MAX_XREF_SHOWN in the file are one field, raise it if the viewer pages fields lazily
         const shown = Math.min(m, xrefBudget);
         xrefBudget -= shown;
         for (let i = 0; i < shown; i++, p += w) {
           const digits = r.str(p, 10);
+          // the header may count more entries than there are: what follows is not one
+          if (!/^\s*\d+$/.test(digits)) {
+            m = i;
+            break;
+          }
           const off = Number(digits);
           const g = Number(r.str(p + 11, 5));
           const used = b[p + 17] === 110;

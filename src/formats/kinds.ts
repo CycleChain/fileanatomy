@@ -3,7 +3,7 @@
 import { at, reader } from '../core/bytes';
 import { tarMatch } from '../core/listing';
 import { machoMatch } from './macho';
-import { avifMatch, movMatch } from './mp4';
+import { avifMatch, heicMatch, movMatch } from './mp4';
 import { x509Match } from './x509';
 import { debMatch } from './deb';
 import { svgMatch } from './svg';
@@ -87,6 +87,7 @@ export const KINDS = [
   kind('pe', 'PE / EXE', 'executables', (b) => at(b, 0, 'MZ')),
   kind('macho', 'Mach-O', 'executables', machoMatch),
   kind('avif', 'AVIF', 'images', avifMatch),
+  kind('heic', 'HEIC', 'images', heicMatch), // after AVIF, which lists mif1 too
   kind('mov', 'QuickTime', 'video', movMatch),
   kind('mp4', 'MP4', 'video', (b) => ['ftyp', 'styp', 'moov', 'mdat'].some((s) => at(b, 4, s))),
   kind('tar', 'tar', 'archives', tarMatch),

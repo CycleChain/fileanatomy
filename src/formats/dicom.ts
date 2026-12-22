@@ -124,14 +124,89 @@ const UIDS: Record<string, string> = {
   '1.2.840.10008.5.1.4.1.1.128': 'PET Image Storage',
 };
 
-/** Decoder labels for the single-byte and UTF-8 or GB values of Specific Character Set (PS3.3 C.12.1.1.2); Latin-1 is how every other string is read. */
+/** Decoder labels of the sets Specific Character Set names (PS3.3 C.12.1.1.2), by ISO registration number; '' is Latin-1, which is how every other string is read. */
 const CHARSETS = new Map([
-  ['ISO_IR 192', 'utf-8'], ['GB18030', 'gb18030'], ['GBK', 'gbk'], ['ISO_IR 101', 'iso-8859-2'], ['ISO_IR 109', 'iso-8859-3'], ['ISO_IR 110', 'iso-8859-4'],
-  ['ISO_IR 144', 'iso-8859-5'], ['ISO_IR 127', 'iso-8859-6'], ['ISO_IR 126', 'iso-8859-7'], ['ISO_IR 138', 'iso-8859-8'], ['ISO_IR 148', 'windows-1254'],
-  ['ISO_IR 203', 'iso-8859-15'], ['ISO_IR 166', 'windows-874'], ['ISO_IR 13', 'shift_jis'],
+  ['192', 'utf-8'], ['GB18030', 'gb18030'], ['GBK', 'gbk'], ['100', ''], ['101', 'iso-8859-2'], ['109', 'iso-8859-3'], ['110', 'iso-8859-4'],
+  ['144', 'iso-8859-5'], ['127', 'iso-8859-6'], ['126', 'iso-8859-7'], ['138', 'iso-8859-8'], ['148', 'windows-1254'],
+  ['203', 'iso-8859-15'], ['166', 'windows-874'], ['13', 'shift_jis'], ['149', 'euc-kr'], ['58', 'gbk'],
+]);
+/** Escape sequences, without ESC, that set G0: ASCII, JIS X 0201 romaji, JIS X 0208 and JIS X 0212 (tables C.12-3 and C.12-4). */
+const TO_G0 = new Set(['(B', '(J', '$B', '$(D']);
+/** Escape sequences that set G1, with the set each one names. */
+const TO_G1 = new Map([
+  ['-A', '100'], ['-B', '101'], ['-C', '109'], ['-D', '110'], ['-L', '144'], ['-G', '127'], ['-F', '126'], ['-H', '138'], ['-M', '148'],
+  ['-b', '203'], [')I', '13'], ['-T', '166'], ['$)C', '149'], ['$)A', '58'],
 ]);
 /** The VRs whose text follows it; codes, dates, numbers and UIDs keep the default repertoire. */
 const TEXT = new Set(['LO', 'LT', 'PN', 'SH', 'ST', 'UC', 'UT']);
+/** The VRs with a single value, where the byte 5C is a character and not the delimiter between values. */
+const ONE = new Set(['LT', 'ST', 'UT']);
+type Text = (v: Uint8Array, vr: string, cut: boolean) => string;
+
+/** The two characters of JIS X 0201 romaji that differ from ASCII. */
+const romaji = (s: string, vr: string) => s.replace(/~/g, '‾').replace(/\\/g, ONE.has(vr) ? '¥' : '\\');
+/** Bytes no active set gives a character for, written as PS3.5 6.1.2.3 suggests: G\374nther. */
+const octal = (v: ArrayLike<number>) => Array.from(v, (c) => '\\' + c.toString(8).padStart(3, '0')).join('');
+const glyph = (label: string, v: number[]) => {
+  const s = new TextDecoder(label).decode(new Uint8Array(v));
+  return s.includes('\ufffd') ? '' : s;
+};
+const graphic = (c: number) => c > 0x20 && c < 0x7f;
+
+/** Text with ISO 2022 code extensions (PS3.5 6.1.2.5): escape sequences set G0 (bytes below 80) and G1 (the others), and the first value’s sets come back at each delimiter. */
+function iso2022(v: Uint8Array, first: string, vr: string, cut: boolean) {
+  const start = [first === '13' ? '(J' : '(B', CHARSETS.get(first)] as const;
+  let [g0, g1]: readonly [string, string | undefined] = start;
+  let out = '';
+  for (let i = 0; i < v.length; ) {
+    const c = v[i]!;
+    if (c === 0x1b) {
+      const s = String.fromCharCode(...v.subarray(i + 1, i + 4));
+      const esc = [s.slice(0, 2), s].find((x) => TO_G0.has(x) || TO_G1.has(x));
+      if (!esc && cut && i + 4 > v.length) break;
+      if (!esc) (out += octal([c])), ([g0, g1] = ['(B', undefined]);
+      else if (TO_G0.has(esc)) g0 = esc;
+      else g1 = CHARSETS.get(TO_G1.get(esc)!);
+      i += 1 + (esc?.length ?? 0);
+      continue;
+    }
+    const high = c & 0x80;
+    const two = graphic(c & 0x7f) && (high ? g1 === 'euc-kr' || g1 === 'gbk' : g0[0] === '$');
+    // two bytes first: 5C, 5E and 3D inside a character are not delimiters
+    if (two) {
+      const d = v[i + 1];
+      if (d === undefined && cut) break;
+      if (d !== undefined && (d & 0x80) === high && graphic(d & 0x7f)) {
+        const pair = [c | 0x80, d | 0x80];
+        out += glyph(high ? g1! : 'euc-jp', g0 === '$(D' && !high ? [0x8f, ...pair] : pair) || octal([c, d]);
+        i += 2;
+        continue;
+      }
+    }
+    i++;
+    const ch = String.fromCharCode(c);
+    if (c < 0x20 || (c === 0x5c && !ONE.has(vr)) || (vr === 'PN' && (c === 0x5e || c === 0x3d))) (out += ch), ([g0, g1] = start);
+    else if (two || (high && (c < 0xa0 || g1 === undefined))) out += octal([c]);
+    else if (high) out += g1 ? glyph(g1, [c]) || octal([c]) : ch;
+    else out += g0 === '(J' ? romaji(ch, vr) : ch;
+  }
+  return out;
+}
+
+/** How text is read under a value of (0008,0005); undefined is the default repertoire. */
+function charset(value: string): Text | undefined {
+  const all = value.split('\\').map((x) => x.replace(/[\0 ]+$/, '').trim());
+  const one = all[0]!;
+  const ir = /^ISO(?:_| 2022 )IR (\d+)$/.exec(one)?.[1] ?? one;
+  const label = CHARSETS.get(ir);
+  // UTF-8, GB18030 and GBK do not allow code extensions
+  if ((all.length > 1 || one.startsWith('ISO 2022 ')) && !['192', 'GB18030', 'GBK'].includes(ir)) return (v, vr, cut) => iso2022(v, ir, vr, cut);
+  if (!label) return undefined;
+  return (v, vr, cut) => {
+    const s = new TextDecoder(label).decode(v, { stream: cut });
+    return ir === '13' ? romaji(s, vr) : s;
+  };
+}
 const IMPLICIT = '1.2.840.10008.1.2';
 const DEFLATED = '1.2.840.10008.1.2.1.99';
 
@@ -154,7 +229,7 @@ export function dicom(b: Uint8Array, B: Builder) {
   let ts = '';
   // the size and the text decoder of the data set being read; an item has its own size and inherits the decoder
   let img = { rows: 0, cols: 0, bits: 0 };
-  let text: string | undefined;
+  let text: Text | undefined;
   /** Said at the next tag: the item or sequence before it was not closed. */
   let open = '';
   const noItemEnd = t('no item delimiter (FFFE,E00D) before it', 'öncesinde öğe sınırlayıcı (FFFE,E00D) yok');
@@ -361,7 +436,7 @@ export function dicom(b: Uint8Array, B: Builder) {
     if (STRS.has(vr)) {
       const k = Math.min(n, 200);
       // stream: a character that the 200-byte excerpt cuts in half is left out
-      const raw = text && TEXT.has(vr) ? new TextDecoder(text).decode(b.subarray(o, o + k), { stream: n > k }) : r.str(o, k);
+      const raw = text && TEXT.has(vr) ? text(b.subarray(o, o + k), vr, n > k) : r.str(o, k);
       const s = raw.replace(/[\0 ]+$/, '');
       if (vr === 'UI' && UIDS[s]) return `${s} (${UIDS[s]})`;
       if (vr === 'DA' && /^\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6)}`;
@@ -658,8 +733,7 @@ export function dicom(b: Uint8Array, B: Builder) {
       if (tag === 0x00280011) img.cols = v;
       if (tag === 0x00280100) img.bits = v;
     }
-    // several values mean ISO 2022 escape sequences, which this page does not follow
-    if (tag === 0x00080005) text = CHARSETS.get(r.str(q, Math.min(n, 32)).trim());
+    if (tag === 0x00080005) text = charset(r.str(q, Math.min(n, 200)));
     if (tag === 0x00020010) ts = r.str(q, Math.min(n, 200)).replace(/[\0 ]+$/, '');
     return q + n;
   }

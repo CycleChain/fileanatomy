@@ -8,10 +8,10 @@ Built by [CycleChain](https://github.com/CycleChain). Site: [fileanatomy.com](ht
 
 ## Status
 
-Early preview, with hand-written parsers for 21 formats.
+Early preview, with hand-written parsers for 79 formats.
 
 <details>
-<summary><b>Supported formats (78)</b></summary>
+<summary><b>Supported formats (79)</b></summary>
 
 | Format | Category | What is mapped |
 |---|---|---|
@@ -25,6 +25,7 @@ Early preview, with hand-written parsers for 21 formats.
 | [TGA](SPEC.md#tga) | Images | Header, image ID, colour map, raw pixels or RLE packets, TGA 2.0 extension area and footer. |
 | [DDS](SPEC.md#dds) | Images | Header, pixel format (FourCC, masks), caps, DX10 header with DXGI format, every mip level of every face and array slice. |
 | [AVIF](SPEC.md#avif) | Images | ftyp brands, meta (pitm, iloc extents, infe items, ispe, pixi, av1C, colr, ipma), mdat with the AV1 image. |
+| [HEIC](SPEC.md#heic) | Images | HEIF photo coded with HEVC: ftyp brands, items (tiles, grid, thumbnail, Exif, XMP), their references, properties (hvcC with its parameter sets, ispe, colr, irot, clap) and places, the NAL units of each image, Exif tags. |
 | [DICOM](SPEC.md#dicom) | Images | Preamble, DICM prefix, File Meta Information, every data element (tag, VR, length, value) in explicit or implicit VR, sequences with undefined lengths, Pixel Data and encapsulated fragments. |
 | [TIFF](SPEC.md#tiff) | Images | Byte order and 42, the IFD chain with named baseline, Exif and GPS tags, out-of-line values, pixel strips or tiles; raw Exif blobs too. |
 | [GIMP brush](SPEC.md#gimp-brush) | Images | Big-endian header, GIMP magic and spacing (version 2), UTF-8 brush name, greyscale or RGBA pixels, trailing data. |

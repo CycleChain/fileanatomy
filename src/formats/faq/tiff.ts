@@ -12,8 +12,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('What is the difference between Exif and TIFF?', 'Exif ile TIFF arasındaki fark nedir?'),
     a: t(
-      'Exif is not a separate layout: it is a TIFF header and IFDs with camera tags. In a JPEG it sits in the APP1 segment after the 6 bytes "Exif\\0\\0", and its offsets count from the TIFF header, not from the start of the JPEG. A TIFF image keeps the same tags in an Exif IFD that tag 0x8769 points to.',
-      'Exif ayrı bir düzen değildir: kamera etiketleri taşıyan bir TIFF başlığı ve IFD’lerdir. JPEG’de 6 byte’lık "Exif\\0\\0"dan sonra APP1 segmentinde durur ve ofsetleri JPEG’in başından değil, TIFF başlığından sayılır. Bir TIFF görüntüsü aynı etiketleri 0x8769 etiketinin gösterdiği Exif IFD’sinde tutar.',
+      'Exif is not a separate layout: it is a TIFF header and IFDs with camera tags. In a JPEG it sits in the APP1 segment after the 6 bytes "Exif\\0\\0", and its offsets count from the TIFF header, not from the start of the JPEG. A HEIC photo keeps the same block in an item of type Exif. A TIFF image keeps the same tags in an Exif IFD that tag 0x8769 points to.',
+      'Exif ayrı bir düzen değildir: kamera etiketleri taşıyan bir TIFF başlığı ve IFD’lerdir. JPEG’de 6 byte’lık "Exif\\0\\0"dan sonra APP1 segmentinde durur ve ofsetleri JPEG’in başından değil, TIFF başlığından sayılır. HEIC fotoğrafı aynı bloğu Exif türünde bir öğede tutar. Bir TIFF görüntüsü aynı etiketleri 0x8769 etiketinin gösterdiği Exif IFD’sinde tutar.',
     ),
   },
   {

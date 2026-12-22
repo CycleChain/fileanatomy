@@ -4,6 +4,7 @@ import { MAX_STEPS, builder } from '../src/core/model';
 import { parse } from '../src/formats';
 import { dmg } from '../src/formats/dmg';
 import { readFileSync } from 'node:fs';
+import { crc32 } from 'node:zlib';
 
 const load = (path: string) => new Uint8Array(readFileSync('samples/dmg/' + path));
 /** Runs the DMG parser directly: a cut image no longer matches DMG, but its tour must still hold. */
@@ -216,13 +217,23 @@ describe('DMG read-order tour', () => {
       same(b);
       expect(performance.now() - start).toBeLessThan(500);
     }
-    const big = image(new Uint8Array(17 << 20), [[[0x80000005, 0, 1, 0, 17 << 20]]]);
-    put32(big, big.length - 512 + 80, 2);
-    put32(big, big.length - 512 + 84, 32);
-    const start = performance.now();
-    expect(say(big).at(-2)).toContain('this walk does not compute it over 16 MiB');
+  });
+
+  test('a data fork over 16 MiB is checked like any other, and the field agrees with the step', () => {
+    const n = 17 << 20;
+    const big = image(new Uint8Array(n).fill(0xa5), [[[0x80000005, 0, 1, 0, n]]]);
+    const k = big.length - 512;
+    put32(big, k + 80, 2);
+    put32(big, k + 84, 32);
+    put32(big, k + 88, crc32(big.subarray(0, n)));
+    const val = () => parse(big, 'en').fields.find((f) => f.name === 'Data checksum');
+    expect(say(big).at(-2)).toContain('they match');
+    expect(val()?.val).toEndWith(' · valid');
     same(big);
-    expect(performance.now() - start).toBeLessThan(1000);
+    big[n - 1]! ^= 1;
+    expect(say(big).at(-2)).toContain('they differ, so the data fork is damaged');
+    expect(val()).toMatchObject({ bad: 'value', val: expect.stringContaining('MISMATCH') });
+    same(big);
   });
 
   test('every chunk counts, past any cap: the last chunk is the real last one', () => {

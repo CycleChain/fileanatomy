@@ -2,6 +2,7 @@
 title: Inside TIFF, Exif and ICC profiles, byte by byte
 description: Exif is a TIFF directory tree, and an ICC profile is a 128-byte header plus a tag table. We walk a 496-byte TIFF and a 584-byte profile by hand.
 date: 2026-12-11
+updated: 2026-12-22
 tags: tiff, exif, icc, colour management, metadata
 formats: tiff, icc
 ---
@@ -48,7 +49,7 @@ The first four bytes end the DateTime string. Then `05 00` counts 5 entries, lai
 
 At `0x146`, `01 00 00 00 7D 00 00 00` is 1/125, an exposure of 0.008 s. The next pair, 14/5, is the FNumber, f/2.8. The other Exif entries are ISOSpeedRatings 100, DateTimeOriginal `2026:01:01 00:00:00` and ColorSpace 1, sRGB.
 
-That is all [Exif](/glossary/exif/) is. In a [JPEG](/jpeg/), the APP1 segment holds `Exif`, two zero bytes, then this structure: TIFF header, IFD0, Exif IFD. Offsets count from that TIFF header, so a JPEG with Exif carries a small TIFF file.
+That is all [Exif](/glossary/exif/) is. In a [JPEG](/jpeg/), the APP1 segment holds `Exif`, two zero bytes, then this structure: TIFF header, IFD0, Exif IFD. Offsets count from that TIFF header, so a JPEG with Exif carries a small TIFF file. A [HEIC](/heic/) photo carries the same structure as an [item of type `Exif`](/blog/inside-a-heic-photo/).
 
 ## The GPS IFD
 
@@ -124,7 +125,7 @@ Function type 3 has a linear segment, then a power curve: g 2.4, a 0.9479, b 0.0
 
 ### Is Exif a separate file format from TIFF?
 
-No. Exif data is a TIFF header plus IFDs, with tags the Exif standard adds. In a JPEG it sits in the APP1 segment after `Exif` and two zero bytes. In a TIFF file the Exif IFD hangs off IFD0 through tag `0x8769`.
+No. Exif data is a TIFF header plus IFDs, with tags the Exif standard adds. In a JPEG it sits in the APP1 segment after `Exif` and two zero bytes, and in a HEIC photo in an item of type `Exif`. In a TIFF file the Exif IFD hangs off IFD0 through tag `0x8769`.
 
 ### Why do rTRC, gTRC and bTRC point to the same offset?
 

@@ -12,9 +12,12 @@ meta:
 doc: |
   Waveform audio in a RIFF container: a 12-byte RIFF header followed by
   little-endian chunks (ID, size, data, one pad byte when the size is odd).
-  `fmt ` describes the codec, `data` holds interleaved samples, `LIST`/INFO
-  carries text metadata and `fact` the sample count of compressed audio.
-  RF64/BW64 (ds64 64-bit sizes) is not covered.
+  `fmt ` describes the codec, `data` holds the audio, `LIST`/INFO carries text
+  metadata and `fact` the sample count of compressed audio.
+
+  Written to read real files too: a chunk that runs past the end of the file is
+  cut there, a missing pad byte is noticed, and bytes appended after the RIFF
+  chunk end up in `trailing`. RF64/BW64 (ds64 64-bit sizes) is not covered.
 doc-ref:
   - https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/WAVE/Docs/riffmci.pdf
   - https://learn.microsoft.com/en-us/windows/win32/api/mmreg/ns-mmreg-waveformatextensible
@@ -23,37 +26,112 @@ seq:
     contents: RIFF
   - id: riff_size
     type: u4
-    doc: Size of everything after this field (form type plus all chunks); file size minus 8.
+    doc: |
+      Size of everything after this field (form type plus all chunks); file size
+      minus 8. 0 or 0xFFFFFFFF is left by programs that write a stream and
+      cannot go back to fill it in.
   - id: form_type
     contents: WAVE
   - id: chunks
-    type: chunk
-    repeat: eos
+    type: chunk(_io.pos)
+    repeat: until
+    repeat-until: not _.next.is_chunk
+    if: first.is_chunk
+  - id: trailing
+    size-eos: true
+    doc: Fewer bytes than a chunk header takes, or data appended after the RIFF chunk.
+instances:
+  riff_end:
+    value: 'riff_size == 0 or riff_size == 0xffffffff ? _io.size : riff_size + 8'
+    doc: Offset where the RIFF chunk ends by its own size.
+  first:
+    type: chunk_peek(12)
+    pos: 12
 types:
+  chunk_peek:
+    doc: Looks at the chunk header at an offset without reading on.
+    params:
+      - id: ofs
+        type: u4
+    instances:
+      fits:
+        value: ofs + 8 <= _io.size
+      id:
+        pos: ofs
+        type: str
+        size: 4
+        encoding: ISO-8859-1
+        if: fits
+      len:
+        pos: ofs + 4
+        type: u4
+        if: fits
+      is_whole:
+        value: fits and ofs + 8 + len <= _io.size
+      is_chunk:
+        value: fits and (is_whole or ofs < _root.riff_end or id == "data")
+        doc: |
+          Past the end of the RIFF chunk only a chunk that fits the file counts;
+          audio that runs past the end is a file cut short.
+      is_known:
+        value: |
+          is_whole and (id == "fmt " or id == "data" or id == "LIST" or id == "fact"
+          or id == "cue " or id == "smpl" or id == "bext" or id == "iXML"
+          or id == "id3 " or id == "JUNK" or id == "PAD ")
   chunk:
+    params:
+      - id: ofs
+        type: u4
+        doc: Offset of this chunk in the file.
     seq:
       - id: id
         type: str
         size: 4
-        encoding: ASCII
-        doc: Four-character chunk ID, e.g. "fmt ", "data", "LIST", "fact".
+        encoding: ISO-8859-1
+        doc: |
+          Four-character chunk ID. `fmt ` codec, channels, sample rate; `data` the
+          audio; `LIST` metadata; `fact` sample count; `cue ` marked positions;
+          `smpl` sampler settings (MIDI note, loops); `bext` Broadcast Wave
+          description and timestamps; `iXML` production metadata; `id3 ` an ID3
+          tag; `JUNK` and `PAD ` filler. Readers skip an ID they do not know.
       - id: len
         type: u4
-        doc: Size of the chunk data, excluding this 8-byte header and the pad byte.
+        doc: |
+          Size of the chunk data, excluding this 8-byte header and the pad byte.
+          0xFFFFFFFF in `data` means the size was not known (stream): the audio
+          runs to the end of the file.
       - id: body
-        size: len
+        size: len_body
         type:
-          switch-on: id
+          switch-on: 'len_body < len_min ? "" : id'
           cases:
             '"fmt "': fmt_chunk
             '"LIST"': list_chunk
             '"fact"': fact_chunk
-        doc: Chunk data; `data` and unknown chunks (cue, smpl, bext, iXML, id3, JUNK...) stay raw bytes.
+        doc: Chunk data; `data` and all other chunks stay raw bytes.
       - id: pad
         size: 1
-        if: len % 2 == 1 and not _io.eof
+        if: has_pad
         doc: Odd-sized chunks get one pad byte to keep 2-byte alignment.
+    instances:
+      len_body:
+        value: 'ofs + 8 + len > _io.size ? _io.size - ofs - 8 : len'
+        doc: Data size, cut at the end of the file.
+      len_min:
+        value: 'id == "fmt " ? 16 : id == "data" ? 0 : 4'
+        doc: Bytes a decoded chunk needs at least; a shorter one stays raw.
+      after:
+        type: chunk_peek(ofs + 8 + len_body)
+        pos: 0
+        doc: What stands right after the data.
+      has_pad:
+        value: len % 2 == 1 and ofs + 8 + len_body < _io.size and not after.is_known
+        doc: Some writers leave the pad byte out; then the next chunk starts at once.
+      next:
+        type: 'chunk_peek(ofs + 8 + len_body + (has_pad ? 1 : 0))'
+        pos: 0
   fmt_chunk:
+    doc: WAVEFORMAT (16 bytes), WAVEFORMATEX (18 and up) or WAVEFORMATEXTENSIBLE (40).
     seq:
       - id: format_tag
         type: u2
@@ -67,42 +145,100 @@ types:
         doc: Samples per second per channel (Hz).
       - id: byte_rate
         type: u4
-        doc: sample_rate * block_align.
+        doc: Average bytes per second; for PCM, sample_rate * block_align.
       - id: block_align
         type: u2
-        doc: Bytes in one sample frame (all channels).
+        doc: Bytes in one sample frame (all channels), or in one block of ADPCM.
       - id: bits_per_sample
         type: u2
       - id: cb_size
         type: u2
-        if: not _io.eof
-        doc: Bytes of codec-specific data that follow (WAVEFORMATEX only).
-      - id: valid_bits_per_sample
+        if: _io.size >= 18
+        doc: Bytes of codec-specific data that follow.
+      - id: extensible
+        type: extension
+        if: is_extensible
+      - id: samples_per_block
         type: u2
-        if: is_extensible
-        doc: Bits actually used inside each container sample.
-      - id: channel_mask
-        type: u4
-        if: is_extensible
-        doc: Speaker positions; bit 0 front left, bit 1 front right, bit 2 centre...
-      - id: sub_format
-        type: guid
-        if: is_extensible
+        if: is_adpcm and cb_size >= 2 and _io.size >= 20
+        doc: Samples per channel that one ADPCM block decodes to.
       - id: extra
         size-eos: true
         doc: Any remaining codec-specific bytes.
     instances:
       is_extensible:
-        value: format_tag == wave_format::extensible and cb_size >= 22 and _io.size >= 40
+        value: format_tag == wave_format::extensible and _io.size >= 40 and cb_size >= 22
+      is_adpcm:
+        value: (format_tag == wave_format::ms_adpcm or format_tag == wave_format::ima_adpcm) and _io.size >= 18
+      codec:
+        value: 'is_extensible ? extensible.sub_format.format_tag : format_tag'
+        doc: The real format tag; for WAVE_FORMAT_EXTENSIBLE only when sub_format.is_format_tag.
+  extension:
+    seq:
+      - id: valid_bits_per_sample
+        type: u2
+        doc: Bits of precision inside each sample; at most bits_per_sample.
+      - id: channel_mask
+        type: channel_mask
+      - id: sub_format
+        type: guid
+  channel_mask:
+    doc: |
+      Speaker of each channel, one bit per speaker; channels are stored in bit
+      order, starting from the least significant bit.
+    seq:
+      - id: value
+        type: u4
+    instances:
+      front_left:
+        value: value & 0x1 != 0
+      front_right:
+        value: value & 0x2 != 0
+      front_center:
+        value: value & 0x4 != 0
+      low_frequency:
+        value: value & 0x8 != 0
+      back_left:
+        value: value & 0x10 != 0
+      back_right:
+        value: value & 0x20 != 0
+      front_left_of_center:
+        value: value & 0x40 != 0
+      front_right_of_center:
+        value: value & 0x80 != 0
+      back_center:
+        value: value & 0x100 != 0
+      side_left:
+        value: value & 0x200 != 0
+      side_right:
+        value: value & 0x400 != 0
+      top_center:
+        value: value & 0x800 != 0
+      top_front_left:
+        value: value & 0x1000 != 0
+      top_front_center:
+        value: value & 0x2000 != 0
+      top_front_right:
+        value: value & 0x4000 != 0
+      top_back_left:
+        value: value & 0x8000 != 0
+      top_back_center:
+        value: value & 0x10000 != 0
+      top_back_right:
+        value: value & 0x20000 != 0
   guid:
-    doc: KSDATAFORMAT_SUBTYPE GUID; its first two bytes are the real format tag.
+    doc: |
+      KSDATAFORMAT_SUBTYPE GUID. When it stands for a format tag, its first two
+      bytes are that tag and the rest is fixed.
     seq:
       - id: format_tag
         type: u2
         enum: wave_format
       - id: suffix
         size: 14
-        doc: Fixed GUID tail 00 00 00 00 10 00 80 00 00 AA 00 38 9B 71.
+    instances:
+      is_format_tag:
+        value: suffix == [0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71]
   fact_chunk:
     seq:
       - id: sample_length
@@ -119,18 +255,26 @@ types:
         doc: INFO holds text metadata; adtl holds cue point labels and notes.
       - id: subchunks
         type: subchunk
-        repeat: eos
+        repeat: until
+        repeat-until: _io.size - _io.pos < 8
+        if: _io.size - _io.pos >= 8
+      - id: rest
+        size-eos: true
+        doc: Bytes after the last complete sub-chunk.
   subchunk:
     seq:
       - id: id
         type: str
         size: 4
         encoding: ASCII
-        doc: For INFO, e.g. INAM title, IART artist, ISFT software, ICMT comment.
+        doc: |
+          For INFO: INAM title, IART artist, IPRD album, ICMT comment, ICRD creation
+          date, IGNR genre, ISFT software, ICOP copyright, IENG engineer, ITRK track.
       - id: len
         type: u4
+        doc: Size of the data, excluding this header and the pad byte.
       - id: body
-        size: len
+        size: '_io.size - _io.pos < len ? _io.size - _io.pos : len'
         type:
           switch-on: _parent.list_type
           cases:

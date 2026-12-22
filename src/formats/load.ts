@@ -31,6 +31,7 @@ export const LOAD: Record<FormatKey, () => Promise<Parser>> = {
   pe: () => import('./pe').then((m) => m.pe),
   macho: () => import('./macho').then((m) => m.macho),
   avif: () => import('./mp4').then((m) => m.mp4),
+  heic: () => import('./heic').then((m) => m.heic),
   mov: () => import('./mp4').then((m) => m.mp4),
   mp4: () => import('./mp4').then((m) => m.mp4),
   tar: () => import('./tar').then((m) => m.tar),

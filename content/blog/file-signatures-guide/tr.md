@@ -2,6 +2,7 @@
 title: Dosya imzaları: sihirli byte'lar için saha rehberi
 description: PNG, PDF, ZIP (50 4B 03 04), EXE (4D 5A), JPEG, gzip ve daha fazlası için hex, ASCII ve ofsetiyle dosya imzası tablosu; gerçek dosyalardan okundu.
 date: 2026-12-11
+updated: 2026-12-22
 tags: dosya imzaları, sihirli byte'lar, dosya türü tespiti, hex
 formats: png, pdf, zip, elf, pe, macho, class, wasm, tar, iso
 ---
@@ -33,7 +34,7 @@ Her satır bir örnek dosyadan `xxd` ile okundu. Hex sözlük sayfasına, format
 | [WebAssembly](/tr/wasm/) | [`00 61 73 6D`](/tr/magic/00-61-73-6d/) | `.asm` | 0 |
 | [SQLite](/tr/sqlite/) | [`53 51 4C 69 74 65 20 66 6F 72 6D 61 74 20 33 00`](/tr/magic/53-51-4c-69/) | `SQLite format 3.` | 0 |
 | [WAV](/tr/wav/), [AVI](/tr/avi/), [WebP](/tr/webp/) | [`52 49 46 46`](/tr/magic/52-49-46-46/) | `RIFF` | 0 |
-| [MP4](/tr/mp4/), [MOV](/tr/mov/), [AVIF](/tr/avif/) | [`66 74 79 70`](/tr/magic/66-74-79-70/) | `ftyp` | 4 |
+| [MP4](/tr/mp4/), [MOV](/tr/mov/), [AVIF](/tr/avif/), [HEIC](/tr/heic/) | [`66 74 79 70`](/tr/magic/66-74-79-70/) | `ftyp` | 4 |
 | ID3 etiketli [MP3](/tr/mp3/) | [`49 44 33`](/tr/magic/49-44-33/) | `ID3` | 0 |
 | [FLAC](/tr/flac/) | [`66 4C 61 43`](/tr/magic/66-4c-61-43/) | `fLaC` | 0 |
 | [Ogg](/tr/ogg/) | [`4F 67 67 53`](/tr/magic/4f-67-67-53/) | `OggS` | 0 |
@@ -112,7 +113,7 @@ Bazı formatlar, başta bir imza beklenmeyen bir dönemde tasarlandı ya da dosy
 00008000: 0143 4430 3031 0100 4150 504c 4520 494e  .CD001..APPLE IN
 ```
 
-**MP4, MOV ve AVIF.** ISO temel medya dosyasının ilk kutusu genellikle `ftyp`'tir. Önce dört byte'lık boyutu geldiği için `66 74 79 70` türü 4. ofsette durur. Örnek MP4 dosyası `00 00 00 20 66 74 79 70` ile açılır.
+**MP4, MOV, AVIF ve HEIC.** ISO temel medya dosyasının ilk kutusu genellikle `ftyp`'tir. Önce dört byte'lık boyutu geldiği için `66 74 79 70` türü 4. ofsette durur. Örnek MP4 dosyası `00 00 00 20 66 74 79 70` ile açılır.
 
 **PE.** 0. ofsetteki `MZ` yalnızca "DOS çalıştırılabilir başlığı" der. Asıl imza olan `PE\0\0`, 0x3C ofsetindeki 32 bitlik alanın gösterdiği yerdedir. [hello.exe](/tr/pe/) dosyasında bu alan `B0 00 00 00`'dır ve 0xB0'daki byte'lar `50 45 00 00`'dır. Bu işaretçinin devamını [PE, ELF ve Mach-O karşılaştırması](/tr/blog/pe-elf-macho-compared/) izliyor.
 
@@ -146,7 +147,7 @@ Bir imza çoğu zaman içindeki şeyi değil kutuyu adlandırır. Dikkatli bir o
 - **ZIP.** DOCX, XLSX, PPTX, APK, JAR ve EPUB dosyalarının hepsi `50 4B 03 04` ile başlar. Onları içerideki kayıt adları ayırır: Word için `word/document.xml`, Android uygulaması için `AndroidManifest.xml`. Bu adların neden dosyanın sonundan okunduğunu [ZIP yazısı](/tr/blog/why-zip-is-read-from-the-end/) anlatıyor.
 - **RIFF.** `RIFF` WAV, WebP ve AVI dosyalarını açar. Kararı 8. ofsetteki form türü verir: [tone.wav](/tr/wav/) içinde `WAVE`, [sample.webp](/tr/webp/) içinde `WEBP`, [sample.avi](/tr/avi/) içinde sonunda boşluk olan `AVI `.
 - **EBML.** Matroska ve WebM `1A 45 DF A3`'ü paylaşır. Hangisi olduğunu başlıktaki DocType öğesi söyler. [sample.mkv](/tr/mkv/) dosyasında `matroska` dizesi 0x18 ofsetindedir.
-- **ISO temel medya.** `ftyp`'in hemen ardından gelen ana marka aileyi ayırır: MP4 örneğinde `isom`, QuickTime örneğinde `qt  `, AVIF örneğinde `avif`; hepsi 8. ofsette.
+- **ISO temel medya.** `ftyp`'in hemen ardından gelen ana marka aileyi ayırır: MP4 örneğinde `isom`, QuickTime örneğinde `qt  `, AVIF örneğinde `avif`, HEIC örneğinde `heic`; hepsi 8. ofsette.
 
 Bu kutuların ve blokların iç içe nasıl yerleştiğini [kapsayıcı formatlar yazısı](/tr/blog/container-formats-chunks-boxes-atoms/) gösteriyor.
 
@@ -183,7 +184,7 @@ Bazı formatların kullanılabilir bir imzası hiç yoktur. BMP `BM` ile başlar
 
 İmza bir byte dizisidir ama bazı imzalar belirli bir [byte sırasıyla](/tr/glossary/endianness/) yazılmış sayılardır. 64 bit Mach-O sihirli değeri `0xFEEDFACF` sayısıdır. x86-64 ve ARM64'teki gibi little-endian yazıldığında `CF FA ED FE` olarak görünür. Big-endian bir Mach-O dosyası `FE ED FA CF` ile başlardı. Class dosyasındaki `00 3D` sürümü big-endian'dır, çünkü JVM formatı baştan sona ağ byte sırasını kullanır.
 
-TIFF, dolayısıyla JPEG fotoğraflarının içindeki Exif bloğu, byte sırasını imzanın kendisine koyar: little-endian için `49 49` (`II`), big-endian için `4D 4D` (`MM`), ardından 42 sayısı. [JPEG örneğinde](/tr/jpeg/) 0x1E ofsetindeki Exif bloğu `4D 4D 00 2A` okunur: önce big-endian işareti, sonra big-endian yazılmış 42.
+TIFF, dolayısıyla JPEG ve HEIC fotoğraflarının içindeki Exif bloğu, byte sırasını imzanın kendisine koyar: little-endian için `49 49` (`II`), big-endian için `4D 4D` (`MM`), ardından 42 sayısı. [JPEG örneğinde](/tr/jpeg/) 0x1E ofsetindeki Exif bloğu `4D 4D 00 2A` okunur: önce big-endian işareti, sonra big-endian yazılmış 42.
 
 ## Metin dosyaları ve byte sırası işaretleri
 
