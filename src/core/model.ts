@@ -152,6 +152,8 @@ export interface Builder {
   trait(t: Trait): void;
   /** Records the reader's next move for the read-order tour: it looks at bytes [o, o + n) and does what `say` tells. */
   step(o: number, n: number, say: string): void;
+  /** Only where the file ends is asked for, by the search for embedded files: a check that has to unpack much data is left out. */
+  quick?: boolean;
   /** Describes the image's uncompressed pixels; builders that shift offsets (an embedded image) leave it out. */
   raster?(r: Raster): void;
 }

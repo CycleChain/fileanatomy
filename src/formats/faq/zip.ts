@@ -5,8 +5,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('How do I recognise a ZIP file?', 'Bir ZIP dosyası nasıl tanınır?'),
     a: t(
-      'A ZIP file normally starts with the local file header signature "PK\\x03\\x04", bytes 50 4B 03 04, at offset 0. An empty archive starts with the end of central directory signature 50 4B 05 06 instead, and self-extracting archives have executable code before the first header.',
-      'Bir ZIP dosyası normalde ofset 0’da "PK\\x03\\x04" yerel dosya başlığı imzasıyla, yani 50 4B 03 04 byte’larıyla başlar. Boş bir arşiv bunun yerine 50 4B 05 06 merkezi dizin sonu (EOCD) imzasıyla başlar; kendiliğinden açılan arşivlerde ise ilk başlıktan önce çalıştırılabilir kod bulunur.'
+      'A ZIP file normally starts with the local file header signature "PK\\x03\\x04", bytes 50 4B 03 04, at offset 0. An empty archive starts with the end of central directory signature 50 4B 05 06 instead, and self-extracting archives, Python zipapps and executable JARs have a program or a script before the first header. Readers find those archives from the end record, and so does this page.',
+      'Bir ZIP dosyası normalde ofset 0’da "PK\\x03\\x04" yerel dosya başlığı imzasıyla, yani 50 4B 03 04 byte’larıyla başlar. Boş bir arşiv bunun yerine 50 4B 05 06 merkezi dizin sonu (EOCD) imzasıyla başlar; kendiliğinden açılan arşivlerde, Python zipapp’lerinde ve çalıştırılabilir JAR’larda ise ilk başlıktan önce bir program ya da betik bulunur. Okuyucular bu arşivleri sondaki kayıttan bulur; bu sayfa da öyle yapar.'
     ),
   },
   {
@@ -47,8 +47,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('Why is my ZIP file reported as corrupt?', 'ZIP dosyam neden bozuk görünüyor?'),
     a: t(
-      'The most common cause is a truncated download or copy: the central directory and EOCD sit at the end, so they are the first parts lost. Other causes are data prepended without adjusting offsets, text-mode transfers that change line endings, and CRC mismatches from damaged data.',
-      'En sık neden kesilmiş bir indirme ya da kopyalamadır: merkezi dizin ve EOCD sonda durduğu için ilk kaybolan kısımlar onlardır. Diğer nedenler, ofsetler düzeltilmeden başa veri eklenmesi, satır sonlarını değiştiren metin modu aktarımları ve hasarlı veriden kaynaklanan CRC uyuşmazlıklarıdır.'
+      'The most common cause is a truncated download or copy: the central directory and EOCD sit at the end, so they are the first parts lost. Other causes are data put in front without adjusting the offsets, which some tools refuse although the files are intact (this page works out the shift), text-mode transfers that change line endings, and CRC mismatches from damaged data.',
+      'En sık neden kesilmiş bir indirme ya da kopyalamadır: merkezi dizin ve EOCD sonda durduğu için ilk kaybolan kısımlar onlardır. Diğer nedenler, ofsetler düzeltilmeden başa veri eklenmesi (dosyalar sağlam olsa da bazı araçlar bunu reddeder; bu sayfa kaymayı hesaplar), satır sonlarını değiştiren metin modu aktarımları ve hasarlı veriden kaynaklanan CRC uyuşmazlıklarıdır.'
     ),
   },
   {
@@ -61,8 +61,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('How do I look inside a file in a ZIP without unpacking the archive?', 'ZIP’teki bir dosyanın içine arşivi çıkarmadan nasıl bakarım?'),
     a: t(
-      'Open the ZIP on this page, go to the Contents tab and press Open next to the file. The page unpacks only that file, in your browser, and shows it like any other: its format, its fields and, for an archive inside the archive, a Contents tab of its own. The button that starts with “← Back to” returns to the ZIP. Stored, Deflate and Zstandard entries open, and a compressed one may unpack to at most 64 MB. An encrypted entry, or one packed with another method such as LZMA, has no button; its row gives the reason.',
-      'ZIP’i bu sayfada açın, İçerik sekmesine geçin ve dosyanın yanındaki Aç düğmesine basın. Sayfa yalnızca o dosyayı tarayıcınızda açar ve herhangi bir dosya gibi gösterir: formatı, alanları ve arşiv içindeki bir arşivse kendi İçerik sekmesi. “dosyasına dön” yazan düğme ZIP’e geri götürür. Stored, Deflate ve Zstandard girdileri açılır; sıkıştırılmış bir girdi açılınca en çok 64 MB olabilir. Şifreli girdilerde ve LZMA gibi başka bir yöntemle sıkıştırılmış olanlarda düğme yoktur; satırda nedeni yazar.'
+      'Open the ZIP on this page, go to the Contents tab and press Open next to the file. The page unpacks only that file, in your browser, and shows it like any other: its format, its fields and, for an archive inside the archive, a Contents tab of its own. The button that starts with “← Back to” returns to the ZIP. Stored, Deflate, LZMA, XZ and Zstandard entries open, and a compressed one may unpack to at most 64 MB. An encrypted entry, or one packed with another method such as BZip2, has no button; its row gives the reason.',
+      'ZIP’i bu sayfada açın, İçerik sekmesine geçin ve dosyanın yanındaki Aç düğmesine basın. Sayfa yalnızca o dosyayı tarayıcınızda açar ve herhangi bir dosya gibi gösterir: formatı, alanları ve arşiv içindeki bir arşivse kendi İçerik sekmesi. “dosyasına dön” yazan düğme ZIP’e geri götürür. Stored, Deflate, LZMA, XZ ve Zstandard girdileri açılır; sıkıştırılmış bir girdi açılınca en çok 64 MB olabilir. Şifreli girdilerde ve BZip2 gibi başka bir yöntemle sıkıştırılmış olanlarda düğme yoktur; satırda nedeni yazar.'
     ),
   },
 ];

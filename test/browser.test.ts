@@ -359,8 +359,10 @@ browser('an archive in an archive opens, and Back goes up one level at a time', 
 browser('a file that cannot be opened leaves the archive and its Back button in place', async (engine) => {
   await using v = await visit(engine, '/sevenzip/');
   release();
+  await give(v, 'bz.7z', Uint8Array.from(Buffer.from('N3q8ryccAARhRrpkNgAAAAAAAABWAAAAAAAAAHOBp3JCWmg5MUFZJlNZ2FyJHAAAC9GAABBAAAIBhIAgADEMAFU1GF/JVkNMrJU04XckU4UJDYXIkcABBAYAAQk2AAcLAQABAwQCAgwgAAgNAgkQCgHeFu8w3gUrzwAABQIZBAAAAAARGQBhAC4AdAB4AHQAAABiAC4AdAB4AHQAAAAVCgEAIICkgSCApIEAAA==', 'base64')));
+  await until(v, `${NAME} === 'bz.7z'`);
   await tab(v, 'arc');
-  expect(await v.evaluate<string>(`document.querySelector('#arc').innerText`)).toContain('compressed with LZMA2');
+  await until(v, `document.querySelector('#arc').innerText.includes('compressed with BZip2')`);
   expect(await v.evaluate<number>(`document.querySelectorAll('#arc .to').length`)).toBe(0);
   // the reason wraps before a short name is cut
   await v.evaluate(`document.querySelector('#arc').style.width = '327px'`);

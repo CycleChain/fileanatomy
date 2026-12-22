@@ -1,6 +1,6 @@
 import { at, by, crc32, hx, pad, reader } from '../core/bytes';
 import type { Int } from '../core/bytes';
-import { zipEnd, zipText } from '../core/listing';
+import { zipDir, zipText } from '../core/listing';
 import type { T } from '../core/i18n';
 import { seq, size } from '../core/model';
 import type { Bit, Builder, Spec } from '../core/model';
@@ -109,6 +109,10 @@ export function zip(b: Uint8Array, B: Builder) {
     const x = r.big(o);
     return x <= Number.MAX_SAFE_INTEGER ? Number(x) : x;
   };
+  const end = zipDir(b);
+  const shift = end?.shift ?? 0;
+  /** An offset as the archive holds it, and where that is in this file when the two differ. */
+  const place = (x: Int) => hx(x) + (shift && x !== MAX32 ? t(` · ${hx(Number(x) + shift)} in this file`, ` · bu dosyada ${hx(Number(x) + shift)}`) : '');
   const bytes = (x: Int) => size(t, x as number); // toLocaleString prints a bigint too
   /** The ZIP64 values of the header being read, by the key of the field they replace. */
   let real: Record<string, Int> = {};
@@ -117,7 +121,7 @@ export function zip(b: Uint8Array, B: Builder) {
   const Z64: Record<string, [string, number, (x: Int) => string]> = {
     us: [t('ZIP64 uncompressed size', 'ZIP64 açık boyut'), 8, by],
     cs: [t('ZIP64 compressed size', 'ZIP64 sıkıştırılmış boyut'), 8, by],
-    off: [t('ZIP64 local header offset', 'ZIP64 yerel başlık ofseti'), 8, hx],
+    off: [t('ZIP64 local header offset', 'ZIP64 yerel başlık ofseti'), 8, place],
     dk: [t('ZIP64 disk number start', 'ZIP64 başlangıç diski'), 4, String],
   };
   /**
@@ -159,7 +163,7 @@ export function zip(b: Uint8Array, B: Builder) {
         const v = int(q, w);
         if (full.includes(x)) out[x] = v;
         q = B.add(q, w, x === 'dk' ? 'hdr' : 'len', name, fmt(v), t('The real value of the header field that is filled with FF bytes; a field that is not has no value here, except that a local header holds both sizes.', 'FF byte’larıyla doldurulmuş başlık alanının gerçek değeri. Dolu olmayan alanın burada değeri yoktur; yalnızca yerel başlık iki boyutu birden tutar.'));
-        if (x === 'off' && v >= b.length) B.bad(true);
+        if (x === 'off' && Number(v) + shift >= b.length) B.bad(true);
       }
       if (q < stop) q = B.add(q, stop - q, 'dat', t('Extra field data · ', 'Ek alan verisi · ') + code, by(stop - q));
     }
@@ -171,7 +175,7 @@ export function zip(b: Uint8Array, B: Builder) {
     const a = [
       x.us !== undefined && t('uncompressed size ', 'açık boyut ') + bytes(x.us),
       x.cs !== undefined && t('compressed size ', 'sıkıştırılmış boyut ') + bytes(x.cs),
-      x.off !== undefined && t('local header offset ', 'yerel başlık ofseti ') + hx(x.off),
+      x.off !== undefined && t('local header offset ', 'yerel başlık ofseti ') + place(x.off),
       x.dk !== undefined && t('disk number ', 'disk numarası ') + x.dk,
     ].filter(Boolean).join(', ');
     return a && t(
@@ -274,8 +278,7 @@ export function zip(b: Uint8Array, B: Builder) {
   };
 
   const CAP = t(`Only the first ${MAX_ENTRIES.toLocaleString('en')} entries are mapped; the rest of the archive is left unmapped.`, `Yalnızca ilk ${MAX_ENTRIES.toLocaleString('tr')} kayıt eşlendi; arşivin kalanı tanımsız bırakıldı.`);
-  const e = zipEnd(b);
-  if (e < 0) {
+  if (!end) {
     // shortcut: no EOCD means a truncated or streamed ZIP; walk local headers in order instead
     B.step(0, 4, t(
       'No end of central directory record in the last 64 KiB: the archive is cut short or was never finished. Walk the local headers from offset 0 instead, one after another.',
@@ -289,6 +292,8 @@ export function zip(b: Uint8Array, B: Builder) {
     B.short(capped ? b.length : Math.min(p, b.length));
     return;
   }
+  const { e, z64, count, size: cdSize, dir } = end;
+  const has64 = z64 >= 0;
 
   B.step(e, 22, t(
     `Start at the end: search backwards from the last byte for PK 05 06. The end of central directory record is at ${hx(e)}, ${size(t, b.length - e)} before the end of the file. A reader cannot start at offset 0, because the file list is at the end and a comment of up to 65,535 bytes may follow it.`,
@@ -296,22 +301,20 @@ export function zip(b: Uint8Array, B: Builder) {
   ));
   // ZIP64: a locator just before the EOCD points at a record with the 64-bit count and directory offset
   const l = e - 20;
-  const z64 = l >= 0 && r.u32(l) === 0x07064b50 ? Number(r.big(l + 8)) : -1;
-  const has64 = z64 >= 0 && z64 + 56 <= l && r.u32(z64) === 0x06064b50;
-  const count = has64 && r.u16(e + 10) === 0xffff ? Number(r.big(z64 + 32)) : r.u16(e + 10);
   const locals: { off: number; cs: Int; us: Int; crc: number }[] = [];
-  let p = has64 && r.u32(e + 16) === 0xffffffff ? Number(r.big(z64 + 48)) : r.u32(e + 16);
+  let p = dir;
   if (has64) B.step(l, 20, t(
     `Just before it sits a ZIP64 locator (PK 06 07). Follow it to the ZIP64 record at ${hx(z64)}, which holds the 64-bit entry count and directory offset.`,
     `Hemen önünde bir ZIP64 bulucusu (PK 06 07) durur. Onu izleyerek ${hx(z64)} konumundaki ZIP64 kaydına git; 64 bitlik kayıt sayısı ve dizin ofseti oradadır.`,
   ));
   const in64 = has64 && r.u32(e + 12) === MAX32;
-  const cdSize = in64 ? Number(r.big(z64 + 40)) : r.u32(e + 12);
-  B.step(has64 ? z64 + 32 : e + 10, has64 ? 24 : 10, t(
-    `It counts ${count} entries and says the central directory is ${size(t, cdSize)} long, at ${hx(p)}. Jump there: the file list comes from the central directory, not from the local headers.`,
+  B.step(has64 ? z64 + 32 : e + 10, has64 ? 24 : 10, shift ? t(
+    `It counts ${count} ${count === 1 ? 'entry' : 'entries'} and says the central directory is ${size(t, cdSize)} long, at ${hx(dir - shift)}. But the directory ends where the end records begin, so it really starts at ${hx(dir)}: every offset in this archive is off by ${size(t, Math.abs(shift))}, because it counts from where the ZIP itself starts. Jump to the directory: the file list comes from it, not from the local headers.`,
+    `${count} kayıt sayar ve merkezi dizinin ${hx(dir - shift)} konumunda, ${size(t, cdSize)} uzunluğunda olduğunu söyler. Oysa dizin, son kayıtların başladığı yerde biter; yani gerçekte ${hx(dir)} konumunda başlar: bu arşivdeki bütün ofsetler ${size(t, Math.abs(shift))} kayık, çünkü ZIP’in kendi başından sayılıyorlar. Dizine atla: dosya listesi yerel başlıklardan değil, oradan gelir.`,
+  ) : t(
+    `It counts ${count} ${count === 1 ? 'entry' : 'entries'} and says the central directory is ${size(t, cdSize)} long, at ${hx(p)}. Jump there: the file list comes from the central directory, not from the local headers.`,
     `${count} kayıt sayar ve merkezi dizinin ${hx(p)} konumunda, ${size(t, cdSize)} uzunluğunda olduğunu söyler. Oraya atla: dosya listesi yerel başlıklardan değil, merkezi dizinden gelir.`,
   ));
-  const dir = p;
   let rest = -1;
   for (let k = 0; k < count && k < MAX_ENTRIES && p + 46 <= b.length && r.u32(p) === 0x02014b50; k++) {
     const nl = r.u16(p + 28);
@@ -331,16 +334,17 @@ export function zip(b: Uint8Array, B: Builder) {
       ['dk', 2, 'hdr', t('Disk number start', 'Başlangıç diski'), or64('dk', String)],
       ['ia', 2, 'hdr', IA, hx, t('Bit 0: may be a text file.', 'Bit 0: metin dosyası olabilir.')],
       ['ea', 4, 'hdr', EA, unixMode, t('On Unix the high 16 bits hold the file mode (permissions).', 'Unix’te üst 16 bit dosya kipi (izinler) olur.')],
-      ['off', 4, 'len', OFF, or64('off', hx), t('Distance of this file’s local header from the start of the archive.', 'Bu dosyanın yerel başlığının dosya başından uzaklığı.')],
+      ['off', 4, 'len', OFF, or64('off', place), t('Distance of this file’s local header from the start of the archive.', 'Bu dosyanın yerel başlığının arşivin başından uzaklığı.')],
     ]);
     let q = B.add(v._end, nl, 'str', t('File name', 'Dosya adı'), name);
     q += xl;
     if (cl) q = B.add(q, cl, 'str', t('File comment', 'Dosya yorumu'), text(q, cl, fl));
     const { cs, us, off } = { cs: real.cs ?? v.cs!, us: real.us ?? v.us!, off: real.off ?? v.off! };
-    locals.push({ off: Number(off), cs, us, crc: Number(v.crc) });
+    const head = shift ? Number(off) + shift : off; // a lying ZIP64 offset may be too large for a number
+    locals.push({ off: Number(head), cs, us, crc: Number(v.crc) });
     if (k < TOUR_FILES) B.step(p, q - p, t(
-      `Central directory entry ${k + 1} of ${count}: “${name}”, ${methodName(Number(v.m))}, ${bytes(cs)} compressed and ${bytes(us)} uncompressed. Its local header is at ${hx(off)}.`,
-      `Merkezi dizin kaydı ${k + 1}/${count}: “${name}”, ${methodName(Number(v.m))}, sıkıştırılmış ${bytes(cs)}, açık ${bytes(us)}. Yerel başlığı ${hx(off)} konumunda.`,
+      `Central directory entry ${k + 1} of ${count}: “${name}”, ${methodName(Number(v.m))}, ${bytes(cs)} compressed and ${bytes(us)} uncompressed. Its local header is at ${hx(head)}.`,
+      `Merkezi dizin kaydı ${k + 1}/${count}: “${name}”, ${methodName(Number(v.m))}, sıkıştırılmış ${bytes(cs)}, açık ${bytes(us)}. Yerel başlığı ${hx(head)} konumunda.`,
     ) + from64(real));
     else if (k === TOUR_FILES) rest = p;
     p = q;
@@ -378,7 +382,7 @@ export function zip(b: Uint8Array, B: Builder) {
       ['n1', 8, 'hdr', t('Entries on this disk', 'Bu diskteki kayıt sayısı')],
       ['n', 8, 'hdr', t('Total entries', 'Toplam kayıt sayısı')],
       ['cs', 8, 'len', CS, by],
-      ['co', 8, 'len', t('Central directory offset', 'Merkezi dizin ofseti'), hx],
+      ['co', 8, 'len', t('Central directory offset', 'Merkezi dizin ofseti'), place],
     ]);
     const ext = Math.min(Number(w.sz) + 12, l - z64) - 56;
     if (ext > 0) B.add(w._end, ext, 'dat', t('Extensible data', 'Genişletilebilir veri'), by(ext));
@@ -386,7 +390,7 @@ export function zip(b: Uint8Array, B: Builder) {
     seq(r, B, l, [
       ['sig', 4, 'sig', t('Signature', 'İmza'), () => 'PK 06 07', t('ZIP64 locator (0x07064B50): where the ZIP64 record is.', 'ZIP64 bulucusu (0x07064B50): ZIP64 kaydının yeri.')],
       ['dk', 4, 'hdr', t('Disk with the ZIP64 record', 'ZIP64 kaydının diski')],
-      ['o', 8, 'len', t('ZIP64 record offset', 'ZIP64 kaydı ofseti'), hx],
+      ['o', 8, 'len', t('ZIP64 record offset', 'ZIP64 kaydı ofseti'), place],
       ['nd', 4, 'hdr', t('Total disks', 'Toplam disk sayısı')],
     ]);
   }
@@ -399,7 +403,7 @@ export function zip(b: Uint8Array, B: Builder) {
     ['n1', 2, 'hdr', t('Entries on this disk', 'Bu diskteki kayıt sayısı')],
     ['n', 2, 'hdr', t('Total entries', 'Toplam kayıt sayısı')],
     ['cs', 4, 'len', CS, by],
-    ['co', 4, 'len', t('Central directory offset', 'Merkezi dizin ofseti'), hx, t('0xFFFFFFFF means the real value is in the ZIP64 record.', '0xFFFFFFFF ise gerçek değer ZIP64 kaydındadır.')],
+    ['co', 4, 'len', t('Central directory offset', 'Merkezi dizin ofseti'), place, t('0xFFFFFFFF means the real value is in the ZIP64 record.', '0xFFFFFFFF ise gerçek değer ZIP64 kaydındadır.')],
     ['cl', 2, 'len', t('Comment length', 'Yorum uzunluğu'), by],
   ]);
   const cl = Number(v.cl);
@@ -411,4 +415,21 @@ export function zip(b: Uint8Array, B: Builder) {
     read.add(x.off);
     local(x.off, x);
   }
+
+  // a ZIP that starts with the file has its first local header there, or its directory after 4 bytes (Mozilla)
+  const lead = Math.min(dir, has64 ? z64 : e, ...read);
+  if (!end.ok || lead <= 0 || (!shift && (at(b, 0, 'PK') || at(b, 4, 'PK')))) return;
+  const line = /^[ -~\t]{4,}/.exec(r.str(0, Math.min(lead, 80)))?.[0].trim();
+  const what = at(b, 0, '#!') && line ? t('a script: ', 'bir betik: ') + line
+    : at(b, 0, 'PK\x03\x04') ? t('starts like another ZIP archive', 'başka bir ZIP arşivi gibi başlıyor')
+    : line ? t('starts with the text: ', 'şu metinle başlıyor: ') + line
+    : b.subarray(0, lead).every((x) => !x) ? t('all zeros', 'hepsi sıfır') : '';
+  B.group(t('Data before the archive', 'Arşivden önceki veri'));
+  B.add(0, lead, 'dat', t('Data before the archive', 'Arşivden önceki veri'), by(lead) + (what && ' · ' + what), t('Not part of the ZIP. Readers find an archive from its end, so a script that runs it or a program that unpacks it can stand in front: Python zipapps, executable JARs and self-extracting archives are built like this.', 'ZIP’in parçası değil. Okuyucular arşivi sonundan bulduğu için önüne onu çalıştıran bir betik ya da açan bir program konabilir: Python zipapp’leri, çalıştırılabilir JAR’lar ve kendiliğinden açılan arşivler böyle yapılır.'));
+  // two joined archives, or one that was cut and ends in a ZIP it holds: the files of the first are not in the list
+  if (at(b, 0, 'PK\x03\x04')) B.bad('warn');
+  B.step(0, lead, t(
+    `Nothing in the archive points to the first ${size(t, lead)}: they stand in front of it, and a ZIP reader never has to look at them.`,
+    `Arşivdeki hiçbir şey ilk ${size(t, lead)} için bir yer göstermez: bu veri arşivin önünde durur ve ZIP okuyucusunun ona bakması gerekmez.`,
+  ));
 }

@@ -1,0 +1,18 @@
+[
+  { "id": "sample", "file": "sample.a", "en": "GNU (Linux)", "tr": "GNU (Linux)" },
+  { "id": "macos", "file": "presets/macos.a", "en": "macOS", "tr": "macOS",
+    "note_en": "The same three functions as arm64 Mach-O objects, packed by Apple's ar: a sorted __.SYMDEF table in little-endian and names stored in front of the data.",
+    "note_tr": "Aynı üç fonksiyon, Apple’ın ar aracıyla paketlenmiş arm64 Mach-O nesneleri olarak: little-endian ve sıralı bir __.SYMDEF tablosu, verinin önünde saklanan adlar." },
+  { "id": "windows", "file": "presets/windows.lib", "en": "Windows .lib", "tr": "Windows .lib",
+    "note_en": "COFF objects packed by llvm-lib: two symbol tables both named “/”, the first big-endian, the second little-endian and sorted by name.",
+    "note_tr": "llvm-lib ile paketlenmiş COFF nesneleri: ikisi de “/” adlı iki sembol tablosu; ilki big-endian, ikincisi little-endian ve ada göre sıralı." },
+  { "id": "import", "file": "presets/import.lib", "en": "Import library", "tr": "İçe aktarma kütüphanesi",
+    "note_en": "The .lib that goes with a DLL: it holds no code. Three short records say which function comes from greet.dll, and three small objects describe the DLL itself.",
+    "note_tr": "Bir DLL ile birlikte gelen .lib: kod taşımaz. Üç kısa kayıt hangi fonksiyonun greet.dll içinden geldiğini söyler, üç küçük nesne de DLL’in kendisini tanımlar." },
+  { "id": "thin", "file": "presets/thin.a", "en": "Thin archive", "tr": "İnce arşiv",
+    "note_en": "Starts with !<thin>: the headers and the symbol table are here, the object files stay in the obj folder.",
+    "note_tr": "!<thin> ile başlar: başlıklar ve sembol tablosu burada, nesne dosyaları obj klasöründe kalır." },
+  { "id": "cut", "file": "presets/cut.a", "en": "Cut short", "tr": "Yarım kalmış",
+    "note_en": "The first 1,400 bytes of the GNU sample: add.o ends early, and the symbol table points at a member past the end of the file.",
+    "note_tr": "GNU örneğinin ilk 1.400 byte’ı: add.o erken bitiyor ve sembol tablosu, dosyanın sonundan ötedeki bir üyeyi gösteriyor." }
+]

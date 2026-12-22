@@ -76,7 +76,7 @@ test('internal links in posts stay in the post language and point at pages that 
 
 test('every hex dump line quoted in a post matches the bytes of a sample file at that offset', async () => {
   const samples: Uint8Array[] = [];
-  for await (const f of new Bun.Glob('*/*').scan({ cwd: 'samples' })) {
+  for await (const f of new Bun.Glob('**/*').scan({ cwd: 'samples' })) {
     if (/\.(ksy|hexpat|json)$/.test(f)) continue;
     samples.push(new Uint8Array(await Bun.file(`samples/${f}`).arrayBuffer()));
   }

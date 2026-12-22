@@ -74,4 +74,4 @@ ar x package.deb control.tar.gz
 tar -xzf control.tar.gz ./control
 ```
 
-Or drop a `.deb` on the [Debian package page](/deb/): the headers, the version member and both tars get a field each, and nothing is uploaded. To see the files, go to the Contents tab and press Open next to `control.tar.gz` or `data.tar.gz`. The page unpacks the tar, up to 64 MB, and its own Contents tab lists the files, each with an Open button. Members that end in `.tar.xz` or `.tar.zst` are not unpacked.
+Or drop a `.deb` on the [Debian package page](/deb/): the headers, the version member and both tars get a field each, and nothing is uploaded. To see the files, go to the Contents tab and press Open next to `control.tar.gz` or `data.tar.gz`; `.tar.xz` members open the same way. The page unpacks the tar, up to 64 MB, and its own Contents tab lists the files, each with an Open button. Members that end in `.tar.zst` are not unpacked. What an XZ member looks like inside is in [Inside an .xz file](/blog/inside-an-xz-file/).

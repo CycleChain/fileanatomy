@@ -25,6 +25,7 @@ export const LOAD: Record<FormatKey, () => Promise<Parser>> = {
   flac: () => import('./flac').then((m) => m.flac),
   ogg: () => import('./ogg').then((m) => m.ogg),
   gzip: () => import('./gzip').then((m) => m.gzip),
+  xz: () => import('./xz').then((m) => m.xz),
   wasm: () => import('./wasm').then((m) => m.wasm),
   class: () => import('./javaClass').then((m) => m.javaClass),
   sqlite: () => import('./sqlite').then((m) => m.sqlite),
@@ -43,6 +44,7 @@ export const LOAD: Record<FormatKey, () => Promise<Parser>> = {
   mp3: () => import('./mp3').then((m) => m.mp3),
   x509: () => import('./x509').then((m) => m.x509),
   deb: () => import('./deb').then((m) => m.deb),
+  ar: () => import('./ar').then((m) => m.ar),
   svg: () => import('./svg').then((m) => m.svg),
   tga: () => import('./tga').then((m) => m.tga),
   dds: () => import('./dds').then((m) => m.dds),
@@ -96,10 +98,13 @@ export const LOAD: Record<FormatKey, () => Promise<Parser>> = {
 /** Archive listings that live with their format's parser, by format name; the others are in core/listing.ts. */
 export const LISTINGS: Record<string, () => Promise<(b: Uint8Array) => ArchiveEntry[] | null>> = {
   'Debian package': () => import('./deb').then((m) => m.debEntries),
+  'ar archive': () => import('./ar').then((m) => m.arEntries),
+  'Mach-O': () => import('./macho').then((m) => m.fatEntries),
   '7-Zip': () => import('./sevenzip').then((m) => m.sevenZipEntries),
   RAR: () => import('./rar').then((m) => m.rarEntries),
   'ISO 9660': () => import('./iso').then((m) => m.isoEntries),
   UDF: () => import('./udf').then((m) => m.udfEntries),
   MSI: () => import('./msi').then((m) => m.msiEntries),
   'Minecraft region': () => import('./mca').then((m) => m.mcaEntries),
+  XZ: () => import('./xz').then((m) => m.xzEntries),
 };

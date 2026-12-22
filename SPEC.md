@@ -608,12 +608,12 @@ Limits: as for MP4.
 
 **Opening a file inside an archive.** Every file in the Contents tab has an Open button, or a few words that say why it has none. Open shows the file in place of the archive, with its own fields and, for an archive in an archive, its own Contents tab; the button "← Back to …" goes one level up. All of it runs in the browser.
 
-- Opens: ZIP, DOCX, XLSX, PPTX and APK entries (stored, Deflate, Zstandard; ZIP64 too), tar entries, the files of a .tar.gz, the one file in any other .gz, members of a .deb, files of an ISO 9660 or UDF image, MSI streams, RAR entries stored without compression, 7z entries stored or packed with only Deflate or Zstandard, and Minecraft region chunks (gzip, zlib, uncompressed).
-- Checked while unpacking: the size when the archive gives one, CRC-32 (ZIP, gzip, and RAR and 7z when present) and Adler-32 (zlib chunks). Damaged data that unpacks in part is shown with a note; when nothing comes out, the archive stays open with a message.
+- Opens: ZIP, DOCX, XLSX, PPTX and APK entries (stored, Deflate, LZMA, XZ, Zstandard; ZIP64 too), tar entries, the files of a .tar.gz or .tar.xz, the one file in any other .gz or .xz, members of a .deb or a static library, the static libraries inside a universal Mach-O file, files of an ISO 9660 or UDF image, MSI streams, RAR entries stored without compression, 7z entries stored or packed with LZMA, LZMA2, Deflate or Zstandard (LZMA and LZMA2 also behind Delta, x86, PPC, IA64, ARM, ARMT, SPARC and ARM64 filters), and Minecraft region chunks (gzip, zlib, uncompressed).
+- Checked while unpacking: the size when the archive gives one, CRC-32 (ZIP, gzip, XZ, and RAR and 7z when present), CRC-64 (XZ) and Adler-32 (zlib chunks). A SHA-256 (XZ) or a BLAKE2sp hash (RAR 5) is not computed, and a note says so when it is the only check. Damaged data that unpacks in part is shown with a note; when nothing comes out, the archive stays open with a message.
 
 Limits:
-- Compressed data may unpack to at most 64 MiB; in a .tar.gz the file must end within the first 64 MiB of the stream. Stored data has no limit of its own.
-- Not opened: encrypted entries, LZMA, LZMA2, BZip2, PPMd and other methods, compressed RAR entries, parts of a multi-volume archive, sparse tar files, interleaved ISO files, and region chunks that use LZ4, a custom algorithm or a .mcc file.
+- Compressed data may unpack to at most 64 MiB; in a .tar.gz or .tar.xz the file must end within the first 64 MiB of the stream. Stored data has no limit of its own.
+- Not opened: encrypted entries, BZip2, PPMd, BCJ2, Deflate64 and other methods, compressed RAR entries, parts of a multi-volume archive, members of a thin ar archive, sparse tar files, interleaved ISO files, and region chunks that use LZ4, a custom algorithm or a .mcc file.
 - Zstandard entries need the WebAssembly core.
 - A Contents tab lists at most 5 000 entries.
 
@@ -626,11 +626,13 @@ Limits:
 - Data descriptors (with or without signature)
 - Central directory entries: made-by system and version, attributes, Unix mode, local header offset, comment
 - End of central directory record and archive comment
-- Contents tab: the file tree
+- Data before the archive (a script line, a launcher, a stub), one field. The archive is found from its end record: the directory ends where the end records start, so its real place gives the shift for offsets that count from the start of the ZIP; offsets that count from the start of the file need none. When that data starts like another ZIP, the file is suspicious: it is two joined archives, or one that was cut after a ZIP it holds
+- Contents tab: the file tree; also for a PE, ELF or Mach-O program that ends in a ZIP
 
 Limits:
 - ZIP64 end records and extra fields (0x0001) are followed; split (multi-disk) archives are not.
 - Without an end of central directory record, local headers are walked in order.
+- A ZIP that does not start with the file is recognised only when no other format claims the first bytes, the archive has an entry and the end record, with its comment, ends the file.
 - Names that are not valid UTF-8 are read as CP437 when flag bit 11 is clear.
 - At most 5000 entries are mapped; past that the map is marked partial.
 
@@ -650,6 +652,26 @@ Mapped structures:
 
 Limits:
 - When a member is damaged or inflates to more than 64 MiB, the end of its stream is unknown: the last 8 bytes are taken as the trailer, and nothing after them is read.
+
+### XZ
+
+Specification: [The .xz File Format 1.2.1](https://tukaani.org/xz/xz-file-format.txt)
+
+Mapped structures:
+- Stream header: signature, stream flags (type of the check), CRC-32
+- Block header: size, flags, the optional compressed and unpacked sizes, every filter with its ID and properties (LZMA2 dictionary size, Delta distance, start offset of a BCJ filter), padding, CRC-32
+- LZMA2 chunks: control byte with its resets, unpacked and packed size, LZMA properties (lc, lp, pb), data; the zero byte that ends them
+- Block padding and check: CRC-32 and CRC-64 are compared with the unpacked data, SHA-256 is shown
+- Index: number of records and both sizes of every block, compared with the blocks; padding, CRC-32
+- Stream footer: CRC-32, backward size, stream flags, compared with the index and the header
+- Stream padding, further streams, trailing data
+- Contents tab: the data is unpacked (up to 64 MiB) with its Delta and BCJ filters undone; a tar inside has its files listed, anything else is one file, named by the archive without .xz
+
+Limits:
+- Blocks that end after the first 64 MiB of unpacked data have their check shown as not checked, and so do blocks with a SHA-256 or a RISC-V filter.
+- The first 4 000 LZMA2 chunks of a file are mapped one by one; the others of a block are one field.
+- After damage to the structure the rest of the file is one field: blocks behind it are not looked up in the index.
+- An .lzma file, the older format without a signature, is not recognised.
 
 ### tar (POSIX ustar / pax / GNU)
 
@@ -678,14 +700,17 @@ Specification: [7zFormat.txt](https://github.com/ip7z/7zip/blob/main/DOC/7zForma
 
 Mapped structures:
 - Signature header: signature, version, start header CRC (checked), next header offset, size and CRC (checked)
-- Packed streams as one region
+- Packed streams as one region, and the packed header as a field of its own when the header is encoded
+- Encoded header: it is unpacked (LZMA, LZMA2 with filters, Deflate, Zstandard or stored; up to 64 MiB, and up to four times when it is encoded again), its CRC-32 is checked, and the reading tour and the Contents tab use the file list in it
 - Plain header, property by property: pack info (position, sizes, CRCs), folders with each coder chain and dictionary size, unpack sizes, substreams (files per folder, sizes, CRCs)
 - Files info: empty streams, empty files, names, creation, access and modification times, attributes
-- Contents tab: the file tree with sizes, from a plain header
+- Contents tab: the file tree with sizes. In a solid folder the data before a file is unpacked with it; the CRC-32 of the file is checked
 
 Limits:
-- An encoded (compressed) header is shown as its streams info; the file names inside it are not decompressed.
-- Packed data is one field in the map. The Contents tab opens files that are stored or packed with only Deflate or Zstandard.
+- The bytes of an unpacked header are not bytes of the file, so they have no fields; the map shows its packed stream and the streams info. With an AES-256 encrypted header no name can be read.
+- Packed data is one field in the map. The Contents tab opens files that are stored or packed with LZMA, LZMA2, Deflate or Zstandard; before LZMA and LZMA2 a chain may have Delta and branch filters. BCJ2, PPMd, BZip2, Deflate64 and AES-256 are not undone.
+- In a solid folder a file must end within the first 64 MiB of the unpacked data.
+- A header with more than 500 000 files, folders or streams is not read.
 
 ### RAR
 
@@ -797,7 +822,7 @@ Spec: [Apple `mach-o/loader.h`](https://github.com/apple-oss-distributions/xnu/b
 - Zero runs from page/section alignment and header padding are labelled as padding
 
 Limits:
-- A slice that is a static library (`!<arch>`) is one field; its members are not mapped.
+- A slice that is a static library (`!<arch>`) is one field; the Contents tab lists each such slice, and Open shows its members as an ar archive.
 - Offsets inside a slice are shown as stored, counted from the start of the slice.
 - The disassembly of a fat file lists its x86 and arm64 slices; slices for other processors are left out.
 - LC_NOTE, LC_LINKER_OPTION, LC_THREAD and other rare commands keep their body as one field.
@@ -861,9 +886,29 @@ Mapped structures:
 - Contents tree: the ar members
 
 Limits:
-- The map does not look inside compressed tars. From the Contents tab a .tar.gz member opens as gzip, whose own Contents tab lists its files; .tar.xz, .tar.zst and .tar.bz2 are not unpacked.
+- The map does not look inside compressed tars. From the Contents tab a .tar.gz member opens as gzip, and a .tar.xz member as XZ, whose own Contents tab lists its files; .tar.zst and .tar.bz2 are not unpacked.
 - Optional gzip header fields (name, comment) stay inside the compressed data field.
 - At most 10 000 members and 2 000 tar entries per uncompressed member are mapped.
+
+### ar archive
+
+Specification: [ar(5) on FreeBSD](https://man.freebsd.org/cgi/man.cgi?query=ar&sektion=5), [Archive (Library) File Format in the PE specification](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#archive-library-file-format), [llvm-ar](https://llvm.org/docs/CommandGuide/llvm-ar.html)
+
+Mapped structures:
+- Signature `!<arch>\n`, or `!<thin>\n` for a thin archive, whose member data stays in other files
+- Every 60-byte member header: name (GNU trailing `/`, `/<offset>` into the long name table, BSD `#1/<len>`), modification time, owner and group ids, octal mode, decimal size, the `` `\n `` end marker
+- Symbol tables: GNU `/` (32-bit big-endian) and `/SYM64/`, BSD and macOS `__.SYMDEF`, `__.SYMDEF SORTED` and their `_64` forms (either byte order), and the two linker members of a Windows .lib. Each entry shows the symbol and the member it leads to, and is checked against the member headers
+- `//`, the long name table: one field per name, closed by `/` and a newline (GNU) or a zero byte (Microsoft)
+- Member data, named by what it is: ELF, Mach-O, COFF, LLVM bitcode, WebAssembly or Go object, Windows import record, Rust metadata
+- The pad byte after odd-sized members, and data after the last member
+- Contents tree: the member files, without the symbol and name tables. An ELF or Mach-O object opens in its own format
+
+Limits:
+- The first 500 entries of each symbol or name table have a field each; the rest are one field, whose first million entries are checked too.
+- At most 20 000 members are mapped, and the Contents tab lists the first 5 000.
+- COFF objects are named but not mapped further; there is no page for them. The further linker tables of a .lib (`/<ECSYMBOLS>/`, `/<HYBRIDMAP>/`, `/<XFGHASHMAP>/`) are one field each.
+- A Debian package is an ar archive too and has its own page. A universal macOS library opens as Mach-O; its Contents tab lists one library per CPU.
+- AIX big archives (`<bigaf>`) are not read.
 
 ### APK
 

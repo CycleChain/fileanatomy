@@ -74,4 +74,4 @@ ar x paket.deb control.tar.gz
 tar -xzf control.tar.gz ./control
 ```
 
-Ya da bir `.deb` dosyasını [Debian paketi sayfasına](/tr/deb/) bırakın: başlıklar, sürüm üyesi ve iki tar ayrı alanlar olarak görünür, hiçbir şey yüklenmez. Dosyaları görmek için İçerik sekmesine geçin ve `control.tar.gz` ya da `data.tar.gz` üyesinin yanındaki Aç düğmesine basın. Sayfa en çok 64 MB'a kadar tar'ı açar; tar'ın kendi İçerik sekmesi dosyaları, her birinin yanında bir Aç düğmesiyle listeler. `.tar.xz` ve `.tar.zst` ile biten üyeler açılmaz.
+Ya da bir `.deb` dosyasını [Debian paketi sayfasına](/tr/deb/) bırakın: başlıklar, sürüm üyesi ve iki tar ayrı alanlar olarak görünür, hiçbir şey yüklenmez. Dosyaları görmek için İçerik sekmesine geçin ve `control.tar.gz` ya da `data.tar.gz` üyesinin yanındaki Aç düğmesine basın; `.tar.xz` üyeleri de aynı biçimde açılır. Sayfa en çok 64 MB'a kadar tar'ı açar; tar'ın kendi İçerik sekmesi dosyaları, her birinin yanında bir Aç düğmesiyle listeler. `.tar.zst` ile biten üyeler açılmaz. Bir XZ üyesinin içinin nasıl göründüğü [.xz dosyasının içinde](/tr/blog/inside-an-xz-file/) yazısındadır.

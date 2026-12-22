@@ -20,25 +20,35 @@ export interface ArchiveEntry {
 /** Ranges of a file as [offset, length]; offset -1 is a hole, which reads as zeros. */
 export type Runs = [o: number, n: number][];
 
+/** A coder of a 7z folder: its ID in lower-case hex, as 7z writes it, and its property bytes. */
+export type Coder = [id: string, props: number[]];
+
 /** How to get an entry's bytes out of the archive. */
 export interface EntryData {
   runs: Runs;
-  codec: 'stored' | 'deflate' | 'zlib' | 'gzip' | 'zstd';
+  /** 'lzma' is the chain in `coders`; 'xz' is a whole .xz file. */
+  codec: 'stored' | 'deflate' | 'zlib' | 'gzip' | 'zstd' | 'lzma' | 'xz';
   /** Unpacked size, -1 when the archive does not say. */
   size: number;
   /** CRC-32 of the unpacked bytes, when the archive has one. */
   crc?: number;
   /** The entry is only this part of what the runs unpack to. */
   part?: Runs[number];
+  /** For 'lzma', in the order of unpacking: LZMA or LZMA2, then its filters. */
+  coders?: Coder[];
+  /** For 'lzma': what the runs unpack to in all, when that is not `size`; -1 when only an end marker tells. */
+  full?: number;
+  /** The kind of a checksum the archive has for these bytes that this page does not compute. */
+  unchecked?: string;
 }
 
 /** An entry's `data`, or why it has none. Stored data may be as large as the archive; ranges that add up to more overlap. */
-export function held(b: Uint8Array, codec: EntryData['codec'], runs: Runs, size: number, crc?: number, part?: Runs[number]): Pick<ArchiveEntry, 'data' | 'no'> {
+export function held(b: Uint8Array, codec: EntryData['codec'], runs: Runs, size: number, crc?: number, part?: Runs[number], more?: Pick<EntryData, 'coders' | 'full' | 'unchecked'>): Pick<ArchiveEntry, 'data' | 'no'> {
   const n = runs.reduce((a, r) => a + r[1], 0);
   if (!n || (!size && !crc)) return { no: 'empty' };
   if (runs.some(([o, k]) => o >= 0 && o + k > b.length)) return { no: 'cut' };
-  if (n > Math.max(INFLATE_MAX, b.length) || (codec !== 'stored' && size > INFLATE_MAX)) return { no: 'big' };
-  return { data: { runs, codec, size, ...(crc === undefined ? {} : { crc }), ...(part ? { part } : {}) } };
+  if (n > Math.max(INFLATE_MAX, b.length) || (codec !== 'stored' && (part ? part[0] + part[1] : size) > INFLATE_MAX)) return { no: 'big' };
+  return { data: { runs, codec, size, ...(crc === undefined ? {} : { crc }), ...(part ? { part } : {}), ...more } };
 }
 
 /** The packed bytes of an entry in one buffer, without its holes. */
@@ -123,7 +133,8 @@ function zipPlace(b: Uint8Array, p: number, q: number, end: number): [size: numb
   let size = u32(b, p + 24);
   let packed = u32(b, p + 20);
   let o = u32(b, p + 42);
-  for (; q + 4 <= end; q += 4 + u16(b, q + 2)) {
+  // as many records as the parser reads
+  for (let k = 0; k < 64 && q + 4 <= end; k++, q += 4 + u16(b, q + 2)) {
     if (u16(b, q) !== 1) continue;
     const z = Math.min(end, q + 4 + u16(b, q + 2));
     let at = q + 4;
@@ -141,53 +152,97 @@ function zipPlace(b: Uint8Array, p: number, q: number, end: number): [size: numb
 }
 
 /** Method numbers of APPNOTE.TXT 4.4.5 that this page does not unpack. */
-const ZIP_METHOD: Record<number, string> = { 1: 'Shrink', 2: 'Reduce', 3: 'Reduce', 4: 'Reduce', 5: 'Reduce', 6: 'Implode', 9: 'Deflate64', 12: 'BZip2', 14: 'LZMA', 95: 'XZ', 96: 'JPEG', 97: 'WavPack', 98: 'PPMd' };
+const ZIP_METHOD: Record<number, string> = { 1: 'Shrink', 2: 'Reduce', 3: 'Reduce', 4: 'Reduce', 5: 'Reduce', 6: 'Implode', 9: 'Deflate64', 12: 'BZip2', 96: 'JPEG', 97: 'WavPack', 98: 'PPMd' };
 
 /** The data of the entry whose central record is at p: it starts after the local header, whose name and extra field have lengths of their own. */
 function zipData(b: Uint8Array, p: number, size: number, packed: number, o: number) {
   if (!size && !u32(b, p + 16)) return { no: 'empty' };
   if (u16(b, p + 8) & 1) return { no: 'encrypted' };
   const m = u16(b, p + 10);
-  const codec = m === 0 ? 'stored' : m === 8 ? 'deflate' : m === 93 ? 'zstd' : null;
+  const codec = m === 0 ? 'stored' : m === 8 ? 'deflate' : m === 14 ? 'lzma' : m === 93 ? 'zstd' : m === 95 ? 'xz' : null;
   if (!codec) return { no: ZIP_METHOD[m] ?? '#' + m };
   if (o + 30 > b.length || u32(b, o) !== 0x04034b50) return { no: 'cut' };
-  return held(b, codec, [[o + 30 + u16(b, o + 26) + u16(b, o + 28), packed]], size, u32(b, p + 16));
+  const q = o + 30 + u16(b, o + 26) + u16(b, o + 28);
+  const crc = u32(b, p + 16);
+  if (codec !== 'lzma') return held(b, codec, [[q, packed]], size, crc);
+  // 5.8.8: a version (2 bytes), the length of the properties (2) and the properties come before the data; flag bit 1 says an end marker closes it
+  const n = q + 4 <= b.length ? 4 + u16(b, q + 2) : 4;
+  return held(b, codec, [[q + n, Math.max(0, packed - n)]], size, crc, undefined, { coders: [['030101', [...b.subarray(q + 4, q + Math.min(n, 9))]]], ...(u16(b, p + 8) & 2 ? { full: -1 } : {}) });
+}
+
+export interface ZipDir {
+  /** The end record. */
+  e: number;
+  /** The ZIP64 end record, or -1. */
+  z64: number;
+  /** The entries, and the size of the directory, as the end records give them. */
+  count: number;
+  size: number;
+  /** The first central record. */
+  dir: number;
+  /** What to add to the offsets the archive holds: with a program or a script put in front of it, they may still count from the start of the ZIP. */
+  shift: number;
+  /** The directory is there, and so is the local header of its first entry. */
+  ok: boolean;
+}
+
+/** Where the directory that the end record at `e` belongs to is. */
+function zipAt(b: Uint8Array, e: number): ZipDir {
+  let dir = u32(b, e + 16);
+  let size = u32(b, e + 12);
+  let count = u16(b, e + 10);
+  // ZIP64: a locator just before the end record points at the record with the 64-bit values; that offset may need the shift too, and the record is 56 bytes when nothing extends it
+  const l = e - 20;
+  const z64 = l >= 0 && u32(b, l) === 0x07064b50 ? ([u64(b, l + 8), l - 56].find((p) => p >= 0 && p + 56 <= l && u32(b, p) === 0x06064b50) ?? -1) : -1;
+  if (z64 >= 0) {
+    if (count === 0xffff) count = u64(b, z64 + 32);
+    if (size === 0xffffffff) size = u64(b, z64 + 40);
+    if (dir === 0xffffffff) dir = u64(b, z64 + 48);
+  }
+  const ok = (p: number, shift: number) => {
+    if (p < 0 || p + 46 > b.length || u32(b, p) !== 0x02014b50) return false;
+    const x = p + 46 + u16(b, p + 28);
+    return u32(b, zipPlace(b, p, x, Math.min(b.length, x + u16(b, p + 30)))[2] + shift) === 0x04034b50;
+  };
+  // the directory ends where the end records start, wherever the archive stands
+  const real = (z64 < 0 ? e : z64) - size;
+  const moved = real !== dir && ok(real, real - dir);
+  return { e, z64, count, size, dir: moved ? real : dir, shift: moved ? real - dir : 0, ok: moved || ok(dir, 0) };
 }
 
 /**
- * Where the end record of a ZIP is, or -1: in the last 22 + 65535 bytes, as its comment is at most 64 KB. The comment may hold
+ * The end record of a ZIP and its directory, or null: in the last 22 + 65535 bytes, as its comment is at most 64 KB. The comment may hold
  * the signature too, so the record whose comment ends with the file and whose directory is where it says goes first, then the last one.
  */
-export function zipEnd(b: Uint8Array) {
-  let last = -1;
+export function zipDir(b: Uint8Array): ZipDir | null {
+  let last: ZipDir | null = null;
   for (let i = b.length - 22; i >= Math.max(0, b.length - 22 - 0xffff); i--) {
     if (u32(b, i) !== 0x06054b50) continue;
-    const dir = u32(b, i + 16);
-    if (i + 22 + u16(b, i + 20) === b.length && (dir === 0xffffffff || u32(b, dir) === 0x02014b50)) return i;
-    if (last < 0) last = i;
+    const d = zipAt(b, i);
+    if (i + 22 + u16(b, i + 20) === b.length && (d.dir === 0xffffffff || u32(b, d.dir) === 0x02014b50)) return d;
+    last ??= d;
   }
   return last;
 }
 
+/** A ZIP ends where the file ends, whatever is in front of it. */
+export const zipEnds = (b: Uint8Array) => {
+  const d = zipDir(b);
+  return !!d?.ok && d.e + 22 + u16(b, d.e + 20) === b.length;
+};
+
 function zip(b: Uint8Array): ArchiveEntry[] {
-  const eocd = zipEnd(b);
-  if (eocd < 0) return [];
+  const d = zipDir(b);
+  if (!d) return [];
   const out: ArchiveEntry[] = [];
-  let p = u32(b, eocd + 16);
-  let count = u16(b, eocd + 10);
-  // ZIP64: a locator just before the end record points at the record with the 64-bit count and offset
-  const loc = eocd - 20;
-  const end64 = loc >= 0 && u32(b, loc) === 0x07064b50 ? u64(b, loc + 8) : -1;
-  if (end64 >= 0 && end64 + 56 <= loc && u32(b, end64) === 0x06064b50) {
-    if (count === 0xffff) count = u64(b, end64 + 32);
-    if (p === 0xffffffff) p = u64(b, end64 + 48);
-  }
-  for (let i = 0; i < count && out.length < ENTRIES_MAX && p + 46 <= b.length && u32(b, p) === 0x02014b50; i++) {
+  let p = d.dir;
+  for (let i = 0; i < d.count && out.length < ENTRIES_MAX && p + 46 <= b.length && u32(b, p) === 0x02014b50; i++) {
     const nl = u16(b, p + 28);
     const path = zipText(b.subarray(p + 46, p + 46 + nl), u16(b, p + 8));
     const x = p + 46 + nl;
     const end = Math.min(b.length, x + u16(b, p + 30));
-    const [size, packed, o] = zipPlace(b, p, x, end);
+    const [size, packed, at] = zipPlace(b, p, x, end);
+    const o = at + d.shift;
     const dir = path.endsWith('/');
     out.push({ path, size, o, dir, ...(dir ? {} : zipData(b, p, size, packed, o)) });
     p = x + u16(b, p + 30) + u16(b, p + 32);
@@ -295,26 +350,32 @@ function gzipName(b: Uint8Array) {
   return name.split(/[/\\]/).pop()!;
 }
 
-/** The name gzip -d gives the file in an archive of this name. */
-export const unnamed = (archive: string) => archive.replace(/\.tgz$/i, '.tar').replace(/\.svgz$/i, '.svg').replace(/\.gz$/i, '');
+/** The name gzip -d or xz -d gives the file in an archive of this name. */
+export const unnamed = (archive: string) => archive.replace(/\.t[gx]z$/i, '.tar').replace(/\.svgz$/i, '.svg').replace(/\.[gx]z$/i, '');
 
-/** The files of a gzip-compressed tar, or the one file any other gzip file holds; its path is '' when the header does not name it. */
-function gz(b: Uint8Array): ArchiveEntry[] | null {
-  const r = gunzip(b);
-  if (!r) return null;
-  const { out, starts, bad, over } = r;
-  if (out.length < 512 || !tarMatch(out)) return [{ path: gzipName(b), size: bad ? -1 : out.length, o: 0, dir: false, ...(over ? { no: 'big' } : held(b, 'gzip', [[0, b.length]], bad ? -1 : out.length)) }];
-  // the tar offsets are inside the inflated data, so every entry points at the compressed data of the member it starts in
+/**
+ * The files of the tar a compressed file holds, or the one file it holds, whose path is '' when `name` is; from what it unpacked to:
+ * `starts` has where the output of each member or block begins, with the offset of its compressed data, and `bad` says that the end is missing or wrong.
+ */
+export function inside(b: Uint8Array, codec: 'gzip' | 'xz', { out, starts, bad, over }: { out: Uint8Array; starts: number[]; bad: unknown; over: boolean }, name = ''): ArchiveEntry[] {
+  if (out.length < 512 || !tarMatch(out)) return [{ path: name, size: bad || over ? -1 : out.length, o: 0, dir: false, ...(over ? { no: 'big' } : held(b, codec, [[0, b.length]], bad ? -1 : out.length)) }];
+  // the tar offsets are inside the unpacked data, so every entry points at the compressed data of the member it starts in
+  let i = 0;
   const member = (o: number) => {
-    let p = starts[1]!;
-    for (let i = 0; i < starts.length && starts[i]! <= o; i += 2) p = starts[i + 1]!;
-    return p;
+    // the entries come in order, so the search goes on from the last one
+    while (starts[i + 2]! <= o) i += 2;
+    return starts[i + 1]!;
   };
   return tar(out, starts.length > 2).map(({ data, no, ...e }) => ({
     ...e,
     o: member(e.o),
-    ...(data ? held(b, 'gzip', [[0, b.length]], e.size, undefined, data.runs[0]) : no ? { no: no === 'cut' && over ? 'big' : no } : {}),
+    ...(data ? held(b, codec, [[0, b.length]], e.size, undefined, data.runs[0]) : no ? { no: no === 'cut' && over ? 'big' : no } : {}),
   }));
+}
+
+function gz(b: Uint8Array): ArchiveEntry[] | null {
+  const r = gunzip(b);
+  return r && inside(b, 'gzip', r, gzipName(b));
 }
 
 /** The entries of an archive whose listing needs no parser; null for the rest. */
@@ -323,5 +384,7 @@ export function listing(fmt: string, b: Uint8Array): ArchiveEntry[] | null {
   if (fmt === 'ZIP' || fmt === 'DOCX' || fmt === 'XLSX' || fmt === 'PPTX' || fmt === 'APK') return zip(b);
   if (fmt === 'tar') return tar(b);
   if (fmt === 'gzip') return gz(b);
+  // a self-extracting archive is a program that ends in a ZIP
+  if ((fmt === 'PE / EXE' || fmt === 'ELF' || fmt === 'Mach-O') && zipEnds(b)) return zip(b);
   return null;
 }

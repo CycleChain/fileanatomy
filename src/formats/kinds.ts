@@ -1,11 +1,12 @@
 // How each format is told: its key, name, category and matcher, in detection order. The browser gets this file as a
 // bundle of its own with only the matchers in it (scripts/build.ts), so naming a file's format does not download the parsers.
 import { at, reader } from '../core/bytes';
-import { tarMatch } from '../core/listing';
+import { tarMatch, zipEnds } from '../core/listing';
 import { machoMatch } from './macho';
 import { avifMatch, heicMatch, movMatch } from './mp4';
 import { x509Match } from './x509';
 import { debMatch } from './deb';
+import { arMatch } from './ar';
 import { svgMatch } from './svg';
 import { tgaMatch } from './tga';
 import { ddsMatch } from './dds';
@@ -103,6 +104,7 @@ export const KINDS = [
   kind('mp3', 'MP3', 'audio', (b) => at(b, 0, 'ID3') || (b.length >= 4 && b[0] === 0xff && b[1] !== 0xfe && (b[1]! & 0xe0) === 0xe0 && (b[1]! & 0x18) !== 0x08 && (b[1]! & 0x06) !== 0 && b[2]! >> 4 !== 15 && b[2]! >> 4 !== 0 && (b[2]! & 0x0c) !== 0x0c)),
   kind('x509', 'X.509 / PEM', 'security', x509Match),
   kind('deb', 'Debian package', 'executables', debMatch),
+  kind('ar', 'ar archive', 'archives', arMatch),
   kind('svg', 'SVG', 'images', svgMatch),
   kind('tga', 'TGA', 'images', tgaMatch),
   kind('dds', 'DDS', 'images', ddsMatch),
@@ -124,6 +126,7 @@ export const KINDS = [
   kind('rar', 'RAR', 'archives', rarMatch),
   kind('iso', 'ISO 9660', 'archives', isoMatch),
   kind('dmg', 'DMG', 'executables', dmgMatch),
+  kind('xz', 'XZ', 'archives', (b) => at(b, 0, '\xfd7zXZ\0')), // after DMG: an image with LZMA chunks starts with one
   // After ISO: a bridge disc carries both and is read as ISO 9660; after DMG: a raw disk image may hold a UDF volume.
   kind('udf', 'UDF', 'archives', udfMatch),
   kind('msi', 'MSI', 'executables', msiMatch),
@@ -161,7 +164,6 @@ export type FormatKey = (typeof KINDS)[number]['key'];
 const GUESSES: [string, string, ((b: Uint8Array) => boolean)?][] = [
 
   ['\x28\xb5\x2f\xfd', 'Zstandard'],
-  ['\xfd7zXZ', 'xz'],
   ['BZh', 'bzip2'],
   ['wOF2', 'WOFF2'],
   // other data starts 00 01 00 00 too: a font goes on with 1 to 64 tables, and the first one's tag is at 12
@@ -174,5 +176,9 @@ const GUESSES: [string, string, ((b: Uint8Array) => boolean)?][] = [
 export function detectIn<F extends { name: string; match: (b: Uint8Array) => boolean }>(formats: F[], b: Uint8Array): { name: string; format: F | null } {
   const format = formats.find((f) => f.match(b));
   if (format) return { name: format.name, format };
-  return { name: GUESSES.find(([m, , ok]) => at(b, 0, m) && (!ok || ok(b)))?.[1] ?? '?', format: null };
+  const guess = GUESSES.find(([m, , ok]) => at(b, 0, m) && (!ok || ok(b)))?.[1];
+  // nothing claims its start: it may still be a ZIP with other bytes in front, such as a Python zipapp or an executable JAR
+  const zip = !guess && formats.find((f) => f.name === 'ZIP');
+  if (zip && zipEnds(b)) return { name: zip.name, format: zip };
+  return { name: guess ?? '?', format: null };
 }

@@ -4,9 +4,10 @@ import { archiveEntries } from '../../src/core/archive';
 import { crc32js } from '../../src/core/bytes';
 import { diagnose } from '../../src/core/diagnose';
 import { translator } from '../../src/core/i18n';
-import { parse } from '../../src/formats';
+import { listingOf } from '../../src/client/formats';
+import { FORMATS, parse } from '../../src/formats';
 import { zip } from '../../src/formats/zip';
-import { expectCoverage, field, mutations, run } from '../helpers';
+import { expectCoverage, field, load, mutations, run } from '../helpers';
 
 const check = (b: Uint8Array) => diagnose(run(zip, b), b, translator('en'));
 
@@ -333,5 +334,101 @@ describe('zip', () => {
     expect(m.fmt).toBe('ZIP');
     expect(field(m, 'File name')?.o).toBe(4 + 46);
     expect(check(b).status).toBe('healthy');
+  });
+
+  // data in front of the archive: offsets that count from the start of the ZIP, and from the start of the file
+  const LEAD = '#!/bin/sh\nexec java -jar "$0"\n';
+  const cat = (...a: (Uint8Array | string)[]) => new Uint8Array(Buffer.concat(a.map((x) => Buffer.from(x as string))));
+  const word = (b: Uint8Array, o: number, w: number) => Number(w === 8 ? new DataView(b.buffer, b.byteOffset).getBigUint64(o, true) : new DataView(b.buffer, b.byteOffset).getUint32(o, true));
+  /** Adds `by` to every offset of the archive `z`, which has one central record after another at `dir`. */
+  const moved = (z: Uint8Array, by: number) => {
+    const b = z.slice();
+    const e = b.length - 22;
+    const wide = word(b, e - 20, 4) === 0x07064b50;
+    const rec = wide ? word(b, e - 12, 8) : -1;
+    const add = (o: number, w: number) => put(b, o, le(word(b, o, w) + by, w));
+    let p = wide ? word(b, rec + 48, 8) : word(b, e + 16, 4);
+    for (; word(b, p, 4) === 0x02014b50; p += 46 + b[p + 28]! + b[p + 30]! + b[p + 32]!) add(p + 42, 4);
+    if (wide) add(rec + 48, 8), add(e - 12, 8);
+    else add(e + 16, 4);
+    return b;
+  };
+  /** Two files, one compressed; with ZIP64 end records when `wide`. */
+  const two = (wide: boolean) => {
+    const z = zipSync({ 'a.txt': [new TextEncoder().encode('hello'), { level: 0 }], 'b.txt': new TextEncoder().encode('b'.repeat(99)) });
+    if (!wide) return z;
+    const e = z.length - 22;
+    const rec = [0x50, 0x4b, 6, 6, ...le(44, 8), 45, 3, 45, 0, ...le(0, 8), ...le(2, 8), ...le(2, 8), ...le(word(z, e + 12, 4), 8), ...le(word(z, e + 16, 4), 8)];
+    return cat(z.subarray(0, e), new Uint8Array([...rec, 0x50, 0x4b, 6, 7, ...le(0, 4), ...le(e, 8), ...le(1, 4), 0x50, 0x4b, 5, 6, ...le(0, 4), ...FF4, ...FF4, ...FF4, 0, 0]));
+  };
+
+  for (const wide of [false, true]) for (const from of ['ZIP', 'file'])
+    test(`a ${wide ? 'ZIP64' : 'ZIP'} behind a script, with offsets from the start of the ${from}`, () => {
+      const z = two(wide);
+      const b = cat(LEAD, from === 'ZIP' ? z : moved(z, LEAD.length));
+      const m = parse(b);
+      expect(m.fmt).toBe('ZIP');
+      expectCoverage(m, b.length);
+      expect(m.fields[0]).toMatchObject({ o: 0, n: LEAD.length, name: 'Data before the archive', val: `${LEAD.length} byte · a script: #!/bin/sh` });
+      expect(m.fields.some((f) => f.bad || f.k === 'gap')).toBe(false);
+      expect(diagnose(m, b, translator('en')).status).toBe('healthy');
+      const want = archiveEntries('ZIP', z)!.map((e) => ({ ...e, o: e.o + LEAD.length, data: { ...e.data!, runs: e.data!.runs.map(([o, n]) => [o + LEAD.length, n]) } }));
+      expect(want).toHaveLength(2);
+      expect(archiveEntries('ZIP', b)).toEqual(want as never);
+      const tr = parse(b, 'tr');
+      expect([tr.fields.length, tr.tour!.map((s) => [s.o, s.n])]).toEqual([m.fields.length, m.tour!.map((s) => [s.o, s.n])]);
+      const says = m.tour!.map((s) => s.say).join('\n');
+      expect(says.includes(`off by ${LEAD.length} bytes`)).toBe(from === 'ZIP');
+      expect(field(m, 'Local header offset')?.val).toBe(from === 'ZIP' ? '0x0 · 0x1E in this file' : '0x1E');
+      expect(tr.fields[0]!.name).toBe('Arşivden önceki veri');
+      // cut anywhere, the end record no longer ends the file; nothing throws
+      for (let n = 0; n < b.length; n++) expect([n, parse(b.subarray(0, n)).fmt]).toEqual([n, 'Unknown']);
+      for (const x of mutations(b, 300)) expectCoverage(run(zip, x), x.length), archiveEntries('ZIP', x);
+    });
+
+  test('what stands in front is named when it is plain', () => {
+    const val = (lead: Uint8Array | string) => parse(cat(lead, two(false))).fields[0]!.val;
+    expect(val(new Uint8Array(40))).toBe('40 byte · all zeros');
+    expect(val('hello there\nmore')).toBe('16 byte · starts with the text: hello there');
+    expect(val(new Uint8Array([1, 2, 200]))).toBe('3 byte');
+    expect(val(many(1, [97]))).toEndWith(' · starts like another ZIP archive');
+    // the files of the first archive are in no list, as in an archive cut right after a ZIP it holds
+    expect(run(zip, cat(many(1, [97]), many(1, [98]))).fields[0]!.bad).toBe('warn');
+  });
+
+  test('false end records and directories do not make a file a ZIP', () => {
+    const z = two(false);
+    const e = z.length - 22;
+    const no = (b: Uint8Array) => expect(parse(b).fmt).toBe('Unknown');
+    no(cat(LEAD, z.subarray(e))); // no directory
+    no(cat(LEAD, z, 'more')); // the record does not end the file
+    no(cat(LEAD, z.subarray(0, 4).fill(0), z.subarray(4))); // no local header where the directory points
+    no(cat('text PK\x05\x06', new Uint8Array(18)));
+    // a comment that holds the signature: the record that leads to a directory wins
+    const fake = [0x50, 0x4b, 5, 6, ...le(1, 4), ...le(1, 4), ...le(46, 4), ...le(0, 4), 0, 0];
+    const b = cat(LEAD, two(false), new Uint8Array(fake));
+    put(b, LEAD.length + e + 20, [22, 0]);
+    expect(parse(b).fmt).toBe('ZIP');
+    expect(archiveEntries('ZIP', b)!.map((x) => x.path)).toEqual(['a.txt', 'b.txt']);
+  });
+
+  test('a program that ends in a ZIP stays a program and lists the files of the ZIP', async () => {
+    for (const file of ['pe/hello.exe', 'elf/exit42.elf', FORMATS.find((f) => f.key === 'macho')!.sample]) {
+      const exe = await load(file);
+      expect(archiveEntries(parse(exe).fmt, exe)).toBeNull();
+      for (const z of [two(false), moved(two(false), exe.length)]) {
+        const b = cat(exe, z);
+        const m = parse(b);
+        expect(m.fmt).toBe(parse(exe).fmt);
+        expect(archiveEntries(m.fmt, b)!.map((x) => [x.path, x.size, x.o])).toEqual([['a.txt', 5, exe.length], ['b.txt', 99, exe.length + 40]]);
+        expect(await listingOf(m.fmt, b)).toEqual(archiveEntries(m.fmt, b));
+        expect(m.traits!.find((x) => x.kind === 'embedded')).toMatchObject({ name: 'ZIP', o: exe.length, n: z.length });
+      }
+    }
+  });
+
+  test('a ZIP behind a cut Office file does not decide its kind', async () => {
+    const docx = await load('docx/sample.docx');
+    expect(parse(cat(docx.subarray(0, 200), docx)).fmt).toBe('ZIP');
   });
 });

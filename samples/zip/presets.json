@@ -11,5 +11,8 @@
     "note_tr": "Bayrak biti 11 UTF-8 adları işaretler; bir dizin kaydı dış özniteliklerde Unix kipi 40755 taşır ve EOCD bir arşiv yorumuyla biter." },
   { "id": "zip64", "file": "presets/zip64.zip", "en": "ZIP64 local header", "tr": "ZIP64 yerel başlık",
     "note_en": "Version needed 4.5: the local header stores 0xFFFFFFFF sizes and a ZIP64 extra field with the real 64-bit sizes; the central directory keeps 32-bit ones.",
-    "note_tr": "Gereken sürüm 4.5: yerel başlık 0xFFFFFFFF boyutlar ve gerçek 64 bit boyutları taşıyan bir ZIP64 ek alanı saklar; merkezi dizin 32 bit boyutları korur." }
+    "note_tr": "Gereken sürüm 4.5: yerel başlık 0xFFFFFFFF boyutlar ve gerçek 64 bit boyutları taşıyan bir ZIP64 ek alanı saklar; merkezi dizin 32 bit boyutları korur." },
+  { "id": "prefixed", "file": "presets/prefixed.zip", "en": "Script in front", "tr": "Önünde betik",
+    "note_en": "A “#!” line of 23 bytes, then a ZIP with __main__.py: Python runs the file as it is. The offsets still count from the start of the ZIP, so the directory stands 23 bytes after the place the end record gives.",
+    "note_tr": "23 byte’lık bir “#!” satırı, ardından __main__.py içeren bir ZIP: Python dosyayı olduğu gibi çalıştırır. Ofsetler hâlâ ZIP’in başından sayılır; bu yüzden dizin, son kaydın verdiği yerden 23 byte sonradadır." }
 ]

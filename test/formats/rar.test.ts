@@ -4,6 +4,8 @@ import { archiveEntries } from '../../src/core/archive';
 import { crc32js } from '../../src/core/bytes';
 import { diagnose } from '../../src/core/diagnose';
 import { translator } from '../../src/core/i18n';
+import { gather } from '../../src/core/listing';
+import { unpack } from '../../src/core/unpack';
 import { FORMATS, parse } from '../../src/formats';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
@@ -141,5 +143,26 @@ describe('rar', () => {
     const m = parse(b);
     expect(field(m, 'Compression')?.val).toBe('v1, normal, dict 9175040 KB');
     expect(m.tour!.map((x) => x.say).join()).toContain('dictionary 9,175,040 KB');
+  });
+
+  test('RAR 5 data whose only checksum is BLAKE2sp opens with a note that it was not checked', async () => {
+    /** A stored file "a" of 5 bytes with this extra area; `crc` adds the CRC-32 of the data. */
+    const file5 = (extra: number[], crc = false) => {
+      const h = [2, 3, extra.length, 5, crc ? 4 : 0, 5, 0, ...(crc ? le(crc32js(new Uint8Array(ascii('hello')), 0, 5)) : []), 0, 1, 1, 0x61, ...extra];
+      const body = [h.length, ...h];
+      return new Uint8Array([...ascii('Rar!'), 0x1a, 0x07, 1, 0, ...le(crc32js(new Uint8Array(body), 0, body.length)), ...body, ...ascii('hello')]);
+    };
+    const warn = async (b: Uint8Array, lang: 'en' | 'tr' = 'en') => {
+      const d = rarEntries(b)[0]!.data!;
+      const r = await unpack(new Uint8Array(gather(b, d)), d, lang);
+      expect(new TextDecoder().decode(r.b)).toBe('hello');
+      return r.warn;
+    };
+    const hash = [34, 2, 0, ...Array(32).fill(7)];
+    expect(await warn(file5(hash))).toBe('The archive has a BLAKE2sp checksum for this data, which this page did not check.');
+    expect(await warn(file5(hash), 'tr')).toContain('BLAKE2sp sağlaması var');
+    expect(await warn(file5([3, 3, 0, 0, ...hash]))).toContain('BLAKE2sp'); // after a time record
+    expect(await warn(file5([3, 3, 0, 0]))).toBe('');
+    expect(await warn(file5(hash, true))).toBe('');
   });
 });

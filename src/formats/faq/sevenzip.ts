@@ -17,10 +17,17 @@ export const faq = (t: T): Faq[] => [
     ),
   },
   {
-    q: t('Why can’t this site list the files in most 7z archives?', 'Bu site neden çoğu 7z arşivindeki dosyaları listeleyemiyor?'),
+    q: t('Why are the file names not readable in the bytes of most 7z archives?', 'Çoğu 7z arşivinin byte’larında dosya adları neden okunamıyor?'),
     a: t(
-      'By default 7-Zip compresses the header too: the end of the file then holds an encoded header (property 0x17) that only describes a packed stream. The names are inside that stream, compressed with LZMA. Archives made with -mhc=off keep a plain header that this site decodes. A listed file has an Open button only when it is stored or packed with nothing but Deflate or Zstandard. LZMA and LZMA2, which most 7z archives use, are not unpacked here.',
-      '7-Zip varsayılan olarak başlığı da sıkıştırır: dosyanın sonunda yalnızca bir paketli akışı tanımlayan kodlanmış bir başlık (özellik 0x17) bulunur. Adlar LZMA ile sıkıştırılmış olarak o akışın içindedir. -mhc=off ile yapılan arşivler bu sitenin çözdüğü düz başlığı korur. Listelenen bir dosyanın yanında Aç düğmesi, ancak sıkıştırılmadan saklandıysa ya da yalnızca Deflate veya Zstandard ile sıkıştırıldıysa bulunur. Çoğu 7z arşivinin kullandığı LZMA ve LZMA2 burada açılmaz.',
+      'By default 7-Zip compresses the header too: the end of the file then holds an encoded header (property 0x17) that only describes a packed stream. The names are inside that stream, compressed with LZMA. This page unpacks it, checks its CRC-32 and lists the files in the Contents tab. Archives made with -mhc=off keep a plain header, whose fields you can see byte by byte. If the header was encrypted (-mhe=on), the names cannot be read without the password.',
+      '7-Zip varsayılan olarak başlığı da sıkıştırır: dosyanın sonunda yalnızca bir paketli akışı tanımlayan kodlanmış bir başlık (özellik 0x17) bulunur. Adlar LZMA ile sıkıştırılmış olarak o akışın içindedir. Bu sayfa akışı açar, CRC-32’sini denetler ve dosyaları İçerik sekmesinde listeler. -mhc=off ile yapılan arşivlerde başlık düz kalır; alanlarını byte byte görebilirsiniz. Başlık şifrelendiyse (-mhe=on) adlar parola olmadan okunamaz.',
+    ),
+  },
+  {
+    q: t('Can I open the files in a 7z archive here?', 'Bir 7z arşivindeki dosyaları burada açabilir miyim?'),
+    a: t(
+      'Yes, when they are packed with LZMA2 or LZMA, as most 7z archives are, or with Deflate or Zstandard, or stored. Press Open next to a file in the Contents tab; your browser unpacks it and checks its CRC-32. In a solid archive everything before the file in its folder has to be unpacked too, so the file must end within the first 64 MB of it. Encrypted files and files packed with BCJ2, PPMd or BZip2 do not open, and the list says so.',
+      'Evet: çoğu 7z arşivinde olduğu gibi LZMA2 ya da LZMA ile, Deflate ya da Zstandard ile sıkıştırıldılarsa veya sıkıştırılmadan saklandılarsa. İçerik sekmesinde dosyanın yanındaki Aç düğmesine basın; tarayıcınız dosyayı açar ve CRC-32’sini denetler. Katı (solid) arşivde dosyanın klasöründe ondan önce gelen her şeyin de açılması gerekir; bu yüzden dosya bunun ilk 64 MB’ı içinde bitmelidir. Şifreli dosyalar ve BCJ2, PPMd ya da BZip2 ile sıkıştırılanlar açılmaz; liste nedenini söyler.',
     ),
   },
   {

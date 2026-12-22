@@ -82,7 +82,9 @@ Son kayıtta girdi sayısı için 16 bit, dizin ofseti ve boyutu için 32 bit va
 
 ## Bunun sonuçları
 
-ZIP'in önündeki veri çoğu okuyucuyu rahatsız etmez. Windows için hazırlanmış, kendini açan (SFX) bir ZIP, sonuna arşiv eklenmiş bir programdır: Windows programı dosyanın başından çalıştırır, unzip araçları arşivi sondan bulur. Bazı okuyucular arşivin tamamı kaydırıldığında ofsetleri düzeltir; düz birleştirmeyle yapılmış SFX dosyalarının açılabilmesi bu sayededir.
+ZIP'in önündeki veri çoğu okuyucuyu rahatsız etmez. Windows için hazırlanmış, kendini açan (SFX) bir ZIP, sonuna arşiv eklenmiş bir programdır: Windows programı dosyanın başından çalıştırır, unzip araçları arşivi sondan bulur. Bazı okuyucular arşivin tamamı kaydırıldığında ofsetleri düzeltir; düz birleştirmeyle yapılmış SFX dosyalarının açılabilmesi bu sayededir. Dizin, son kaydın başladığı yerde biter; gerçek başlangıcı bu yüzden son kaydın konumundan dizin boyutu çıkarılarak bulunur. Bu değerle kayıtta yazan ofset arasındaki fark, diğer bütün ofsetlerin de kayma miktarıdır.
+
+Öndeki byte'ların bir Windows programı olması gerekmez. Python zipapp'leri bir `#!` satırıyla başlar, çalıştırılabilir bir JAR da bir kabuk betiğiyle başlayabilir. [ZIP sayfası](/tr/zip/) bu dosyaları da açar: baştaki byte'lar "Arşivden önceki veri" adlı tek bir alan olur. ZIP ile biten bir Windows, Linux ya da macOS programı ise program olarak gösterilir, İçerik sekmesi ZIP'teki dosyaları listeler.
 
 Ekleme ters yönde de işler. Yeni bir dosya, verisi eski dizinin üzerine yazılıp ardından yeni bir dizin yazılarak eklenebilir; arşivin geri kalanını yeniden yazmak gerekmez.
 
@@ -92,7 +94,7 @@ Yarım kalmış bir indirme ise önce dizini kaybeder. Yalnızca dizine güvenen
 
 DOCX, XLSX, PPTX, APK, JAR ve EPUB dosyalarının hepsi, içindeki girdi adları önceden belirlenmiş ZIP arşivleridir. EPUB'ın ilk girdi için de bir kuralı vardır: bu girdi `mimetype` adlı, sıkıştırılmamış ve ek alanı olmayan bir dosya olmalıdır. Böylece 30 byte'lık yerel başlık ve addan hemen sonra, 38. ofsette `application/epub+zip` metni yer alır ve bir araç kitabı dizini okumadan, dosyanın başından tanıyabilir.
 
-[ZIP sayfası](/tr/zip/) yerel başlıkları, merkezi dizini ve bu son kaydı alan alan gösterir; İçerik sekmesi de dizinden okunan girdileri listeler. Bir girdinin yanındaki Aç düğmesi yalnızca o dosyayı tarayıcıda açar, CRC-32'sini denetler ve byte'larını gösterir; sınır 64 MB'tır, şifreli ve LZMA ile sıkıştırılmış girdiler açılmaz.
+[ZIP sayfası](/tr/zip/) yerel başlıkları, merkezi dizini ve bu son kaydı alan alan gösterir; İçerik sekmesi de dizinden okunan girdileri listeler. Bir girdinin yanındaki Aç düğmesi yalnızca o dosyayı tarayıcıda açar, CRC-32'sini denetler ve byte'larını gösterir; sınır 64 MB'tır, şifreli ve BZip2 ile sıkıştırılmış girdiler açılmaz.
 
 ## Sık sorulan sorular
 

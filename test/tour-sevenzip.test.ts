@@ -82,12 +82,13 @@ describe('7z read-order tour', () => {
     expect(last(empty)).toContain('“docs/notes.md” (7 bytes)');
 
     const encoded = load('presets/encoded.7z');
-    expect(at(encoded)).toEqual([...SIG, [0x14e, 34], [0x14e, 1], [0x14f, 7], [0x156, 25], [0x9a, 180]]);
+    expect(at(encoded)).toEqual([...SIG, [0x14e, 34], [0x14e, 1], [0x14f, 7], [0x156, 25], [0x9a, 180], [0x20, 122]]);
     expect(says(encoded)[5]).toContain('property ID 0x17, EncodedHeader');
     expect(says(encoded)[6]).toContain('0x20 + 0x7A = 0x9A. There is 1 packed stream of 180 bytes, up to 0x14E');
     expect(says(encoded)[7]).toContain('LZMA (method ID 03 01 01, dictionary 4 KB), 350 bytes unpacked');
-    expect(last(encoded)).toContain('into the real header, 350 bytes, which must start with property ID 0x01');
-    expect(last(encoded)).toContain('does not unpack it');
+    expect(says(encoded)[8]).toContain('unpack the 180 bytes there with LZMA into the real header, 350 bytes. Its CRC-32 is 0xDACE7A7C, the value the streams info holds.');
+    expect(says(encoded)[8]).toContain('lists 8 entries: “alpha.txt”, “bravo.txt”, “charlie.txt”, “delta.txt” and 4 more');
+    expect(last(encoded)).toContain('with LZMA2 into 546 bytes, then cut the output into the files in order: “alpha.txt” (68 bytes)');
 
     const enc = load('presets/encrypted.7z');
     expect(at(enc)).toEqual([...SIG, [0xd0, 46], [0xd0, 1], [0xd1, 6], [0xd7, 38], [0x60, 112]]);

@@ -2,7 +2,7 @@
 // overlay), files of known formats found by their signature inside unmapped regions, and the documented
 // markers of self-extracting archives and installers. Nothing here runs or unpacks code: every finding is a
 // byte pattern that the format's own documentation defines, plus that format's parser accepting the bytes.
-import { at, hx } from './bytes';
+import { at, crc32, hx } from './bytes';
 import type { Lang, T } from './i18n';
 import { builder } from './model';
 import type { Builder, Field, Model, Trait } from './model';
@@ -46,9 +46,11 @@ export const MAGIC: [string, string, number][] = [
   ['tar', 'ustar', 257],
   ['x509', '-----BEGIN ', 0],
   ['deb', '!<arch>\ndebian', 0],
+  ['ar', '!<arch>\n', 0],
   ...['mkv', 'webm'].map((k): [string, string, number] => [k, '\x1a\x45\xdf\xa3', 0]),
   ['sevenzip', "7z\xbc\xaf\x27\x1c", 0],
   ['rar', 'Rar!\x1a\x07', 0],
+  ['xz', '\xfd7zXZ\0', 0],
   ['msi', '\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1', 0],
   ['gltf', 'glTF', 0],
   ['fbx', 'Kaydara FBX Binary', 0],
@@ -89,6 +91,10 @@ function plausible(key: string, b: Uint8Array, o: number) {
   if (key === 'elf') return (b[o + 4] === 1 || b[o + 4] === 2) && (b[o + 5] === 1 || b[o + 5] === 2) && b[o + 6] === 1;
   // 64-bit little-endian Mach-O: a CPU type and at least one load command
   if (key === 'macho') return o + 20 <= b.length && (b[o + 4]! | b[o + 5]! | b[o + 6]! | b[o + 7]!) !== 0 && (b[o + 16]! | b[o + 17]! | b[o + 18]! | b[o + 19]!) !== 0;
+  // XZ: the CRC-32 of the stream flags; programs that know the format hold its signature too
+  if (key === 'xz') return o + 12 <= b.length && crc32(b, o + 6, o + 8) === (b[o + 8]! | (b[o + 9]! << 8) | (b[o + 10]! << 16) | (b[o + 11]! << 24)) >>> 0;
+  // ar: the first member header is closed by its two fixed bytes
+  if (key === 'ar') return at(b, o + 66, '`\n');
   // PNG: the first chunk is IHDR, 13 bytes long
   if (key === 'png') return at(b, o + 8, '\0\0\0\x0dIHDR');
   // WebAssembly: a known section id with a non-zero size follows the header (no section is empty)
@@ -147,7 +153,7 @@ interface Hit {
  * parser may flag a size because of them (WAV), so the bytes before them get a second look on their own.
  */
 function mappedEnd(f: Carvable, b: Uint8Array, o: number, z: number, t: T, again = false): number {
-  const B = builder(t);
+  const B = { ...builder(t), quick: true };
   try {
     f.parser(b.subarray(o, z), B);
   } catch {

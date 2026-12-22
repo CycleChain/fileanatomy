@@ -65,7 +65,7 @@ describe('read-order tour', () => {
 
   test('bytes with no tour show no tab; a format page with one renders its steps', async () => {
     // every format has a tour now, so an unrecognised file is the case without one
-    const unknown = new Uint8Array([0xfd, 0x37, 0x7a, 0x58, 0x5a, 0, 0, 4, 1, 2, 3]);
+    const unknown = new Uint8Array([0x42, 0x5a, 0x68, 0x39, 0x31, 0x41, 0x59, 0x26, 0x53, 0x59, 3]);
     expect(parse(unknown, 'en').tour).toBeUndefined();
     const m = parse(load('samples/png/sample.png'), 'en');
     const h = tourPanel(m, 'en');

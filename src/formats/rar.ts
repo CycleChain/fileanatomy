@@ -133,21 +133,21 @@ function vint5(b: Uint8Array, o: number, lim: number): [number, number] | null {
   return null;
 }
 
-/** True when the extra area [p, end) of a RAR5 file header has an encryption record (type 1). */
-function locked5(b: Uint8Array, p: number, end: number) {
+/** True when the extra area [p, end) of a RAR5 file header has a record of type `want`: 1 is encryption, 2 a BLAKE2sp hash. */
+function extra5(b: Uint8Array, p: number, end: number, want: number) {
   while (p < end) {
     const n = vint5(b, p, end);
     const type = n && vint5(b, p + n[1], end);
     if (!type) return false;
-    if (type[0] === 1) return true;
+    if (type[0] === want) return true;
     p += n[1] + n[0];
   }
   return false;
 }
 
 /** What to say about the data of a file, n bytes at o: only the ones stored without compression can be opened. */
-const data = (b: Uint8Array, o: number, n: number, x: { size: number; locked: boolean; split: boolean; store: boolean; crc?: number }) =>
-  !n ? { no: 'empty' } : x.locked ? { no: 'encrypted' } : x.split ? { no: 'volume' } : !x.store ? { no: 'RAR' } : held(b, 'stored', [[o, n]], x.size < 0 ? n : x.size, x.crc);
+const data = (b: Uint8Array, o: number, n: number, x: { size: number; locked: boolean; split: boolean; store: boolean; crc?: number; blake?: boolean }) =>
+  !n ? { no: 'empty' } : x.locked ? { no: 'encrypted' } : x.split ? { no: 'volume' } : !x.store ? { no: 'RAR' } : held(b, 'stored', [[o, n]], x.size < 0 ? n : x.size, x.crc, undefined, x.blake ? { unchecked: 'BLAKE2sp' } : {});
 
 interface V { o: number; n: number; v: number }
 /** What block5 read, for the tour: fields by key, the header end and the CRC-32 it computed. */
@@ -220,7 +220,7 @@ function block5(b: Uint8Array, p: number, B: Builder | null, t: T, R?: Read5): {
       add(q, nl, 'str', type === 2 ? t('Name', 'Ad') : t('Service name', 'Hizmet adı'), name, type === 3 ? t('CMT archive comment, QO quick open, ACL, STM stream, RR recovery record.', 'CMT arşiv yorumu, QO hızlı açma, ACL, STM akış, RR kurtarma kaydı.') : '');
       const o = q;
       q += nl;
-      if (type === 2) file = { path: name, size: ff & 8 ? -1 : size, o, dir: (ff & 1) !== 0, end: 0, ...(ff & 1 ? {} : data(b, hEnd, dsize, { size: ff & 8 ? -1 : size, locked: locked5(b, bodyEnd, hEnd), split: (flags & 24) !== 0, store: ((comp >> 7) & 7) === 0, crc: dcrc })) };
+      if (type === 2) file = { path: name, size: ff & 8 ? -1 : size, o, dir: (ff & 1) !== 0, end: 0, ...(ff & 1 ? {} : data(b, hEnd, dsize, { size: ff & 8 ? -1 : size, locked: extra5(b, bodyEnd, hEnd, 1), blake: dcrc === undefined && extra5(b, bodyEnd, hEnd, 2), split: (flags & 24) !== 0, store: ((comp >> 7) & 7) === 0, crc: dcrc })) };
     } else if (type === 5) {
       field('ef', bodyEnd, t('End flags', 'Son bayrakları'), 'hdr', (v) => hx(v) + (v & 1 ? t(' · more volumes', ' · başka ciltler var') : ''), '', [
         { at: 0, name: t('Not the last volume', 'Son cilt değil'), desc: t('The archive continues in the next volume.', 'Arşiv sonraki ciltte devam eder.') },

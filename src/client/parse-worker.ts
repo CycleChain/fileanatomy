@@ -70,7 +70,7 @@ scope.onmessage = async ({ data: { src, lang, scan, entry } }) => {
     const [buf, c] = await Promise.all([src instanceof ArrayBuffer ? src : src.arrayBuffer(), core]);
     let file: Uint8Array = new Uint8Array(buf);
     let warn = '';
-    if (entry) ({ b: file, warn } = unpack(file, entry, lang));
+    if (entry) ({ b: file, warn } = await unpack(file, entry, lang));
     if (scan) {
       let next = 0;
       const tick = (done: number, total: number) => {

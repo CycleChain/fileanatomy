@@ -1,6 +1,8 @@
 import { at, by, H2, hx, reader } from '../core/bytes';
 import type { Int, Reader } from '../core/bytes';
 import type { T } from '../core/i18n';
+import { held } from '../core/listing';
+import type { ArchiveEntry } from '../core/listing';
 import { seq, size } from '../core/model';
 import type { Bit, Builder, Spec } from '../core/model';
 import { nums } from './bmp';
@@ -168,6 +170,20 @@ export const fatMatch = (b: Uint8Array) => {
 /** A thin file (32- or 64-bit, either byte order) or a fat one. */
 export const machoMatch = (b: Uint8Array) => ['\xfe\xed\xfa\xce', '\xce\xfa\xed\xfe', '\xfe\xed\xfa\xcf', '\xcf\xfa\xed\xfe'].some((m) => at(b, 0, m)) || fatMatch(b);
 
+/** The static libraries in a fat file, one per CPU, for the Contents tree; null when no slice is one. */
+export function fatEntries(b: Uint8Array): ArchiveEntry[] | null {
+  if (!fatMatch(b)) return null;
+  const r = reader(b, false);
+  const wide = r.u32(0) === FAT_64;
+  const w = wide ? 32 : 20;
+  const out: ArchiveEntry[] = [];
+  for (let i = 0, q = 8; i < r.u32(4) && q + w <= b.length; i++, q += w) {
+    const [o, n] = wide ? [Number(r.big(q + 8)), Number(r.big(q + 16))] : [r.u32(q + 8), r.u32(q + 12)];
+    if (at(b, o, '!<arch>\n')) out.push({ path: cpuName(r.u32(q), r.u32(q + 4)) + '.a', size: n, o, dir: false, ...held(b, 'stored', [[o, n]], n) });
+  }
+  return out.length ? out : null;
+}
+
 /** The fields of a fat file: its big-endian header and records, then every slice as a file of its own whose offsets count from its start. */
 function slices(b: Uint8Array, B: Builder) {
   const { t } = B;
@@ -208,7 +224,7 @@ function slices(b: Uint8Array, B: Builder) {
     if (!machoMatch(s) || fatMatch(s)) {
       B.group(t('Slice · ', 'Dilim · ') + cpu);
       const ar = at(s, 0, '!<arch>');
-      B.add(o, n, 'dat', ar ? t('Static library', 'Statik kütüphane') : t('Slice data', 'Dilim verisi'), by(n), ar ? t('An ar archive of object files; its members are not mapped here.', 'Nesne dosyalarından oluşan bir ar arşivi; üyeleri burada eşlenmez.') : t('This slice does not start with a Mach-O magic.', 'Bu dilim bir Mach-O imzasıyla başlamıyor.'));
+      B.add(o, n, 'dat', ar ? t('Static library', 'Statik kütüphane') : t('Slice data', 'Dilim verisi'), by(n), ar ? t('An ar archive of object files; open it from the Contents tab to see its members.', 'Nesne dosyalarından oluşan bir ar arşivi; üyelerini görmek için İçerik sekmesinden açın.') : t('This slice does not start with a Mach-O magic.', 'Bu dilim bir Mach-O imzasıyla başlamıyor.'));
       continue;
     }
     let last = false;

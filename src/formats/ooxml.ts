@@ -1,5 +1,5 @@
 import { at, by, hx, inflate, reader } from '../core/bytes';
-import { listing } from '../core/listing';
+import { listing, zipDir } from '../core/listing';
 import type { T } from '../core/i18n';
 import type { Builder } from '../core/model';
 import { zip } from './zip';
@@ -7,9 +7,10 @@ import { zip } from './zip';
 // Office Open XML (docx, xlsx, pptx) and Android packages are ZIP archives with fixed part names.
 // The ZIP parser maps them; these wrappers name each part and, for APK, map the signing block.
 
-const names = (b: Uint8Array) => (at(b, 0, 'PK\x03\x04') ? (listing('ZIP', b) ?? []).map((e) => e.path) : []);
+/** The entries of a ZIP that starts with the file. A directory that needs a shift is that of another ZIP inside or behind it, and does not say what this file is. */
+const entries = (b: Uint8Array) => (at(b, 0, 'PK\x03\x04') && !zipDir(b)?.shift ? (listing('ZIP', b) ?? []) : []);
 const ooxml = (b: Uint8Array, dir: string) => {
-  const n = names(b);
+  const n = entries(b).map((e) => e.path);
   return n.includes('[Content_Types].xml') && n.some((x) => x.startsWith(dir));
 };
 export const docxMatch = (b: Uint8Array) => ooxml(b, 'word/');
@@ -26,8 +27,7 @@ const binaryXml = (b: Uint8Array, o: number) => {
 };
 /** An app has classes.dex or resources.arsc; a split package may hold only native libraries or nothing but its manifest. */
 export const apkMatch = (b: Uint8Array) => {
-  if (!at(b, 0, 'PK\x03\x04')) return false;
-  const list = listing('ZIP', b) ?? [];
+  const list = entries(b);
   const manifest = list.find((e) => e.path === 'AndroidManifest.xml');
   return !!manifest && (list.some((e) => e.path === 'classes.dex' || e.path === 'resources.arsc' || /^lib\/[^/]+\/[^/]+\.so$/.test(e.path)) || binaryXml(b, manifest.o));
 };
@@ -106,14 +106,7 @@ export function apk(b: Uint8Array, B: Builder) {
   const { t } = B;
   withParts(b, B, PARTS.apk(t));
   const r = reader(b, true);
-  let e = -1;
-  for (let p = b.length - 22; p >= Math.max(0, b.length - 22 - 0xffff); p--)
-    if (r.u32(p) === 0x06054b50) {
-      e = p;
-      break;
-    }
-  if (e < 0) return;
-  const cd = r.u32(e + 16);
+  const cd = zipDir(b)?.dir ?? 0;
   if (cd < 32 || cd > b.length || !at(b, cd - 16, 'APK Sig Block 42')) return;
   const size = Number(r.big(cd - 24));
   const start = cd - size - 8;

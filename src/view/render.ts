@@ -414,9 +414,9 @@ const EXT_KIND: [FileKind, string][] = [
   ['img', 'png jpg jpeg gif webp bmp svg ico tga dds tif tiff exif avif heic heif heics hif psd dcm dicom gbr icc icm ntf nitf nsf pcx pcc dcx pif tim wmf xwd'],
   ['aud', 'mp3 wav wave rf64 bw64 aif aiff aifc caf caff flac ogg opus aac m4a wma'],
   ['vid', 'mp4 mkv webm avi mov m4v wmv'],
-  ['arc', 'zip gz tgz tar xz bz2 zst 7z rar iso udf img dmg deb rpm jar apk'],
+  ['arc', 'zip gz tgz tar xz txz bz2 zst 7z rar iso udf img dmg deb rpm jar apk'],
   ['code', 'js ts jsx tsx c h cpp hpp cs java kt py rb go rs php sh swift css scss sql dex class wasm'],
-  ['exe', 'exe dll so dylib msi bin elf o a sys'],
+  ['exe', 'exe dll so dylib msi bin elf o a lib rlib sys'],
   ['model', 'obj fbx gltf glb 3ds blend gr2 stl ply dae'],
   ['db', 'sqlite sqlite3 db dbf mo gmo tsm'],
   // .dat and .bmp stay generic and image: most files with them are not game data
@@ -446,9 +446,10 @@ const icon = (k: FileKind | 'dir') => `<svg class="ti ti-${k}" viewBox="0 0 16 1
 const WHY = (t: T): Record<string, string> => ({
   empty: t('no data', 'veri yok'),
   cut: t('its data is not all in this file', 'verisinin tamamı bu dosyada değil'),
-  big: t('larger than 64 MB', '64 MB’tan büyük'),
+  big: t('needs more than 64 MB unpacked', '64 MB’tan fazlasını açmak gerekiyor'),
   encrypted: t('encrypted', 'şifreli'),
   volume: t('split across volumes', 'ciltlere bölünmüş'),
+  away: t('data in another file', 'verisi ayrı bir dosyada'),
   external: t('data in a .mcc file', 'verisi bir .mcc dosyasında'),
   split: t('stored in pieces', 'parçalar hâlinde saklanmış'),
   custom: t('custom compression', 'özel sıkıştırma'),
@@ -460,7 +461,7 @@ export function archiveTree(list: ArchiveEntry[], lang: Lang, name = '') {
   const t = translator(lang);
   const why = WHY(t);
   const entries = list.map((e, i) => ({ ...e, i, path: e.path || unnamed(name) || t('unpacked file', 'açılmış dosya') }));
-  if (!entries.length) return `<p class="mu tnote">${t('No entries found.', 'Kayıt bulunamadı.')}</p>`;
+  if (!entries.length) return `<p class="mu tnote">${t('No files to list: the archive is empty, or its file list is encrypted or damaged.', 'Listelenecek dosya yok: arşiv boş ya da dosya listesi şifreli veya bozuk.')}</p>`;
   const root: TreeNode = { dirs: new Map(), files: [] };
   for (const e of entries) {
     const parts = e.path.split('/').filter(Boolean);
@@ -474,8 +475,10 @@ export function archiveTree(list: ArchiveEntry[], lang: Lang, name = '') {
   }
   const size = (n: number) => (n < 0 ? '' : n.toLocaleString(locale(lang)) + ' byte');
   const count = (n: TreeNode): number => n.files.length + [...n.dirs.values()].reduce((a, d) => a + count(d), 0);
+  // an .obj in a Windows library is an object file, not a 3D model
+  const kindOf = (path: string) => (/\.lib$/i.test(name) && /\.obj$/i.test(path) ? 'exe' : kindOfFile(path));
   const kinds = new Map<FileKind, number>();
-  for (const e of entries) if (!e.dir) kinds.set(kindOfFile(e.path), (kinds.get(kindOfFile(e.path)) ?? 0) + 1);
+  for (const e of entries) if (!e.dir) kinds.set(kindOf(e.path), (kinds.get(kindOf(e.path)) ?? 0) + 1);
   const dirs = (n: TreeNode): number => [...n.dirs.values()].reduce((a, d) => a + 1 + dirs(d), 0);
   const KIND_NAME: Record<FileKind, string> = { doc: t('documents', 'belge'), img: t('images', 'görsel'), aud: t('audio', 'ses'), vid: t('video', 'video'), arc: t('archives', 'arşiv'), code: t('code', 'kod'), exe: t('executables', 'çalıştırılabilir'), model: t('3D models', '3B model'), db: t('databases', 'veritabanı'), game: t('game data files', 'oyun verisi'), file: t('other', 'diğer') };
   const summary = [[icon('dir'), dirs(root), t('folders', 'klasör')] as const, ...[...kinds].sort((a, b) => b[1] - a[1]).map(([k, n]) => [icon(k), n, KIND_NAME[k]] as const)]
@@ -496,7 +499,7 @@ export function archiveTree(list: ArchiveEntry[], lang: Lang, name = '') {
       .sort((a, b) => a.path.localeCompare(b.path))
       .map(
         (f) =>
-          `<li class=te><button type=button class=tf data-o=${f.o}>${icon(kindOfFile(f.path))}<span>${esc(f.path.split('/').pop() ?? f.path)}</span><span class=mu>${size(f.size)}</span></button>${
+          `<li class=te><button type=button class=tf data-o=${f.o}>${icon(kindOf(f.path))}<span>${esc(f.path.split('/').pop() ?? f.path)}</span><span class=mu>${size(f.size)}</span></button>${
             f.data ? `<button type=button class=to data-e=${f.i} cw-action="viewer#enter" aria-label="${esc(t(`Open ${f.path}`, `Aç: ${f.path}`))}">${t('Open', 'Aç')}</button>` : `<span class="mu tw">${whyNot(f.no ?? 'cut', t, why)}</span>`
           }</li>`,
       )

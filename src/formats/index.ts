@@ -16,6 +16,7 @@ import { caf } from './caf';
 import { flac } from './flac';
 import { ogg } from './ogg';
 import { gzip } from './gzip';
+import { xz } from './xz';
 import { wasm } from './wasm';
 import { javaClass } from './javaClass';
 import { sqlite } from './sqlite';
@@ -31,6 +32,7 @@ import { png } from './png';
 import { zip } from './zip';
 import { x509 } from './x509';
 import { deb } from './deb';
+import { ar } from './ar';
 import { svg } from './svg';
 import { tga } from './tga';
 import { dds } from './dds';
@@ -215,6 +217,11 @@ const ABOUT: Record<FormatKey, About> = {
     summary: (t) => t('Single compressed file (RFC 1952): a small header with optional name, comment and extra field, a DEFLATE stream and a CRC-32/size trailer.', 'Tek bir sıkıştırılmış dosya (RFC 1952): isteğe bağlı ad, yorum ve ek alan içeren küçük bir başlık, DEFLATE akışı ve CRC-32/boyut kapanışı.'),
     sampleNote: (t) => t('Sample: a short text with every optional header field (extra, name, comment, header CRC) set (made for this project).', 'Örnek: tüm isteğe bağlı başlık alanları (ek alan, ad, yorum, başlık CRC’si) dolu kısa bir metin (bu proje için üretildi).'),
   },
+  xz: {
+    parser: xz, sample: 'xz/sample.txt.xz', exts: ['xz', 'txz'], mime: 'application/x-xz',
+    summary: (t) => t('LZMA2-compressed data in streams of blocks: each block has a header with its filters, a row of LZMA2 chunks and a check such as CRC-64, and an index of all blocks and a footer close the stream. A .tar.xz holds a whole tar archive.', 'Bloklardan oluşan akışlarda LZMA2 ile sıkıştırılmış veri: her blokta filtrelerini sayan bir başlık, art arda LZMA2 parçaları ve CRC-64 gibi bir sağlama bulunur; akışı bütün blokların dizini ve bir kapanış bitirir. Bir .tar.xz bütün bir tar arşivini tutar.'),
+    sampleNote: (t) => t('Sample: two lines of text packed by xz with two threads, so that the block header gives both sizes; made for this project (200 bytes)', 'Örnek: xz’nin iki iş parçacığıyla paketlediği iki satır metin; bu yüzden blok başlığı iki boyutu da veriyor; bu proje için üretildi (200 byte)'),
+  },
   wasm: {
     parser: wasm, sample: 'wasm/anatomy.wasm', exts: ['wasm'], mime: 'application/wasm',
     summary: (t) => t('WebAssembly binary module: the \\0asm header, then every section (type, import, function, table, memory, global, export, start, element, datacount, code, data, tag, custom) with its id and LEB128 size, decoded entries, function signatures, typed references, constant init expressions, function bodies and the debug name section.', 'WebAssembly ikili modülü: \\0asm başlığı, ardından kimliği ve LEB128 boyutuyla her bölüm (type, import, function, table, memory, global, export, start, element, datacount, code, data, tag, custom); çözülmüş kayıtlar, fonksiyon imzaları, türlü referanslar, sabit başlangıç ifadeleri, fonksiyon gövdeleri ve hata ayıklama ad bölümü.'),
@@ -304,6 +311,11 @@ const ABOUT: Record<FormatKey, About> = {
     parser: deb, sample: 'deb/sample.deb', exts: ['deb', 'udeb'], mime: 'application/vnd.debian.binary-package',
     summary: (t) => t('Debian package: a Unix ar archive with three members (debian-binary, control.tar, data.tar), each behind a 60-byte text header; the compression of each tar is named and gzip members are split into header, DEFLATE data and trailer. Static libraries (.a) use the same ar container.', 'Debian paketi: her biri 60 byte’lık metin başlığının ardında duran üç üyeli (debian-binary, control.tar, data.tar) bir Unix ar arşivi; her tar’ın sıkıştırması adlandırılır, gzip üyeleri başlık, DEFLATE verisi ve kapanış olarak ayrılır. Statik kütüphaneler (.a) da aynı ar kapsayıcısını kullanır.'),
     sampleNote: (t) => t('Sample: a 766-byte package with a control file and one README, built with Python’s tarfile and gzip (made for this project).', 'Örnek: bir control dosyası ve tek bir README içeren 766 byte’lık paket; Python’un tarfile ve gzip modülleriyle üretildi (bu proje için).'),
+  },
+  ar: {
+    parser: ar, sample: 'ar/sample.a', exts: ['a', 'lib', 'rlib', 'ar'], mime: 'application/x-archive',
+    summary: (t) => t('Static library or other Unix ar archive: object files one after another, each behind a 60-byte text header, with a symbol table that says which member defines each symbol. GNU, BSD and macOS, and Windows .lib tables are decoded and every entry is checked against the member headers; thin archives are read too.', 'Statik kütüphane ya da başka bir Unix ar arşivi: her biri 60 byte’lık bir metin başlığının ardında art arda duran nesne dosyaları ve her sembolü hangi üyenin tanımladığını söyleyen bir sembol tablosu. GNU, BSD ve macOS ile Windows .lib tabloları çözülür, her kayıt üye başlıklarıyla karşılaştırılır; ince (thin) arşivler de okunur.'),
+    sampleNote: (t) => t('Sample: three small x86-64 ELF object files packed by llvm-ar in the GNU layout, one with a name too long for its header; made for this project (2 390 bytes).', 'Örnek: llvm-ar ile GNU düzeninde paketlenmiş üç küçük x86-64 ELF nesne dosyası; birinin adı başlığına sığmayacak kadar uzun; bu proje için üretildi (2 390 byte).'),
   },
   svg: {
     parser: svg, sample: 'svg/sample.svg', exts: ['svg'], mime: 'image/svg+xml',

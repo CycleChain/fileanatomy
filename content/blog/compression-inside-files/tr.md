@@ -4,7 +4,7 @@ description: Sıkıştırılmış byte'lar PNG, PDF, ZIP, DOCX, gzip ve 7z dosya
 date: 2026-12-11
 updated: 2026-12-22
 tags: sıkıştırma, deflate, zlib, gzip, lzma, zstd, entropi
-formats: zip, gzip, png, pdf, docx, sevenzip, blend
+formats: zip, gzip, png, pdf, docx, sevenzip, xz, blend
 ---
 
 Dosya formatlarının çoğu dosyanın tamamını sıkıştırmaz. Bir parçasını sıkıştırır; örneğin bir PNG'nin piksellerini, bir PDF'in sayfa içeriğini ya da bir ZIP arşivinin her kaydını. Çevresindeki yapıyı ise okunabilir bırakır. PNG, PDF, ZIP, DOCX ve gzip'in altındaki algoritma aynıdır: [Deflate](/tr/glossary/deflate/). Üç farklı biçimde sarılır: ZIP içinde çıplak, PNG ve PDF içinde iki byte'lık bir zlib başlığıyla, `.gz` dosyalarında ise on byte'lık bir gzip başlığıyla. Daha yeni formatlar LZMA2 (7-Zip, xz) ya da Zstandard kullanır. Her sarmalayıcı tanınabilir byte'larla başlar ve sıkıştırılmış verinin kendine özgü, ölçülebilir bir izi vardır: entropisi byte başına 8 bite yakındır. Bu yazı her durumu bu sitedeki örneklerden alınmış byte'larla gösteriyor.
@@ -119,7 +119,7 @@ PHP'nin `gzcompress` fonksiyonu gzip değil zlib yazar. Python'da `zlib.decompre
 | ZIP, DOCX, XLSX, PPTX, APK, JAR | her kayıt ayrı ayrı | çoğunlukla Deflate (yöntem 8) ya da saklanmış (0) | yok (çıplak) | işaret yok; yöntem alanını okuyun |
 | gzip (`.gz`, `.tgz`) | girdinin tamamı | Deflate | gzip | `1F 8B 08` |
 | 7-Zip | paketlenmiş akışlar, çoğu zaman birkaç dosya birlikte | LZMA2, LZMA ve diğerleri | 7z başlıkları | başlıktaki kodlayıcı kimliği |
-| xz | girdinin tamamı | LZMA2 | xz | `FD 37 7A 58 5A 00` |
+| [XZ](/tr/xz/) (`.xz`, `.txz`) | girdinin tamamı | LZMA2 | xz | `FD 37 7A 58 5A 00` |
 | Zstandard (`.zst`, sıkıştırılmış `.blend`) | girdinin tamamı | zstd | zstd çerçevesi | `28 B5 2F FD` |
 | bzip2 | girdinin tamamı | Burrows-Wheeler | bzip2 | `42 5A 68` (`BZh`) |
 

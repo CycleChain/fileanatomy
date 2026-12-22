@@ -82,7 +82,9 @@ The end record has 16 bits for the entry count and 32 bits for the directory off
 
 ## What follows from it
 
-Data in front of a ZIP does not bother most readers. A self-extracting ZIP for Windows is a program with the archive appended to it: Windows runs the program from the start of the file, and unzip tools find the archive from the end. Some readers adjust the offsets when the whole archive has been shifted, which is how SFX files built by plain concatenation still open.
+Data in front of a ZIP does not bother most readers. A self-extracting ZIP for Windows is a program with the archive appended to it: Windows runs the program from the start of the file, and unzip tools find the archive from the end. Some readers adjust the offsets when the whole archive has been shifted, which is how SFX files built by plain concatenation still open. The directory ends where the end record starts, so its real start is the position of the end record minus the directory size. The difference between that and the offset in the record is the shift for every other offset.
+
+The bytes in front do not have to be a Windows program. A Python zipapp starts with a `#!` line, and an executable JAR can start with a shell script. The [ZIP page](/zip/) opens such files too: the leading bytes become one field, "Data before the archive". A Windows, Linux or macOS program that ends in a ZIP is shown as a program, and its Contents tab lists the files in the ZIP.
 
 Appending works the other way round as well. A new file can be added by writing its data over the old directory and writing a new directory after it, without rewriting the rest of the archive.
 
@@ -92,7 +94,7 @@ A truncated download, on the other hand, loses the directory first. A reader tha
 
 DOCX, XLSX, PPTX, APK, JAR and EPUB files are all ZIP archives with agreed entry names inside. An EPUB also has a rule for its first entry: it must be an uncompressed file named `mimetype`, with no extra field. The bytes at offset 38, right after its 30-byte local header and the name, spell out `application/epub+zip`, and a tool can identify the book from the start of the file without reading the directory.
 
-The [ZIP page](/zip/) maps the local headers, the central directory and this end record field by field, and its Contents tab lists the entries read from the directory. The Open button next to an entry unpacks that one file in the browser, checks its CRC-32 and shows its bytes, up to 64 MB; encrypted and LZMA entries do not open.
+The [ZIP page](/zip/) maps the local headers, the central directory and this end record field by field, and its Contents tab lists the entries read from the directory. The Open button next to an entry unpacks that one file in the browser, checks its CRC-32 and shows its bytes, up to 64 MB; encrypted and BZip2 entries do not open.
 
 ## Frequently asked questions
 

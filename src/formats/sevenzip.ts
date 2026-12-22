@@ -1,20 +1,28 @@
-import { at, by, crc32, hx, reader } from '../core/bytes';
-import type { ArchiveEntry, EntryData } from '../core/listing';
+import { at, by, crc32, hx, inflate, reader } from '../core/bytes';
+import type { ArchiveEntry, EntryData, Coder as Link } from '../core/listing';
 import { ENTRIES_MAX, held } from '../core/listing';
+import { canUnlzma, unlzma } from '../core/lzma';
 import type { T } from '../core/i18n';
 import type { Builder } from '../core/model';
 import { size } from '../core/model';
 
 const SIG = '7z\xbc\xaf\x27\x1c';
-const MAX_ITEMS = 100_000;
-const MAX_FOLDERS = 1_000;
+/** Files, folders or streams read from one header; one that says more is not read, as each takes memory. */
+const MAX_ITEMS = 500_000;
+/** Sections and file properties; real headers have about ten. */
+const MAX_MARKS = 1_000;
+/** Coders of a folder, and their inputs and outputs together, as 7-Zip limits them. */
+const MAX_CODERS = 64;
+/** An encoded header may unpack to another one; 7-Zip never writes that. */
+const MAX_DEPTH = 4;
 
 export const sevenZipMatch = (b: Uint8Array) => at(b, 0, SIG);
 
 const CODERS: Record<string, string> = {
-  '00': 'Copy', '03': 'Delta', '04': 'x86 BCJ', '05': 'PPC', '06': 'IA64', '07': 'ARM', '08': 'ARMT', '09': 'SPARC', '0a': 'ARM64', '21': 'LZMA2',
-  '030101': 'LZMA', '03030103': 'x86 BCJ', '0303011b': 'BCJ2', '030401': 'PPMd', '040108': 'Deflate', '040109': 'Deflate64', '040202': 'BZip2', '06f10701': 'AES-256',
-  '04f71101': 'Zstandard',
+  '00': 'Copy', '03': 'Delta', '04': 'x86 BCJ', '05': 'PPC', '06': 'IA64', '07': 'ARM', '08': 'ARMT', '09': 'SPARC', '0a': 'ARM64', '0b': 'RISC-V', '21': 'LZMA2',
+  '030101': 'LZMA', '03030103': 'x86 BCJ', '0303011b': 'BCJ2', '03030205': 'PPC', '03030401': 'IA64', '03030501': 'ARM', '03030701': 'ARMT', '03030805': 'SPARC',
+  '030401': 'PPMd', '040108': 'Deflate', '040109': 'Deflate64', '040202': 'BZip2', '06f10701': 'AES-256',
+  '04f71101': 'Zstandard', '04f71102': 'Brotli', '04f71104': 'LZ4', '04f71105': 'LZ5', '04f71106': 'Lizard',
 };
 const PROP = (t: T): Record<number, string> => ({
   0: t('End', 'Son'), 1: t('Header', 'Başlık'), 2: t('Archive properties', 'Arşiv özellikleri'), 3: t('Additional streams info', 'Ek akış bilgisi'),
@@ -34,6 +42,8 @@ interface Mark {
   pos?: number;
   sizes?: number[];
   folders?: Coder[][];
+  /** each folder's coders in the order of unpacking, null when they are not one straight chain */
+  chains?: (Link[] | null)[];
   unpack?: number[];
   /** packed streams each folder takes */
   packs?: number[];
@@ -52,7 +62,6 @@ interface Mark {
 
 interface Parsed {
   names: { name: string; o: number }[];
-  dirs: boolean[];
   emptyStream: boolean[];
   sizes: number[];
   emptyFile: boolean[];
@@ -61,7 +70,7 @@ interface Parsed {
   last: number;
   err: string;
 }
-const parsed = (): Parsed => ({ names: [], dirs: [], emptyStream: [], sizes: [], emptyFile: [], marks: [], last: -1, err: '' });
+const parsed = (): Parsed => ({ names: [], emptyStream: [], sizes: [], emptyFile: [], marks: [], last: -1, err: '' });
 
 /** FILETIME (100 ns since 1601) as an ISO date. */
 const filetime = (x: bigint) => {
@@ -70,12 +79,19 @@ const filetime = (x: bigint) => {
   return isNaN(d.getTime()) ? String(x) : d.toISOString().replace('.000Z', 'Z');
 };
 
-/** Walks the plain header in [p, z); B is optional so the entry listing can reuse it. */
+/** The archive's section of kind k: the main streams come after the additional ones, so the last. */
+const mark = (h: Parsed, k: number) => h.marks.filter((m) => m.k === k && !m.file).at(-1);
+
+/** Walks a header in [p, z); without B it adds no fields, for the entry listing and for an unpacked header. */
 function header(b: Uint8Array, p: number, z: number, B: Builder | null, t: T, out = parsed()): Parsed {
   const P = PROP(t);
   const add = (o: number, n: number, k: Parameters<Builder['add']>[2], name: string, val: unknown, desc = '') => B?.add(o, n, k, name, val, desc);
   const need = (n: number) => {
     if (p + n > z) throw new RangeError('end of header');
+  };
+  const cap = (n: number) => {
+    if (n > MAX_ITEMS) throw new RangeError('too many items');
+    return n;
   };
   const u8 = () => (need(1), b[p++]!);
   /** 7z NUMBER: the leading 1 bits of the first byte say how many little-endian bytes follow. */
@@ -104,7 +120,16 @@ function header(b: Uint8Array, p: number, z: number, B: Builder | null, t: T, ou
     if (expect !== undefined && v !== expect) throw new RangeError('unexpected property');
     return v;
   };
-  const bits = (n: number) => {
+  /** The properties of a section up to its end. Each comes once, but for padding (0x19): a repeated one could be read over and over. */
+  function* once() {
+    const seen = new Set<number>();
+    for (let s = id(); s !== 0; s = id()) {
+      if (s !== 25 && seen.has(s)) throw new RangeError('repeated property');
+      seen.add(s);
+      yield s;
+    }
+  }
+  const flags = (n: number) => {
     const v: boolean[] = [];
     let byte = 0;
     for (let i = 0; i < n; i++) {
@@ -113,7 +138,6 @@ function header(b: Uint8Array, p: number, z: number, B: Builder | null, t: T, ou
     }
     return v;
   };
-  const defined = (n: number) => (u8() ? Array<boolean>(n).fill(true) : bits(n));
   const list = (name: string, n: number, desc = '') => {
     const o = p;
     const v: number[] = [];
@@ -125,7 +149,8 @@ function header(b: Uint8Array, p: number, z: number, B: Builder | null, t: T, ou
     const o = p;
     // all defined: check the room first, so a hostile count does not allocate a flag per stream
     if (p < z && b[p]) need(1 + 4 * n);
-    const def = defined(n);
+    cap(n);
+    const def = u8() ? Array<boolean>(n).fill(true) : flags(n);
     const c = def.filter(Boolean).length;
     need(4 * c);
     const v = Array.from({ length: c }, (_, i) => reader(b, true).u32(p + 4 * i));
@@ -142,15 +167,17 @@ function header(b: Uint8Array, p: number, z: number, B: Builder | null, t: T, ou
   let folderSize: number[] = [];
   let folderCrc: Mark['crcs'];
   const streams = () => {
-    for (;;) {
-      const k = id();
-      if (k === 0) return;
+    numFolders = 0;
+    out.sizes = [];
+    // sections come once and in this order; repeated ones would be read over and over
+    for (let k = id(), prev = 5; k !== 0; prev = k, k = id()) {
+      if (k <= prev) throw new RangeError('streams info');
       const o = out.last;
       if (k === 6) {
         const pos = field(t('Pack position', 'Paket konumu'), 'hdr', t('Where the packed streams start, counted from byte 32.', 'Paketli akışların başladığı yer; 32. byte’tan sayılır.'));
-        const n = Math.min(field(t('Pack streams', 'Paket akışları')), MAX_ITEMS);
+        const n = cap(field(t('Pack streams', 'Paket akışları')));
         let sizes: number[] | undefined;
-        for (let s = id(); s !== 0; s = id()) {
+        for (const s of once()) {
           if (s === 9) sizes = list(t('Pack sizes', 'Paket boyutları'), n);
           else if (s === 10) digests(n);
           else throw new RangeError('pack info');
@@ -158,20 +185,24 @@ function header(b: Uint8Array, p: number, z: number, B: Builder | null, t: T, ou
         out.marks.push({ k, o, z: p, pos, sizes, count: n });
       } else if (k === 7) {
         id(11);
-        numFolders = Math.min(field(t('Folders', 'Klasörler'), 'len', t('A folder is one chain of coders that produces one or more files.', 'Klasör, bir ya da daha çok dosya üreten tek bir kodlayıcı zinciridir.')), MAX_FOLDERS);
+        numFolders = cap(field(t('Folders', 'Klasörler'), 'len', t('A folder is one chain of coders that produces one or more files.', 'Klasör, bir ya da daha çok dosya üreten tek bir kodlayıcı zinciridir.')));
         const ext = p;
         if (u8()) throw new RangeError('external');
         add(ext, 1, 'hdr', t('External', 'Harici'), 0);
         outPerFolder = [];
         mainOut = [];
         const folders: Coder[][] = [];
+        const chains: Mark['chains'] = [];
         const packs: number[] = [];
         for (let f = 0; f < numFolders; f++) {
           const o = p;
-          const nc = Math.min(num(), 64);
+          const nc = num();
+          if (nc > MAX_CODERS) throw new RangeError('coders');
           const names: string[] = [];
           const coders: Coder[] = [];
+          const links: Link[] = [];
           let outs = 0, ins = 0;
+          let straight = true;
           for (let c = 0; c < nc; c++) {
             const flag = u8();
             need(flag & 15);
@@ -181,28 +212,36 @@ function header(b: Uint8Array, p: number, z: number, B: Builder | null, t: T, ou
             if (flag & 0x10) {
               ni = num();
               no = num();
+              straight &&= ni === 1 && no === 1;
             }
             ins += ni;
             outs += no;
+            if (ins > MAX_CODERS || outs > MAX_CODERS) throw new RangeError('coders');
             let dict = -1;
+            const props: number[] = [];
             if (flag & 0x20) {
               const n = num();
               need(n);
               if (cid === '21' && n === 1) dict = (2 | (b[p]! & 1)) * 2 ** (11 + (b[p]! >> 1)) / 1024;
               if (cid === '030101' && n === 5) dict = reader(b, true).u32(p + 1) / 1024;
+              // no coder this page undoes has more than 5
+              props.push(...b.subarray(p, p + Math.min(n, 5)));
               p += n;
             }
+            links.push([cid, props]);
             coders.push({ id: cid, name: CODERS[cid] ?? cid, dict });
             names.push((CODERS[cid] ?? cid) + (dict >= 0 ? ` (dict ${dict} KB)` : ''));
           }
-          const bound = new Set<number>();
-          for (let i = 0; i < outs - 1; i++) {
-            num();
-            bound.add(num());
-          }
+          // a bind pair: this coder input reads that coder output
+          const from = new Map<number, number>();
+          for (let i = 0; i < outs - 1; i++) from.set(num(), num());
+          const bound = new Set(from.values());
           let main = 0;
           while (bound.has(main)) main++;
           mainOut.push(main);
+          const chain: Link[] = [];
+          for (let c: number | undefined = main; straight && c !== undefined && links[c] && chain.length < nc; c = from.get(c)) chain.unshift(links[c]!);
+          chains.push(straight && nc && chain.length === nc ? chain : null);
           if (ins - (outs - 1) > 1) for (let i = 0; i < ins - (outs - 1); i++) num();
           outPerFolder.push(outs);
           packs.push(ins - (outs - 1));
@@ -210,24 +249,27 @@ function header(b: Uint8Array, p: number, z: number, B: Builder | null, t: T, ou
           add(o, p - o, 'hdr', t(`Folder ${f}`, `Klasör ${f}`), names.join(' → '), f ? '' : t('Coder count, then each coder: ID size and flags, method ID, properties (such as the dictionary size), then bind pairs.', 'Kodlayıcı sayısı, ardından her kodlayıcı: kimlik boyutu ve bayraklar, yöntem kimliği, özellikler (sözlük boyutu gibi), sonra bağlama çiftleri.'));
         }
         id(12);
-        const us = list(t('Unpack sizes', 'Açılmış boyutlar'), outPerFolder.reduce((a, c) => a + c, 0));
+        const us = list(t('Unpack sizes', 'Açılmış boyutlar'), cap(outPerFolder.reduce((a, c) => a + c, 0)));
         folderCrc = undefined;
         let base = 0;
         folderSize = outPerFolder.map((n, f) => ((base += n), us[base - n + mainOut[f]!] ?? 0));
-        for (let s = id(); s !== 0; s = id()) {
+        for (const s of once()) {
           if (s === 10) folderCrc = digests(numFolders);
           else throw new RangeError('unpack info');
         }
-        out.marks.push({ k, o, z: p, folders, packs, crcs: folderCrc, unpack: folderSize });
+        out.marks.push({ k, o, z: p, folders, chains, packs, crcs: folderCrc, unpack: folderSize });
       } else if (k === 8) {
         let per = Array<number>(numFolders).fill(1);
-        const from = out.sizes.length;
+        let sized = false;
         let crcs: Mark['crcs'];
-        for (let s = id(); s !== 0; s = id()) {
-          if (s === 13) per = list(t('Files per folder', 'Klasör başına dosya'), numFolders).map((x) => Math.min(x, MAX_ITEMS));
+        for (const s of once()) {
+          if (s === 13) per = list(t('Files per folder', 'Klasör başına dosya'), numFolders);
           else if (s === 9) {
+            sized = true;
+            out.sizes = [];
             const o = p;
             per.forEach((n, f) => {
+              cap(out.sizes.length + n);
               let left = folderSize[f] ?? 0;
               for (let i = 0; i < n - 1; i++) {
                 const v = num();
@@ -245,21 +287,22 @@ function header(b: Uint8Array, p: number, z: number, B: Builder | null, t: T, ou
             crcs = per.flatMap((n, f) => (own(n, f) ? [folderCrc![f]] : v.slice(i, (i += n))));
           } else throw new RangeError('substreams');
         }
-        out.marks.push({ k, o, z: p, per, sizes: out.sizes.slice(from), unpack: folderSize, crc: !!crcs, crcs });
+        // left out when no folder has a second file; a folder may also have none
+        if (!sized) out.sizes = folderSize.filter((_, f) => per[f] === 1);
+        out.marks.push({ k, o, z: p, per, sizes: out.sizes, unpack: folderSize, crc: !!crcs, crcs });
       } else throw new RangeError('streams info');
+      if (k === 7) out.sizes = folderSize;
     }
   };
 
-  const finishSizes = () => {
-    if (!out.sizes.length) out.sizes = folderSize.slice();
-  };
   const top = id();
   if (top === 0x17) {
     streams();
     return out;
   }
   if (top !== 1) throw new RangeError('header');
-  for (let k = id(); k !== 0; k = id()) {
+  for (let k = id(), prev = 1; k !== 0; prev = k, k = id()) {
+    if (k <= prev) throw new RangeError('header property');
     const o = out.last;
     if (k === 2) {
       for (let s = u8(); s; s = u8()) p += num();
@@ -267,26 +310,32 @@ function header(b: Uint8Array, p: number, z: number, B: Builder | null, t: T, ou
     } else if (k === 3 || k === 4) {
       out.marks.push({ k, o, z: p });
       streams();
-      finishSizes();
     }
     else if (k === 5) {
-      const n = Math.min(field(t('File count', 'Dosya sayısı')), MAX_ITEMS);
+      const n = cap(field(t('File count', 'Dosya sayısı')));
+      let empties = 0;
       out.marks.push({ k, o, z: p, count: n });
-      for (let pt = id(); pt !== 0; pt = id()) {
+      for (const pt of once()) {
+        if (out.marks.length === MAX_MARKS) throw new RangeError('too many items');
         const m: Mark = { k: pt, o: out.last, z: 0, file: true };
         const size = field(t('Property size', 'Özellik boyutu'));
         need(size);
         const o = p;
         const end = p + size;
+        // a flag list longer than its property is damage, and reading on would go over the rest of the header again and again
+        const bits = (n: number) => {
+          if (p + Math.ceil(n / 8) > end) throw new RangeError('property too short');
+          return flags(n);
+        };
         let val = by(size);
         if (pt === 14) {
           out.emptyStream = bits(n);
-          m.count = out.emptyStream.filter(Boolean).length;
+          m.count = empties = out.emptyStream.filter(Boolean).length;
           m.of = n;
-          val = t(`${out.emptyStream.filter(Boolean).length} of ${n} have no data (folders or empty files)`, `${n} kaydın ${out.emptyStream.filter(Boolean).length} tanesinin verisi yok (klasör ya da boş dosya)`);
+          val = t(`${empties} of ${n} have no data (folders or empty files)`, `${n} kaydın ${empties} tanesinin verisi yok (klasör ya da boş dosya)`);
         }
         else if (pt === 15 || pt === 16) {
-          const e = bits(out.emptyStream.filter(Boolean).length);
+          const e = bits(empties);
           if (pt === 15) out.emptyFile = e;
           m.count = e.filter(Boolean).length;
           m.of = e.length;
@@ -304,30 +353,23 @@ function header(b: Uint8Array, p: number, z: number, B: Builder | null, t: T, ou
           m.count = out.names.length;
           val = out.names.slice(0, 5).map((x) => x.name).join(', ') + (out.names.length > 5 ? ' …' : '');
         } else if (pt >= 18 && pt <= 20) {
-          const def = defined(n);
+          // no flag per file when all have a value, as a damaged header may repeat the property
+          const def = u8() ? null : bits(n);
           if (u8()) throw new RangeError('external times');
-          const first = def.indexOf(true);
-          m.count = def.filter(Boolean).length;
+          m.count = def ? def.filter(Boolean).length : n;
           m.have = Math.floor(Math.max(0, end - p) / 8);
-          if (first >= 0 && p + 8 <= end) {
+          if (m.count && p + 8 <= end) {
             m.first = filetime(reader(b, true).big(p));
             val = `${m.count} × FILETIME · ${m.first}`;
           }
         } else if (pt === 21) {
-          const def = defined(n);
+          const def = u8() ? null : bits(n);
           if (u8()) throw new RangeError('external attributes');
-          const r = reader(b, true);
-          let q = p;
-          out.dirs = def.map((d) => {
-            if (!d || q + 4 > end) return false;
-            const a = r.u32(q);
-            q += 4;
-            return (a & 0x10) !== 0;
-          });
-          m.count = def.filter(Boolean).length;
+          m.count = def ? def.filter(Boolean).length : n;
           m.have = Math.floor(Math.max(0, end - p) / 4);
-          m.of = out.dirs.filter(Boolean).length;
-          val = t(`${def.filter(Boolean).length} values; 0x10 marks a folder`, `${def.filter(Boolean).length} değer; 0x10 klasörü işaretler`);
+          m.of = 0;
+          for (let i = 0; i < Math.min(m.count, m.have); i++) if (b[p + 4 * i]! & 0x10) m.of++;
+          val = t(`${m.count} values; 0x10 marks a folder`, `${m.count} değer; 0x10 klasörü işaretler`);
         }
         p = end;
         m.z = end;
@@ -372,19 +414,40 @@ function layout(b: Uint8Array, B: Builder, h: Parsed) {
   B.add(28, 4, 'chk', t('Next header CRC', 'Sonraki başlık CRC’si'), `${hx(nc)}${ok && he === hs + size ? ' · ' + (nOk ? t('valid', 'geçerli') : t('mismatch', 'uyuşmuyor')) : ''}`);
   if (!nOk) B.bad();
   const dataEnd = ok ? Math.min(hs, b.length) : b.length;
-  if (dataEnd > 32) {
+  let x: Inner | undefined;
+  if (ok && hs < b.length) {
+    const encoded = b[hs] === 0x17;
+    B.group(encoded ? t('Encoded header', 'Kodlanmış başlık') : t('Header', 'Başlık'));
+    try {
+      header(b, hs, he, B, t, h);
+      if (encoded && !B.quick) x = inner(b, h);
+    } catch (e) {
+      h.err = (e as Error).message;
+      // a malformed or unsupported property: the rest of the header stays one field (the builder fills the hole)
+    }
+    if (encoded) B.add(hs, he - hs, 'dat', t('Header streams info', 'Başlık akış bilgisi'), by(he - hs), t('The real header is compressed into a packed stream described here; 7-Zip does this unless -mhc=off is used.', 'Gerçek başlık burada tanımlanan bir paketli akışa sıkıştırılmıştır; -mhc=off kullanılmadıkça 7-Zip böyle yapar.'));
+  }
+  const data = (o: number, z: number) => {
+    if (z <= o) return;
     B.group(t('Packed streams', 'Paketli akışlar'));
-    B.add(32, dataEnd - 32, 'dat', t('Packed data', 'Paketli veri'), by(dataEnd - 32), t('Compressed file contents, one packed stream per folder, in the order the header lists them.', 'Sıkıştırılmış dosya içerikleri; başlığın listelediği sırayla her klasör için bir paketli akış.'));
+    B.add(o, z - o, 'dat', t('Packed data', 'Paketli veri'), by(z - o), t('Compressed file contents, one packed stream per folder, in the order the header lists them.', 'Sıkıştırılmış dosya içerikleri; başlığın listelediği sırayla her klasör için bir paketli akış.'));
+  };
+  const damaged = x && ['cut', 'short', 'crc'].includes(x.no);
+  if (x?.n && x.o + x.n <= dataEnd) {
+    data(32, x.o);
+    B.group(t('Packed header', 'Paketli başlık'));
+    const names = x.h?.names.slice(0, 5).map((e) => e.name).join(', ') + (x.h && x.h.names.length > 5 ? ' …' : '.');
+    const how = x.no === 'crc' ? t('CRC-32 MISMATCH', 'CRC-32 UYUŞMUYOR') : x.no === 'short' ? t(`damaged, only ${by(x.got)} came out`, `bozuk, yalnızca ${by(x.got)} çıktı`) : x.no === 'encrypted' ? t('encrypted with AES-256', 'AES-256 ile şifreli')
+      : x.no === 'shape' || x.no === 'deep' ? t('no file list in it', 'içinde dosya listesi yok') : x.no ? t('not unpacked', 'açılmadı') : x.crc === undefined ? t('no CRC-32', 'CRC-32 yok') : t('CRC-32 valid', 'CRC-32 geçerli');
+    B.add(x.o, x.n, 'dat', t('Packed header', 'Paketli başlık'), `${by(x.n)} → ${x.deep > 1 ? '… → ' : ''}${by(x.size)} · ${how}`, t('The header with the file list, packed like the files themselves; the encoded header says how to unpack it.', 'Dosya listesini tutan başlık; dosyalar gibi paketlenmiştir. Nasıl açılacağını kodlanmış başlık söyler.')
+      + (x.h ? t(` Unpacked, it lists ${x.h.names.length} ${x.h.names.length === 1 ? 'entry' : 'entries'}`, ` Açılınca ${x.h.names.length} kayıt listeler`) + (x.h.names.length ? `: ${names}` : '.') : ''));
+    if (damaged) B.bad();
+    else if (x.no === 'shape' || x.no === 'deep') B.bad('warn');
+    data(x.o + x.n, dataEnd);
+  } else {
+    data(32, dataEnd);
+    if (damaged) B.short(dataEnd);
   }
-  if (!ok || hs >= b.length) return;
-  B.group(b[hs] === 0x17 ? t('Encoded header', 'Kodlanmış başlık') : t('Header', 'Başlık'));
-  try {
-    header(b, hs, he, B, t, h);
-  } catch (e) {
-    h.err = (e as Error).message;
-    // a malformed or unsupported property: the rest of the header stays one field (the builder fills the hole)
-  }
-  if (b[hs] === 0x17) B.add(hs, he - hs, 'dat', t('Header streams info', 'Başlık akış bilgisi'), by(he - hs), t('The real header is compressed into a packed stream described here; 7-Zip does this unless -mhc=off is used.', 'Gerçek başlık burada tanımlanan bir paketli akışa sıkıştırılmıştır; -mhc=off kullanılmadıkça 7-Zip böyle yapar.'));
   if (he < b.length) {
     B.group(t('Trailing data', 'Sondaki veri'));
     B.add(he, b.length - he, 'dat', t('Trailing data', 'Sondaki veri'), by(b.length - he));
@@ -475,8 +538,6 @@ function tour(b: Uint8Array, B: Builder, h: Parsed) {
     ? t('Its first byte is property ID 0x01, Header: the header is stored plain, so read its properties in place.', 'İlk byte’ı 0x01 özellik kimliği, yani Header: başlık düz saklanmış; özelliklerini yerinde oku.')
     : t('Its first byte is property ID 0x17, EncodedHeader: the real header is packed into a stream of its own. What follows only says where that stream is and how to unpack it.', 'İlk byte’ı 0x17 özellik kimliği, yani EncodedHeader: gerçek başlık ayrı bir paketli akışta saklanıyor. Ardından gelenler yalnızca o akışın nerede olduğunu ve nasıl açılacağını söyler.'));
 
-  let pack: Mark | undefined;
-  let unpack: Mark | undefined;
   const say = (m: Mark): string => {
     const k = m.k;
     const label = P[k] ?? t('Unknown property', 'Bilinmeyen özellik');
@@ -507,7 +568,6 @@ function tour(b: Uint8Array, B: Builder, h: Parsed) {
     if (k === 4) return t('Read property ID 0x04, MainStreamsInfo: it says where the packed streams are, how to unpack them and how to split them into files.', '0x04 özellik kimliğini oku, yani MainStreamsInfo: paketli akışların nerede olduğunu, nasıl açılacağını ve dosyalara nasıl bölüneceğini söyler.');
     if (k === 5) return t(`Read FilesInfo: ${m.count === 1 ? '1 entry' : `${c} entries`}. Each property that follows is an ID, its size in bytes, then its data, usually a value for each entry that has one; the size lets a reader skip an ID it does not know.`, `FilesInfo bölümünü oku: ${c} kayıt. Ardından gelen her özellik bir kimlik, byte cinsinden boyut ve veriden oluşur; veri genellikle değeri olan her kayıt için bir değer tutar. Boyut, okuyucunun bilmediği bir kimliği atlamasını sağlar.`);
     if (k === 6) {
-      pack = m;
       const st = 32 + m.pos!;
       const s = m.sizes;
       const tot = s ? sum(s) : 0;
@@ -521,7 +581,6 @@ function tour(b: Uint8Array, B: Builder, h: Parsed) {
         + (st + tot > len ? t(` That runs past the end of the file at ${hx(len)}: the packed data is cut.`, ` Bu, dosyanın ${hx(len)} konumundaki sonunu aşıyor: paketli veri kesilmiş.`) : '');
     }
     if (k === 7) {
-      unpack = m;
       const fs = m.folders!;
       if (!fs.length) return t('Read UnpackInfo: no folders, so there is nothing to unpack.', 'UnpackInfo bölümünü oku: hiç klasör yok, açılacak bir şey de yok.');
       const each = fs.slice(0, TOUR_FOLDERS).map((f, i) => t(
@@ -552,11 +611,28 @@ function tour(b: Uint8Array, B: Builder, h: Parsed) {
     return t(`Read SubStreamsInfo: folder 0 holds ${f === 1 ? '1 file' : `${num(f)} files`}.`, `SubStreamsInfo bölümünü oku: klasör 0 içinde ${num(f)} dosya var.`) + more + crc;
   };
 
+  /** What came of unpacking the header. */
+  const found = (x: Inner): string => {
+    if (x.no === 'encrypted') return t(' The stream is AES-256 encrypted: without the password not even the file names can be read.', ' Akış AES-256 ile şifreli: parola olmadan dosya adları bile okunamaz.');
+    if (x.no === 'cut') return t(' The file does not hold all of it, so the file list cannot be read.', ' Dosyada bunun tamamı yok; dosya listesi okunamaz.');
+    if (x.no === 'big') return t(' That is more than the 64 MB this page unpacks, so the file names are not shown.', ' Bu, bu sayfanın açtığı en büyük boyut olan 64 MB’tan fazla; dosya adları gösterilmez.');
+    if (x.no === 'empty') return t(' That is nothing, so there is no file list.', ' Yani hiçbir şey; dosya listesi yok.');
+    const again = x.deep > 1 ? t(` That is another encoded header; unpacking ${x.deep} times in all gives ${size(t, x.got)}.`, ` Bu yine kodlanmış bir başlık; toplam ${x.deep} kez açınca ${size(t, x.got)} çıkar.`) : '';
+    if (x.no === 'deep') return again + t(' Yet another one came out, and this page stops here.', ' Yine bir kodlanmış başlık çıktı; bu sayfa burada durur.');
+    if (x.no === 'short') return again + t(` Only ${size(t, x.got)} of ${size(t, x.size)} came out: the stream is damaged, and the file list with it.`, ` ${size(t, x.size)} yerine yalnızca ${size(t, x.got)} çıktı: akış bozuk, dosya listesi de öyle.`);
+    if (x.no === 'crc') return again + t(` The CRC-32 of what came out is ${hx(x.sum)}, but the streams info holds ${hx(x.crc!)}: the stream is damaged, so its file list cannot be trusted.`, ` Çıkan verinin CRC-32’si ${hx(x.sum)}, ama akış bilgisi ${hx(x.crc!)} tutuyor: akış bozuk, dosya listesine güvenilemez.`);
+    const sound = again + (x.crc === undefined ? t(' The streams info has no CRC-32 to check it with.', ' Akış bilgisinde onu denetleyecek bir CRC-32 yok.') : t(` Its CRC-32 is ${hx(x.sum)}, the value the streams info holds.`, ` CRC-32’si ${hx(x.sum)}; akış bilgisindeki değerle aynı.`));
+    if (x.no === 'shape') return sound + t(' It is still not a header this page can follow, so no file is listed.', ' Yine de bu sayfanın izleyebildiği bir başlık değil; hiçbir dosya listelenmez.');
+    if (!x.h) return again + t(` This page does not undo ${x.no.replace('#', '')}, so the file names and sizes are not shown.`, ` Bu sayfa ${x.no.replace('#', '')} yöntemini açamaz; dosya adları ve boyutları gösterilmez.`);
+    const ns = x.h.names;
+    if (!ns.length) return sound + t(' It starts with property ID 0x01, Header, and names no file.', ' 0x01 (Header) özellik kimliğiyle başlar ve hiçbir dosya adı tutmaz.');
+    const shown = ns.slice(0, 4).map((e) => `“${clip(e.name)}”`).join(', ');
+    return sound + t(` It starts with property ID 0x01, Header, and lists ${ns.length === 1 ? '1 entry' : `${num(ns.length)} entries`}: ${shown}${ns.length > 4 ? ` and ${num(ns.length - 4)} more` : ''}.`, ` 0x01 (Header) özellik kimliğiyle başlar ve ${num(ns.length)} kayıt listeler: ${shown}${ns.length > 4 ? ` ve ${num(ns.length - 4)} kayıt daha` : ''}.`);
+  };
+
   const ms = h.marks;
   for (const m of ms.slice(0, TOUR_MARKS)) B.step(m.o, m.z - m.o, say(m));
   if (ms.length > TOUR_MARKS) {
-    // the rest is summed up, but the packed streams it locates still count for the last step
-    for (const m of ms.slice(TOUR_MARKS)) if (!m.file && (m.k === 6 || m.k === 7)) say(m);
     const o = ms[TOUR_MARKS]!.o;
     const z = ms.at(-1)!.z;
     B.step(o, z - o, t(`The other ${num(ms.length - TOUR_MARKS)} sections and properties are read the same way, up to ${hx(z)}.`, `Kalan ${num(ms.length - TOUR_MARKS)} bölüm ve özellik aynı biçimde okunur, ${hx(z)} konumuna kadar.`));
@@ -569,17 +645,35 @@ function tour(b: Uint8Array, B: Builder, h: Parsed) {
     }
     B.step(o, he - o, h.err === 'end of header'
       ? t(`At ${hx(o)} the header runs out before this property is complete: NextHeaderSize ends it at ${hx(he)}. The header is damaged, so the reader stops here.`, `${hx(o)} konumunda başlık bu özellik tamamlanmadan bitiyor: NextHeaderSize onu ${hx(he)} konumunda bitiriyor. Başlık bozuk; okuyucu burada durur.`)
-      : t(`At ${hx(o)} the header holds what this page cannot follow: an ID not allowed at this point, or data kept outside the header. The file list stops here.`, `${hx(o)} konumunda başlık bu sayfanın izleyemediği bir şey tutuyor: burada yeri olmayan bir kimlik ya da başlığın dışında tutulan veri. Dosya listesi burada kesilir.`));
+      : t(`At ${hx(o)} the header holds what this page cannot follow: an ID not allowed at this point, data kept outside the header, or more than ${num(MAX_ITEMS)} items. The file list stops here.`, `${hx(o)} konumunda başlık bu sayfanın izleyemediği bir şey tutuyor: burada yeri olmayan bir kimlik, başlığın dışında tutulan veri ya da ${num(MAX_ITEMS)} öğeden fazlası. Dosya listesi burada kesilir.`));
     return;
   }
 
-  const p = pack as Mark | undefined;
-  const u = unpack as Mark | undefined;
+  // the last steps: for an encoded header first its own packed stream, then the files as the header in it lists them
+  let list = h;
+  if (top === 0x17) {
+    const [p, u] = [mark(h, 6), mark(h, 7)];
+    if (!p?.sizes?.length || !u?.folders?.length) return;
+    const x = inner(b, h);
+    if (x.o >= len) {
+      B.step(p.o, p.z - p.o, t(`The reader would go to the packed header, but PackInfo puts it past the end of the file at ${hx(len)}: there is nothing to unpack.`, `Okuyucu paketli başlığa giderdi, ama PackInfo onu dosyanın ${hx(len)} konumundaki sonunun ötesine koyuyor: açılacak bir şey yok.`));
+      return;
+    }
+    const how = and([...new Set(u.folders[0]!.map((c) => c.name || '?'))]);
+    B.step(x.o, x.n, t(
+      `Go to ${hx(x.o)} and unpack the ${size(t, x.n)} there${how && ` with ${how}`} into ${x.deep > 1 ? '' : 'the real header, '}${size(t, u.unpack![0] ?? 0)}.`,
+      `${hx(x.o)} konumuna git ve oradaki ${size(t, x.n)} veriyi${how && ` ${how} ile`} aç: ${size(t, u.unpack![0] ?? 0)} ${x.deep > 1 ? 'veri' : 'gerçek başlık'} çıkar.`,
+    ) + found(x));
+    if (!x.h) return;
+    list = x.h;
+  }
+  const [p, u] = [mark(list, 6), mark(list, 7)];
   if (!p?.sizes?.length || !u?.folders?.length) return;
   const st = 32 + p.pos!;
   const tot = sum(p.sizes);
   if (!Number.isSafeInteger(st + tot) || st >= len) {
-    B.step(p.o, p.z - p.o, t(`Last, the reader would go to the packed data, but PackInfo puts it past the end of the file at ${hx(len)}: there is nothing to unpack.`, `Son olarak okuyucu paketli veriye gider, ama PackInfo onu dosyanın ${hx(len)} konumundaki sonunun ötesine koyuyor: açılacak bir şey yok.`));
+    const [o, n] = list === h ? [p.o, p.z - p.o] : [hs, he - hs];
+    B.step(o, n, t(`Last, the reader would go to the packed data, but PackInfo puts it past the end of the file at ${hx(len)}: there is nothing to unpack.`, `Son olarak okuyucu paketli veriye gider, ama PackInfo onu dosyanın ${hx(len)} konumundaki sonunun ötesine koyuyor: açılacak bir şey yok.`));
     return;
   }
   const cut = st + tot > len ? t(` The file ends at ${hx(len)}, before the packed data does, so it cannot be unpacked whole.`, ` Dosya, paketli veri bitmeden ${hx(len)} konumunda bitiyor; veri bütün olarak açılamaz.`) : '';
@@ -587,15 +681,8 @@ function tour(b: Uint8Array, B: Builder, h: Parsed) {
   const coders = [...new Set(fs.flat().map((c) => c.name || '?'))];
   const how = coders.length ? t(` with ${and(coders)}`, ` ${and(coders)} ile`) : '';
   const aes = fs.some((f) => f.some((c) => c.id === AES));
-  if (top === 0x17) {
-    B.step(st, tot, t(
-      `Last, go to ${hx(st)} and unpack the ${size(t, tot)} there${how} into the real header, ${size(t, u.unpack![0] ?? 0)}, which must start with property ID 0x01, Header. This page does not unpack it, so the file names and sizes are not shown here.`,
-      `Son olarak ${hx(st)} konumuna git ve oradaki ${size(t, tot)} veriyi${how} aç: ${size(t, u.unpack![0] ?? 0)} gerçek başlık çıkar ve 0x01 (Header) özellik kimliğiyle başlamalıdır. Bu sayfa onu açmaz; dosya adları ve boyutları burada gösterilmez.`,
-    ) + cut + (aes ? t(' The stream is AES-256 encrypted: without the password not even the file names can be read.', ' Akış AES-256 ile şifreli: parola olmadan dosya adları bile okunamaz.') : ''));
-    return;
-  }
-  const named = h.names.filter((_, i) => !h.emptyStream[i]);
-  const files = named.slice(0, 3).map((x, i) => `“${clip(x.name)}”` + (h.sizes[i] === undefined ? '' : ` (${size(t, h.sizes[i]!)})`)).join(', ')
+  const named = list.names.filter((_, i) => !list.emptyStream[i]);
+  const files = named.slice(0, 3).map((x, i) => `“${clip(x.name)}”` + ((list.sizes[i] ?? -1) < 0 ? '' : ` (${size(t, list.sizes[i]!)})`)).join(', ')
     + (named.length > 3 ? t(` and ${num(named.length - 3)} more`, ` ve ${num(named.length - 3)} dosya daha`) : '');
   B.step(st, tot, (fs.length === 1
     ? t(`Last, go to ${hx(st)} and unpack the ${size(t, tot)} of packed data${how} into ${size(t, u.unpack![0] ?? 0)}`, `Son olarak ${hx(st)} konumuna git ve ${size(t, tot)} paketli veriyi${how} ${size(t, u.unpack![0] ?? 0)} olarak aç`)
@@ -604,18 +691,25 @@ function tour(b: Uint8Array, B: Builder, h: Parsed) {
     + cut + (aes ? t(' The data is AES-256 encrypted, so it needs the password; this page does not decrypt it.', ' Veri AES-256 ile şifreli; parola ister, bu sayfa şifreyi çözmez.') : ''));
 }
 
-/** For each stream of the archive in order, how to unpack it: folders of one coder that this page has. */
+/** How to undo a folder's chain, if this page can: Copy changes nothing, so it does not count. */
+function codecOf(chain: Link[]): EntryData['codec'] | undefined {
+  if (!chain.length) return 'stored';
+  if (canUnlzma(chain)) return 'lzma';
+  return chain.length === 1 ? ({ '040108': 'deflate', '04f71101': 'zstd' } as Record<string, EntryData['codec']>)[chain[0]![0]] : undefined;
+}
+
+/** For each stream of the archive in order, how to unpack it. */
 function streamsOf(b: Uint8Array, h: Parsed): Pick<ArchiveEntry, 'data' | 'no'>[] {
-  const mark = (k: number) => h.marks.filter((m) => m.k === k && !m.file).at(-1);
-  const [pack, fold, sub] = [mark(6), mark(7), mark(8)];
+  const [pack, fold, sub] = [mark(h, 6), mark(h, 7), mark(h, 8)];
   const out: Pick<ArchiveEntry, 'data' | 'no'>[] = [];
   let at = 32 + (pack?.pos ?? 0);
   let k = 0;
   let s = 0;
-  fold?.folders!.forEach((coders, f) => {
-    const id = coders.length === 1 ? coders[0]!.id : '';
-    const codec = ({ '00': 'stored', '040108': 'deflate', '04f71101': 'zstd' } as Record<string, EntryData['codec']>)[id];
-    const no = coders.some((c) => c.id === AES) ? 'encrypted' : coders.map((c) => CODERS[c.id] ?? '#' + c.id).join(' + ');
+  fold?.folders!.forEach((all, f) => {
+    const coders = fold.chains![f]?.filter(([id]) => id !== '00');
+    const codec = coders && codecOf(coders);
+    const no = all.some((c) => c.id === AES) ? 'encrypted' : [...new Set(all.map((c) => CODERS[c.id] ?? '#' + c.id))].join(' + ');
+    const full = fold.unpack![f]!;
     const o = at;
     const n = pack?.sizes?.[k] ?? 0;
     for (let i = 0; i < fold.packs![f]!; i++) at += pack?.sizes?.[k++] ?? 0;
@@ -624,23 +718,94 @@ function streamsOf(b: Uint8Array, h: Parsed): Pick<ArchiveEntry, 'data' | 'no'>[
     for (let i = 0; i < per && s < ENTRIES_MAX; i++, s++) {
       const size = h.sizes[s] ?? -1;
       const crc = sub?.crcs?.[s] ?? (per === 1 ? fold.crcs?.[f] : undefined);
-      out.push(!codec ? { no } : size < 0 || (codec === 'stored' && q + size > n) ? { no: 'cut' } : codec === 'stored' ? held(b, codec, [[o + q, size]], size, crc) : held(b, codec, [[o, n]], size, crc, [q, size]));
+      out.push(!codec ? { no } : size < 0 || (codec === 'stored' && q + size > n) ? { no: 'cut' } : codec === 'stored' ? held(b, codec, [[o + q, size]], size, crc) : held(b, codec, [[o, n]], size, crc, per > 1 ? [q, size] : undefined, codec === 'lzma' ? { coders, full } : undefined));
       q += size;
     }
   });
   return out;
 }
 
-/** File list from a plain header: names, folder flags and sizes in stream order. */
+/** What the packed stream of an encoded header holds. */
+interface Inner {
+  /** The packed stream in the file. */
+  o: number;
+  n: number;
+  /** What it should unpack to, and what came out. */
+  size: number;
+  got: number;
+  /** CRC-32 of what came out, and the one the encoded header has. */
+  sum: number;
+  crc?: number;
+  /** How many encoded headers were unpacked. */
+  deep: number;
+  /** Why there is no file list: a reason or coder names as in ArchiveEntry; or 'short' or 'crc' for damaged data, 'shape' for what is no header, 'deep' past MAX_DEPTH. */
+  no: string;
+  /** The header with the file list; its offsets are inside the unpacked bytes. */
+  h?: Parsed;
+}
+
+/** The parser, the tour and the entry listing need the same header, so the last one is kept and it is unpacked once. */
+let memo: { b: Uint8Array; r: Inner } | undefined;
+
+/** Unpacks the header that the encoded header `h` describes, and walks it. */
+function inner(b: Uint8Array, h: Parsed): Inner {
+  const o = 32 + (mark(h, 6)?.pos ?? 0);
+  const n = mark(h, 6)?.sizes?.[0] ?? 0;
+  if (memo?.b === b && memo.r.o === o && memo.r.n === n) return memo.r;
+  const r: Inner = { o, n, size: mark(h, 7)?.unpack?.[0] ?? 0, got: 0, sum: 0, deep: 1, no: '' };
+  for (let e = h; ; r.deep++) {
+    const x = streamsOf(b, e)[0] ?? { no: 'empty' };
+    if (!x.data) {
+      r.no = x.no!;
+      break;
+    }
+    const { codec, coders, crc, size, runs } = x.data;
+    const s = b.subarray(runs[0]![0], runs[0]![0] + runs[0]![1]);
+    const d = codec === 'stored' ? { out: s } : codec === 'lzma' ? unlzma(s, coders!, size) : inflate(s, 0, s.length, codec as 'deflate', size);
+    if (!d) {
+      r.no = 'Zstandard'; // it needs the WebAssembly core
+      break;
+    }
+    Object.assign(r, { size, crc, got: d.out.length, sum: crc32(d.out, 0, d.out.length) });
+    r.no = r.got < size ? 'short' : crc !== undefined && crc !== r.sum ? 'crc' : '';
+    if (r.no) break;
+    e = parsed();
+    try {
+      header(d.out, 0, size, null, (en) => en, e);
+    } catch {
+      r.no = 'shape';
+      break;
+    }
+    if (d.out[0] === 1) {
+      r.h = e;
+      break;
+    }
+    if (r.deep === MAX_DEPTH) {
+      r.no = 'deep';
+      break;
+    }
+  }
+  memo = { b, r };
+  return r;
+}
+
+/** File list from the header, unpacked first when it is encoded: names, folder flags and sizes in stream order. */
 export function sevenZipEntries(b: Uint8Array): ArchiveEntry[] {
   if (b.length < 32 || !sevenZipMatch(b)) return [];
   const r = reader(b, true);
   const hs = 32 + Number(r.big(12));
   const he = Math.min(hs + Number(r.big(20)), b.length);
-  if (hs >= b.length || b[hs] !== 1) return [];
+  if (hs >= b.length || (b[hs] !== 1 && b[hs] !== 0x17)) return [];
   let h: Parsed;
+  let packed = 0;
   try {
     h = header(b, hs, he, null, (en) => en);
+    if (b[hs] === 0x17) {
+      const x = inner(b, h);
+      if (!x.h) return [];
+      h = x.h;
+      packed = x.o;
+    }
   } catch {
     return [];
   }
@@ -649,10 +814,10 @@ export function sevenZipEntries(b: Uint8Array): ArchiveEntry[] {
   let e = 0;
   return h.names.slice(0, ENTRIES_MAX).map((x, i) => {
     const empty = h.emptyStream[i] ?? false;
-    // with no attributes, an empty stream that is not an empty file is a folder
-    const dir = h.dirs[i] ?? (empty && !h.emptyFile[e]);
-    if (empty) e++;
-    const size = empty ? 0 : (h.sizes[s] ?? -1);
-    return { path: x.name.replace(/\\/g, '/'), size, o: x.o, dir, ...(dir ? {} : empty ? { no: 'empty' } : (data[s++] ?? { no: 'cut' })) };
+    // an entry with no stream is a folder unless it is marked as an empty file
+    const dir = empty && !h.emptyFile[e++];
+    const k = empty ? -1 : s++;
+    // a name in a packed header has no bytes of its own in the file: the entry points at the packed header
+    return { path: x.name.replace(/\\/g, '/'), size: empty ? 0 : (h.sizes[k] ?? -1), o: packed || x.o, dir, ...(dir ? {} : empty ? { no: 'empty' } : (data[k] ?? { no: 'cut' })) };
   });
 }

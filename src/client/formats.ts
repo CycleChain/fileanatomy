@@ -60,4 +60,4 @@ export async function parseFile(b: Uint8Array, lang: Lang): Promise<{ m: Model; 
 }
 
 /** The archive's entries, or null for formats that are not archives. */
-export const listingOf = async (fmt: string, b: Uint8Array) => (LISTINGS[fmt] ? (await LISTINGS[fmt]())(b) : listing(fmt, b));
+export const listingOf = async (fmt: string, b: Uint8Array) => (await LISTINGS[fmt]?.())?.(b) ?? listing(fmt, b);

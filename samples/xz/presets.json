@@ -1,0 +1,21 @@
+[
+  { "id": "sample", "file": "sample.txt.xz", "en": "Text, both sizes given", "tr": "Metin, iki boyut da verilmiş" },
+  { "id": "onethread", "file": "presets/onethread.xz", "en": "One thread, CRC-32", "tr": "Tek iş parçacığı, CRC-32",
+    "note_en": "The same text packed with one thread: xz writes the block header before it knows the sizes, so the header has neither of them and takes 12 bytes. The check is a CRC-32.",
+    "note_tr": "Aynı metin tek iş parçacığıyla paketlenmiş: xz blok başlığını boyutları bilmeden yazar; bu yüzden başlıkta ikisi de yoktur ve başlık 12 byte tutar. Sağlama bir CRC-32’dir." },
+  { "id": "tar", "file": "presets/archive.tar.xz", "en": ".tar.xz archive", "tr": ".tar.xz arşivi",
+    "note_en": "A tar with a folder and two files, 10,240 bytes, in 272 bytes. The Contents tab unpacks it and lists the files, each with an Open button.",
+    "note_tr": "Bir klasör ve iki dosya tutan 10.240 byte’lık tar, 272 byte içinde. İçerik sekmesi onu açar ve dosyaları listeler; her birinin Aç düğmesi vardır." },
+  { "id": "blocks", "file": "presets/blocks.xz", "en": "Two blocks, two streams", "tr": "İki blok, iki akış",
+    "note_en": "The first stream has two blocks, which unpack independently of each other. Four zero bytes of stream padding and a second stream follow; its block is stored data without a check.",
+    "note_tr": "İlk akışta birbirinden bağımsız açılan iki blok var. Ardından dört sıfır byte’lık akış dolgusu ve ikinci bir akış gelir; onun bloğu sıkıştırılmamış veridir ve sağlaması yoktur." },
+  { "id": "filters", "file": "presets/filters.xz", "en": "Three filters, SHA-256", "tr": "Üç filtre, SHA-256",
+    "note_en": "The data went through the x86 filter, Delta with a distance of 2 and LZMA2; the block header lists them with their properties. The check is a SHA-256, which this site shows but does not compute.",
+    "note_tr": "Veri x86 filtresinden, uzaklığı 2 olan Delta’dan ve LZMA2’den geçmiş; blok başlığı onları özellikleriyle listeler. Sağlama bir SHA-256’dır; bu site onu gösterir, ama hesaplamaz." },
+  { "id": "stored", "file": "presets/stored.xz", "en": "Stored chunk", "tr": "Sıkıştırılmamış parça",
+    "note_en": "120 random bytes do not get smaller, so the LZMA2 chunk has the control byte 01 and holds them as they are.",
+    "note_tr": "120 rastgele byte küçülmez; bu yüzden LZMA2 parçasının denetim byte’ı 01’dir ve parça onları olduğu gibi tutar." },
+  { "id": "damaged", "file": "presets/damaged.xz", "en": "Damaged data", "tr": "Bozuk veri",
+    "note_en": "The sample with one bit changed at offset 0x40. The structure is whole and every CRC-32 matches, but the LZMA2 data no longer unpacks to its end, so the CRC-64 of the block fails.",
+    "note_tr": "0x40 konumunda tek biti değiştirilmiş örnek. Yapı eksiksiz ve bütün CRC-32 değerleri eşleşiyor, ama LZMA2 verisi artık sonuna kadar açılmıyor; bu yüzden bloğun CRC-64 değeri tutmuyor." }
+]

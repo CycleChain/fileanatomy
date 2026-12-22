@@ -792,7 +792,7 @@ async function goIn(s: State, name: string, get: () => Promise<ArrayBuffer>, not
   $('read').querySelector<HTMLElement>('.pb')?.focus({ preventScroll: true });
 }
 
-const CODEC = { stored: '', deflate: 'Deflate', zlib: 'zlib', gzip: 'gzip', zstd: 'Zstandard' };
+const CODEC = { stored: '', deflate: 'Deflate', zlib: 'zlib', gzip: 'gzip', zstd: 'Zstandard', lzma: 'LZMA', xz: 'XZ' };
 
 /** An Open button of the Contents tab: opens that file of the archive in place of the archive. */
 export async function enter({ element }: Context) {
@@ -806,12 +806,12 @@ export async function enter({ element }: Context) {
   const path = e.path || unnamed(shown.name) || t('unpacked file', 'açılmış dosya');
   const from = shown.name;
   const num = (n: number) => n.toLocaleString(locale(l));
-  const how = CODEC[x.codec];
+  const how = x.coders?.[0]?.[0] === '21' ? 'LZMA2' : CODEC[x.codec];
   const packed = num(x.runs.reduce((n, r) => n + r[1], 0));
   await goIn(s, path.split('/').filter(Boolean).pop() ?? path, async () => gather(s.b, x), (n) =>
     t(`${path} in ${from}: `, `${from} içindeki ${path}: `)
     + (!how ? t(`stored without compression, ${num(n)} byte`, `sıkıştırılmadan saklanmış, ${num(n)} byte`)
-      : x.part ? t(`compressed with ${how} in one stream with other files, ${num(n)} byte unpacked`, `başka dosyalarla tek akışta ${how} ile sıkıştırılmış, açılınca ${num(n)} byte`)
+      : x.part ? t(`compressed with ${how} as part of a longer stream, ${num(n)} byte unpacked`, `daha uzun bir akışın içinde ${how} ile sıkıştırılmış, açılınca ${num(n)} byte`)
       : t(`compressed with ${how}, ${packed} byte packed and ${num(n)} byte unpacked`, `${how} ile sıkıştırılmış, paketli hâli ${packed} byte, açılınca ${num(n)} byte`))
     + t('. Offsets here count from the start of this file.', '. Buradaki ofsetler bu dosyanın başından sayılır.'), i);
 }

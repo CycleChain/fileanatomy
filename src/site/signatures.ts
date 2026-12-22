@@ -39,10 +39,15 @@ export const EXTRA: [string[], string, number][] = [
   [['mdl'], 'IDPO\x06\0\0\0', 0],
   [['pud'], 'WAR2 MAP', 8],
   [['homm2bmp'], '\x21\0', 0],
+  [['ar'], '!<thin>\n', 0],
 ];
 
-/** The carve table keys WebAssembly on the byte after its leading zero; the dictionary shows the real header. */
-export const SHOWN: Record<string, [string, number]> = { 'asm\x01\0\0\0': ['\0asm\x01\0\0\0', 0] };
+/** The carve table keys some signatures on other bytes; the dictionary shows the real header. WebAssembly is found by the byte after its leading zero. */
+export const SHOWN: Record<string, [string, number]> = {
+  'asm\x01\0\0\0': ['\0asm\x01\0\0\0', 0],
+  // a Debian package is told by its first member, but its signature is that of every ar archive
+  '!<arch>\ndebian': ['!<arch>\n', 0],
+};
 
 type Text = (t: T) => string;
 
@@ -70,8 +75,10 @@ export const APART: Record<string, Text> = {
   '66-74-79-70': (t) => t('“ftyp” at offset 4 is the type of the first ISO base media box, shared by MP4, QuickTime MOV, AVIF and HEIC. The major brand at offset 8 decides: 69 73 6F 6D (“isom”) or “mp42” for MP4, 71 74 20 20 (“qt  ”) for MOV, 61 76 69 66 (“avif”) for AVIF, 68 65 69 63 (“heic”) for HEIC. The brand 6D 69 66 31 (“mif1”) says HEIF image but names no codec, so look for “avif”, “heic” or “heix” among the compatible brands from offset 16.', '4 ofsetindeki “ftyp”, ilk ISO temel medya kutusunun türüdür; MP4, QuickTime MOV, AVIF ve HEIC bunu paylaşır. 8 ofsetindeki ana marka karar verir: MP4 için 69 73 6F 6D (“isom”) ya da “mp42”, MOV için 71 74 20 20 (“qt  ”), AVIF için 61 76 69 66 (“avif”), HEIC için 68 65 69 63 (“heic”). 6D 69 66 31 (“mif1”) markası dosyanın HEIF görseli olduğunu söyler ama codec adı vermez; bu durumda 16 ofsetinden başlayan uyumlu markalarda “avif”, “heic” ya da “heix” arayın.'),
   '75-73-74-61': (t) => t('tar has no signature at offset 0: “ustar” sits at offset 257 inside the first 512-byte header. POSIX archives continue with 00 30 30 (“\\0 00”), GNU tar with 20 20 00 (“  \\0”). Very old tar files have no magic at all.', 'tar’ın 0 ofsetinde imzası yoktur: “ustar”, ilk 512 byte’lık başlığın içinde 257 ofsetinde durur. POSIX arşivleri 00 30 30 (“\\0 00”), GNU tar 20 20 00 (“  \\0”) ile devam eder. Çok eski tar dosyalarında hiç sihirli sayı yoktur.'),
   '2d-2d-2d-2d': (t) => t('“-----BEGIN ” starts any PEM block; the label after it names what follows: CERTIFICATE, PRIVATE KEY, PUBLIC KEY, CERTIFICATE REQUEST. The Base64 body decodes to DER, which starts with 30 for a SEQUENCE.', '“-----BEGIN ” her PEM bloğunu başlatır; ardından gelen etiket içeriği adlandırır: CERTIFICATE, PRIVATE KEY, PUBLIC KEY, CERTIFICATE REQUEST. Base64 gövde DER’e çözülür ve DER bir SEQUENCE için 30 ile başlar.'),
-  '21-3c-61-72': (t) => t('“!<arch>\\n” starts every Unix ar archive, including static libraries (.a). A Debian package is an ar archive whose first member is named “debian-binary”, and that member holds “2.0”.', '“!<arch>\\n” statik kütüphaneler (.a) dahil her Unix ar arşivini başlatır. Debian paketi, ilk üyesinin adı “debian-binary” olan ve o üyede “2.0” bulunan bir ar arşividir.'),
+  '21-3c-61-72': (t) => t('“!<arch>\\n” starts every Unix ar archive, so the first member name at offset 8 decides. “debian-binary” makes it a Debian package. “/” means a symbol table in the GNU or Windows layout, “__.SYMDEF” or “#1/20” one in the BSD and macOS layout, and both point to a static library. In all of them 60 0A closes the first header at offset 66.', '“!<arch>\\n” her Unix ar arşivini başlatır; kararı 8 ofsetindeki ilk üye adı verir. “debian-binary” ise Debian paketidir. “/” GNU ya da Windows düzeninde, “__.SYMDEF” ya da “#1/20” BSD ve macOS düzeninde bir sembol tablosu demektir; ikisi de statik kütüphaneyi gösterir. Hepsinde 66 ofsetindeki 60 0A ilk başlığı kapatır.'),
+  '21-3c-74-68': (t) => t('“!<thin>\\n” differs from “!<arch>\\n” in four letters. The headers and the symbol table are the same, but the object files are not inside: the archive holds their paths and sizes, so it is useless when moved without them.', '“!<thin>\\n”, “!<arch>\\n” imzasından yalnızca dört harfle ayrılır. Başlıklar ve sembol tablosu aynıdır, ama nesne dosyaları içinde değildir: arşiv onların yollarını ve boyutlarını tutar; bu yüzden onlar olmadan taşınırsa işe yaramaz.'),
   '1a-45-df-a3': (t) => t('1A 45 DF A3 is the EBML header element shared by Matroska and WebM. The DocType element inside it decides: “matroska” or “webm”.', '1A 45 DF A3, Matroska ve WebM’in ortak EBML başlık öğesidir. İçindeki DocType öğesi karar verir: “matroska” ya da “webm”.'),
+  'fd-37-7a-58': (t) => t('FD 37 7A 58 5A 00 is specific enough on its own, but the same letters appear in 7z, whose signature is 37 7A BC AF 27 1C, with “7z” at offset 0. After an XZ signature come a zero byte, the check type (00, 01, 04 or 0A) and a CRC-32 of these two bytes; the search inside other files compares that CRC-32, since programs that read XZ hold its signature too. An old .lzma file has no signature: it usually starts with 5D 00 00.', 'FD 37 7A 58 5A 00 tek başına yeterince ayırt edicidir, ama aynı harfler 7z’de de geçer: onun imzası 37 7A BC AF 27 1C’dir ve “7z” 0 ofsetinde durur. XZ imzasını bir sıfır byte’ı, sağlama türü (00, 01, 04 ya da 0A) ve bu iki byte’ın CRC-32’si izler; başka dosyaların içindeki arama bu CRC-32’yi karşılaştırır, çünkü XZ okuyan programlar da imzayı içinde taşır. Eski .lzma dosyasının imzası yoktur: genellikle 5D 00 00 ile başlar.'),
   '37-7a-bc-af': (t) => t('The six bytes 37 7A BC AF 27 1C are followed by the format version (00 04 today) and a CRC-32 of the next 20 bytes, which point to the header at the end of the archive.', 'Altı byte’lık 37 7A BC AF 27 1C’yi biçim sürümü (bugün 00 04) ve sonraki 20 byte’ın CRC-32’si izler; bu 20 byte arşivin sonundaki başlığı gösterir.'),
   '52-61-72-21': (t) => t('“Rar!” 1A 07 is followed by 01 00 for RAR 5 or by 00 for RAR 1.5 to 4. The two versions have different header layouts: RAR 5 uses variable-length integers and a CRC-32 per header.', '“Rar!” 1A 07’yi RAR 5 için 01 00, RAR 1.5–4 için 00 izler. İki sürümün başlık düzeni farklıdır: RAR 5 değişken uzunluklu tamsayılar ve her başlık için bir CRC-32 kullanır.'),
   'd0-cf-11-e0': (t) => t('D0 CF 11 E0 A1 B1 1A E1 starts every Compound File: MSI installers, but also old Word .doc, Excel .xls and Outlook .msg files. An MSI is recognised by the CLSID of its root storage entry, not by the first bytes.', 'D0 CF 11 E0 A1 B1 1A E1 her Compound File’ı başlatır: MSI kurulum dosyaları, ama aynı zamanda eski Word .doc, Excel .xls ve Outlook .msg dosyaları. Bir MSI ilk byte’larından değil, kök depolama kaydının CLSID’sinden tanınır.'),
@@ -270,6 +277,14 @@ export const BYTES: Record<string, [number, string, Text][]> = {
     [0x12, 'xx xx xx xx', (t) => t('Width in pixels, little-endian, with an info header of 40 bytes or more.', '40 byte ya da daha uzun bilgi başlığında piksel olarak genişlik, little-endian.')],
     [0x16, 'xx xx xx xx', (t) => t('Height in the same headers; a negative value means the top row comes first.', 'Aynı başlıklarda yükseklik; negatif değer üst satırın önce geldiğini söyler.')],
   ],
+  'fd-37-7a-58': [
+    [0, 'FD', (t) => t('A byte that no .lzma file, the older format, starts with.', 'Eski biçim olan .lzma dosyalarının hiçbirinin başlamadığı bir byte.')],
+    [1, '37 7A 58 5A', (t) => t('“7zXZ” in ASCII.', 'ASCII olarak “7zXZ”.')],
+    [5, '00', (t) => t('A zero byte, so that the file is not taken for text.', 'Sıfır byte’ı: dosya metin sanılmaz.')],
+    [6, '00 xx', (t) => t('Stream flags: 04 is a CRC-64 after every block, 01 a CRC-32, 0A a SHA-256, 00 no check.', 'Akış bayrakları: 04 her bloktan sonra CRC-64, 01 CRC-32, 0A SHA-256, 00 ise sağlama yok demektir.')],
+    [8, 'xx xx xx xx', (t) => t('CRC-32 of the two flags bytes, little-endian: E6 D6 B4 46 after 00 04.', 'İki bayrak byte’ının CRC-32’si, little-endian: 00 04’ten sonra E6 D6 B4 46.')],
+    [0xc, 'xx', (t) => t('Size of the first block header: 04 is 20 bytes, 02 is 12. 00 here starts the index of an empty stream.', 'İlk blok başlığının boyutu: 04, 20 byte’tır; 02, 12 byte’tır. Burada 00, boş bir akışın dizinini başlatır.')],
+  ],
   '37-7a-bc-af': [
     [0, '37 7A', (t) => t('“7z” in ASCII.', 'ASCII olarak “7z”.')],
     [2, 'BC AF 27 1C', (t) => t('Four fixed bytes that complete the signature.', 'İmzayı tamamlayan dört sabit byte.')],
@@ -315,7 +330,9 @@ export const LEAD: Record<string, Text> = {
   '66-74-79-70': (t) => t('66 74 79 70 (“ftyp”) at offset 4 marks an MP4, MOV, AVIF or HEIC file; the major brand at offset 8 usually says which, or else the brands from offset 16.', '66 74 79 70 (“ftyp”), 4 ofsetinde bir MP4, MOV, AVIF ya da HEIC dosyasını gösterir; türünü genellikle 8 ofsetindeki ana marka, yoksa 16’dan başlayanlar söyler.'),
   '52-61-72-21': (t) => t('52 61 72 21 1A 07 (“Rar!”) starts a RAR archive; the seventh byte gives the format, 01 for RAR 5 and 00 for the older RAR 1.5 to 4.', '52 61 72 21 1A 07 (“Rar!”) bir RAR arşivini başlatır; yedinci byte biçimi verir: RAR 5 için 01, eski RAR 1.5–4 için 00.'),
   'cf-fa-ed-fe': (t) => t('CF FA ED FE starts a 64-bit little-endian Mach-O file, a macOS or iOS program or library; the next four bytes name the CPU, arm64 or x86-64.', 'CF FA ED FE 64 bit little-endian bir Mach-O dosyasını (macOS ya da iOS programı, kütüphanesi) başlatır; sonraki dört byte işlemciyi verir: arm64 ya da x86-64.'),
+  '21-3c-61-72': (t) => t('21 3C 61 72 63 68 3E 0A (“!<arch>” and a newline) starts a Unix ar archive: a static library (.a, .lib) or a Debian package (.deb).', '21 3C 61 72 63 68 3E 0A (“!<arch>” ve satır sonu) bir Unix ar arşivini başlatır: statik kütüphane (.a, .lib) ya da Debian paketi (.deb).'),
   '42-4d': (t) => t('42 4D (“BM”) starts a Windows BMP image; the file size follows at offset 2, the pixel data offset at offset 10 and the width at offset 18.', '42 4D (“BM”) bir Windows BMP görüntüsünü başlatır; dosya boyutu 2, piksel verisinin ofseti 10, genişlik 18 ofsetindedir.'),
+  'fd-37-7a-58': (t) => t('FD 37 7A 58 5A 00 starts an XZ file, such as a .tar.xz; the next two bytes name the check of its blocks, and the file ends with 59 5A (“YZ”).', 'FD 37 7A 58 5A 00, .tar.xz gibi bir XZ dosyasını başlatır; sonraki iki byte bloklarının sağlamasını adlandırır ve dosya 59 5A (“YZ”) ile biter.'),
   '37-7a-bc-af': (t) => t('37 7A BC AF 27 1C starts a 7z archive; the header with the file list is at the end of the archive, and bytes 12 to 19 say where it starts.', '37 7A BC AF 27 1C bir 7z arşivini başlatır; dosya listesini tutan başlık arşivin sonundadır ve başladığı yeri 12–19 arası byte’lar söyler.'),
   '00-61-73-6d': (t) => t('00 61 73 6D (“\\0asm”) starts a WebAssembly module; the version 01 00 00 00 follows, and the first section begins at offset 8.', '00 61 73 6D (“\\0asm”) bir WebAssembly modülünü başlatır; ardından 01 00 00 00 sürümü gelir ve ilk bölüm 8 ofsetinde başlar.'),
   '1a-45-df-a3': (t) => t('1A 45 DF A3 starts the EBML header of an MKV or WebM file; the DocType string inside that header, “matroska” or “webm”, says which one it is.', '1A 45 DF A3 bir MKV ya da WebM dosyasının EBML başlığını başlatır; hangisi olduğunu başlığın içindeki DocType dizesi, “matroska” ya da “webm”, söyler.'),
@@ -344,6 +361,7 @@ export const SIG_TERMS: Record<string, string[]> = {
   '2d-2d-2d-2d': ['pem', 'asn1-der'],
   '1a-45-df-a3': ['ebml', 'varint'],
   '37-7a-bc-af': ['crc-32', 'varint'],
+  'fd-37-7a-58': ['crc-32', 'leb128'],
   '52-61-72-21': ['varint', 'crc-32'],
   'd0-cf-11-e0': ['sector', 'bom'],
   '53-51-4c-69': ['page', 'b-tree'],
