@@ -119,7 +119,7 @@ The file entry at 0x11600 has tag 266, an extended file entry. Its data has 25 b
 
 `19 00 00 00` is 25, and the text starts at 0x116D8. Larger files have a list of extents instead, pairs of length and block. `docs/notes.md` has one: 994 bytes at 0x11000.
 
-The whole way: sector 256, 0xA000, 0x10200, 0x10600, 0x10800, 0x11600.
+The whole way: sector 256, 0xA000, 0x10200, 0x10600, 0x10800, 0x11600. The Contents tab of the [UDF page](/udf/) follows it for every file, and its Open button shows the file.
 
 ## Where the simple picture ends
 

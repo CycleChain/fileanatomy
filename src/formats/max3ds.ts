@@ -1,4 +1,4 @@
-import { by, float, hx, reader } from '../core/bytes';
+import { badAt, badFloat, by, float, hx, reader } from '../core/bytes';
 import { MAX_STEPS, size } from '../core/model';
 import type { Bit, Builder } from '../core/model';
 
@@ -70,20 +70,33 @@ export function max3ds(b: Uint8Array, B: Builder) {
     return e < 0 || e >= z ? null : ([new TextDecoder().decode(b.subarray(p, e)), e + 1] as const);
   };
 
+  /** Bytes shown only as a size, whose floats run to `e`: one that is infinite or not a number is named and suspicious. */
+  const rest = (o: number, z: number, name: string, e: number) => {
+    const x = badFloat(b, o, Math.min(e, z));
+    B.add(o, z - o, 'dat', name, by(z - o) + (x < 0 ? '' : ' · ' + badAt(t, x)));
+    if (x >= 0) B.bad('warn');
+  };
+
   const leaf = (id: number, d: number, z: number) => {
-    const desc = (_?: string) => B.add(d, z - d, 'dat', t('Data', 'Veri'), by(z - d));
+    /** Adds a field of floats. */
+    const floats = (o: number, n: number, name: string, val: string) => {
+      B.add(o, n, 'dat', name, val);
+      if (badFloat(b, o, o + n) >= 0) B.bad('warn');
+    };
+    // a light starts with its position, a camera with position, target, roll and lens
+    const desc = (_?: string) => rest(d, z, t('Data', 'Veri'), d + (id === 0x4600 ? 12 : id === 0x4700 ? 32 : 0));
     const count = d + 2 <= z ? r.u16(d) : 0;
     const list = (size: number, fmt: (o: number) => string, name: string) => {
       B.add(d, 2, 'len', t('Count', 'Sayı'), count);
       let p = d + 2;
-      for (let i = 0; i < Math.min(count, MAX_LIST) && p + size <= z; i++, p += size) B.add(p, size, 'dat', `${name} ${i}`, fmt(p));
-      if (p < z) B.add(p, z - p, 'dat', t('More data', 'Diğer veri'), by(z - p));
+      for (let i = 0; i < Math.min(count, MAX_LIST) && p + size <= z; i++, p += size) floats(p, size, `${name} ${i}`, fmt(p));
+      if (p < z) rest(p, z, t('More data', 'Diğer veri'), d + 2 + count * size);
     };
     if (id === 0x0002 || id === 0x3d3e) return z - d >= 4 ? B.add(d, 4, 'hdr', t('Version', 'Sürüm'), r.u32(d)) : desc('');
-    if (id === 0x0100 || id === 0x0031) return z - d >= 4 ? B.add(d, 4, 'dat', t('Value', 'Değer'), f(d)) : desc('');
+    if (id === 0x0100 || id === 0x0031) return z - d >= 4 ? floats(d, 4, t('Value', 'Değer'), f(d)) : desc('');
     if (id === 0x0030) return z - d >= 2 ? B.add(d, 2, 'dat', t('Value', 'Değer'), r.u16(d) + '%') : desc('');
     if (id === 0x0011 || id === 0x0012) return z - d >= 3 ? B.add(d, 3, 'dat', 'RGB', `${b[d]}, ${b[d + 1]}, ${b[d + 2]} · #${[b[d], b[d + 1], b[d + 2]].map((x) => x!.toString(16).padStart(2, '0')).join('')}`) : desc('');
-    if (id === 0x0010 || id === 0x0013) return z - d >= 12 ? B.add(d, 12, 'dat', 'RGB', `${f(d)}, ${f(d + 4)}, ${f(d + 8)}`) : desc('');
+    if (id === 0x0010 || id === 0x0013) return z - d >= 12 ? floats(d, 12, 'RGB', `${f(d)}, ${f(d + 4)}, ${f(d + 8)}`) : desc('');
     if (id === 0xa000 || id === 0xa300) {
       const s = cstr(d, z);
       return s ? B.add(d, s[1] - d, 'str', t('Name', 'Ad'), s[0]) : desc('');
@@ -91,7 +104,7 @@ export function max3ds(b: Uint8Array, B: Builder) {
     if (id === 0x4110) return list(12, (o) => `${f(o)}, ${f(o + 4)}, ${f(o + 8)}`, t('Vertex', 'Köşe'));
     if (id === 0x4140) return list(8, (o) => `${f(o)}, ${f(o + 4)}`, 'UV');
     if (id === 0x4160 && z - d >= 48) {
-      for (let i = 0; i < 4; i++) B.add(d + 12 * i, 12, 'dat', i < 3 ? t(`Axis ${'XYZ'[i]}`, `${'XYZ'[i]} ekseni`) : t('Origin', 'Merkez'), `${f(d + 12 * i)}, ${f(d + 12 * i + 4)}, ${f(d + 12 * i + 8)}`);
+      for (let i = 0; i < 4; i++) floats(d + 12 * i, 12, i < 3 ? t(`Axis ${'XYZ'[i]}`, `${'XYZ'[i]} ekseni`) : t('Origin', 'Merkez'), `${f(d + 12 * i)}, ${f(d + 12 * i + 4)}, ${f(d + 12 * i + 8)}`);
       return;
     }
     if (id === 0x4130) {

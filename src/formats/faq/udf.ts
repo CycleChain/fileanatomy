@@ -19,8 +19,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('How do I open a UDF image?', 'UDF kalıbını nasıl açarım?'),
     a: t(
-      'Current versions of Windows, macOS and Linux can read UDF, so they can usually mount the image like any other .iso file. If the system refuses it, open it on this page: the Contents tab lists the files with their sizes, and the byte map shows which descriptor is damaged. The image stays in your browser, and files up to 512 MB can be opened.',
-      'Windows, macOS ve Linux’un güncel sürümleri UDF okuyabilir; bu yüzden kalıbı genellikle başka bir .iso dosyası gibi bağlayabilirler. Sistem kabul etmezse kalıbı bu sayfada açın: İçerik sekmesi dosyaları boyutlarıyla listeler, byte haritası da hangi tanımlayıcının bozuk olduğunu gösterir. Kalıp tarayıcınızdan çıkmaz; 512 MB’a kadar dosyalar açılabilir.',
+      'Current versions of Windows, macOS and Linux can read UDF, so they can usually mount the image like any other .iso file. If the system refuses it, open it on this page: the Contents tab lists the files with their sizes, its Open button shows a file without mounting the image, and the byte map shows which descriptor is damaged. The image stays in your browser, and files up to 512 MB can be opened.',
+      'Windows, macOS ve Linux’un güncel sürümleri UDF okuyabilir; bu yüzden kalıbı genellikle başka bir .iso dosyası gibi bağlayabilirler. Sistem kabul etmezse kalıbı bu sayfada açın: İçerik sekmesi dosyaları boyutlarıyla listeler, Aç düğmesi bir dosyayı kalıbı bağlamadan gösterir, byte haritası da hangi tanımlayıcının bozuk olduğunu gösterir. Kalıp tarayıcınızdan çıkmaz; 512 MB’a kadar dosyalar açılabilir.',
     ),
   },
   {

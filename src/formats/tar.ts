@@ -1,5 +1,5 @@
 import { by, hx, reader } from '../core/bytes';
-import { TAR_NO_DATA as NO_DATA, tarData, tarNum, tarSum } from '../core/listing';
+import { paxRecord, TAR_NO_DATA as NO_DATA, TAR_TEXT as MAX_TEXT, tarData, tarNum, tarSum } from '../core/listing';
 import type { T } from '../core/i18n';
 import { size as bytes } from '../core/model';
 import type { Builder, Kind } from '../core/model';
@@ -27,8 +27,6 @@ const types = (t: T): Record<string, string> => ({
 // shortcut: entries past MAX_ENTRIES show as trailing data, raise it if real archives hit the cap
 const MAX_ENTRIES = 20000;
 const MAX_PAX_RECORDS = 1000;
-// longer names and PAX values are cut; PATH_MAX on Linux is 4096
-const MAX_TEXT = 4096;
 const UTF8 = new TextDecoder();
 /** Entries the read-order tour walks one by one before it sums up the rest; the last one is walked too. */
 const TOUR_ENTRIES = 3;
@@ -191,11 +189,9 @@ export function tar(b: Uint8Array, B: Builder) {
     let nrec = 0;
     const z = d + n;
     for (let k = 0; k < MAX_PAX_RECORDS && q < z; k++) {
-      let len = 0;
-      let i = q;
-      while (i < z && i - q < 20 && b[i]! >= 0x30 && b[i]! <= 0x39) len = len * 10 + b[i++]! - 0x30;
-      if (b[i] !== 0x20 || len <= i - q || q + len > z) break;
-      const rec = UTF8.decode(b.subarray(i + 1, Math.min(q + len - 1, i + 1 + MAX_TEXT)));
+      const x = paxRecord(b, q, z);
+      if (!x) break;
+      const [len, rec] = x;
       const eq = rec.indexOf('=');
       const key = rec.slice(0, eq);
       if (key === 'path') path = rec.slice(eq + 1);

@@ -30,4 +30,11 @@ export const faq = (t: T): Faq[] => [
       '0-5. bitler algoritma sürümü, 6. bit önceki dosyanın sözlüğüyle devam eden katı (solid) dosyayı işaretler, 7-9. bitler 0 (saklama) ile 5 (en iyi) arası yöntem, 10. bitten sonrası da sözlük boyutudur. Sürüm 0’da 10-13. bitler N’yi verir ve boyut 128 KB × 2^N olur; en çok 4 GB. RAR 7 ile gelen sürüm 1’de N 10-14. bitlerdedir; 15-19. bitler bu boyutun otuz ikide biri kadar ekler ve sözlük 1 TB’a kadar çıkar.',
     ),
   },
+  {
+    q: t('Can I open the files in a RAR archive on this site?', 'RAR arşivindeki dosyaları bu sitede açabilir miyim?'),
+    a: t(
+      'Only files stored without compression (method 0). The Contents tab lists every file in the archive, and those have an Open button. The rows of the others give the reason: “compressed with RAR”, “encrypted” or “split across volumes”. Most RAR files are compressed, so you need a RAR program to read them; this page shows their names, sizes, dates and checksums.',
+      'Yalnızca sıkıştırılmadan saklananları (yöntem 0). İçerik sekmesi arşivdeki bütün dosyaları listeler; bu dosyaların yanında Aç düğmesi bulunur. Diğerlerinin satırında nedeni yazar: “RAR sıkıştırması”, “şifreli” ya da “ciltlere bölünmüş”. RAR’daki dosyaların çoğu sıkıştırılmıştır; onları okumak için bir RAR programı gerekir. Bu sayfa adlarını, boyutlarını, tarihlerini ve sağlamalarını gösterir.',
+    ),
+  },
 ];

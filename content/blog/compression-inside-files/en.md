@@ -2,6 +2,7 @@
 title: Compression inside files: Deflate, zlib, gzip and more
 description: Where compressed bytes sit in PNG, PDF, ZIP, DOCX, gzip and 7z files, how to spot Deflate, zlib, gzip, LZMA2 and zstd by header, and what entropy tells you.
 date: 2026-12-11
+updated: 2026-12-22
 tags: compression, deflate, zlib, gzip, lzma, zstd, entropy
 formats: zip, gzip, png, pdf, docx, sevenzip, blend
 ---
@@ -178,7 +179,7 @@ Deflate dates from the early 1990s and is limited to a 32 KiB window. Newer meth
 
 ## Decompression bombs and limits
 
-A small compressed stream can expand enormously: Deflate's longest back-reference copies 258 bytes using a few bits, so long runs of identical bytes compress at ratios over a thousand to one. A file built for this exhausts memory in a reader that trusts it. Careful readers cap the output size. This site's decompression stops at 64 MiB and reports a cut-short stream as such.
+A small compressed stream can expand enormously: Deflate's longest back-reference copies 258 bytes using a few bits, so long runs of identical bytes compress at ratios over a thousand to one. A file built for this exhausts memory in a reader that trusts it. Careful readers cap the output size. This site's decompression stops at 64 MiB and reports a cut-short stream as such. A file inside an archive that unpacks to more does not open from the Contents tab.
 
 Other limits worth knowing: gzip's size field wraps at 4 GiB, so it is only a check, not the real size of large files. A `.gz` file can hold several members back to back, and some readers stop after the first. And a PNG's `IDAT` data may be split over many chunks, which a decoder has to join before decompressing.
 

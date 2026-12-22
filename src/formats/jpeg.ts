@@ -61,9 +61,13 @@ export const TIFF_TYPES: Record<number, [string, number]> = { 1: ['BYTE', 1], 2:
 export const TAGS: Record<number, string> = {
   0x010e: 'ImageDescription', 0x010f: 'Make', 0x0110: 'Model', 0x0112: 'Orientation', 0x011a: 'XResolution', 0x011b: 'YResolution', 0x0128: 'ResolutionUnit',
   0x0131: 'Software', 0x0132: 'DateTime', 0x013b: 'Artist', 0x0201: 'JPEGInterchangeFormat', 0x0202: 'JPEGInterchangeFormatLength', 0x0213: 'YCbCrPositioning',
-  0x8298: 'Copyright', 0x829a: 'ExposureTime', 0x829d: 'FNumber', 0x8769: 'ExifIFDPointer', 0x8825: 'GPSInfoIFDPointer', 0x8827: 'ISOSpeedRatings',
-  0x9000: 'ExifVersion', 0x9003: 'DateTimeOriginal', 0x9004: 'DateTimeDigitized', 0x920a: 'FocalLength', 0x927c: 'MakerNote', 0x9286: 'UserComment',
+  0x8298: 'Copyright', 0x829a: 'ExposureTime', 0x829d: 'FNumber', 0x8769: 'ExifIFDPointer', 0x8825: 'GPSInfoIFDPointer', 0x8827: 'ISOSpeedRatings', 0x8830: 'SensitivityType',
+  0x9000: 'ExifVersion', 0x9003: 'DateTimeOriginal', 0x9004: 'DateTimeDigitized', 0x9010: 'OffsetTime', 0x9011: 'OffsetTimeOriginal', 0x9012: 'OffsetTimeDigitized',
+  0x9203: 'BrightnessValue', 0x9206: 'SubjectDistance', 0x9207: 'MeteringMode', 0x9208: 'LightSource', 0x920a: 'FocalLength', 0x927c: 'MakerNote', 0x9286: 'UserComment',
+  0x9290: 'SubSecTime', 0x9291: 'SubSecTimeOriginal', 0x9292: 'SubSecTimeDigitized',
+  0x9400: 'Temperature', 0x9401: 'Humidity', 0x9402: 'Pressure', 0x9403: 'WaterDepth', 0x9404: 'Acceleration', 0x9405: 'CameraElevationAngle',
   0xa000: 'FlashpixVersion', 0xa001: 'ColorSpace', 0xa002: 'PixelXDimension', 0xa003: 'PixelYDimension', 0xa005: 'InteroperabilityIFDPointer',
+  0xa404: 'DigitalZoomRatio', 0xa405: 'FocalLengthIn35mmFilm', 0xa40c: 'SubjectDistanceRange', 0xa432: 'LensSpecification',
 };
 const POINTERS: Record<number, string> = { 0x8769: 'Exif IFD', 0x8825: 'GPS IFD', 0xa005: 'Interop IFD' };
 
@@ -102,6 +106,35 @@ export function tiffValue(t: T, b: Uint8Array, R: Reader, type: number, count: n
   return a.join(', ') + (count > n ? ' …' : '');
 }
 
+/** Text tags where the Exif standard reads a blank value, or a date of blanks and colons, as unknown. */
+const BLANK = new Set([0x010f, 0x0110, 0x0131, 0x0132, 0x013b, 0x8298, 0x9003, 0x9004, 0x9010, 0x9011, 0x9012, 0x9290, 0x9291, 0x9292]);
+/** Number tags whose 0 the Exif standard names unknown. */
+const ZERO = new Set([0x8830, 0x9207, 0x9208, 0xa405, 0xa40c]);
+
+/** Adds the meaning of a value the Exif standard (CIPA DC-008-2016, section 4.6) sets apart from the measured ones to the shown value `v`; o..o+size is already bounds-checked. */
+export function special(t: T, R: Reader, tag: number, type: number, count: number, o: number, v: string) {
+  const unknown = t('unknown', 'bilinmiyor');
+  if (type === 2) return BLANK.has(tag) && /^[ :]*$/.test(v) ? `"${v}" (${unknown})` : v;
+  if (!count) return v;
+  let say = '';
+  if (type === 3) {
+    const n = R.u16(o);
+    if (!n && ZERO.has(tag)) say = unknown;
+    else if (n === 0xffff && tag === 0x8827) say = t('65535 or more', '65535 ya da üstü');
+  } else if (type === 5 || type === 10) {
+    const [num, den] = [R.u32(o), R.u32(o + 4)];
+    const all = 0xffffffff;
+    if (tag === 0x9203 && num === all) say = unknown;
+    else if (tag === 0x9206 && num === all) say = t('infinity', 'sonsuz');
+    else if (tag === 0x9206 && !num) say = unknown;
+    else if (tag >= 0x9400 && tag <= 0x9405 && den === all) say = unknown;
+    else if (tag === 0xa404 && !num) say = t('digital zoom not used', 'dijital yakınlaştırma kullanılmadı');
+    // values 3 and 4 are the smallest F numbers at the shortest and at the longest focal length
+    else if (tag === 0xa432 && count === 4 && [16, 24].some((k) => !R.u32(o + k) && !R.u32(o + k + 4))) say = t('0/0: F number unknown', '0/0: f değeri bilinmiyor');
+  }
+  return say ? `${v} (${say})` : v;
+}
+
 /** Exif: a TIFF structure starting at s, bounded by the end of the APP1 segment z. */
 function exif(b: Uint8Array, B: Builder, s: number, z: number) {
   const { t } = B;
@@ -135,7 +168,7 @@ function exif(b: Uint8Array, B: Builder, s: number, z: number) {
       const inline = size <= 4;
       const at = inline ? e + 8 : s + R.u32(e + 8);
       const ok = ts > 0 && at >= s && at + size <= z;
-      const v = !ts ? t('unknown type', 'bilinmeyen tür') : ok ? tiffValue(t, b, R, type, count, at) : t('out of bounds', 'sınır dışı');
+      const v = !ts ? t('unknown type', 'bilinmeyen tür') : ok ? special(t, R, tag, type, count, at, tiffValue(t, b, R, type, count, at)) : t('out of bounds', 'sınır dışı');
       const tagName = TAGS[tag] ?? t('Tag ', 'Etiket ') + hx(tag);
       B.add(e, 2, 'hdr', tagName, v, t(`Tag ${hx(tag)} in ${name}.`, `${name} içinde ${hx(tag)} etiketi.`));
       B.add(e + 2, 2, 'hdr', t('Type', 'Tür'), type + ' · ' + tn);

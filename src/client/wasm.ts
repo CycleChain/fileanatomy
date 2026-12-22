@@ -40,8 +40,9 @@ export function coreFrom(instance: WebAssembly.Instance): Core {
   const outPtr = ex.out_buffer();
   // views are made after each call: decompression can grow memory and detach older ones
   const feed = (b: Uint8Array, a: number, z: number, each: (n: number, last: boolean) => boolean | void) => {
-    for (let o = a; ; o += size) {
-      const n = Math.max(0, Math.min(size, z - o));
+    // small pieces first: a stream may end after a few bytes, and a gzip file can have a million of them
+    for (let o = a, k = Math.min(size, 1 << 12); ; o += k, k = Math.min(size, k * 4)) {
+      const n = Math.max(0, Math.min(k, z - o));
       new Uint8Array(ex.memory.buffer, ptr, n).set(b.subarray(o, o + n));
       if (each(n, o + n >= z) === false || o + n >= z) return;
     }

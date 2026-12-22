@@ -2,6 +2,7 @@
 title: Dosyaların içinde sıkıştırma: Deflate, zlib, gzip ve dahası
 description: Sıkıştırılmış byte'lar PNG, PDF, ZIP, DOCX, gzip ve 7z dosyalarında nerede durur; Deflate, zlib, gzip, LZMA2 ve zstd başlıklarından nasıl tanınır.
 date: 2026-12-11
+updated: 2026-12-22
 tags: sıkıştırma, deflate, zlib, gzip, lzma, zstd, entropi
 formats: zip, gzip, png, pdf, docx, sevenzip, blend
 ---
@@ -178,7 +179,7 @@ Deflate 1990'ların başından kalmadır ve 32 KiB'lık bir pencereyle sınırl�
 
 ## Sıkıştırma bombaları ve sınırlar
 
-Küçük bir sıkıştırılmış akış muazzam büyüklüğe açılabilir: Deflate'in en uzun geri başvurusu birkaç bitle 258 byte kopyalar; bu yüzden aynı byte'ın uzun tekrarları binde bir oranının ötesinde sıkışır. Bunun için hazırlanmış bir dosya, ona güvenen bir okuyucunun belleğini tüketir. Dikkatli okuyucular çıktı boyutunu sınırlar. Bu sitenin açıcısı 64 MiB'ta durur ve yarıda kalan bir akışı öyle raporlar.
+Küçük bir sıkıştırılmış akış muazzam büyüklüğe açılabilir: Deflate'in en uzun geri başvurusu birkaç bitle 258 byte kopyalar; bu yüzden aynı byte'ın uzun tekrarları binde bir oranının ötesinde sıkışır. Bunun için hazırlanmış bir dosya, ona güvenen bir okuyucunun belleğini tüketir. Dikkatli okuyucular çıktı boyutunu sınırlar. Bu sitenin açıcısı 64 MiB'ta durur ve yarıda kalan bir akışı öyle raporlar. Arşivdeki bir dosya açılınca bunu aşıyorsa İçerik sekmesinden açılmaz.
 
 Bilinmesi gereken başka sınırlar: gzip'in boyut alanı 4 GiB'ta başa döner; büyük dosyalarda gerçek boyut değil yalnızca bir kontroldür. Bir `.gz` dosyası arka arkaya birkaç üye taşıyabilir ve bazı okuyucular ilkinden sonra durur. Bir PNG'nin `IDAT` verisi de birçok bloğa bölünmüş olabilir; çözücünün açmadan önce onları birleştirmesi gerekir.
 

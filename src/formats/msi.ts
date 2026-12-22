@@ -1,7 +1,7 @@
 import { at, by, hx, reader } from '../core/bytes';
 import { codePage } from '../core/codepage';
 import type { ArchiveEntry } from '../core/listing';
-import { ENTRIES_MAX } from '../core/listing';
+import { ENTRIES_MAX, held } from '../core/listing';
 import type { T } from '../core/i18n';
 import { size } from '../core/model';
 import type { Builder } from '../core/model';
@@ -629,7 +629,15 @@ export function msiEntries(b: Uint8Array): ArchiveEntry[] {
     for (const [i, path] of F.paths) {
       const d = F.dirs[i]!;
       if (out.length >= ENTRIES_MAX) break;
-      if (d.type === 1 || d.type === 2) out.push({ path, size: d.type === 2 ? d.size : -1, o: d.o, dir: d.type === 1 });
+      if (d.type === 1) out.push({ path, size: -1, o: d.o, dir: true });
+      if (d.type !== 2) continue;
+      // runs() throws on mini sectors of no size, and stops where the chain or the file ends
+      let runs: [number, number][] = [];
+      try {
+        runs = F.runs(d);
+      } catch {}
+      const whole = runs.reduce((n, r) => n + r[1], 0) === d.size;
+      out.push({ path, size: d.size, o: d.o, dir: false, ...(whole ? held(b, 'stored', runs, d.size) : { no: 'cut' }) });
     }
     return out;
   } catch {

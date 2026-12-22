@@ -21,6 +21,6 @@ test('the worker opens a file even when copying it for the strings fails', async
     g.postMessage = keep.post;
     g.onmessage = null;
   }
-  expect(posted.map((p) => Object.keys(p).sort().join())).toEqual(['buf,entries,m,viz', 'strings']);
+  expect(posted.map((p) => Object.keys(p).sort().join())).toEqual(['buf,entries,m,size,viz', 'strings']);
   expect(posted[1]!.strings).toBeNull();
 });

@@ -1,4 +1,4 @@
-import { at, by, float, hx } from '../core/bytes';
+import { at, badFloat, by, float, hx } from '../core/bytes';
 import { size } from '../core/model';
 import type { Builder, Kind } from '../core/model';
 import { nums } from './bmp';
@@ -102,7 +102,9 @@ export function md2(b: Uint8Array, B: Builder) {
       const sc = [f32(p), f32(p + 4), f32(p + 8)];
       const tr = [f32(p + 12), f32(p + 16), f32(p + 20)];
       B.add(p, 12, 'hdr', t('Scale', 'Ölçek'), sc.map(num).join(', '), t('Three 32-bit floats: each stored vertex byte is multiplied by these.', 'Üç 32 bitlik kayan nokta: saklanan her köşe byte’ı bunlarla çarpılır.'));
+      if (badFloat(b, p, p + 12) >= 0) B.bad('warn');
       B.add(p + 12, 12, 'hdr', t('Translate', 'Öteleme'), tr.map(num).join(', '), t('Three 32-bit floats added after scaling: position = byte × scale + translate.', 'Ölçeklemeden sonra eklenen üç 32 bitlik kayan nokta: konum = byte × ölçek + öteleme.'));
+      if (badFloat(b, p + 12, p + 24) >= 0) B.bad('warn');
       B.add(p + 24, 16, 'str', t('Frame name', 'Kare adı'), cstr(p + 24, 16), t('Name of the frame, padded with NUL bytes to 16; animations are named runs such as stand01, stand02.', 'Karenin adı, 16 byte’a NUL byte’larıyla doldurulmuş; animasyonlar stand01, stand02 gibi adlandırılmış dizilerdir.'));
       for (let k = 0; k < Math.min(nv, MAX_ROWS); k++) {
         const q = p + 40 + 4 * k;
@@ -139,6 +141,7 @@ export function md2(b: Uint8Array, B: Builder) {
       for (let k = 0; k < m && p < z && rows < MAX_ROWS; k++, rows++) {
         B.add(p, 12, 'dat', `${t('Command', 'Komut')} ${c} ${t('vertex', 'köşesi')} ${k}`, `s ${num(f32(p))}, t ${num(f32(p + 4))} · ${t('vertex', 'köşe')} ${i32(p + 8)}`, t('Texture s and t as 32-bit floats in 0-1, then a 32-bit index into the frame’s vertices.', '0-1 aralığında 32 bitlik kayan nokta olarak doku s ve t, ardından karenin köşelerine 32 bitlik dizin.'));
         if (p + 12 > z) B.bad(p + 12 > b.length);
+        else if (badFloat(b, p, p + 8) >= 0) B.bad('warn');
         p += 12;
       }
       c++;

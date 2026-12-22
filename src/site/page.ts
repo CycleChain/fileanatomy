@@ -167,9 +167,9 @@ const crumbs = (items: [string, string][]) => ({
 
 /** Panels for the viewer; empty on pages without a file. */
 /** The Contents tab for archives; '' for other formats. */
-const tree = (m: Model | null, b: Uint8Array | undefined, lang: Lang) => {
+const tree = (m: Model | null, b: Uint8Array | undefined, lang: Lang, name: string) => {
   const entries = m && b ? archiveEntries(m.fmt, b) : null;
-  return entries ? archiveTree(entries, lang) : '';
+  return entries ? archiveTree(entries, lang, name) : '';
 };
 
 function panels(lang: Lang, bytes?: Uint8Array, name = '', note = '') {
@@ -191,7 +191,7 @@ function panels(lang: Lang, bytes?: Uint8Array, name = '', note = '') {
       hex: m && bytes ? hexView(m, bytes, 0, 16, lang, sel) : '',
       details: m && bytes ? details(m, bytes, sel, lang) : '',
       list: m ? fieldList(m, lang, sel) : '',
-      tree: tree(m, bytes, lang),
+      tree: tree(m, bytes, lang, name),
       map: m && bytes ? mapSvg(m, name, bytes.length, lang) : '',
     },
   };

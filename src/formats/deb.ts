@@ -1,4 +1,5 @@
 import { at, by, hx, reader } from '../core/bytes';
+import { held } from '../core/listing';
 import type { ArchiveEntry } from '../core/listing';
 import type { T } from '../core/i18n';
 import { size } from '../core/model';
@@ -61,7 +62,10 @@ function members(b: Uint8Array): Member[] {
 
 /** The package's ar members for the Contents tree. */
 export function debEntries(b: Uint8Array): ArchiveEntry[] {
-  return members(b).map((m) => ({ path: m.name, size: m.n, o: m.o, dir: false }));
+  return members(b).map((m) => {
+    const n = m.o + HDR + m.size - m.d;
+    return { path: m.name, size: m.n, o: m.o, dir: false, ...held(b, 'stored', [[m.d, n]], n) };
+  });
 }
 
 export function deb(b: Uint8Array, B: Builder) {

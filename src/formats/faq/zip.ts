@@ -54,8 +54,15 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('Can I inspect a ZIP file on this site?', 'Bir ZIP dosyasını bu sitede inceleyebilir miyim?'),
     a: t(
-      'Yes. Open the file here and its local headers, data descriptors, central directory and EOCD are mapped in the browser; the file never leaves your device. The CRC-32 is checked only for stored entries, ZIP64 sizes and offsets are followed, at most 5000 entries are mapped and listed, and without an EOCD the local headers are walked in order.',
-      'Evet. Dosyayı burada açın; yerel başlıklar, veri tanımlayıcılar, merkezi dizin ve EOCD tarayıcıda eşlenir, dosya cihazınızdan çıkmaz. CRC-32 yalnızca stored girdiler için denetlenir, ZIP64 boyut ve ofsetleri izlenir, en çok 5000 girdi eşlenir ve listelenir; EOCD yoksa yerel başlıklar sırayla taranır.'
+      'Yes. Open the file here and its local headers, data descriptors, central directory and EOCD are mapped in the browser; the file never leaves your device. The map checks the CRC-32 of stored entries; that of a compressed entry is checked when you open the file from the Contents tab. ZIP64 sizes and offsets are followed, at most 5000 entries are mapped and listed, and without an EOCD the local headers are walked in order.',
+      'Evet. Dosyayı burada açın; yerel başlıklar, veri tanımlayıcılar, merkezi dizin ve EOCD tarayıcıda eşlenir, dosya cihazınızdan çıkmaz. Harita stored girdilerin CRC-32’sini denetler; sıkıştırılmış bir girdininki, dosyayı İçerik sekmesinden açtığınızda denetlenir. ZIP64 boyut ve ofsetleri izlenir, en çok 5000 girdi eşlenir ve listelenir; EOCD yoksa yerel başlıklar sırayla taranır.'
+    ),
+  },
+  {
+    q: t('How do I look inside a file in a ZIP without unpacking the archive?', 'ZIP’teki bir dosyanın içine arşivi çıkarmadan nasıl bakarım?'),
+    a: t(
+      'Open the ZIP on this page, go to the Contents tab and press Open next to the file. The page unpacks only that file, in your browser, and shows it like any other: its format, its fields and, for an archive inside the archive, a Contents tab of its own. The button that starts with “← Back to” returns to the ZIP. Stored, Deflate and Zstandard entries open, and a compressed one may unpack to at most 64 MB. An encrypted entry, or one packed with another method such as LZMA, has no button; its row gives the reason.',
+      'ZIP’i bu sayfada açın, İçerik sekmesine geçin ve dosyanın yanındaki Aç düğmesine basın. Sayfa yalnızca o dosyayı tarayıcınızda açar ve herhangi bir dosya gibi gösterir: formatı, alanları ve arşiv içindeki bir arşivse kendi İçerik sekmesi. “dosyasına dön” yazan düğme ZIP’e geri götürür. Stored, Deflate ve Zstandard girdileri açılır; sıkıştırılmış bir girdi açılınca en çok 64 MB olabilir. Şifreli girdilerde ve LZMA gibi başka bir yöntemle sıkıştırılmış olanlarda düğme yoktur; satırda nedeni yazar.'
     ),
   },
 ];

@@ -119,7 +119,7 @@ Uzunluktan önceki byte, 0x10866'daki `00`, özellikleri tutar. Bit 1 dizini, bi
 
 `19 00 00 00` 25'tir; metin 0x116D8'de başlar. Daha büyük dosyalarda bunun yerine bir kapsam listesi, yani uzunluk ve blok çiftleri bulunur. `docs/notes.md` dosyasında bir tane vardır: 0x11000'de 994 byte.
 
-Bütün yol buydu: 256. sektör, 0xA000, 0x10200, 0x10600, 0x10800, 0x11600.
+Bütün yol buydu: 256. sektör, 0xA000, 0x10200, 0x10600, 0x10800, 0x11600. [UDF sayfasının](/tr/udf/) İçerik sekmesi bu yolu her dosya için izler; Aç düğmesi dosyayı gösterir.
 
 ## Basit resmin bittiği yer
 

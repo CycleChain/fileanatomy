@@ -1,6 +1,6 @@
 import { at, by, crc32, hx, reader } from '../core/bytes';
-import type { ArchiveEntry } from '../core/listing';
-import { ENTRIES_MAX } from '../core/listing';
+import type { ArchiveEntry, EntryData } from '../core/listing';
+import { ENTRIES_MAX, held } from '../core/listing';
 import type { T } from '../core/i18n';
 import type { Builder } from '../core/model';
 import { size } from '../core/model';
@@ -35,7 +35,11 @@ interface Mark {
   sizes?: number[];
   folders?: Coder[][];
   unpack?: number[];
+  /** packed streams each folder takes */
+  packs?: number[];
   per?: number[];
+  /** CRC-32 of each unpacked stream that has one */
+  crcs?: (number | undefined)[];
   crc?: boolean;
   count?: number;
   of?: number;
@@ -124,9 +128,11 @@ function header(b: Uint8Array, p: number, z: number, B: Builder | null, t: T, ou
     const def = defined(n);
     const c = def.filter(Boolean).length;
     need(4 * c);
-    const v = Array.from({ length: c }, (_, i) => hx(reader(b, true).u32(p + 4 * i)));
+    const v = Array.from({ length: c }, (_, i) => reader(b, true).u32(p + 4 * i));
     p += 4 * c;
-    add(o, p - o, 'chk', t('CRC-32 values', 'CRC-32 değerleri'), v.slice(0, 4).join(', ') + (c > 4 ? ' …' : ''));
+    add(o, p - o, 'chk', t('CRC-32 values', 'CRC-32 değerleri'), v.slice(0, 4).map(hx).join(', ') + (c > 4 ? ' …' : ''));
+    let i = 0;
+    return def.map((d) => (d ? v[i++] : undefined));
   };
 
   let numFolders = 0;
@@ -134,6 +140,7 @@ function header(b: Uint8Array, p: number, z: number, B: Builder | null, t: T, ou
   // per folder: index of the coder output no bind pair consumes, i.e. the folder's final output
   let mainOut: number[] = [];
   let folderSize: number[] = [];
+  let folderCrc: Mark['crcs'];
   const streams = () => {
     for (;;) {
       const k = id();
@@ -158,6 +165,7 @@ function header(b: Uint8Array, p: number, z: number, B: Builder | null, t: T, ou
         outPerFolder = [];
         mainOut = [];
         const folders: Coder[][] = [];
+        const packs: number[] = [];
         for (let f = 0; f < numFolders; f++) {
           const o = p;
           const nc = Math.min(num(), 64);
@@ -197,22 +205,24 @@ function header(b: Uint8Array, p: number, z: number, B: Builder | null, t: T, ou
           mainOut.push(main);
           if (ins - (outs - 1) > 1) for (let i = 0; i < ins - (outs - 1); i++) num();
           outPerFolder.push(outs);
+          packs.push(ins - (outs - 1));
           folders.push(coders);
           add(o, p - o, 'hdr', t(`Folder ${f}`, `Klasör ${f}`), names.join(' → '), f ? '' : t('Coder count, then each coder: ID size and flags, method ID, properties (such as the dictionary size), then bind pairs.', 'Kodlayıcı sayısı, ardından her kodlayıcı: kimlik boyutu ve bayraklar, yöntem kimliği, özellikler (sözlük boyutu gibi), sonra bağlama çiftleri.'));
         }
         id(12);
         const us = list(t('Unpack sizes', 'Açılmış boyutlar'), outPerFolder.reduce((a, c) => a + c, 0));
+        folderCrc = undefined;
         let base = 0;
         folderSize = outPerFolder.map((n, f) => ((base += n), us[base - n + mainOut[f]!] ?? 0));
         for (let s = id(); s !== 0; s = id()) {
-          if (s === 10) digests(numFolders);
+          if (s === 10) folderCrc = digests(numFolders);
           else throw new RangeError('unpack info');
         }
-        out.marks.push({ k, o, z: p, folders, unpack: folderSize });
+        out.marks.push({ k, o, z: p, folders, packs, crcs: folderCrc, unpack: folderSize });
       } else if (k === 8) {
         let per = Array<number>(numFolders).fill(1);
         const from = out.sizes.length;
-        let crc = false;
+        let crcs: Mark['crcs'];
         for (let s = id(); s !== 0; s = id()) {
           if (s === 13) per = list(t('Files per folder', 'Klasör başına dosya'), numFolders).map((x) => Math.min(x, MAX_ITEMS));
           else if (s === 9) {
@@ -228,11 +238,14 @@ function header(b: Uint8Array, p: number, z: number, B: Builder | null, t: T, ou
             });
             add(o, p - o, 'len', t('File sizes', 'Dosya boyutları'), out.sizes.slice(0, 8).join(', ') + (out.sizes.length > 8 ? ' …' : ''), t('Each folder’s last file size is left out: it is the folder’s unpack size minus the others.', 'Her klasörün son dosya boyutu yazılmaz: klasörün açılmış boyutundan diğerleri çıkarılarak bulunur.'));
           } else if (s === 10) {
-            crc = true;
-            digests(per.reduce((a, c) => a + c, 0));
+            // a folder of one file whose CRC-32 came with the folder has none here
+            const own = (n: number, f: number) => n === 1 && folderCrc?.[f] !== undefined;
+            const v = digests(per.reduce((a, n, f) => a + (own(n, f) ? 0 : n), 0));
+            let i = 0;
+            crcs = per.flatMap((n, f) => (own(n, f) ? [folderCrc![f]] : v.slice(i, (i += n))));
           } else throw new RangeError('substreams');
         }
-        out.marks.push({ k, o, z: p, per, sizes: out.sizes.slice(from), unpack: folderSize, crc });
+        out.marks.push({ k, o, z: p, per, sizes: out.sizes.slice(from), unpack: folderSize, crc: !!crcs, crcs });
       } else throw new RangeError('streams info');
     }
   };
@@ -591,6 +604,33 @@ function tour(b: Uint8Array, B: Builder, h: Parsed) {
     + cut + (aes ? t(' The data is AES-256 encrypted, so it needs the password; this page does not decrypt it.', ' Veri AES-256 ile şifreli; parola ister, bu sayfa şifreyi çözmez.') : ''));
 }
 
+/** For each stream of the archive in order, how to unpack it: folders of one coder that this page has. */
+function streamsOf(b: Uint8Array, h: Parsed): Pick<ArchiveEntry, 'data' | 'no'>[] {
+  const mark = (k: number) => h.marks.filter((m) => m.k === k && !m.file).at(-1);
+  const [pack, fold, sub] = [mark(6), mark(7), mark(8)];
+  const out: Pick<ArchiveEntry, 'data' | 'no'>[] = [];
+  let at = 32 + (pack?.pos ?? 0);
+  let k = 0;
+  let s = 0;
+  fold?.folders!.forEach((coders, f) => {
+    const id = coders.length === 1 ? coders[0]!.id : '';
+    const codec = ({ '00': 'stored', '040108': 'deflate', '04f71101': 'zstd' } as Record<string, EntryData['codec']>)[id];
+    const no = coders.some((c) => c.id === AES) ? 'encrypted' : coders.map((c) => CODERS[c.id] ?? '#' + c.id).join(' + ');
+    const o = at;
+    const n = pack?.sizes?.[k] ?? 0;
+    for (let i = 0; i < fold.packs![f]!; i++) at += pack?.sizes?.[k++] ?? 0;
+    const per = sub?.per?.[f] ?? 1;
+    let q = 0;
+    for (let i = 0; i < per && s < ENTRIES_MAX; i++, s++) {
+      const size = h.sizes[s] ?? -1;
+      const crc = sub?.crcs?.[s] ?? (per === 1 ? fold.crcs?.[f] : undefined);
+      out.push(!codec ? { no } : size < 0 || (codec === 'stored' && q + size > n) ? { no: 'cut' } : codec === 'stored' ? held(b, codec, [[o + q, size]], size, crc) : held(b, codec, [[o, n]], size, crc, [q, size]));
+      q += size;
+    }
+  });
+  return out;
+}
+
 /** File list from a plain header: names, folder flags and sizes in stream order. */
 export function sevenZipEntries(b: Uint8Array): ArchiveEntry[] {
   if (b.length < 32 || !sevenZipMatch(b)) return [];
@@ -604,6 +644,7 @@ export function sevenZipEntries(b: Uint8Array): ArchiveEntry[] {
   } catch {
     return [];
   }
+  const data = streamsOf(b, h);
   let s = 0;
   let e = 0;
   return h.names.slice(0, ENTRIES_MAX).map((x, i) => {
@@ -611,6 +652,7 @@ export function sevenZipEntries(b: Uint8Array): ArchiveEntry[] {
     // with no attributes, an empty stream that is not an empty file is a folder
     const dir = h.dirs[i] ?? (empty && !h.emptyFile[e]);
     if (empty) e++;
-    return { path: x.name.replace(/\\/g, '/'), size: empty ? 0 : (h.sizes[s++] ?? -1), o: x.o, dir };
+    const size = empty ? 0 : (h.sizes[s] ?? -1);
+    return { path: x.name.replace(/\\/g, '/'), size, o: x.o, dir, ...(dir ? {} : empty ? { no: 'empty' } : (data[s++] ?? { no: 'cut' })) };
   });
 }

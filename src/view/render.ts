@@ -2,11 +2,11 @@
 // browser (after a file is opened), so both produce the same markup.
 import { by, esc, H2, hx, typed } from '../core/bytes';
 import { locale, translator } from '../core/i18n';
-import type { Lang } from '../core/i18n';
+import type { Lang, T } from '../core/i18n';
 import { KIND_ORDER, kindLabel } from '../core/model';
 import type { Hashes, Kind, Model, Trait } from '../core/model';
 import type { Strings } from '../core/strings';
-import { ENTRIES_MAX } from '../core/listing';
+import { ENTRIES_MAX, unnamed } from '../core/listing';
 import { diagnose } from '../core/diagnose';
 import { bitfield, hasBits } from './bits';
 import type { ArchiveEntry } from '../core/listing';
@@ -403,7 +403,7 @@ export function fieldList(m: Model, lang: Lang, sel = -1) {
 
 interface TreeNode {
   dirs: Map<string, TreeNode>;
-  files: ArchiveEntry[];
+  files: (ArchiveEntry & { i: number })[];
   /** The directory's own header, when the archive has one. */
   self?: ArchiveEntry;
 }
@@ -442,9 +442,24 @@ const ICON: Record<FileKind | 'dir', string> = {
 };
 const icon = (k: FileKind | 'dir') => `<svg class="ti ti-${k}" viewBox="0 0 16 16" aria-hidden=true><path d="${ICON[k]}"/></svg>`;
 
-/** An archive's entries as a folder tree; a click on an entry selects its header bytes. */
-export function archiveTree(entries: ArchiveEntry[], lang: Lang) {
+/** Why an entry cannot be opened, by the codes of core/listing.ts; anything else there is a compression method. */
+const WHY = (t: T): Record<string, string> => ({
+  empty: t('no data', 'veri yok'),
+  cut: t('its data is not all in this file', 'verisinin tamamı bu dosyada değil'),
+  big: t('larger than 64 MB', '64 MB’tan büyük'),
+  encrypted: t('encrypted', 'şifreli'),
+  volume: t('split across volumes', 'ciltlere bölünmüş'),
+  external: t('data in a .mcc file', 'verisi bir .mcc dosyasında'),
+  split: t('stored in pieces', 'parçalar hâlinde saklanmış'),
+  custom: t('custom compression', 'özel sıkıştırma'),
+});
+const whyNot = (no: string, t: T, why: Record<string, string>) => why[no] ?? (no[0] === '#' ? t(`compression method ${no.slice(1)}`, `${no.slice(1)} numaralı sıkıştırma`) : t(`compressed with ${no}`, `${no} sıkıştırması`));
+
+/** An archive's entries as a folder tree; a click on an entry selects its header bytes, its Open button opens it. `name` is the archive's own, for an entry that has none. */
+export function archiveTree(list: ArchiveEntry[], lang: Lang, name = '') {
   const t = translator(lang);
+  const why = WHY(t);
+  const entries = list.map((e, i) => ({ ...e, i, path: e.path || unnamed(name) || t('unpacked file', 'açılmış dosya') }));
   if (!entries.length) return `<p class="mu tnote">${t('No entries found.', 'Kayıt bulunamadı.')}</p>`;
   const root: TreeNode = { dirs: new Map(), files: [] };
   for (const e of entries) {
@@ -479,7 +494,12 @@ export function archiveTree(entries: ArchiveEntry[], lang: Lang) {
     n.files
       .slice()
       .sort((a, b) => a.path.localeCompare(b.path))
-      .map((f) => `<li><button type=button class=tf data-o=${f.o}>${icon(kindOfFile(f.path))}<span>${esc(f.path.split('/').pop() ?? f.path)}</span><span class=mu>${size(f.size)}</span></button></li>`)
+      .map(
+        (f) =>
+          `<li class=te><button type=button class=tf data-o=${f.o}>${icon(kindOfFile(f.path))}<span>${esc(f.path.split('/').pop() ?? f.path)}</span><span class=mu>${size(f.size)}</span></button>${
+            f.data ? `<button type=button class=to data-e=${f.i} cw-action="viewer#enter" aria-label="${esc(t(`Open ${f.path}`, `Aç: ${f.path}`))}">${t('Open', 'Aç')}</button>` : `<span class="mu tw">${whyNot(f.no ?? 'cut', t, why)}</span>`
+          }</li>`,
+      )
       .join('');
   const more = entries.length >= ENTRIES_MAX ? `<p class="mu tnote">${t(`First ${ENTRIES_MAX} entries shown.`, `İlk ${ENTRIES_MAX} kayıt gösteriliyor.`)}</p>` : '';
   return `<p class=tsum>${summary}</p><ul class=tree>${draw(root, 0)}</ul>${more}`;

@@ -2,6 +2,7 @@
 title: Office files and APKs are ZIP packages, byte by byte
 description: XLSX, PPTX and APK files all start with PK 03 04; the entry names inside the ZIP decide whether it is a workbook, a slide deck or an Android app.
 date: 2026-12-11
+updated: 2026-12-22
 tags: zip, xlsx, pptx, apk, office open xml, android, signing
 formats: xlsx, pptx, apk, docx, zip
 ---
@@ -139,7 +140,7 @@ The sample also keeps the older v1 JAR signature in `META-INF/`, where `MANIFEST
 
 ### Why does my XLSX or APK file open as a ZIP archive?
 
-Because it is one. XLSX, PPTX, DOCX and APK files are ZIP archives with fixed entry names. Renaming the file to `.zip` lets any archive tool list and extract its parts.
+Because it is one. XLSX, PPTX, DOCX and APK files are ZIP archives with fixed entry names. Renaming the file to `.zip` lets any archive tool list and extract its parts. On this site you need no renaming: the Contents tab lists the parts, and Open shows one of them.
 
 ### How can a program tell an XLSX from a PPTX if both start with PK?
 

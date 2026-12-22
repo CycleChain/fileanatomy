@@ -37,4 +37,11 @@ export const faq = (t: T): Faq[] => [
       'İkisi de ar kapsayıcısını kullanır: statik kütüphane, genellikle "/" ya da "__.SYMDEF" adlı bir sembol tablosu üyesi olan, nesne dosyalarından oluşan bir ar arşividir. .deb ise üyeleri sürüm dosyası ve iki tar arşivi olan bir ar arşividir.',
     ),
   },
+  {
+    q: t('How do I see the files in a .deb without installing it?', 'Bir .deb paketindeki dosyaları kurmadan nasıl görürüm?'),
+    a: t(
+      'On Debian and Ubuntu, dpkg-deb -c package.deb lists them. A package whose tars end in .tar.gz can also be read on this page: go to the Contents tab and press Open next to data.tar.gz. The Contents tab then lists the files the package installs, each with an Open button of its own. control.tar.gz opens the same way and holds the control file and the maintainer scripts. The limit is 64 MB unpacked. The page does not unpack .tar.xz and .tar.zst, which newer packages use.',
+      'Debian ve Ubuntu’da dpkg-deb -c paket.deb komutu onları listeler. Tar’ları .tar.gz ile biten bir paketi bu sayfada da okuyabilirsiniz: İçerik sekmesine geçin ve data.tar.gz’nin yanındaki Aç düğmesine basın. İçerik sekmesi bu kez paketin kuracağı dosyaları listeler; her birinin kendi Aç düğmesi vardır. control.tar.gz de aynı biçimde açılır; içinde control dosyası ve bakımcı betikleri bulunur. Sınır, açılmış hâlde 64 MB’tır. Sayfa, yeni paketlerin kullandığı .tar.xz ve .tar.zst dosyalarını açmaz.',
+    ),
+  },
 ];

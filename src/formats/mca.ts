@@ -1,4 +1,5 @@
-import { at, by, hx, inflate, reader } from '../core/bytes';
+import { adler32, at, by, hx, inflate, reader } from '../core/bytes';
+import { held } from '../core/listing';
 import type { ArchiveEntry } from '../core/listing';
 import { size } from '../core/model';
 import type { Builder } from '../core/model';
@@ -63,19 +64,6 @@ export function mcaMatch(b: Uint8Array) {
     if (s >= 2) end = Math.max(end, s + c);
   }
   return good > 0 && wrong <= good;
-}
-
-/** Adler-32 of RFC 1950. */
-function adler(b: Uint8Array) {
-  let x = 1;
-  let y = 0;
-  for (let i = 0; i < b.length; ) {
-    // 5552 is the most bytes whose sums stay below 2^32
-    for (const z = Math.min(b.length, i + 5552); i < z; i++) y += x += b[i]!;
-    x %= 65521;
-    y %= 65521;
-  }
-  return ((y << 16) | x) >>> 0;
 }
 
 /** The xPos and zPos tags of a chunk's NBT, when they agree with its slot; entity and POI chunks have neither. */
@@ -216,7 +204,7 @@ export function mca(b: Uint8Array, B: Builder) {
         else if (!nbt) B.bad('warn');
         if (!cut || len > stop - 4) {
           const sum = !cut ? r.u32(tail) : 0;
-          const ok = res?.end ? adler(res.out) === sum : null;
+          const ok = res?.end ? adler32(res.out) === sum : null;
           B.add(tail, 4, 'chk', 'Adler-32', cut ? t('cut', 'kesik') : hx(sum) + (ok === null ? t(' · not checked', ' · denetlenmedi') : ok ? t(' · valid', ' · geçerli') : t(' · MISMATCH', ' · UYUŞMUYOR')), t('Checksum of the uncompressed data, big-endian.', 'Sıkıştırılmamış verinin sağlaması, big-endian.'));
           if (ok === false) B.bad();
           if (tail + 4 < stop) {
@@ -261,5 +249,12 @@ export function mca(b: Uint8Array, B: Builder) {
 
 /** The chunks as a list, by their x and z in the region; the size is known only for uncompressed ones. */
 export function mcaEntries(b: Uint8Array): ArchiveEntry[] {
-  return used(b).filter((x) => x.s >= 2 && x.c && x.s * SECTOR + 5 <= b.length).map(({ i, s }) => ({ path: `chunk ${i % 32}, ${i >> 5}.nbt`, size: b[s * SECTOR + 4] === PLAIN ? reader(b, false).u32(s * SECTOR) - 1 : -1, o: s * SECTOR, dir: false }));
+  return used(b).filter((x) => x.s >= 2 && x.c && x.s * SECTOR + 5 <= b.length).map(({ i, s, c }) => {
+    const o = s * SECTOR;
+    const kind = b[o + 4]!;
+    const n = Math.max(0, reader(b, false).u32(o) - 1); // a wrong length must not reach into the next chunk
+    const size = kind === PLAIN ? n : -1;
+    const codec = kind === 1 ? 'gzip' : kind === ZLIB ? 'zlib' : kind === PLAIN ? 'stored' : null;
+    return { path: `chunk ${i % 32}, ${i >> 5}.nbt`, size, o, dir: false, ...(codec ? held(b, codec, [[o + 5, Math.min(n, c * SECTOR - 5)]], size) : { no: kind > EXTERNAL ? 'external' : kind === CUSTOM ? 'custom' : kind === 4 ? 'LZ4' : '#' + kind }) };
+  });
 }

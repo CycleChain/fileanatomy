@@ -1,4 +1,4 @@
-import { at, by, float, hx, reader } from '../core/bytes';
+import { at, badAt, badFloat, by, float, hx, reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { size, type Builder } from '../core/model';
 import { nums } from './bmp';
@@ -264,11 +264,15 @@ function bin(b: Uint8Array, d: number, e: number, doc: Obj | null, B: Builder, v
     }
     for (const [id, x] of col(doc?.images)) if (ext(x).bufferView !== undefined) tag(ext(x).bufferView, `${id} · ${word(t, ext(x).mimeType, t('image', 'görsel'))}`);
   }
+  // glTF 1.0 does not rule such values out
+  const bad = v1 ? [] : badFloats(b, d, e, doc, new Map(views));
   let first = true;
   for (const [id, v] of views.slice(0, MAX_VIEWS)) {
     const o = d + (v.byteOffset ?? 0);
     if (o < d || o >= e) continue;
-    B.add(o, Math.min(v.byteLength, e - o), code.has(id) ? 'str' : 'dat', t(`Buffer view ${id}`, `Arabellek görünümü ${id}`), (label.get(id) ?? [by(v.byteLength)]).join(', '), !first ? '' : v1 ? t('Bytes one buffer view covers, named by the meshes, animations, skins, shaders and images that read them.', 'Bir arabellek görünümünün kapsadığı byte’lar; onları okuyan ağlar, animasyonlar, deriler, gölgelendiriciler ve görsellerle adlandırılır.') : t('Bytes one buffer view covers, named by the accessors and mesh attributes that read them.', 'Bir arabellek görünümünün kapsadığı byte’lar; onları okuyan erişimciler ve ağ öznitelikleriyle adlandırılır.'));
+    const mine = bad.filter(([, x]) => x >= o && x < o + v.byteLength).map(([acc, x]) => t(`accessor ${acc}: `, `erişimci ${acc}: `) + badAt(t, x));
+    B.add(o, Math.min(v.byteLength, e - o), code.has(id) ? 'str' : 'dat', t(`Buffer view ${id}`, `Arabellek görünümü ${id}`), [...mine, ...(label.get(id) ?? [by(v.byteLength)])].join(', '), !first ? '' : v1 ? t('Bytes one buffer view covers, named by the meshes, animations, skins, shaders and images that read them.', 'Bir arabellek görünümünün kapsadığı byte’lar; onları okuyan ağlar, animasyonlar, deriler, gölgelendiriciler ve görsellerle adlandırılır.') : t('Bytes one buffer view covers, named by the accessors and mesh attributes that read them.', 'Bir arabellek görünümünün kapsadığı byte’lar; onları okuyan erişimciler ve ağ öznitelikleriyle adlandırılır.'));
+    if (mine.length) B.bad('warn');
     first = false;
   }
   // the builder fills what no view covers (padding, unused bytes) only as gaps, so map them here
@@ -280,6 +284,39 @@ function bin(b: Uint8Array, d: number, e: number, doc: Obj | null, B: Builder, v
   }
   if (p < e) B.add(p, e - p, 'dat', t('Buffer data', 'Arabellek verisi'), by(e - p));
 }
+const PARTS: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
+/** Float accessors listed at most as holding a bad value; more of them say nothing new. */
+const MAX_BAD = 1000;
+
+/** The float accessors of a glTF 2.0 buffer in [d, e) that hold an infinite or NaN value, which the specification forbids in attribute, morph, skin and animation data, each with the place of its first one. */
+function badFloats(b: Uint8Array, d: number, e: number, doc: Obj | null, views: Map<string, Obj>) {
+  const out: [number, number][] = [];
+  // accessors may share bytes, so a hostile file could make this read the buffer once for each of them
+  let left = 4 * (e - d);
+  // only the matrices of a skin's joints are bound by the rule, not the ones after them; of skins that share an accessor the one with the most joints counts
+  const joints = new Map(list(doc?.skins).map(obj).map((s) => [s.inverseBindMatrices, list(s.joints).length] as const).sort((x, y) => x[1] - y[1]));
+  list(doc?.accessors).map(obj).forEach((a, i) => {
+    const w = (PARTS[a.type as string] ?? 0) * 4;
+    const scan = (view: unknown, at: unknown, count: unknown, packed: boolean) => {
+      const v = views.get(String(view));
+      const n = Math.min(uint(count), joints.get(i) ?? Infinity);
+      if (!v || a.componentType !== 5126 || !w || uint(at) < 0) return false;
+      const o = d + uint(v.byteOffset);
+      const z = Math.min(e, o + uint(v.byteLength));
+      const step = packed ? w : Math.max(w, uint(v.byteStride));
+      for (let k = 0, p = o + uint(at); k < n && p + w <= z && left > 0; k++, p += step, left -= w) {
+        const x = badFloat(b, p, p + w);
+        if (x >= 0) return out.push([i, x]) > 0;
+      }
+      return false;
+    };
+    if (out.length >= MAX_BAD || scan(a.bufferView, a.byteOffset, a.count, false)) return;
+    const s = obj(a.sparse);
+    if (a.sparse) scan(obj(s.values).bufferView, obj(s.values).byteOffset, s.count, true);
+  });
+  return out;
+}
+
 /** The two shader stages glTF 1.0 allows, by their GL constants. */
 const stage = (type: unknown, t: T) => (type === 35633 ? t('vertex shader', 'köşe gölgelendiricisi') : type === 35632 ? t('fragment shader', 'parça gölgelendiricisi') : t('shader', 'gölgelendirici'));
 
@@ -290,6 +327,8 @@ const isV1 = (doc: Obj | null) => /^1\./.test(String(obj(doc?.asset).version));
 const isIdx = (v: unknown, n: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < n;
 /** A byte offset from the JSON: absent is 0, anything but a whole number from 0 up is -1. */
 const uint = (v: unknown) => (v === undefined ? 0 : Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : -1);
+/** A value as JSON, where a number too large for a float64 (1e999) is said in words: JSON.stringify makes it null. */
+const text = (t: T, v: unknown) => (JSON.stringify(v, (_, x) => (x === Infinity || x === -Infinity ? '\0∞' : x)) ?? String(v)).replaceAll('"\\u0000∞"', float(t, Infinity));
 const clip = (s: string) => (s.length > 60 ? s.slice(0, 60) + '…' : s);
 const F_EN = new Intl.NumberFormat('en', { maximumSignificantDigits: 7 });
 const F_TR = new Intl.NumberFormat('tr', { maximumSignificantDigits: 7 });
@@ -395,7 +434,7 @@ function walk(b: Uint8Array, p: number, z: number, doc: Obj | null, bin: Bin | n
     for (const y of m!.list) if (y.key === key) x = y;
     B.step(x ? x.o : m!.open, x ? x.e - x.o : 1, tr === undefined ? en : t(en, tr));
   };
-  const show = (v: unknown) => (v === undefined ? t('missing', 'yok') : typeof v === 'number' ? float(t, v) : clip(JSON.stringify(v) ?? String(v)));
+  const show = (v: unknown) => (v === undefined ? t('missing', 'yok') : typeof v === 'number' ? float(t, v) : clip(text(t, v)));
   const name = (v: unknown) => (typeof obj(v).name === 'string' ? ` (“${clip(obj(v).name as string)}”)` : '');
 
   const asset = obj(top.asset);
@@ -521,7 +560,7 @@ function walk(b: Uint8Array, p: number, z: number, doc: Obj | null, bin: Bin | n
 function walk1(b: Uint8Array, top: Obj, bin: Bin | null, step: (key: string, en: string, tr?: string) => void, B: Builder) {
   const { t } = B;
   const num = nums(t);
-  const q = (v: unknown) => (v === undefined ? t('missing', 'yok') : v === Infinity || v === -Infinity ? float(t, v) : `“${clip(typeof v === 'string' ? v : (JSON.stringify(v) ?? String(v)))}”`);
+  const q = (v: unknown) => (v === undefined ? t('missing', 'yok') : v === Infinity || v === -Infinity ? float(t, v) : `“${clip(typeof v === 'string' ? v : text(t, v))}”`);
   /** The object with this ID in a top-level dictionary, or null. */
   const get = (key: string, id: unknown): Obj | null => (typeof id === 'string' && Object.hasOwn(obj(top[key]), id) ? obj(obj(top[key])[id]) : null);
   const none = (key: string, id: unknown) => step(key, `${key} has no object with the ID ${q(id)}, so the lookup ends here.`, `${key} içinde kimliği ${q(id)} olan bir nesne yok; arama burada biter.`);

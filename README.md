@@ -107,6 +107,7 @@ Details and limits per format: [SPEC.md](SPEC.md).
 - Formats are grouped by category: images, audio, video, archives, executables, documents, databases, certificates and keys, 3D models, game data.
 - Each format page shows a sample; open or drop your own file on any page. Files never leave the browser.
 - Click a byte, a field or a block in the structure ribbon to see its offset, size, value and description. Click a region's name in the ribbon to select the whole region.
+- The Contents tab lists the files inside an archive, and Open shows one of them in place of the archive, nested archives included: ZIP, DOCX, XLSX, PPTX, APK, tar, tar.gz, gzip, deb, ISO, UDF, MSI, Minecraft region chunks, and RAR and 7-Zip entries that are stored (7-Zip also Deflate or Zstandard). A compressed file may unpack to 64 MB; encrypted and LZMA data is not opened, and the row says why.
 - Unrecognised formats are shown as raw hex with a best-guess format name.
 - English by default (`/`), Turkish under `/tr/`. Light, dark or system theme.
 - Search formats by name or extension (`.dll`, `jar`, `image/webp`) from the header.

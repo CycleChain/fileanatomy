@@ -141,7 +141,7 @@ Kaldırılmış içeriğin yaşayabileceği başka yerler: PDF artımlı güncel
 
 ## Bir dosyayı paylaşmadan önce nasıl kontrol edersiniz
 
-1. **Her alanı gösteren bir araçta açın.** Bu sitede dosyayı herhangi bir format sayfasına bırakın: byte haritası her alanı değeriyle listeler, tarayıcınızda çalışır ve dosya yüklenmez.
+1. **Her alanı gösteren bir araçta açın.** Bu sitede dosyayı herhangi bir format sayfasına bırakın: byte haritası her alanı değeriyle listeler, tarayıcınızda çalışır ve dosya yüklenmez. Ofis dosyasının özellikleri ZIP'in içinde sıkıştırılmıştır: okumak için İçerik sekmesinde `docProps/core.xml` ve `docProps/app.xml` yanındaki Aç düğmesine basın.
 2. **Metin alanlarını arayın.** Adınızı, kullanıcı adınızı, bilgisayarınızın adını, `/Users/`, `C:\Users\`, e-posta adreslerini ve şirket adlarını arayın.
 3. **Tarihleri kontrol edin.** Oluşturma ve değiştirilme zamanları bir anlatımla çelişebilir ya da bir saat dilimini ele verebilir.
 4. **Fotoğraflarda GPS verisine bakın.** Bir Exif `GPSInfo` etiketi koordinatların bulunduğu anlamına gelir.
@@ -172,4 +172,4 @@ ZIP formatının kendisi dosya adlarını, zamanları ve bir ana sistemi saklar.
 
 ### Bir dosyadaki tüm meta veriyi yüklemeden nasıl görürüm?
 
-Dosyayı bu sitede açın. Ayrıştırma tarayıcınızda yapılır ve byte haritası metin blokları, Exif etiketleri, belge özellikleri ve arşiv başlıkları dahil her alanı gösterir.
+Dosyayı bu sitede açın. Ayrıştırma tarayıcınızda yapılır ve byte haritası metin blokları, Exif etiketleri, PDF özellikleri ve arşiv başlıkları dahil her alanı gösterir. Bir arşivin ya da ofis belgesinin içindeki dosyalar İçerik sekmesinden açılır.

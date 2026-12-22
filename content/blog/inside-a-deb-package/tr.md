@@ -2,6 +2,7 @@
 title: Bir .deb paketinin içi, byte byte
 description: Debian paketi, üç dosya tutan bir ar arşividir. 766 byte'lık bir paketi baştan sona yürüyüp her başlığı elle okuyoruz.
 date: 2026-12-11
+updated: 2026-12-22
 tags: deb, debian, ar arşivi, paketleme
 formats: deb, tar, gzip
 ---
@@ -73,4 +74,4 @@ ar x paket.deb control.tar.gz
 tar -xzf control.tar.gz ./control
 ```
 
-Ya da bir `.deb` dosyasını [Debian paketi sayfasına](/tr/deb/) bırakın: başlıklar, sürüm üyesi ve iki tar ayrı alanlar olarak görünür, hiçbir şey yüklenmez.
+Ya da bir `.deb` dosyasını [Debian paketi sayfasına](/tr/deb/) bırakın: başlıklar, sürüm üyesi ve iki tar ayrı alanlar olarak görünür, hiçbir şey yüklenmez. Dosyaları görmek için İçerik sekmesine geçin ve `control.tar.gz` ya da `data.tar.gz` üyesinin yanındaki Aç düğmesine basın. Sayfa en çok 64 MB'a kadar tar'ı açar; tar'ın kendi İçerik sekmesi dosyaları, her birinin yanında bir Aç düğmesiyle listeler. `.tar.xz` ve `.tar.zst` ile biten üyeler açılmaz.

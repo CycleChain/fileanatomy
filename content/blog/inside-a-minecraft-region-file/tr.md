@@ -97,6 +97,8 @@ Chunk 0x20B7'de biter. Sektörün kalan 3.913 byte'ı [dolgudur](/tr/glossary/pa
 - `03 00 04`, `xPos`, `00 00 00 21` 33'tür.
 - `03 00 04`, `zPos`, `FF FF FF E0` -32'dir.
 
+Bir chunk'ın bütün etiketlerini görmek için [bölge dosyası sayfasını](/tr/mca/) açın, İçerik sekmesine geçin ve chunk'ın yanındaki Aç düğmesine basın. Chunk, NBT dosyası olarak açılır.
+
 Bu iki konum tabloyu doğrular. 33 mod 32, 1'dir; -32 mod 32 ise 0'dır: chunk'ı bulduğumuz yer.
 
 Bloklar `sections` listesindedir. Her kesit 16 × 16 × 16 blokluk bir küptür. İçinde blok adlarından oluşan bir palet vardır; 64 bitlik sayılardan oluşan bir dizi de her bloğun paletteki sırasını tutar. [NBT, PUD ve Heroes BMP yazısı](/tr/blog/minecraft-nbt-warcraft-pud-and-heroes-bmp/) bir NBT dosyasını etiket etiket okur.

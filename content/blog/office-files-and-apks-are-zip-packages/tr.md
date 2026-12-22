@@ -2,6 +2,7 @@
 title: Office dosyaları ve APK'lar ZIP paketidir, byte byte
 description: XLSX, PPTX ve APK dosyaları PK 03 04 ile başlar; dosyanın çalışma kitabı, sunum ya da Android uygulaması olduğunu ZIP içindeki kayıt adları belirler.
 date: 2026-12-11
+updated: 2026-12-22
 tags: zip, xlsx, pptx, apk, office open xml, android, imzalama
 formats: xlsx, pptx, apk, docx, zip
 ---
@@ -141,7 +142,7 @@ Doğrulayıcı bloğu sondan bulur. Son kayıttaki merkezi dizin ofsetini, `0x20
 
 ### XLSX ya da APK dosyam neden ZIP arşivi gibi açılıyor?
 
-Çünkü öyledir. XLSX, PPTX, DOCX ve APK dosyaları sabit kayıt adlarına sahip ZIP arşivleridir ve hepsi `PK 03 04` ile başlar. Dosyanın uzantısını `.zip` yaparsanız her arşiv aracı parçaları listeleyip çıkarabilir.
+Çünkü öyledir. XLSX, PPTX, DOCX ve APK dosyaları sabit kayıt adlarına sahip ZIP arşivleridir ve hepsi `PK 03 04` ile başlar. Dosyanın uzantısını `.zip` yaparsanız her arşiv aracı parçaları listeleyip çıkarabilir. Bu sitede adını değiştirmeniz gerekmez: İçerik sekmesi parçaları listeler, Aç düğmesi birini gösterir.
 
 ### İkisi de PK ile başlıyorsa bir program XLSX'i PPTX'ten nasıl ayırır?
 

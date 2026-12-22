@@ -65,4 +65,11 @@ export const faq = (t: T): Faq[] => [
       'Evet. Uzantı yalnızca disk kalıbı demektir. Örneğin Blu-ray disklerin kalıpları genellikle yalnızca UDF taşır; bu site onları UDF sayfasında açar. UDF köprü diskinde (bridge) ikisi birden vardır: 16. sektörden başlayan ISO 9660 tanımlayıcıları, sonra BEA01, NSR02 ya da NSR03 ve TEA01, bir de aynı dosyalara götüren ikinci bir yapı kümesi. Bu site böyle bir diski ISO 9660 olarak gösterir, UDF yapılarını da okumadan adlandırır.',
     ),
   },
+  {
+    q: t('How do I open one file from an ISO without mounting it?', 'Bir ISO’daki tek bir dosyayı kalıbı bağlamadan nasıl açarım?'),
+    a: t(
+      'Open the image on this page, go to the Contents tab and press Open next to the file. The page shows that file with its own fields, and the button that starts with “← Back to” returns to the image. An archive on the disc opens the same way, one level at a time. The image stays in your browser and may be up to 512 MB. Interleaved files, whose data is stored in pieces, do not open.',
+      'Kalıbı bu sayfada açın, İçerik sekmesine geçin ve dosyanın yanındaki Aç düğmesine basın. Sayfa o dosyayı kendi alanlarıyla gösterir; “dosyasına dön” yazan düğme kalıba geri götürür. Diskteki bir arşiv de aynı biçimde, adım adım açılır. Kalıp tarayıcınızdan çıkmaz ve en çok 512 MB olabilir. Verisi parçalar hâlinde saklanan (interleaved) dosyalar açılmaz.',
+    ),
+  },
 ];

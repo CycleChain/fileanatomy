@@ -19,8 +19,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('Why does my level.dat start with 1F 8B?', 'level.dat dosyam neden 1F 8B ile başlıyor?'),
     a: t(
-      'Java edition writes level.dat, player .dat files and structure .nbt files gzip-compressed, and 1F 8B is the gzip magic. Decompress the file first; the NBT inside starts 0A, a root TAG_Compound. Chunks in .mca region files are zlib-compressed instead, and Bedrock edition writes uncompressed little-endian NBT.',
-      'Java sürümü level.dat, oyuncu .dat dosyalarını ve yapı .nbt dosyalarını gzip ile sıkıştırarak yazar; 1F 8B gzip sihirli sayısıdır. Önce dosyanın sıkıştırmasını çözün; içindeki NBT 0A ile, bir TAG_Compound kökle başlar. .mca bölge dosyalarındaki chunk’lar ise zlib ile sıkıştırılır; Bedrock sürümü sıkıştırılmamış little-endian NBT yazar.',
+      'Java edition writes level.dat, player .dat files and structure .nbt files gzip-compressed, and 1F 8B is the gzip magic. This site opens such a file as gzip: press Open in the Contents tab to see the NBT inside, which starts 0A, a root TAG_Compound. Chunks in .mca region files are zlib-compressed instead, and Bedrock edition writes uncompressed little-endian NBT.',
+      'Java sürümü level.dat, oyuncu .dat dosyalarını ve yapı .nbt dosyalarını gzip ile sıkıştırarak yazar; 1F 8B gzip sihirli sayısıdır. Bu site böyle bir dosyayı gzip olarak açar: içindeki NBT’yi görmek için İçerik sekmesinde Aç düğmesine basın. NBT 0A ile, bir TAG_Compound kökle başlar. .mca bölge dosyalarındaki chunk’lar ise zlib ile sıkıştırılır; Bedrock sürümü sıkıştırılmamış little-endian NBT yazar.',
     ),
   },
   {
@@ -54,8 +54,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('How do I read Minecraft NBT data?', 'Minecraft NBT verisini nasıl okurum?'),
     a: t(
-      'Decompress the file first if it starts with 1F 8B, for example with gzip -dc level.dat > level.nbt. Then open the result here: every tag is shown with its type, name and value, mapped to its bytes, and the file stays in your browser. Inside a running Java edition game, the /data get command prints the NBT of an entity, a block entity or a storage.',
-      'Dosya 1F 8B ile başlıyorsa önce sıkıştırmasını çözün; örneğin gzip -dc level.dat > level.nbt ile. Ardından sonucu burada açın: her etiket türü, adı ve değeriyle byte’larına eşlenmiş olarak gösterilir ve dosya tarayıcınızdan çıkmaz. Çalışan bir Java sürümü oyununda /data get komutu bir varlığın, bir blok varlığının ya da bir depolamanın NBT’sini yazdırır.',
+      'Open the file here: every tag is shown with its type, name and value, mapped to its bytes, and the file stays in your browser. If it starts with 1F 8B, it is compressed and opens as gzip first; go to the Contents tab and press Open to see the NBT, up to 64 MB unpacked. The chunks of an .mca region file open from its Contents tab in the same way. On the command line, gzip -dc level.dat > level.nbt decompresses the file. Inside a running Java edition game, the /data get command prints the NBT of an entity, a block entity or a storage.',
+      'Dosyayı burada açın: her etiket türü, adı ve değeriyle byte’larına eşlenmiş olarak gösterilir ve dosya tarayıcınızdan çıkmaz. Dosya 1F 8B ile başlıyorsa sıkıştırılmıştır ve önce gzip olarak açılır; NBT’yi görmek için İçerik sekmesine geçip Aç düğmesine basın (açılınca en çok 64 MB). .mca bölge dosyasının chunk’ları da kendi İçerik sekmesinden aynı biçimde açılır. Komut satırında gzip -dc level.dat > level.nbt dosyanın sıkıştırmasını çözer. Çalışan bir Java sürümü oyununda /data get komutu bir varlığın, bir blok varlığının ya da bir depolamanın NBT’sini yazdırır.',
     ),
   },
   {

@@ -79,13 +79,19 @@ impl Decoder {
 }
 
 fn deflate(st: &mut InflateState, src: &[u8], pos: &mut usize, out: &mut [u8]) -> Result<(usize, u32), ()> {
-    let r = inflate(st, &src[*pos..], out, MZFlush::None);
-    *pos += r.bytes_consumed;
-    let full = r.bytes_written == out.len();
-    match r.status {
-        Ok(MZStatus::StreamEnd) => Ok((r.bytes_written, DONE)),
-        Ok(_) | Err(MZError::Buf) => Ok((r.bytes_written, if full { MORE_OUTPUT } else { NEED_INPUT })),
-        Err(_) => Err(()),
+    let mut n = 0;
+    loop {
+        let r = inflate(st, &src[*pos..], &mut out[n..], MZFlush::None);
+        *pos += r.bytes_consumed;
+        n += r.bytes_written;
+        match r.status {
+            Ok(MZStatus::StreamEnd) => return Ok((n, DONE)),
+            Ok(_) | Err(MZError::Buf) if n == out.len() => return Ok((n, MORE_OUTPUT)),
+            // it stops when the input is used up, though its window may have filled before the last bits were decoded
+            Ok(_) | Err(MZError::Buf) if r.bytes_consumed + r.bytes_written > 0 => {}
+            Ok(_) | Err(MZError::Buf) => return Ok((n, NEED_INPUT)),
+            Err(_) => return Err(()),
+        }
     }
 }
 
@@ -246,6 +252,15 @@ mod tests {
         let c = miniz_oxide::deflate::compress_to_vec(&d, 6);
         for (chunk, cap) in [(1, 7), (100, 4096), (1 << 20, 1 << 20)] {
             assert_eq!(run(RAW, &c, chunk, cap).unwrap(), (d.clone(), true));
+        }
+    }
+
+    #[test]
+    fn deflate_whose_last_bytes_give_more_than_the_window_has_room_for() {
+        for k in 1..60 {
+            let d = vec![0u8; k * 5000];
+            let c = miniz_oxide::deflate::compress_to_vec(&d, 6);
+            assert_eq!(run(RAW, &c, 1 << 20, 1 << 20).unwrap(), (d, true), "{k}");
         }
     }
 

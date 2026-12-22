@@ -1,6 +1,6 @@
 import { H2, at, by, crc32, hx, reader } from '../core/bytes';
 import type { ArchiveEntry } from '../core/listing';
-import { ENTRIES_MAX } from '../core/listing';
+import { ENTRIES_MAX, held } from '../core/listing';
 import type { T } from '../core/i18n';
 import type { Bit, Builder } from '../core/model';
 import { size } from '../core/model';
@@ -133,6 +133,22 @@ function vint5(b: Uint8Array, o: number, lim: number): [number, number] | null {
   return null;
 }
 
+/** True when the extra area [p, end) of a RAR5 file header has an encryption record (type 1). */
+function locked5(b: Uint8Array, p: number, end: number) {
+  while (p < end) {
+    const n = vint5(b, p, end);
+    const type = n && vint5(b, p + n[1], end);
+    if (!type) return false;
+    if (type[0] === 1) return true;
+    p += n[1] + n[0];
+  }
+  return false;
+}
+
+/** What to say about the data of a file, n bytes at o: only the ones stored without compression can be opened. */
+const data = (b: Uint8Array, o: number, n: number, x: { size: number; locked: boolean; split: boolean; store: boolean; crc?: number }) =>
+  !n ? { no: 'empty' } : x.locked ? { no: 'encrypted' } : x.split ? { no: 'volume' } : !x.store ? { no: 'RAR' } : held(b, 'stored', [[o, n]], x.size < 0 ? n : x.size, x.crc);
+
 interface V { o: number; n: number; v: number }
 /** What block5 read, for the tour: fields by key, the header end and the CRC-32 it computed. */
 interface Read5 { f: Partial<Record<string, V>>; hEnd?: number; calc?: number; name?: string }
@@ -192,9 +208,10 @@ function block5(b: Uint8Array, p: number, B: Builder | null, t: T, R?: Read5): {
         if (R) R.f.mtime = { o: q, n: 4, v: s };
         q = (add(q, 4, 'hdr', t('Modification time', 'Değişiklik zamanı'), `${s} · ${new Date(s * 1000).toISOString().replace('.000Z', 'Z')}`), q + 4);
       }
+      const dcrc = ff & 4 && q + 4 <= bodyEnd ? r.u32(q) : undefined;
       if (ff & 4 && q + 4 <= bodyEnd && R) R.f.dcrc = { o: q, n: 4, v: r.u32(q) };
       if (ff & 4 && q + 4 <= bodyEnd) q = (add(q, 4, 'chk', t('Data CRC', 'Veri CRC’si'), hx(r.u32(q)), t('CRC-32 of the unpacked file.', 'Açılmış dosyanın CRC-32’si.')), q + 4);
-      field('comp', bodyEnd, t('Compression', 'Sıkıştırma'), 'hdr', (v) => `v${v & 63}, ${METHODS[(v >> 7) & 7] ?? '?'}${v & 64 ? ', solid' : ''}, dict ${dictKB(v)} KB`, t('Algorithm version, solid flag, method 0 (store) to 5 (best), dictionary size.', 'Algoritma sürümü, katı bayrağı, yöntem 0 (saklama) ile 5 (en iyi) arası, sözlük boyutu.'));
+      const comp = field('comp', bodyEnd, t('Compression', 'Sıkıştırma'), 'hdr', (v) => `v${v & 63}, ${METHODS[(v >> 7) & 7] ?? '?'}${v & 64 ? ', solid' : ''}, dict ${dictKB(v)} KB`, t('Algorithm version, solid flag, method 0 (store) to 5 (best), dictionary size.', 'Algoritma sürümü, katı bayrağı, yöntem 0 (saklama) ile 5 (en iyi) arası, sözlük boyutu.'));
       field('host', bodyEnd, t('Host OS', 'Ana işletim sistemi'), 'hdr', (v) => `${v} · ${OS5[v] ?? '?'}`);
       const nl = field('nl', bodyEnd, t('Name length', 'Ad uzunluğu'));
       if (q + nl > bodyEnd) throw new RangeError('name');
@@ -203,7 +220,7 @@ function block5(b: Uint8Array, p: number, B: Builder | null, t: T, R?: Read5): {
       add(q, nl, 'str', type === 2 ? t('Name', 'Ad') : t('Service name', 'Hizmet adı'), name, type === 3 ? t('CMT archive comment, QO quick open, ACL, STM stream, RR recovery record.', 'CMT arşiv yorumu, QO hızlı açma, ACL, STM akış, RR kurtarma kaydı.') : '');
       const o = q;
       q += nl;
-      if (type === 2) file = { path: name, size: ff & 8 ? -1 : size, o, dir: (ff & 1) !== 0, end: 0 };
+      if (type === 2) file = { path: name, size: ff & 8 ? -1 : size, o, dir: (ff & 1) !== 0, end: 0, ...(ff & 1 ? {} : data(b, hEnd, dsize, { size: ff & 8 ? -1 : size, locked: locked5(b, bodyEnd, hEnd), split: (flags & 24) !== 0, store: ((comp >> 7) & 7) === 0, crc: dcrc })) };
     } else if (type === 5) {
       field('ef', bodyEnd, t('End flags', 'Son bayrakları'), 'hdr', (v) => hx(v) + (v & 1 ? t(' · more volumes', ' · başka ciltler var') : ''), '', [
         { at: 0, name: t('Not the last volume', 'Son cilt değil'), desc: t('The archive continues in the next volume.', 'Arşiv sonraki ciltte devam eder.') },
@@ -259,20 +276,21 @@ function block4(b: Uint8Array, p: number, B: Builder | null, t: T): { type: numb
   B?.bits(FLAGS4(t, type));
   add(p + 5, 2, 'len', t('Header size', 'Başlık boyutu'), by(hsize));
   let q = p + 7;
-  let data = 0;
+  let added = 0;
   let file: ArchiveEntry | undefined;
   if (type === 0x74 && hsize >= 32) {
     const large = (flags & 0x100) !== 0 && hsize >= 40;
     const low = large ? t('This field holds the low 32 bits; the high 32 bits are in “High sizes”.', 'Bu alan düşük 32 biti tutar; üst 32 bit “Yüksek boyutlar” alanındadır.') : '';
-    data = r.u32(q) + (large ? r.u32(q + 25) * 2 ** 32 : 0);
+    added = r.u32(q) + (large ? r.u32(q + 25) * 2 ** 32 : 0);
     const unpacked = r.u32(q + 4) + (large ? r.u32(q + 29) * 2 ** 32 : 0);
-    add(q, 4, 'len', t('Packed size', 'Paketli boyut'), by(data), low);
+    add(q, 4, 'len', t('Packed size', 'Paketli boyut'), by(added), low);
     add(q + 4, 4, 'len', t('Unpacked size', 'Açılmış boyut'), by(unpacked), low);
     add(q + 8, 1, 'hdr', t('Host OS', 'Ana işletim sistemi'), b[q + 8]);
     add(q + 9, 4, 'chk', t('File CRC', 'Dosya CRC’si'), hx(r.u32(q + 9)));
     add(q + 13, 4, 'hdr', t('DOS time', 'DOS zamanı'), hx(r.u32(q + 13)));
     add(q + 17, 1, 'hdr', t('Unpack version', 'Açma sürümü'), b[q + 17]! / 10);
     add(q + 18, 1, 'hdr', t('Method', 'Yöntem'), `${hx(b[q + 18]!)} · ${METHODS[b[q + 18]! - 0x30] ?? '?'}`);
+    const [crc, store] = [r.u32(q + 9), b[q + 18] === 0x30];
     const nl = r.u16(q + 19);
     add(q + 19, 2, 'len', t('Name length', 'Ad uzunluğu'), nl);
     add(q + 21, 4, 'hdr', t('Attributes', 'Öznitelikler'), hx(r.u32(q + 21)));
@@ -287,19 +305,20 @@ function block4(b: Uint8Array, p: number, B: Builder | null, t: T): { type: numb
     const uni = (flags & 0x200) !== 0 && z >= 0 && z + 1 < raw.length;
     const name = (uni ? unicode4(raw.subarray(0, z), raw.subarray(z + 1)) : new TextDecoder().decode(z >= 0 ? raw.subarray(0, z) : raw)).replace(/\\/g, '/');
     add(q, n, 'str', t('Name', 'Ad'), name, uni ? t('The plain name in the system’s code page, a zero byte, then the same name in a packed Unicode form, which is shown here.', 'Sistemin kod sayfasındaki düz ad, bir sıfır byte’ı, ardından aynı adın paketli Unicode biçimi; burada o gösterilir.') : '');
-    file = { path: name, size: unpacked, o: q, dir: (flags & 0xe0) === 0xe0 };
+    const dir = (flags & 0xe0) === 0xe0;
+    file = { path: name, size: unpacked, o: q, dir, ...(dir ? {} : data(b, p + hsize, added, { size: unpacked, locked: (flags & 4) !== 0, split: (flags & 3) !== 0, store, crc })) };
     q += n;
   } else if (flags & 0x8000 && hsize >= 11) {
-    data = r.u32(q);
-    add(q, 4, 'len', t('Added size', 'Ek boyut'), by(data));
+    added = r.u32(q);
+    add(q, 4, 'len', t('Added size', 'Ek boyut'), by(added));
     q += 4;
   }
   // the main header's reserved words, a salt, extended times or a comment
   if (q < p + hsize) add(q, p + hsize - q, 'hdr', t('Other header fields', 'Diğer başlık alanları'), by(p + hsize - q));
-  const end = Math.min(p + hsize + data, b.length);
-  if (data) add(p + hsize, end - (p + hsize), 'dat', type === 0x74 ? t('File data', 'Dosya verisi') : t('Block data', 'Blok verisi'), by(data));
-  if (data && p + hsize + data > b.length) B?.bad(true);
-  return { type, end: Math.max(end, p + hsize), file, cut: p + hsize + data > b.length };
+  const end = Math.min(p + hsize + added, b.length);
+  if (added) add(p + hsize, end - (p + hsize), 'dat', type === 0x74 ? t('File data', 'Dosya verisi') : t('Block data', 'Blok verisi'), by(added));
+  if (added && p + hsize + added > b.length) B?.bad(true);
+  return { type, end: Math.max(end, p + hsize), file, cut: p + hsize + added > b.length };
 }
 
 /** True when the blocks before p could be a whole archive from before RAR 3.0, which has no end block: every file needs a version below 2.9 and the last block ends right at the end of the file. */
@@ -617,7 +636,10 @@ export function rarEntries(b: Uint8Array): ArchiveEntry[] {
   for (let n = 0; p < b.length && n < MAX_BLOCKS && out.length < ENTRIES_MAX; n++) {
     const blk = v5 ? block5(b, p, null, t) : block4(b, p, null, t);
     if (!blk || blk.end <= p) break;
-    if (blk.file) out.push({ path: blk.file.path, size: blk.file.size, o: blk.file.o, dir: blk.file.dir });
+    if (blk.file) {
+      const { end: _, ...e } = { end: 0, ...blk.file };
+      out.push(e);
+    }
     if (blk.type === (v5 ? 5 : 0x7b) || encrypted(b, p, v5, blk.type)) break;
     p = blk.end;
   }

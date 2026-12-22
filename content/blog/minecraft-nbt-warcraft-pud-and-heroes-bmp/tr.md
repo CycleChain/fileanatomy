@@ -52,7 +52,7 @@ Compound'un sayısı yoktur. Bir `TAG_End`'e, yani tek bir sıfır byte'a kadar 
 00000130: 6f6e 6500 0000                           one...
 ```
 
-`one`, `example:stone` dizgisini kapatır. 307, 308 ve 309. ofsetlerdeki sıfırlar üç compound'u kapatır. Compound'un boyutu hiçbir yerde yazmaz; onu atlamak için tüm alt etiketlerini dolaşmak gerekir. Java sürümü dünyasının `level.dat` dosyası [gzip](/tr/gzip/) ile sıkıştırılmıştır; bu yüzden `0A` ile değil `1F 8B` ile başlar. Bedrock sürümünde sıkıştırılmamıştır, ama `0A`'dan önce sürüm ve uzunluk tutan 8 byte gelir. Chunk'lar da NBT'dir: [bölge dosyasının içi](/tr/blog/inside-a-minecraft-region-file/).
+`one`, `example:stone` dizgisini kapatır. 307, 308 ve 309. ofsetlerdeki sıfırlar üç compound'u kapatır. Compound'un boyutu hiçbir yerde yazmaz; onu atlamak için tüm alt etiketlerini dolaşmak gerekir. Java sürümü dünyasının `level.dat` dosyası [gzip](/tr/gzip/) ile sıkıştırılmıştır; bu yüzden `0A` ile değil `1F 8B` ile başlar. Bu sitede gzip olarak açılır; İçerik sekmesindeki Aç düğmesi NBT'yi gösterir. Bedrock sürümünde sıkıştırılmamıştır, ama `0A`'dan önce sürüm ve uzunluk tutan 8 byte gelir. Chunk'lar da NBT'dir: [bölge dosyasının içi](/tr/blog/inside-a-minecraft-region-file/).
 
 ## PUD: adlı bölümlerden bir zincir
 

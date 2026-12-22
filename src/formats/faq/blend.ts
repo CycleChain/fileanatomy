@@ -24,10 +24,10 @@ export const faq = (t: T): Faq[] => [
     ),
   },
   {
-    q: t('Why can’t this .blend file be read here?', 'Bu .blend dosyası burada neden okunamıyor?'),
+    q: t('Can I open a compressed .blend file here?', 'Sıkıştırılmış bir .blend dosyasını burada açabilir miyim?'),
     a: t(
-      'It is probably compressed: with "Compress" turned on, Blender writes the whole file as zstd (28 B5 2F FD), or gzip in versions before 3.0. Save it again with compression off to see its blocks.',
-      'Büyük olasılıkla sıkıştırılmıştır: "Compress" açıkken Blender bütün dosyayı zstd (28 B5 2F FD), 3.0’dan önceki sürümlerde gzip olarak yazar. Bloklarını görmek için sıkıştırmayı kapatıp yeniden kaydedin.',
+      'Yes. With "Compress" turned on, Blender writes the whole file as zstd (28 B5 2F FD), or as gzip (1F 8B) in versions before 3.0. A zstd file is unpacked as you open it. A gzip file opens as gzip: press Open in the Contents tab to see the blocks. Both work up to 64 MB unpacked. For a larger file, save it again with compression off.',
+      'Evet. "Compress" açıkken Blender bütün dosyayı zstd (28 B5 2F FD), 3.0’dan önceki sürümlerde gzip (1F 8B) olarak yazar. zstd dosyası açılırken kendiliğinden çözülür. gzip dosyası gzip olarak açılır: blokları görmek için İçerik sekmesinde Aç düğmesine basın. İkisi de açılınca en çok 64 MB olan dosyalarda çalışır. Daha büyük bir dosyayı sıkıştırmayı kapatıp yeniden kaydedin.',
     ),
   },
   {

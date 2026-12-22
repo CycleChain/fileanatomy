@@ -1,6 +1,7 @@
 // Parses off the main thread so large files never freeze the page. The bytes go back to
 // the page as a transferred buffer (no copy), next to the field model and the archive listing.
-import type { ArchiveEntry } from '../core/listing';
+import type { ArchiveEntry, EntryData } from '../core/listing';
+import { unpack } from '../core/unpack';
 import { useCrc32, useInflate } from '../core/bytes';
 import type { Lang } from '../core/i18n';
 import type { Model, Trait } from '../core/model';
@@ -16,6 +17,8 @@ export interface ParseRequest {
   lang: Lang;
   /** `src` are the bytes a model was shown for: parse them again and search all of them for embedded files, without the time cap. */
   scan?: true;
+  /** `src` are the packed bytes of this archive entry: unpack them, then parse what comes out. */
+  entry?: EntryData;
 }
 
 /** How far a full scan got; sent about every tenth of a second. */
@@ -34,6 +37,10 @@ export interface ParseResult {
   buf: ArrayBuffer;
   entries: ArchiveEntry[] | null;
   viz: Viz;
+  /** Size of the file as opened; `buf` is longer for a compressed Blender file. */
+  size: number;
+  /** What was wrong while unpacking the entry. */
+  warn?: string;
 }
 
 /** Sent after the ParseResult, so the file shows before its strings are collected; null when they could not be. */
@@ -58,10 +65,12 @@ const core = loadCore(new URL('fa_core.wasm', import.meta.url)).then((c) => {
 
 const scope = self as unknown as { onmessage: (e: MessageEvent<ParseRequest>) => void; postMessage(m: unknown, transfer?: Transferable[]): void };
 
-scope.onmessage = async ({ data: { src, lang, scan } }) => {
+scope.onmessage = async ({ data: { src, lang, scan, entry } }) => {
   try {
     const [buf, c] = await Promise.all([src instanceof ArrayBuffer ? src : src.arrayBuffer(), core]);
-    const file = new Uint8Array(buf);
+    let file: Uint8Array = new Uint8Array(buf);
+    let warn = '';
+    if (entry) ({ b: file, warn } = unpack(file, entry, lang));
     if (scan) {
       let next = 0;
       const tick = (done: number, total: number) => {
@@ -85,7 +94,7 @@ scope.onmessage = async ({ data: { src, lang, scan } }) => {
     try {
       copy = b.slice();
     } catch {}
-    const res: ParseResult = { m, buf: b.buffer as ArrayBuffer, entries, viz };
+    const res: ParseResult = { m, buf: b.buffer as ArrayBuffer, entries, viz, size: file.length, ...(warn ? { warn } : {}) };
     scope.postMessage(res, [res.buf, viz.ent.buffer, viz.map.cls.buffer, viz.map.ent.buffer]);
     let s: Strings | null = null;
     try {

@@ -71,8 +71,8 @@ describe('Minecraft region', () => {
   });
 
   test('the chunks are listed; the size only where it is stored', async () => {
-    expect(archiveEntries('Minecraft region', await load('mca/sample.mca'))).toEqual([{ path: 'chunk 1, 0.nbt', size: -1, o: 0x2000, dir: false }, { path: 'chunk 3, 2.nbt', size: -1, o: 0x4000, dir: false }]);
-    expect(archiveEntries('Minecraft region', await load('mca/presets/compression.mca'))![2]).toEqual({ path: 'chunk 2, 0.nbt', size: 221, o: 0x4000, dir: false });
+    expect(archiveEntries('Minecraft region', await load('mca/sample.mca'))).toMatchObject([{ path: 'chunk 1, 0.nbt', size: -1, o: 0x2000, dir: false }, { path: 'chunk 3, 2.nbt', size: -1, o: 0x4000, dir: false }]);
+    expect(archiveEntries('Minecraft region', await load('mca/presets/compression.mca'))![2]).toMatchObject({ path: 'chunk 2, 0.nbt', size: 221, o: 0x4000, dir: false });
   });
 
   test('wrong entries and chunks are flagged', () => {

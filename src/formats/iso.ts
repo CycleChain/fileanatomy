@@ -1,6 +1,6 @@
 import { at, by, hx, reader } from '../core/bytes';
-import type { ArchiveEntry } from '../core/listing';
-import { ENTRIES_MAX } from '../core/listing';
+import type { ArchiveEntry, Runs } from '../core/listing';
+import { ENTRIES_MAX, held } from '../core/listing';
 import type { T } from '../core/i18n';
 import type { Bit, Builder } from '../core/model';
 import { size } from '../core/model';
@@ -830,19 +830,25 @@ export function isoEntries(b: Uint8Array): ArchiveEntry[] {
   const v = vols.find((x) => x.joliet) ?? vols[0];
   if (!v) return [];
   const out: ArchiveEntry[] = [];
+  const runs: Runs[] = [];
+  const split = new Set<number>(); // interleaved files, stored in units with gaps between them
   let goesOn = false;
   try {
-    walkTree(b, v, (p, path, dir, _extent, len) => {
+    walkTree(b, v, (p, path, dir, extent, len) => {
       const n = b[p + 32]!;
       if (n === 1 && b[p + 33]! <= 1) return;
       // a file larger than one extent has a record per extent; bit 7 says that the next record goes on with it
       const part = goesOn && !dir && out.at(-1)?.path === path;
       goesOn = !dir && (b[p + 25]! & 0x80) !== 0;
       if (part) out.at(-1)!.size += len;
-      else if (out.length < ENTRIES_MAX) out.push({ path, size: dir ? -1 : len, o: p, dir });
+      else if (out.length < ENTRIES_MAX) runs[out.push({ path, size: dir ? -1 : len, o: p, dir }) - 1] = [];
+      else return;
+      // byte 1 is the length in blocks of the extended attributes, which come before the data
+      runs.at(-1)!.push([(extent + b[p + 1]!) * S, len]);
+      if (b[p + 26]) split.add(out.length - 1);
     });
   } catch {
     // a record past the end of the file: keep what was listed
   }
-  return out;
+  return out.map((e, i) => (e.dir ? e : { ...e, ...(split.has(i) ? { no: 'split' } : held(b, 'stored', runs[i]!, e.size)) }));
 }

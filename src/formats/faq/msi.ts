@@ -33,8 +33,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('Where are the files an MSI installs?', 'MSI’ın kurduğu dosyalar nerede?'),
     a: t(
-      'Usually in cabinet (.cab) files, either embedded as streams named in the Media table or next to the .msi. The File, Component and Directory tables say where each file goes.',
-      'Genellikle Media tablosunda adı geçen akışlar olarak gömülü ya da .msi’ın yanında duran kabin (.cab) dosyalarında. File, Component ve Directory tabloları her dosyanın nereye gideceğini söyler.',
+      'Usually in cabinet (.cab) files, either embedded as streams named in the Media table or next to the .msi. The File, Component and Directory tables say where each file goes. On this page the Contents tab lists the streams and Open shows the bytes of one, but the files inside a cabinet are not unpacked.',
+      'Genellikle Media tablosunda adı geçen akışlar olarak gömülü ya da .msi’ın yanında duran kabin (.cab) dosyalarında. File, Component ve Directory tabloları her dosyanın nereye gideceğini söyler. Bu sayfada İçerik sekmesi akışları listeler, Aç düğmesi birinin byte’larını gösterir; kabin dosyasının içindekiler ise açılmaz.',
     ),
   },
 ];

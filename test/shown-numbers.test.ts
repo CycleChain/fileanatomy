@@ -126,6 +126,7 @@ test('names built from a stored number stay readable', async () => {
   const text = async (file: string, a: string, z: string) => new TextEncoder().encode(new TextDecoder().decode(await load(file)).replace(a, z));
   says('fbx', await text('fbx/presets/ascii-v7400.fbx', 'Vertices: *24', 'Vertices: *' + '9'.repeat(400)), ['24 values, far more declared', '24 değer, bildirilen çok daha fazla']);
   says('gltf', await text('gltf/presets/embedded.gltf', '"scene": 0', '"scene": 1e999'), UNUSABLE);
+  says('gltf', await text('gltf/presets/embedded.gltf', '"scene": 0', '"scene": [-1e999, null]'), ['[not a usable number,null]', '[kullanılabilir bir sayı değil,null]']);
   const glb = (await load('gltf/sample.glb')).slice();
   glb.set(chars('{} '), Buffer.from(glb).indexOf('"count":24') + 7);
   glb.set(chars(':{}'), Buffer.from(glb).indexOf('"count"') + 7);

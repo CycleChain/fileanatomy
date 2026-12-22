@@ -25,12 +25,13 @@ test('a GNU long name and a pax path name the next tar entry', () => {
     h.set(new TextEncoder().encode(name), 0);
     h.set(new TextEncoder().encode(body.length.toString(8).padStart(11, '0')), 124);
     h[156] = type.charCodeAt(0);
+    h.set(new TextEncoder().encode('ustar\x0000'), 257);
     const data = new Uint8Array(Math.ceil(body.length / 512) * 512);
     data.set(new TextEncoder().encode(body));
     return [h, data];
   };
   const long = 'a/'.repeat(80) + 'file.txt';
-  const pax = `${(' path=p/x.bin\n'.length + 3)} path=p/x.bin\n`;
+  const pax = `${(' path=p/x.bin\n'.length + 2)} path=p/x.bin\n`;
   const parts = [...block('././@LongLink', 'L', long), ...block('short', '0', 'hi'), ...block('PaxHeaders/x', 'x', pax), ...block('x', '0', ''), new Uint8Array(1024)];
   const b = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let o = 0;
@@ -46,7 +47,7 @@ test('a negative tar size cannot loop forever', () => {
   expect(Array.isArray(archiveEntries('tar', h))).toBe(true);
 });
 
-test('a gzip-compressed tar lists its files; plain gzip has no contents', async () => {
+test('a gzip-compressed tar lists its files; plain gzip lists the file it holds', async () => {
   const { gzipSync } = await import('fflate');
   const tar = new Uint8Array(2048);
   const head = (o: number, name: string, size: number, type: string) => {
@@ -59,8 +60,8 @@ test('a gzip-compressed tar lists its files; plain gzip has no contents', async 
   head(512, 'docs/a.txt', 3, '0');
   const e = archiveEntries('gzip', gzipSync(tar))!;
   expect(e.map((x) => [x.path, x.dir])).toEqual([['docs/', true], ['docs/a.txt', false]]);
-  expect(archiveEntries('gzip', await load('gzip/sample.txt.gz'))).toBeNull();
-  expect(archiveEntries('gzip', gzipSync(tar).subarray(0, 30))).toBeNull();
+  expect(archiveEntries('gzip', await load('gzip/sample.txt.gz'))!.map((x) => [x.path, x.size])).toEqual([['anatomy.txt', 228]]);
+  expect(archiveEntries('gzip', gzipSync(tar).subarray(0, 8))).toBeNull();
 });
 
 test('ZIP64 entries list with the size and offset of their extra field', () => {
@@ -76,7 +77,7 @@ test('ZIP64 entries list with the size and offset of their extra field', () => {
     const loc = [...le(0x07064b50, 4), ...le(0, 4), ...le(e.length, 8), ...le(1, 4)];
     return archiveEntries('ZIP', new Uint8Array([...e, ...end64, ...loc, ...le(0x06054b50, 4), ...le(0, 4), ...le(0xffff, 2), ...le(0xffff, 2), ...le(F4, 4), ...le(F4, 4), 0, 0]))!;
   };
-  expect(list(entry(F4, F4, F4, [5 * 2 ** 30, 7, 6 * 2 ** 30]))).toEqual([{ path: 'a', size: 5 * 2 ** 30, o: 6 * 2 ** 30, dir: false }]);
-  expect(list(entry(9, 9, F4, [12]))).toEqual([{ path: 'a', size: 9, o: 12, dir: false }]);
-  expect(list(entry(F4, 9, F4, []))).toEqual([{ path: 'a', size: F4, o: F4, dir: false }]); // the record is too short
+  expect(list(entry(F4, F4, F4, [5 * 2 ** 30, 7, 6 * 2 ** 30]))).toEqual([{ path: 'a', size: 5 * 2 ** 30, o: 6 * 2 ** 30, dir: false, no: 'cut' }]);
+  expect(list(entry(9, 9, F4, [12]))).toEqual([{ path: 'a', size: 9, o: 12, dir: false, no: 'cut' }]);
+  expect(list(entry(F4, 9, F4, []))).toEqual([{ path: 'a', size: F4, o: F4, dir: false, no: 'cut' }]); // the record is too short
 });

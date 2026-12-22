@@ -2,7 +2,7 @@
 title: ZIP dosyası neden sondan okunur
 description: ZIP arşivi içindekiler tablosunu en sonda tutar. Bu, kendini açan arşivleri, eklenmiş veriyi ve yarım bir ZIP'in neden çoğu zaman açılamadığını açıklar.
 date: 2026-12-11
-updated: 2026-12-17
+updated: 2026-12-22
 tags: zip, arşivler, merkezi dizin, docx, apk
 formats: zip
 ---
@@ -92,7 +92,7 @@ Yarım kalmış bir indirme ise önce dizini kaybeder. Yalnızca dizine güvenen
 
 DOCX, XLSX, PPTX, APK, JAR ve EPUB dosyalarının hepsi, içindeki girdi adları önceden belirlenmiş ZIP arşivleridir. EPUB'ın ilk girdi için de bir kuralı vardır: bu girdi `mimetype` adlı, sıkıştırılmamış ve ek alanı olmayan bir dosya olmalıdır. Böylece 30 byte'lık yerel başlık ve addan hemen sonra, 38. ofsette `application/epub+zip` metni yer alır ve bir araç kitabı dizini okumadan, dosyanın başından tanıyabilir.
 
-[ZIP sayfası](/tr/zip/) yerel başlıkları, merkezi dizini ve bu son kaydı alan alan gösterir; İçerik sekmesi de dizinden okunan girdileri listeler.
+[ZIP sayfası](/tr/zip/) yerel başlıkları, merkezi dizini ve bu son kaydı alan alan gösterir; İçerik sekmesi de dizinden okunan girdileri listeler. Bir girdinin yanındaki Aç düğmesi yalnızca o dosyayı tarayıcıda açar, CRC-32'sini denetler ve byte'larını gösterir; sınır 64 MB'tır, şifreli ve LZMA ile sıkıştırılmış girdiler açılmaz.
 
 ## Sık sorulan sorular
 

@@ -1,7 +1,7 @@
 import { at, by, hx, pad, reader } from '../core/bytes';
 import type { T } from '../core/i18n';
-import type { ArchiveEntry } from '../core/listing';
-import { ENTRIES_MAX } from '../core/listing';
+import type { ArchiveEntry, Runs } from '../core/listing';
+import { ENTRIES_MAX, held } from '../core/listing';
 import type { Bit, Builder, Kind } from '../core/model';
 import { size } from '../core/model';
 
@@ -103,9 +103,6 @@ function cs0(b: Uint8Array, o: number, n: number) {
 /** A d-string: a fixed field whose last byte gives the bytes used. */
 const dstr = (b: Uint8Array, o: number, n: number) => cs0(b, o, Math.min(b[o + n - 1]!, n - 1));
 const plain = (s: string) => s.replace(/[\0-\x1f\x7f]/g, '·');
-
-/** Runs of bytes in the file as [offset, length]. */
-type Runs = [number, number][];
 
 /** The parts of the sorted ranges that lie in [o, z). */
 function within(list: Runs, o: number, z: number) {
@@ -784,6 +781,27 @@ function read(b: Uint8Array, B0: Builder, list?: (e: ArchiveEntry) => void) {
     }
     return { runs: out, sparse };
   };
+  /** The bytes of a file from its first to its last, with a hole for each extent that is not recorded; null when a part of it is nowhere. */
+  const pieces = (e: Entry, part: number): Runs | null => {
+    const out: Runs = [];
+    let left = e.size;
+    const push = (o: number, n: number) => {
+      out.push([o, Math.min(n, left)]);
+      left -= Math.min(n, left);
+    };
+    if (e.form === 3) push(e.ads[0], e.ads[1] - e.ads[0]);
+    else for (const a of extents(e, part)) {
+      if (left <= 0) break;
+      if (a.type) {
+        push(-1, a.n);
+        continue;
+      }
+      const { runs, whole } = runsOf(a);
+      for (const [o, n] of runs) if (left > 0) push(o, n);
+      if (!whole && left > 0) return null;
+    }
+    return left > 0 ? null : out;
+  };
   const tails = (o: number, z: number, type: number) => {
     if (o < len && z > o) B.add(o, z - o, 'dat', type ? t('Allocated, not recorded', 'Ayrılmış, yazılmamış') : z - o < blk ? t('Block padding', 'Blok dolgusu') : t('Allocated past the end of the file', 'Dosyanın sonundan sonra ayrılmış'), space(o, Math.min(z, len)), type ? t('Blocks the file holds but never wrote; they read as zeros.', 'Dosyanın elinde tuttuğu ama hiç yazmadığı bloklar; sıfır olarak okunur.') : '');
   };
@@ -901,7 +919,8 @@ function read(b: Uint8Array, B0: Builder, list?: (e: ArchiveEntry) => void) {
     const e = entryAt(o);
     if (fid && list && !stream) {
       const dir = e ? e.type === 4 : (fid.ch & 2) !== 0;
-      list({ path, size: dir || !e ? -1 : e.size, o: fid.o, dir });
+      const runs = e && !dir ? pieces(e, icb.part) : null;
+      list({ path, size: dir || !e ? -1 : e.size, o: fid.o, dir, ...(dir ? {} : runs ? held(b, 'stored', runs, e!.size) : { no: 'cut' }) });
     }
     if (!e || visited.has(o)) return;
     if (count > FULL) return stop();

@@ -1,5 +1,6 @@
 // The built pages in a real browser: what a reader's first click or key does while the page's sample is still loading, and that every read-order step selects the bytes it names.
 import { afterAll, expect, test } from 'bun:test';
+import { zipSync } from 'fflate';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { loadSite, serve } from '../src/server/static';
 
@@ -225,6 +226,166 @@ browser('the slice picker lists another processor\'s code of a universal file', 
   await v.evaluate(`(() => { const s = document.querySelector('#dis-sl'); s.value = '2'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await until(v, `/^add w0/.test([...document.querySelectorAll('#dis-l tr[data-o]')].map((r) => r.querySelector('.dm').textContent + ' ' + r.querySelector('.dop').textContent).find((x) => x.startsWith('add')) ?? '')`);
   expect(await v.evaluate<string>(`document.querySelector('#dis-fn').selectedOptions[0].textContent`)).toContain('_add');
+});
+
+const READ = `document.querySelector('#read').innerText`;
+const NAME = `document.querySelector('#read b')?.textContent`;
+const BACK = '#read .pb';
+/** The selector of the Open button of a file in the Contents tab. */
+const enter = (path: string) => `#arc .to[aria-label$="${path}"]`;
+
+/** Opens a file through the page's file input. */
+const give = (v: Bun.WebView, name: string, b: Uint8Array) =>
+  v.evaluate(`(() => { const d = new DataTransfer(); d.items.add(new File([Uint8Array.from([${b}])], '${name}')); const i = document.querySelector('input[type=file]'); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+
+browser('a file inside a ZIP opens in place of it, and Back returns to its row', async (engine) => {
+  await using v = await visit(engine, '/zip/');
+  const note = await v.evaluate<string>(`document.querySelector('#read .note').textContent`);
+  // the first click on the page, before the sample is there
+  await tab(v, 'arc');
+  await click(v, enter('notes/readme.md'));
+  release();
+  expect(await until<string>(v, `document.querySelector('${BACK}') && ${READ}`)).toMatch(/notes\/readme\.md in sample\.zip: compressed with Deflate, \d+ byte packed and 121 byte unpacked\. Offsets here count from the start of this file\./);
+  expect(await v.evaluate<string>(NAME)).toBe('readme.md');
+  expect(await v.evaluate<boolean>(`document.activeElement === document.querySelector('${BACK}')`)).toBe(true);
+  await click(v, BACK);
+  await until(v, `${NAME} === 'sample.zip'`);
+  await until(v, `document.activeElement?.matches('${enter('notes/readme.md')}')`);
+  expect(await v.evaluate<string>(`document.querySelector('#read .note').textContent`)).toBe(note);
+});
+
+browser('a compressed Blender file in a ZIP is told with its own size and that it was decompressed', async (engine) => {
+  await using v = await visit(engine, '/zip/');
+  release();
+  const packed = Bun.zstdCompressSync(readFileSync('samples/blend/sample.blend'));
+  await give(v, 'a.zip', zipSync({ 'x.blend': [packed, { level: 0 }] }));
+  await until(v, `${NAME} === 'a.zip'`);
+  await tab(v, 'arc');
+  await click(v, enter('x.blend'));
+  const note = await until<string>(v, `${NAME} === 'x.blend' && document.querySelector('#read .note').textContent`);
+  expect(note).toContain(`stored without compression, ${packed.length.toLocaleString('en-US')} byte.`);
+  expect(note).toContain('decompressed bytes are shown');
+});
+
+browser('a format request describes the file shown from inside an opened archive, and the archive again after Back', async (engine) => {
+  await using v = await visit(engine, '/zip/');
+  release();
+  await give(v, 'a.zip', zipSync({ 'x.foo': new TextEncoder().encode('FOOBAR') }));
+  await until(v, `${NAME} === 'a.zip'`);
+  await tab(v, 'arc');
+  await click(v, enter('x.foo'));
+  await until(v, `${NAME} === 'x.foo'`);
+  const asked = `document.querySelector('#rq[open] dl')?.innerText`;
+  await click(v, '#read [cw-action="report#open"]');
+  expect(await until<string>(v, asked)).toMatch(/\.foo[^]*6 byte[^]*46 4F 4F 42 41 52/);
+  await v.evaluate(`document.querySelector('#rq').close()`);
+  await click(v, BACK);
+  await until(v, `${NAME} === 'a.zip'`);
+  await click(v, '.acts [cw-action="report#open"]');
+  expect(await until<string>(v, asked)).toMatch(/\.zip[^]*50 4B 03 04/);
+});
+
+browser('what was asked for last is shown, whatever arrives later', async (engine) => {
+  await using v = await visit(engine, '/zip/');
+  // a file opened while the page's own sample is on its way
+  await click(v, '#hex .r:nth-child(2) .h i');
+  await give(v, 'mine.zip', zipSync({ 'a.txt': new TextEncoder().encode('AAAA') }));
+  await until(v, `${NAME} === 'mine.zip'`);
+  const hex = await v.evaluate<string>(`document.querySelector('#hex').textContent`);
+  release();
+  await Bun.sleep(500);
+  expect(await v.evaluate<string>(`document.querySelector('#hex').textContent`)).toBe(hex);
+  // an entry opened while a preset is on its way
+  gate = Promise.withResolvers<void>();
+  await click(v, '#presets .pcur');
+  await click(v, '#plist button:nth-child(2)');
+  await tab(v, 'arc');
+  await click(v, enter('a.txt'));
+  await until(v, `${NAME} === 'a.txt'`);
+  release();
+  await Bun.sleep(500);
+  expect(await v.evaluate<string>(NAME)).toBe('a.txt');
+});
+
+browser('a page swapped in without a reload never shows a file of the page before', async (engine) => {
+  for (const preset of [false, true]) {
+    await using v = await visit(engine, '/zip/');
+    if (preset) {
+      release();
+      await tab(v, 'arc');
+      await click(v, enter('hello.txt'));
+      await until(v, `${NAME} === 'hello.txt'`);
+      gate = Promise.withResolvers<void>();
+      await click(v, '#presets .pcur');
+      await click(v, '#plist button:nth-child(2)');
+    } else await click(v, '#hex .r:nth-child(2) .h i');
+    // links swap the page while the AI model is loaded
+    await v.evaluate(`(() => { document.documentElement.dataset.ai = 'on'; const a = document.createElement('a'); a.href = '/tar/'; document.body.append(a); a.click(); })()`);
+    await until(v, `location.pathname === '/tar/' && document.querySelector('h1').textContent === 'tar'`);
+    const shown = `document.querySelector('#hex .a').textContent + ${NAME} + !!document.querySelector('${BACK}')`;
+    const before = await v.evaluate<string>(shown);
+    release();
+    await Bun.sleep(500);
+    expect(await v.evaluate<string>(shown)).toBe(before);
+  }
+});
+
+browser('a chunk of a region file opens as NBT', async (engine) => {
+  await using v = await visit(engine, '/mca/');
+  release();
+  await tab(v, 'arc');
+  await click(v, enter('chunk 1, 0.nbt'));
+  expect(await until<string>(v, `document.querySelector('${BACK}') && ${READ}`)).toContain('NBT');
+  await click(v, BACK);
+  await until(v, `${NAME} === 'sample.mca'`);
+});
+
+browser('an archive in an archive opens, and Back goes up one level at a time', async (engine) => {
+  await using v = await visit(engine, '/tr/deb/');
+  release();
+  await tab(v, 'arc');
+  expect(await v.evaluate<string>(`document.querySelector('${enter('control.tar.gz')}').textContent`)).toBe('Aç');
+  await click(v, enter('control.tar.gz'));
+  await until(v, `${NAME} === 'control.tar.gz'`);
+  await tab(v, 'arc');
+  await click(v, enter('control'));
+  expect(await until<string>(v, `${NAME} === 'control' && ${READ}`)).toContain('control.tar.gz içindeki');
+  await click(v, BACK);
+  await until(v, `${NAME} === 'control.tar.gz' && !document.querySelector('#arc').hidden`);
+  await click(v, BACK);
+  await until(v, `${NAME} === 'sample.deb' && !document.querySelector('${BACK}')`);
+});
+
+browser('a file that cannot be opened leaves the archive and its Back button in place', async (engine) => {
+  await using v = await visit(engine, '/sevenzip/');
+  release();
+  await tab(v, 'arc');
+  expect(await v.evaluate<string>(`document.querySelector('#arc').innerText`)).toContain('compressed with LZMA2');
+  expect(await v.evaluate<number>(`document.querySelectorAll('#arc .to').length`)).toBe(0);
+  // the reason wraps before a short name is cut
+  await v.evaluate(`document.querySelector('#arc').style.width = '327px'`);
+  expect(await v.evaluate<string>(`[...document.querySelectorAll('#arc .tf span:first-of-type')].filter((x) => x.scrollWidth > x.clientWidth).map((x) => x.textContent).join()`)).toBe('');
+  // a ZIP in a ZIP; the inner one holds a file whose deflate data is all 0xFF
+  const inner = zipSync({ 'bad.txt': new TextEncoder().encode('hello '.repeat(99)), 'good.txt': new TextEncoder().encode('hello') });
+  inner.fill(0xff, 37, 37 + (inner[18]! | (inner[19]! << 8)));
+  await give(v, 'out.zip', zipSync({ 'in.zip': inner }));
+  await until(v, `${NAME} === 'out.zip'`);
+  await tab(v, 'arc');
+  await click(v, enter('in.zip'));
+  await until(v, `${NAME} === 'in.zip'`);
+  await tab(v, 'arc');
+  for (let i = 0; i < 2; i++) {
+    await click(v, enter('bad.txt'));
+    expect(await until<string>(v, `document.querySelector('#read [role=alert]')?.textContent`)).toBe('Could not open bad.txt: its compressed data is damaged, and nothing could be unpacked.');
+    expect(await v.evaluate<number>(`document.querySelectorAll('#read [role=alert]').length`)).toBe(1);
+    expect(await v.evaluate<string>(NAME)).toBe('in.zip');
+  }
+  await click(v, enter('good.txt'));
+  await until(v, `${NAME} === 'good.txt' && !document.querySelector('#read [role=alert]')`);
+  await click(v, BACK);
+  await until(v, `${NAME} === 'in.zip'`);
+  await click(v, BACK);
+  await until(v, `${NAME} === 'out.zip'`);
 });
 
 /** Every format page that ships a read-order tour, with its steps' [o, n] and the sample it opens with, read from the built HTML. */

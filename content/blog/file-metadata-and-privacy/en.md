@@ -141,7 +141,7 @@ Other places where removed content can survive: PDF incremental updates, Office 
 
 ## How to check a file before you share it
 
-1. **Open it in a tool that shows every field.** On this site, drop the file on any format page: the byte map lists every field with its value, it runs in your browser, and the file is not uploaded.
+1. **Open it in a tool that shows every field.** On this site, drop the file on any format page: the byte map lists every field with its value, it runs in your browser, and the file is not uploaded. The properties of an Office file are compressed inside the ZIP: press Open next to `docProps/core.xml` and `docProps/app.xml` in the Contents tab to read them.
 2. **Search the text fields.** Look for your name, your user name, your computer name, `/Users/`, `C:\Users\`, e-mail addresses and company names.
 3. **Check the dates.** Creation and modification times can contradict a story or reveal a time zone.
 4. **Look for GPS data in photos.** An Exif `GPSInfo` tag means coordinates are present.
@@ -172,4 +172,4 @@ The ZIP format itself stores file names, times and a host system. Extra fields w
 
 ### How can I see all metadata in a file without uploading it?
 
-Open the file on this site. Parsing happens in your browser, and the byte map shows every field, including text chunks, Exif tags, document properties and archive headers.
+Open the file on this site. Parsing happens in your browser, and the byte map shows every field, including text chunks, Exif tags, PDF properties and archive headers. The files inside an archive or an Office document open from the Contents tab.

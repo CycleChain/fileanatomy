@@ -97,6 +97,8 @@ The 178 bytes inflate to 221 bytes of [NBT](/nbt/), the tree of named tags that 
 - `03 00 04`, `xPos`, `00 00 00 21` is 33.
 - `03 00 04`, `zPos`, `FF FF FF E0` is -32.
 
+To see all tags of a chunk, open the [region page](/mca/), go to the Contents tab and press Open next to it. The chunk opens as an NBT file.
+
 The two positions confirm the table. 33 mod 32 is 1 and -32 mod 32 is 0, the place where we found the chunk.
 
 The blocks are in the list `sections`. Each section is a cube of 16 × 16 × 16 blocks. It has a palette of block names, and an array of 64-bit numbers holds the palette index of every block. The post on [NBT, PUD and Heroes BMP](/blog/minecraft-nbt-warcraft-pud-and-heroes-bmp/) reads an NBT file tag by tag.

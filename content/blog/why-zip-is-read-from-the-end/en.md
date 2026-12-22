@@ -2,7 +2,7 @@
 title: Why a ZIP file is read from the end
 description: A ZIP archive keeps its table of contents at the very end. That explains self-extracting archives, appended data and why a truncated ZIP often cannot be opened.
 date: 2026-12-11
-updated: 2026-12-17
+updated: 2026-12-22
 tags: zip, archives, central directory, docx, apk
 formats: zip
 ---
@@ -92,7 +92,7 @@ A truncated download, on the other hand, loses the directory first. A reader tha
 
 DOCX, XLSX, PPTX, APK, JAR and EPUB files are all ZIP archives with agreed entry names inside. An EPUB also has a rule for its first entry: it must be an uncompressed file named `mimetype`, with no extra field. The bytes at offset 38, right after its 30-byte local header and the name, spell out `application/epub+zip`, and a tool can identify the book from the start of the file without reading the directory.
 
-The [ZIP page](/zip/) maps the local headers, the central directory and this end record field by field, and its Contents tab lists the entries read from the directory.
+The [ZIP page](/zip/) maps the local headers, the central directory and this end record field by field, and its Contents tab lists the entries read from the directory. The Open button next to an entry unpacks that one file in the browser, checks its CRC-32 and shows its bytes, up to 64 MB; encrypted and LZMA entries do not open.
 
 ## Frequently asked questions
 

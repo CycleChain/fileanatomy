@@ -1,4 +1,4 @@
-import { at, by, hx, reader, typed } from '../core/bytes';
+import { INFLATE_MAX, at, badFloat, by, hx, inflate, reader, typed } from '../core/bytes';
 import type { Int } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { size } from '../core/model';
@@ -30,6 +30,10 @@ function asciiMatch(b: Uint8Array) {
 export const fbxMatch = (b: Uint8Array) => (at(b, 0, MAGIC) && b.length >= 27) || asciiMatch(b);
 
 const ARRAY: Record<string, [string, number]> = { f: ['float32', 4], d: ['float64', 8], l: ['int64', 8], i: ['int32', 4], b: ['bool', 1] };
+
+/** Nodes whose arrays are geometry; elsewhere, as in KeyAttrDataFloat, a float may carry other bits. */
+const GEOMETRY = new Set(['Vertices', 'Normals', 'NormalsW', 'Binormals', 'BinormalsW', 'Tangents', 'TangentsW', 'UV', 'Transform', 'TransformLink', 'Matrix', 'Weights']);
+const PLACED = /^(Lcl |Geometric)(Translation|Rotation|Scaling)$/;
 
 /** FBX in either form. Binary: a header, then a tree of node records, each with typed properties and nested nodes. */
 export function fbx(b: Uint8Array, B: Builder) {
@@ -91,12 +95,29 @@ export function fbx(b: Uint8Array, B: Builder) {
     return { c, len, val };
   };
 
+  let room = INFLATE_MAX;
+  /** The index of the first infinite or NaN value of the float array at o, unpacked when it is zlib data and room is left, or -1. */
+  const badItem = (o: number) => {
+    const w = ARRAY[String.fromCharCode(b[o]!)]![1];
+    const n = r.u32(o + 1) * w;
+    const enc = r.u32(o + 5);
+    const z = o + 13 + r.u32(o + 9);
+    if (enc === 0) return Math.floor((badFloat(b, o + 13, Math.min(z, o + 13 + n), w, le) - o - 13) / w);
+    if (enc !== 1 || n > room) return -1;
+    room -= n;
+    return Math.floor(badFloat(inflate(b, o + 13, z, 'zlib', n)?.out ?? b.subarray(0, 0), 0, n, w, le) / w);
+  };
+
   /** Properties of the node starting at p; returns their end. */
-  const props = (p: number, n: number, z: number) => {
+  const props = (p: number, n: number, z: number, node: string) => {
+    // a P record of Properties70, or a Property record of Properties60, gives its name first; before version 7000 an array is one D property per value
+    const geo = GEOMETRY.has(node) || ((node === 'P' || node === 'Property') && PLACED.test(prop(p, z)?.val.slice(5, -1) ?? ''));
     for (let i = 0; i < Math.min(n, MAX_PROPS) && p < z; i++) {
       const x = prop(p, z);
       if (!x) break;
-      B.add(p, x.len, x.c === 'S' ? 'str' : 'dat', t(`Property ${i}`, `Özellik ${i}`), x.val, i ? '' : t('A type code, then the value: Y int16, C one byte (0 or 1 for false or true, or a letter), Z int8, I int32, F float, D double, L int64, S string, R raw, and arrays f d l i b with a count, an encoding (1 = zlib) and a byte length.', 'Bir tür kodu, ardından değer: Y int16, C tek byte (yanlış ya da doğru için 0 ya da 1, ya da bir harf), Z int8, I int32, F float, D double, L int64, S dize, R ham ve sayı, kodlama (1 = zlib) ve byte uzunluğu taşıyan f d l i b dizileri.'));
+      const k = 'fd'.includes(x.c) && GEOMETRY.has(node) ? badItem(p) : -1;
+      B.add(p, x.len, x.c === 'S' ? 'str' : 'dat', t(`Property ${i}`, `Özellik ${i}`), x.val + (k < 0 ? '' : t(` · value ${k} is not a usable number`, ` · ${k} numaralı değer kullanılabilir bir sayı değil`)), i ? '' : t('A type code, then the value: Y int16, C one byte (0 or 1 for false or true, or a letter), Z int8, I int32, F float, D double, L int64, S string, R raw, and arrays f d l i b with a count, an encoding (1 = zlib) and a byte length.', 'Bir tür kodu, ardından değer: Y int16, C tek byte (yanlış ya da doğru için 0 ya da 1, ya da bir harf), Z int8, I int32, F float, D double, L int64, S dize, R ham ve sayı, kodlama (1 = zlib) ve byte uzunluğu taşıyan f d l i b dizileri.'));
+      if (k >= 0 || (geo && 'FD'.includes(x.c) && badFloat(b, p + 1, p + x.len, x.len - 1, le) >= 0)) B.bad('warn');
       p += x.len;
     }
     return p;
@@ -131,7 +152,7 @@ export function fbx(b: Uint8Array, B: Builder) {
       if (nl) B.add(p + head, Math.min(nl, end - p - head), 'str', t('Node name', 'Düğüm adı'), name);
       const ps = p + head + nl;
       const pe = Math.min(ps + pl, end);
-      const q = props(ps, np, pe);
+      const q = props(ps, np, pe, name);
       if (q < pe) B.add(q, pe - q, 'dat', t('Properties', 'Özellikler'), by(pe - q));
       if (pe < end) {
         const c = list(pe, end, depth + 1, here);

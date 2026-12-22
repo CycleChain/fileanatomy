@@ -5,8 +5,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('Is a .xlsx file really a ZIP?', '.xlsx dosyası gerçekten bir ZIP mi?'),
     a: t(
-      'Yes. It starts with PK 03 04 and holds XML parts: xl/workbook.xml with the sheet list, one xl/worksheets/sheetN.xml per sheet, styles and shared strings, plus [Content_Types].xml and relationships.',
-      'Evet. PK 03 04 ile başlar ve XML parçaları taşır: sayfa listesiyle xl/workbook.xml, her sayfa için bir xl/worksheets/sheetN.xml, stiller ve paylaşılan dizeler, ayrıca [Content_Types].xml ve ilişkiler.',
+      'Yes. It starts with PK 03 04 and holds XML parts: xl/workbook.xml with the sheet list, one xl/worksheets/sheetN.xml per sheet, styles and shared strings, plus [Content_Types].xml and relationships. The Contents tab on this page lists the parts, and Open shows the XML of one.',
+      'Evet. PK 03 04 ile başlar ve XML parçaları taşır: sayfa listesiyle xl/workbook.xml, her sayfa için bir xl/worksheets/sheetN.xml, stiller ve paylaşılan dizeler, ayrıca [Content_Types].xml ve ilişkiler. Bu sayfadaki İçerik sekmesi parçaları listeler, Aç düğmesi birinin XML’ini gösterir.',
     ),
   },
   {

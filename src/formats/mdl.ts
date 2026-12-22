@@ -1,4 +1,4 @@
-import { at, by, float, hx } from '../core/bytes';
+import { at, badFloat, by, float, hx } from '../core/bytes';
 import type { Bit, Builder, Kind } from '../core/model';
 import { size } from '../core/model';
 import { nums } from './bmp';
@@ -37,6 +37,12 @@ export function mdl(b: Uint8Array, B: Builder) {
     B.short(b.length);
     return false;
   };
+  /** As `put`, for floats: one that is infinite or not a number is suspicious. */
+  const floats = (...a: Parameters<typeof put>) => {
+    if (!put(...a)) return false;
+    if (badFloat(b, a[0], a[0] + a[1]) >= 0) B.bad('warn');
+    return true;
+  };
   /** A count read as a signed 32-bit integer; negative counts are marked and read as 0. */
   const count = (o: number, name: string, desc: string, k: Kind = 'len', unit = '') => {
     if (!put(o, 4, k, name, () => `${i32(o)}${unit}`, desc)) return -1;
@@ -51,10 +57,10 @@ export function mdl(b: Uint8Array, B: Builder) {
   if (!put(0, 4, 'sig', t('Magic', 'Sihirli sayı'), () => String.fromCharCode(...b.subarray(0, 4)), t('The ASCII letters IDPO (“id polygon”): a Quake 1 alias model.', 'ASCII IDPO harfleri (“id polygon”): bir Quake 1 alias modeli.'))) return;
   if (!put(4, 4, 'hdr', t('Version', 'Sürüm'), () => String(i32(4)), t('ALIAS_VERSION, 6 for every model Quake ships; the engine refuses any other value.', 'ALIAS_VERSION; Quake ile gelen her model için 6; motor başka bir değeri reddeder.'))) return;
   if (i32(4) !== 6) B.bad();
-  if (!put(8, 12, 'hdr', t('Scale', 'Ölçek'), () => vec(8), t('Three floats: the size of one vertex step on x, y and z. A stored vertex coordinate (0-255) is multiplied by this…', 'Üç float: x, y ve z’de bir köşe adımının boyutu. Saklanan köşe koordinatı (0-255) bununla çarpılır…'))) return;
-  if (!put(20, 12, 'hdr', t('Origin', 'Orijin'), () => `${vec(20)} ${units}`, t('…and this translation is added, giving the position in Quake units.', '…ve bu öteleme eklenir; sonuç Quake birimi cinsinden konumdur.'))) return;
-  if (!put(32, 4, 'hdr', t('Bounding radius', 'Sınır yarıçapı'), () => num(f32(32), ` ${units}`), t('Radius of a sphere around the model origin that holds every vertex of every frame.', 'Model orijini çevresinde her karenin her köşesini içeren kürenin yarıçapı.'))) return;
-  if (!put(36, 12, 'hdr', t('Eye position', 'Göz konumu'), () => `${vec(36)} ${units}`, t('Where the eyes are, relative to the model origin. Quake reads it but uses a fixed view height instead.', 'Gözlerin model orijinine göre konumu. Quake bunu okur ama yerine sabit bir bakış yüksekliği kullanır.'))) return;
+  if (!floats(8, 12, 'hdr', t('Scale', 'Ölçek'), () => vec(8), t('Three floats: the size of one vertex step on x, y and z. A stored vertex coordinate (0-255) is multiplied by this…', 'Üç float: x, y ve z’de bir köşe adımının boyutu. Saklanan köşe koordinatı (0-255) bununla çarpılır…'))) return;
+  if (!floats(20, 12, 'hdr', t('Origin', 'Orijin'), () => `${vec(20)} ${units}`, t('…and this translation is added, giving the position in Quake units.', '…ve bu öteleme eklenir; sonuç Quake birimi cinsinden konumdur.'))) return;
+  if (!floats(32, 4, 'hdr', t('Bounding radius', 'Sınır yarıçapı'), () => num(f32(32), ` ${units}`), t('Radius of a sphere around the model origin that holds every vertex of every frame.', 'Model orijini çevresinde her karenin her köşesini içeren kürenin yarıçapı.'))) return;
+  if (!floats(36, 12, 'hdr', t('Eye position', 'Göz konumu'), () => `${vec(36)} ${units}`, t('Where the eyes are, relative to the model origin. Quake reads it but uses a fixed view height instead.', 'Gözlerin model orijinine göre konumu. Quake bunu okur ama yerine sabit bir bakış yüksekliği kullanır.'))) return;
   const nSkins = count(48, t('Skin count', 'Kaplama sayısı'), t('How many skins (textures) follow the header; each is a single image or a group of animated images.', 'Başlığı izleyen kaplama (doku) sayısı; her biri tek bir görüntü ya da canlandırılan görüntü grubudur.'));
   if (nSkins < 0) return;
   const sw = count(52, t('Skin width', 'Kaplama genişliği'), t('Width of every skin in pixels. The engine wants a multiple of 4.', 'Her kaplamanın piksel cinsinden genişliği. Motor 4’ün katı ister.'), 'hdr', ' px');
@@ -85,7 +91,7 @@ export function mdl(b: Uint8Array, B: Builder) {
     return `${hx(f)}${on.length ? ' · ' + on.join(', ') : ''}`;
   }, t('Trail and rotation effects the engine draws for every entity using this model.', 'Motorun bu modeli kullanan her varlık için çizdiği iz ve dönme efektleri.'))) return;
   B.bits(FLAGS.map(([name, desc], k): Bit => ({ at: k, name: name!, desc })), true);
-  if (!put(80, 4, 'hdr', t('Size', 'Boyut'), () => num(f32(80)), t('Average triangle size, written by the model compiler; Quake’s software renderer uses it to decide when a distant model can switch to its faster drawing path.', 'Model derleyicisinin yazdığı ortalama üçgen boyutu; Quake’in yazılım çizicisi, uzaktaki bir modelin daha hızlı çizim yoluna ne zaman geçeceğine bununla karar verir.'))) return;
+  if (!floats(80, 4, 'hdr', t('Size', 'Boyut'), () => num(f32(80)), t('Average triangle size, written by the model compiler; Quake’s software renderer uses it to decide when a distant model can switch to its faster drawing path.', 'Model derleyicisinin yazdığı ortalama üçgen boyutu; Quake’in yazılım çizicisi, uzaktaki bir modelin daha hızlı çizim yoluna ne zaman geçeceğine bununla karar verir.'))) return;
 
   let p = HDR;
   const pix = sw * sh;
@@ -93,7 +99,7 @@ export function mdl(b: Uint8Array, B: Builder) {
   const pixDesc = t('One byte per pixel, row by row from the top: indexes into the 256-colour Quake palette, which lives in gfx/palette.lmp, not in the model.', 'Piksel başına bir byte, en üst satırdan başlayarak: 256 renkli Quake paletine dizinler; palet modelde değil gfx/palette.lmp içindedir.');
   /** Timing floats of a skin or frame group; false when cut. */
   const intervals = (n: number) => {
-    for (let k = 0; k < n; k++, p += 4) if (!put(p, 4, 'hdr', `${t('Interval', 'Aralık')} ${k}`, () => num(f32(p), ' s'), t('When this image or pose ends, in seconds from the start of the group’s cycle.', 'Bu görüntü ya da pozun grubun döngüsünün başından itibaren saniye cinsinden bittiği an.'))) return false;
+    for (let k = 0; k < n; k++, p += 4) if (!floats(p, 4, 'hdr', `${t('Interval', 'Aralık')} ${k}`, () => num(f32(p), ' s'), t('When this image or pose ends, in seconds from the start of the group’s cycle.', 'Bu görüntü ya da pozun grubun döngüsünün başından itibaren saniye cinsinden bittiği an.'))) return false;
     return true;
   };
 

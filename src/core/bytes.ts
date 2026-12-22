@@ -45,6 +45,14 @@ export const by = (x: Int) => x + ' byte';
 export const float = (t: T, x: number, unit = '', show: (x: number) => string = String) => (Number.isFinite(x) ? show(x) + unit : t('not a usable number', 'kullanılabilir bir sayı değil'));
 /** As `float`, for typed values where NaN and infinity are legal: they are named exactly. */
 export const typed = (t: T, x: number, show: (x: number) => string = String) => (Number.isFinite(x) ? show(x) : Number.isNaN(x) ? t('NaN (not a number)', 'NaN (sayı değil)') : (x < 0 ? '-' : '') + t('infinity', 'sonsuz'));
+/** Where the first infinite or NaN float of `w` bytes in [o, z) stands, or -1. */
+export const badFloat = (b: Uint8Array, o: number, z: number, w = 4, le = true) => {
+  const hi = le ? w - 1 : 0, next = le ? w - 2 : 1, m = w === 4 ? 0x80 : 0xf0;
+  for (z = Math.min(z, b.length); o + w <= z; o += w) if ((b[o + hi]! & 0x7f) === 0x7f && (b[o + next]! & m) === m) return o;
+  return -1;
+};
+/** Says which value of a field that lists none is infinite or not a number. */
+export const badAt = (t: T, o: number) => t(`the value at ${hx(o)} is not a usable number`, `${hx(o)} konumundaki değer kullanılabilir bir sayı değil`);
 export const H2 = Array.from({ length: 256 }, (_, i) => i.toString(16).toUpperCase().padStart(2, '0'));
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -69,6 +77,19 @@ export const crc32: Crc32 = (b, a, z) => crcImpl(b, a, z);
 export const useCrc32 = (fn: Crc32) => {
   crcImpl = fn;
 };
+
+/** Adler-32 of RFC 1950. */
+export function adler32(b: Uint8Array) {
+  let x = 1;
+  let y = 0;
+  for (let i = 0; i < b.length; ) {
+    // 5552 is the most bytes whose sums stay below 2^32
+    for (const z = Math.min(b.length, i + 5552); i < z; i++) y += x += b[i]!;
+    x %= 65521;
+    y %= 65521;
+  }
+  return ((y << 16) | x) >>> 0;
+}
 
 export type Codec = 'deflate' | 'zlib' | 'zstd';
 /**

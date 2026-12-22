@@ -2,14 +2,15 @@ import { colsFor } from '../cols';
 import type { Context } from 'cyclewire';
 import { esc, H2, hx } from '../../core/bytes';
 import type { Lang } from '../../core/i18n';
-import { translator } from '../../core/i18n';
+import { locale, translator } from '../../core/i18n';
 import type { Model } from '../../core/model';
 import { archiveTree, details, diagnosis, fieldAt, findFields, hashList, hexNav, hexRowCount, hexRows, listItems, listRows, rangeDetails, readout, ribbon, ribbonStep, ruler, scanProgress, pixelPanel, stringRows, tourPanel, traitsPanel, windowSize } from '../../view/render';
 import type { Strings } from '../../core/strings';
 import { virtual } from '../virtual';
 import type { Virtual } from '../virtual';
 import { swallowClick } from '../click';
-import type { ArchiveEntry } from '../../core/listing';
+import type { ArchiveEntry, EntryData } from '../../core/listing';
+import { gather, unnamed } from '../../core/listing';
 import type { ParseRequest, ParseResult, ScanProgress, ScanResult, StringsResult, Viz } from '../parse-worker';
 import { reveal, sync as syncRibbon } from './ribbon';
 import { mapSvg } from '../../view/map';
@@ -27,14 +28,19 @@ export interface State {
   /** A byte range chosen in the hex view: the byte it started from and the byte it reaches. */
   range: { from: number; to: number } | null;
   viz: Viz;
+  /** The files inside, when the file is an archive. */
+  entries: ArchiveEntry[] | null;
 }
 
 const MAX_FILE = 512 * 1024 * 1024;
 
 let S: State | null = null;
-/** The file the person opened last, for a format request. */
+/** The file the person opened, while it is shown. */
 let opened: File | null = null;
-export const openedFile = () => opened;
+/** For a format request: the file the person opened, or the one shown from inside it; null for the site's own samples. */
+export const openedFile = () => opened ?? (parents[0]?.file && S ? new File([S.b as Uint8Array<ArrayBuffer>], shown.name) : null);
+/** The latest load; what an older one still brings is dropped. */
+let seq = 0;
 let loading: Promise<State | null> | null = null;
 let job: { worker: Worker; reject: (e: Error) => void } | null = null;
 /** The worker searching the whole file shown for embedded files, while it runs. */
@@ -53,9 +59,11 @@ let edit: Uint8Array | null = null;
 let strs: Promise<Strings | null> = Promise.resolve(null);
 /** The Strings tab's list, drawn for the file shown. */
 let strV: Virtual | null = null;
-/** Name and note of the file shown, and the files an embedded file was opened from (the last is its parent). */
+/** Name and note of the file shown, and the files it was opened from (the last is its parent); `e` is the archive entry opened there. */
 let shown = { name: '', note: '' };
-let parents: { name: string; note: string; b: Uint8Array }[] = [];
+let parents: { name: string; note: string; b: Uint8Array; e?: number; file: File | null }[] = [];
+/** The readout and diagnosis of the file shown, while another one loads; put back when that one cannot be opened. */
+let kept: [read: string, diag: string] | null = null;
 /** For each field, its row in the field list (-1 past the list's cap). */
 let rowOf = new Int32Array(0);
 /** The field list's rows, from listItems. */
@@ -110,6 +118,8 @@ function showTab(id: 'lst' | 'tour' | 'px' | 'arc' | 'str') {
 export function reset() {
   job?.worker.terminate();
   job = null;
+  seq++;
+  opened = null;
   stopScan();
   S = null;
   loading = null;
@@ -117,6 +127,7 @@ export function reset() {
   hexV = listV = strV = null;
   strs = Promise.resolve(null);
   parents = [];
+  kept = null;
   later.clear();
   edit = null;
   marks.sel = [];
@@ -126,7 +137,7 @@ export function reset() {
 const lang = () => (document.documentElement.lang === 'tr' ? 'tr' : 'en') as Lang;
 /** Bytes per row that fit the panel, a multiple of 4 (4–48); the CSS stretches cells over the rest. */
 /** Parses in a worker; a newer file cancels the one still being parsed. */
-function parseOff(src: Blob | ArrayBuffer): Promise<{ m: Model; b: Uint8Array; entries: ArchiveEntry[] | null; viz: Viz; strs: Promise<Strings | null> }> {
+function parseOff(src: Blob | ArrayBuffer, entry?: EntryData): Promise<{ m: Model; b: Uint8Array; entries: ArchiveEntry[] | null; viz: Viz; size: number; warn?: string; strs: Promise<Strings | null> }> {
   if (job) {
     job.worker.terminate();
     job.reject(new DOMException('Superseded', 'AbortError'));
@@ -142,7 +153,11 @@ function parseOff(src: Blob | ArrayBuffer): Promise<{ m: Model; b: Uint8Array; e
     };
     // first the parsed file, then its strings; the worker stays until both arrived
     worker.onmessage = ({ data }: MessageEvent<ParseResult | StringsResult | { error: string }>) => {
-      if ('m' in data) return resolve({ m: data.m, b: new Uint8Array(data.buf), entries: data.entries, viz: data.viz, strs });
+      if ('m' in data) {
+        // it ends itself after the strings: a file opened next may fail, and this one stays then
+        if (job === mine) job = null;
+        return resolve({ m: data.m, b: new Uint8Array(data.buf), entries: data.entries, viz: data.viz, size: data.size, warn: data.warn, strs });
+      }
       end();
       if ('strings' in data) gotStrs(data.strings);
       else {
@@ -155,7 +170,7 @@ function parseOff(src: Blob | ArrayBuffer): Promise<{ m: Model; b: Uint8Array; e
       gotStrs(null);
       reject(new Error(e.message || 'Worker failed'));
     };
-    const req: ParseRequest = { src, lang: lang() };
+    const req: ParseRequest = { src, lang: lang(), ...(entry ? { entry } : {}) };
     worker.postMessage(req, src instanceof ArrayBuffer ? [src] : []);
   });
 }
@@ -163,10 +178,27 @@ function parseOff(src: Blob | ArrayBuffer): Promise<{ m: Model; b: Uint8Array; e
 function busy(text: string | null) {
   $('viewer').toggleAttribute('aria-busy', text !== null);
   if (text !== null) {
+    keep();
     $('viewer-wrap').hidden = false;
     $('read').innerHTML = `<span class=note>${esc(text)}</span>`;
     $('diag').innerHTML = '';
   }
+}
+
+function keep() {
+  if (kept || (!S && !$('viewer').dataset.src)) return;
+  $('read').querySelector('[role=alert]')?.remove();
+  kept = [$('read').innerHTML, $('diag').innerHTML];
+}
+
+/** Says why a file could not be opened, above the readout of the file still shown. */
+function fail(text: string) {
+  keep();
+  $('viewer-wrap').hidden = false;
+  [$('read').innerHTML, $('diag').innerHTML] = kept ?? ['', ''];
+  kept = null;
+  $('read').insertAdjacentHTML('afterbegin', `<span class=warn role=alert>${esc(text)}</span>`);
+  $('read').scrollIntoView({ block: 'nearest' });
 }
 
 /** The model behind the page: on a format page, the sample it was rendered from; null before a file is opened on the home page. */
@@ -175,18 +207,23 @@ export function state(): Promise<State | null> {
   if (S) return Promise.resolve(S);
   const src = $('viewer').dataset.src;
   if (!src) return Promise.resolve(null);
-  loading ??= (async () => {
+  if (loading) return loading;
+  const page = $('viewer');
+  const at = seq;
+  const mine = (loading = (async () => {
     const res = await fetch(src);
     if (!res.ok) throw new Error(`Sample failed to load (${res.status})`);
-    const { m, b, entries, viz, strs: st } = await parseOff(await res.arrayBuffer());
+    const buf = await res.arrayBuffer();
+    if (!page.isConnected) return null;
+    if (at !== seq || job) return S; // the person opened a file meanwhile
+    const { m, b, entries, viz, strs: st } = await parseOff(buf);
     strs = st;
     show(m, b, entries, null, viz);
     return S;
-  })().catch((e: unknown) => {
-    loading = null;
-    throw e;
-  });
-  return loading;
+  })().finally(() => {
+    if (loading === mine) loading = null;
+  }));
+  return mine;
 }
 
 /** Renders every panel for `b`; `name` null keeps the page's own readout. */
@@ -195,13 +232,13 @@ function show(m: Model, b: Uint8Array, entries: ArchiveEntry[] | null, name: str
   const hex = $('hex');
   $('viewer-wrap').hidden = false;
   edit = null;
-  S = { m, b, sel: -1, base: 0, cols: colsFor(hex), range: null, viz };
+  S = { m, b, sel: -1, base: 0, cols: colsFor(hex), range: null, viz, entries };
   hovered = -1;
   listV = null;
   rowOf = new Int32Array(0);
   if (name !== null) $('read').innerHTML = readout(m, name, b.length, l, note);
   else if (m.hashes) $('read').insertAdjacentHTML('beforeend', hashList(m.hashes, l));
-  shown = { name: name ?? $('read').querySelector('b')?.textContent ?? '', note: note ?? '' };
+  shown = { name: name ?? $('read').querySelector('b')?.textContent ?? '', note: $('read').querySelector('.note')?.textContent ?? '' };
   const parent = parents[parents.length - 1];
   if (parent) $('read').insertAdjacentHTML('afterbegin', `<button type=button class=pb cw-action="viewer#back">${esc(translator(l)(`← Back to ${parent.name}`, `← ${parent.name} dosyasına dön`))}</button>`);
   stopScan();
@@ -225,7 +262,7 @@ function show(m: Model, b: Uint8Array, entries: ArchiveEntry[] | null, name: str
   else drawList(m);
   // the Contents tab and the map are drawn when first seen; a sample page already has its tree
   if (name !== null) $('arc').innerHTML = '';
-  if (entries && name !== null) lazy($('arc'), () => ($('arc').innerHTML = archiveTree(entries, l)));
+  if (entries && name !== null) lazy($('arc'), () => ($('arc').innerHTML = archiveTree(entries, l, shown.name)));
   $('tab-arc').hidden = !entries;
   if (!entries && !$('arc').hidden) showTab('lst');
   strV = null;
@@ -743,17 +780,55 @@ async function openEmbedded(s: State, i: number) {
     `Embedded in ${shown.name} at ${hx(x.o)}, ${x.n.toLocaleString('en-US')} byte; offsets here count from the start of the embedded file.`,
     `${shown.name} içinde ${hx(x.o)} konumunda gömülü, ${x.n.toLocaleString('tr-TR')} byte; buradaki ofsetler gömülü dosyanın başından sayılır.`,
   );
-  const trail = [...parents, { ...shown, b: s.b }];
-  if (await load(name, async () => s.b.slice(x.o, x.o + x.n).buffer, note, trail)) {
-    opened = null;
-    $('viewer-wrap').scrollIntoView({ block: 'start' });
-  }
+  await goIn(s, name, async () => s.b.slice(x.o, x.o + x.n).buffer, note);
 }
 
-/** Goes back from an embedded file to the file it was opened from. */
+/** Opens a file that is inside the one shown, with a button that leads back. */
+async function goIn(s: State, name: string, get: () => Promise<ArrayBuffer>, note: Note, e?: number) {
+  if (!(await load(name, get, note, [...parents, { ...shown, b: s.b, e, file: opened }], e === undefined ? undefined : s.entries![e]!.data))) return;
+  opened = null;
+  $('viewer-wrap').scrollIntoView({ block: 'start' });
+  // the button that was pressed is gone
+  $('read').querySelector<HTMLElement>('.pb')?.focus({ preventScroll: true });
+}
+
+const CODEC = { stored: '', deflate: 'Deflate', zlib: 'zlib', gzip: 'gzip', zstd: 'Zstandard' };
+
+/** An Open button of the Contents tab: opens that file of the archive in place of the archive. */
+export async function enter({ element }: Context) {
+  const s = await state();
+  const i = Number((element as HTMLElement).dataset.e);
+  const e = s?.entries?.[i];
+  const x = e?.data;
+  if (!s || !x) return;
+  const l = lang();
+  const t = translator(l);
+  const path = e.path || unnamed(shown.name) || t('unpacked file', 'açılmış dosya');
+  const from = shown.name;
+  const num = (n: number) => n.toLocaleString(locale(l));
+  const how = CODEC[x.codec];
+  const packed = num(x.runs.reduce((n, r) => n + r[1], 0));
+  await goIn(s, path.split('/').filter(Boolean).pop() ?? path, async () => gather(s.b, x), (n) =>
+    t(`${path} in ${from}: `, `${from} içindeki ${path}: `)
+    + (!how ? t(`stored without compression, ${num(n)} byte`, `sıkıştırılmadan saklanmış, ${num(n)} byte`)
+      : x.part ? t(`compressed with ${how} in one stream with other files, ${num(n)} byte unpacked`, `başka dosyalarla tek akışta ${how} ile sıkıştırılmış, açılınca ${num(n)} byte`)
+      : t(`compressed with ${how}, ${packed} byte packed and ${num(n)} byte unpacked`, `${how} ile sıkıştırılmış, paketli hâli ${packed} byte, açılınca ${num(n)} byte`))
+    + t('. Offsets here count from the start of this file.', '. Buradaki ofsetler bu dosyanın başından sayılır.'), i);
+}
+
+/** Goes back to the file that the one shown was opened from; in an archive, to the Open button that was used. */
 export async function back() {
   const p = parents[parents.length - 1];
-  if (p) await load(p.name, async () => p.b.slice().buffer, p.note, parents.slice(0, -1));
+  if (!p || !(await load(p.name, async () => p.b.slice().buffer, p.note, parents.slice(0, -1)))) return;
+  opened = p.file;
+  if (p.e === undefined) return;
+  showTab('arc');
+  const arc = $('arc');
+  later.get(arc)?.(); // the tree is drawn when first seen, but the focus goes there now
+  later.delete(arc);
+  const btn = arc.querySelector<HTMLElement>(`[data-e="${p.e}"]`);
+  for (let d; (d = btn?.closest('details:not([open])')); ) d.setAttribute('open', '');
+  btn?.focus();
 }
 
 /** The Strings tab: shown at once, filled when the worker has collected the strings. */
@@ -824,10 +899,7 @@ export async function openFile(file: File | undefined) {
   if (!file) return;
   const t = translator(lang());
   if (file.size > MAX_FILE) {
-    $('viewer-wrap').hidden = false;
-    $('diag').innerHTML = '';
-    $('read').innerHTML = `<span class=warn>${t('The file is larger than 512 MB and was not opened in the browser.', 'Dosya 512 MB’tan büyük; tarayıcıda açılmadı.')}</span>`;
-    return;
+    return fail(t('The file is larger than 512 MB and was not opened in the browser.', 'Dosya 512 MB’tan büyük; tarayıcıda açılmadı.'));
   }
   if (await load(file.name, async () => file)) {
     opened = file;
@@ -837,7 +909,9 @@ export async function openFile(file: File | undefined) {
 
 /** Opens another sample of this site in place of the one shown (a preset tab), with its own note. */
 export async function openUrl(url: string, name: string, note: string) {
+  const page = $('viewer');
   await state().catch(() => null); // let the page's sample finish first: a parse started later cancels an earlier one
+  if (!page.isConnected) return;
   const ok = await load(name, async () => {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -846,22 +920,31 @@ export async function openUrl(url: string, name: string, note: string) {
   if (ok) opened = null;
 }
 
+/** What a readout says about where the file came from; some of it is known only with the file's size. */
+type Note = string | ((size: number) => string);
+
 /** Parses what `get` returns and shows it; false when it failed or a newer file took over. `trail`: the
- * files an embedded file was opened from, kept for its back button (a file opened anew has none). */
-async function load(name: string, get: () => Promise<Blob | ArrayBuffer>, note?: string, trail: typeof parents = []) {
+ * files an embedded file was opened from, kept for its back button (a file opened anew has none). `entry`: `get` gives
+ * the packed bytes of this archive entry. */
+async function load(name: string, get: () => Promise<Blob | ArrayBuffer>, note?: Note, trail: typeof parents = [], entry?: EntryData) {
   const t = translator(lang());
+  const mine = ++seq;
   busy(t(`Reading ${name}…`, `${name} okunuyor…`));
   try {
-    const { m, b, entries, viz, strs: st } = await parseOff(await get());
+    const src = await get();
+    if (mine !== seq) return false;
+    const { m, b, entries, viz, size, warn, strs: st } = await parseOff(src, entry);
     busy(null);
+    kept = null;
     strs = st;
     parents = trail;
+    if (typeof note === 'function') note = [note(size), warn, m.note].filter(Boolean).join(' ');
     show(m, b, entries, name, viz, note);
     return true;
   } catch (e) {
-    if (e instanceof DOMException && e.name === 'AbortError') return false;
+    if (mine !== seq || (e instanceof DOMException && e.name === 'AbortError')) return false;
     busy(null);
-    $('read').innerHTML = `<span class=warn>${esc(t('Could not read the file: ', 'Dosya okunamadı: ') + (e instanceof Error ? e.message : String(e)))}</span>`;
+    fail(t(`Could not open ${name}: `, `${name} açılamadı: `) + (e instanceof Error ? e.message : String(e)));
     return false;
   }
 }

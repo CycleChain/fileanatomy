@@ -54,8 +54,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('Can I inspect a gzip file on this site?', 'Bir gzip dosyasını bu sitede inceleyebilir miyim?'),
     a: t(
-      'Yes: open it here and every header field, the optional fields, the DEFLATE stream and the trailer are mapped to their bytes; the file never leaves your browser. The site checks the FHCRC header CRC but does not inflate the data, so the trailer CRC-32 and ISIZE are shown without being checked, the last 8 bytes are always read as the trailer, and further concatenated members stay inside the DEFLATE field.',
-      'Evet: dosyayı burada açtığınızda tüm başlık alanları, isteğe bağlı alanlar, DEFLATE akışı ve kapanış ait oldukları byte’lara eşlenir; dosya tarayıcınızdan hiç çıkmaz. Site FHCRC başlık sağlamasını denetler ama veriyi açmaz; bu yüzden kapanıştaki CRC-32 ve ISIZE denetlenmeden gösterilir, son 8 byte her zaman kapanış olarak okunur ve art arda eklenmiş diğer üyeler DEFLATE alanının içinde kalır.',
+      'Yes: open it here and every header field, the optional fields, the DEFLATE stream and the trailer are mapped to their bytes; the file never leaves your browser. The site inflates the data, up to 64 MB, and checks the CRC-32 and ISIZE of the trailer and the FHCRC of the header; concatenated members are mapped one by one. The Contents tab lists the file inside, or all files of a .tar.gz, and its Open button shows one of them without a separate unpacking step.',
+      'Evet: dosyayı burada açtığınızda tüm başlık alanları, isteğe bağlı alanlar, DEFLATE akışı ve kapanış ait oldukları byte’lara eşlenir; dosya tarayıcınızdan hiç çıkmaz. Site veriyi 64 MB’a kadar açar, kapanıştaki CRC-32 ile ISIZE’ı ve başlıktaki FHCRC’yi denetler; art arda eklenmiş üyeler tek tek eşlenir. İçerik sekmesi içindeki dosyayı, .tar.gz ise bütün dosyaları listeler; Aç düğmesi, dosyayı ayrıca çıkarmanıza gerek kalmadan gösterir.',
     ),
   },
   {

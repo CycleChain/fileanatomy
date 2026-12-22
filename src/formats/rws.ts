@@ -1,4 +1,4 @@
-import { by, float, hx, reader } from '../core/bytes';
+import { badAt, badFloat, by, float, hx, reader } from '../core/bytes';
 import type { Reader } from '../core/bytes';
 import type { Bit, Builder } from '../core/model';
 import { size } from '../core/model';
@@ -107,6 +107,11 @@ export function rws(b: Uint8Array, B: Builder) {
   const nm = (x: number) => names[x] ?? `${t('Unknown chunk', 'Bilinmeyen parça')} ${hx(x)}`;
   const f32 = (o: number) => float(t, new DataView(b.buffer, b.byteOffset + o, 4).getFloat32(0, true), '', (x) => String(+x.toFixed(4)));
   const i32 = (o: number) => r.u32(o) | 0;
+  /** Adds a field of floats; one that is infinite or not a number is suspicious. */
+  const floats = (o: number, n: number, name: string, val: string, desc: string) => {
+    B.add(o, n, 'dat', name, val, desc);
+    if (badFloat(b, o, o + n) >= 0) B.bad('warn');
+  };
 
   /** Adds the header words that fit before `lim` (the parent's end, clamped to the file); returns the chunk's type, size and version, or null when the header is cut. */
   const header = (p: number, lim: number, parentEnd: number, v: number) => {
@@ -192,8 +197,8 @@ export function rws(b: Uint8Array, B: Builder) {
         u(t('Frame count', 'Çerçeve sayısı'), String(n), t('Frames in the hierarchy; each is 56 bytes here.', 'Hiyerarşideki çerçeveler; her biri burada 56 byte.'));
         for (let i = 0; i < n && fit(56); i++) {
           const m = Array.from({ length: 9 }, (_, k) => f32(p + k * 4));
-          B.add(p, 36, 'dat', `${t('Frame', 'Çerçeve')} ${i} ${t('rotation', 'dönüşü')}`, `[${m.slice(0, 3).join(', ')}] [${m.slice(3, 6).join(', ')}] [${m.slice(6).join(', ')}]`, t('3×3 rotation matrix as nine 32-bit floats: right, up and at vectors.', '9 adet 32 bit kayan noktalı sayı olarak 3×3 dönüş matrisi: sağ, yukarı ve ileri vektörleri.'));
-          B.add(p + 36, 12, 'dat', `${t('Frame', 'Çerçeve')} ${i} ${t('position', 'konumu')}`, `${f32(p + 36)}, ${f32(p + 40)}, ${f32(p + 44)}`, t('Translation relative to the parent frame.', 'Üst çerçeveye göre öteleme.'));
+          floats(p, 36, `${t('Frame', 'Çerçeve')} ${i} ${t('rotation', 'dönüşü')}`, `[${m.slice(0, 3).join(', ')}] [${m.slice(3, 6).join(', ')}] [${m.slice(6).join(', ')}]`, t('3×3 rotation matrix as nine 32-bit floats: right, up and at vectors.', '9 adet 32 bit kayan noktalı sayı olarak 3×3 dönüş matrisi: sağ, yukarı ve ileri vektörleri.'));
+          floats(p + 36, 12, `${t('Frame', 'Çerçeve')} ${i} ${t('position', 'konumu')}`, `${f32(p + 36)}, ${f32(p + 40)}, ${f32(p + 44)}`, t('Translation relative to the parent frame.', 'Üst çerçeveye göre öteleme.'));
           const par = i32(p + 48);
           B.add(p + 48, 4, 'len', `${t('Frame', 'Çerçeve')} ${i} ${t('parent', 'üst öğesi')}`, par < 0 ? `${par} · ${t('root', 'kök')}` : String(par), t('Index of the parent frame; −1 for the root.', 'Üst çerçevenin indeksi; kök için −1.'));
           B.add(p + 52, 4, 'hdr', `${t('Frame', 'Çerçeve')} ${i} ${t('matrix flags', 'matris bayrakları')}`, hx(r.u32(p + 52)), t('Matrix creation flags; written as 0 or 0x20003 by most exporters.', 'Matris oluşturma bayrakları; çoğu dışa aktarıcı 0 ya da 0x20003 yazar.'));
@@ -217,7 +222,7 @@ export function rws(b: Uint8Array, B: Builder) {
         if (fit(4)) u(t('Unused', 'Kullanılmıyor'), hx(r.u32(p)), '', 'dat');
         if (fit(4)) u(t('Textured', 'Dokulu'), r.u32(p) ? t('yes', 'evet') : t('no', 'hayır'), t('Non-zero when a Texture chunk follows.', 'Ardından Doku parçası geliyorsa sıfır değil.'));
         if (v >= 0x30400 && fit(12)) {
-          B.add(p, 12, 'dat', t('Lighting', 'Aydınlatma'), `${t('ambient', 'ortam')} ${f32(p)} · ${t('specular', 'yansıma')} ${f32(p + 4)} · ${t('diffuse', 'dağınık')} ${f32(p + 8)}`, t('Surface coefficients as three 32-bit floats.', 'Üç adet 32 bit kayan noktalı sayı olarak yüzey katsayıları.'));
+          floats(p, 12, t('Lighting', 'Aydınlatma'), `${t('ambient', 'ortam')} ${f32(p)} · ${t('specular', 'yansıma')} ${f32(p + 4)} · ${t('diffuse', 'dağınık')} ${f32(p + 8)}`, t('Surface coefficients as three 32-bit floats.', 'Üç adet 32 bit kayan noktalı sayı olarak yüzey katsayıları.'));
           p += 12;
         }
         return p;
@@ -233,18 +238,20 @@ export function rws(b: Uint8Array, B: Builder) {
         u(t('Vertex count', 'Köşe sayısı'), String(nv));
         u(t('Morph target count', 'Morph hedefi sayısı'), String(morphs), t('Sets of positions and normals; 1 for a static mesh.', 'Konum ve normal kümeleri; durağan bir ağ için 1.'));
         if (v < 0x34000 && fit(12)) {
-          B.add(p, 12, 'dat', t('Lighting', 'Aydınlatma'), `${t('ambient', 'ortam')} ${f32(p)} · ${t('specular', 'yansıma')} ${f32(p + 4)} · ${t('diffuse', 'dağınık')} ${f32(p + 8)}`, t('Surface coefficients before RenderWare 3.4; later versions keep them in the material.', 'RenderWare 3.4 öncesi yüzey katsayıları; sonraki sürümler bunları malzemede tutar.'));
+          floats(p, 12, t('Lighting', 'Aydınlatma'), `${t('ambient', 'ortam')} ${f32(p)} · ${t('specular', 'yansıma')} ${f32(p + 4)} · ${t('diffuse', 'dağınık')} ${f32(p + 8)}`, t('Surface coefficients before RenderWare 3.4; later versions keep them in the material.', 'RenderWare 3.4 öncesi yüzey katsayıları; sonraki sürümler bunları malzemede tutar.'));
           p += 12;
         }
         if (flags & 0x01000000) return p;
-        const add = (n: number, name: string, desc: string) => {
+        const add = (n: number, name: string, desc: string, real = true) => {
           if (!n) return;
           const m = Math.max(0, Math.min(n, z - p));
-          if (m > 0) B.add(p, m, 'dat', name, by(n), desc);
+          const x = real ? badFloat(b, p, p + m) : -1;
+          if (m > 0) B.add(p, m, 'dat', name, by(n) + (x < 0 ? '' : ' · ' + badAt(t, x)), desc);
           if (m > 0 && m < n) B.bad(z >= b.length);
+          else if (x >= 0) B.bad('warn');
           p += m;
         };
-        if (flags & 0x08) add(nv * 4, t('Prelit colours', 'Önceden aydınlatma renkleri'), t('One RGBA colour per vertex.', 'Köşe başına bir RGBA renk.'));
+        if (flags & 0x08) add(nv * 4, t('Prelit colours', 'Önceden aydınlatma renkleri'), t('One RGBA colour per vertex.', 'Köşe başına bir RGBA renk.'), false);
         const uvs = (flags >>> 16) & 0xff || (flags & 0x80 ? 2 : flags & 0x04 ? 1 : 0);
         for (let s = 0; s < uvs; s++) add(nv * 8, `${t('Texture coordinates', 'Doku koordinatları')} ${s}`, t('Two 32-bit floats (u, v) per vertex.', 'Köşe başına iki 32 bit kayan noktalı sayı (u, v).'));
         for (let i = 0; i < nt && fit(8); i++) {
@@ -252,7 +259,7 @@ export function rws(b: Uint8Array, B: Builder) {
           p += 8;
         }
         for (let i = 0; i < morphs && fit(24); i++) {
-          B.add(p, 16, 'dat', `${t('Morph target', 'Morph hedefi')} ${i} ${t('bounding sphere', 'sınırlayıcı küresi')}`, `${t('centre', 'merkez')} ${f32(p)}, ${f32(p + 4)}, ${f32(p + 8)} · ${t('radius', 'yarıçap')} ${f32(p + 12)}`, t('Centre and radius as four 32-bit floats.', 'Dört 32 bit kayan noktalı sayı olarak merkez ve yarıçap.'));
+          floats(p, 16, `${t('Morph target', 'Morph hedefi')} ${i} ${t('bounding sphere', 'sınırlayıcı küresi')}`, `${t('centre', 'merkez')} ${f32(p)}, ${f32(p + 4)}, ${f32(p + 8)} · ${t('radius', 'yarıçap')} ${f32(p + 12)}`, t('Centre and radius as four 32-bit floats.', 'Dört 32 bit kayan noktalı sayı olarak merkez ve yarıçap.'));
           p += 16;
           const hv = r.u32(p);
           const hn = r.u32(p + 4);

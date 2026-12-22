@@ -1,6 +1,6 @@
 import { at, by, crc32, hx, pad, reader } from '../core/bytes';
 import type { Int } from '../core/bytes';
-import { zipText } from '../core/listing';
+import { zipEnd, zipText } from '../core/listing';
 import type { T } from '../core/i18n';
 import { seq, size } from '../core/model';
 import type { Bit, Builder, Spec } from '../core/model';
@@ -274,13 +274,7 @@ export function zip(b: Uint8Array, B: Builder) {
   };
 
   const CAP = t(`Only the first ${MAX_ENTRIES.toLocaleString('en')} entries are mapped; the rest of the archive is left unmapped.`, `Yalnızca ilk ${MAX_ENTRIES.toLocaleString('tr')} kayıt eşlendi; arşivin kalanı tanımsız bırakıldı.`);
-  let e = -1;
-  for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) {
-    if (r.u32(i) === 0x06054b50) {
-      e = i;
-      break;
-    }
-  }
+  const e = zipEnd(b);
   if (e < 0) {
     // shortcut: no EOCD means a truncated or streamed ZIP; walk local headers in order instead
     B.step(0, 4, t(

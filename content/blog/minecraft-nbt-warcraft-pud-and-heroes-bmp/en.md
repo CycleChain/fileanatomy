@@ -52,7 +52,7 @@ A compound has no count. It holds tags until a `TAG_End`, a single zero byte. Th
 00000130: 6f6e 6500 0000                           one...
 ```
 
-`one` closes the string `example:stone`. The zeros at offsets 307, 308 and 309 close the three compounds. Nothing states a compound's size, so skipping one means walking all its children. The `level.dat` of a Java edition world is [gzip](/gzip/) compressed and starts `1F 8B`, not `0A`. In Bedrock edition it is not compressed, but 8 bytes with a version and a length come before the `0A`. Chunks are NBT too: [inside a region file](/blog/inside-a-minecraft-region-file/).
+`one` closes the string `example:stone`. The zeros at offsets 307, 308 and 309 close the three compounds. Nothing states a compound's size, so skipping one means walking all its children. The `level.dat` of a Java edition world is [gzip](/gzip/) compressed and starts `1F 8B`, not `0A`; on this site it opens as gzip, and Open in the Contents tab shows the NBT. In Bedrock edition it is not compressed, but 8 bytes with a version and a length come before the `0A`. Chunks are NBT too: [inside a region file](/blog/inside-a-minecraft-region-file/).
 
 ## PUD: a chain of named sections
 

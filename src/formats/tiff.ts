@@ -3,7 +3,7 @@ import type { T } from '../core/i18n';
 import type { Builder, Kind } from '../core/model';
 import { MAX_STEPS, size } from '../core/model';
 import { nums } from './bmp';
-import { TAGS, TIFF_TYPES, tiffValue } from './jpeg';
+import { TAGS, TIFF_TYPES, special, tiffValue } from './jpeg';
 
 const MAX_IFDS = 64;
 const MAX_ENTRIES = 4096;
@@ -19,9 +19,9 @@ const MORE: Record<number, string> = {
   0x011c: 'PlanarConfiguration', 0x011d: 'PageName', 0x0129: 'PageNumber', 0x013c: 'HostComputer', 0x013d: 'Predictor', 0x013e: 'WhitePoint',
   0x013f: 'PrimaryChromaticities', 0x0140: 'ColorMap', 0x0142: 'TileWidth', 0x0143: 'TileLength', 0x0144: 'TileOffsets', 0x0145: 'TileByteCounts',
   0x014a: 'SubIFDs', 0x0152: 'ExtraSamples', 0x0153: 'SampleFormat', 0x0211: 'YCbCrCoefficients', 0x0212: 'YCbCrSubSampling', 0x0214: 'ReferenceBlackWhite',
-  0x02bc: 'XMP', 0x83bb: 'IPTC-NAA', 0x8773: 'InterColorProfile', 0x8822: 'ExposureProgram', 0x8830: 'SensitivityType', 0x9010: 'OffsetTime',
-  0x9101: 'ComponentsConfiguration', 0x9201: 'ShutterSpeedValue', 0x9202: 'ApertureValue', 0x9204: 'ExposureBiasValue', 0x9207: 'MeteringMode',
-  0x9209: 'Flash', 0xa402: 'ExposureMode', 0xa403: 'WhiteBalance', 0xa405: 'FocalLengthIn35mmFilm', 0xa406: 'SceneCaptureType',
+  0x02bc: 'XMP', 0x83bb: 'IPTC-NAA', 0x8773: 'InterColorProfile', 0x8822: 'ExposureProgram',
+  0x9101: 'ComponentsConfiguration', 0x9201: 'ShutterSpeedValue', 0x9202: 'ApertureValue', 0x9204: 'ExposureBiasValue',
+  0x9209: 'Flash', 0xa402: 'ExposureMode', 0xa403: 'WhiteBalance', 0xa406: 'SceneCaptureType',
   0xa420: 'ImageUniqueID', 0xa431: 'BodySerialNumber', 0xa433: 'LensMake', 0xa434: 'LensModel',
 };
 const TIFF_TAGS = { ...TAGS, ...MORE };
@@ -147,7 +147,7 @@ export function tiff(b: Uint8Array, B: Builder) {
       const p = inline ? e + 8 : s + R.u32(e + 8);
       const ok = ts > 0 && p >= s && p + size <= len;
       const raw = !ts ? t('unknown type', 'bilinmeyen tür') : ok ? tiffValue(t, b, R, type === 13 ? 4 : type, count, p) : t('out of bounds', 'sınır dışı');
-      const v = ok ? meaning(t, tag, kind === 'gps', raw, R, type, count, p) : raw;
+      const v = ok ? meaning(t, tag, kind === 'gps', special(t, R, tag, type, count, p, raw), R, type, count, p) : raw;
       const tagName = names[tag] ?? t('Tag ', 'Etiket ') + hx(tag);
       add(e, 2, 'hdr', tagName, v, t(`Tag ${hx(tag)} in ${name}.`, `${name} içinde ${hx(tag)} etiketi.`));
       add(e + 2, 2, 'hdr', t('Type', 'Tür'), `${type} · ${tn}`, t('1 BYTE, 2 ASCII, 3 SHORT, 4 LONG, 5 RATIONAL, 7 UNDEFINED, 13 IFD; the size of one value follows from it.', '1 BYTE, 2 ASCII, 3 SHORT, 4 LONG, 5 RATIONAL, 7 UNDEFINED, 13 IFD; tek bir değerin boyutu buradan çıkar.'));

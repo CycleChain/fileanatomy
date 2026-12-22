@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { TAGS, jpeg } from '../../src/formats/jpeg';
 import { tiff, tiffMatch } from '../../src/formats/tiff';
 import { FORMATS } from '../../src/formats';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
@@ -120,5 +121,49 @@ describe('tiff', () => {
     const m = run(tiff, b);
     clean(m, b.length);
     expect(field(m, 'Value')?.bits?.map((x) => x.name)).toEqual(['Reduced resolution', 'Page', 'Transparency mask']);
+  });
+
+  // CIPA DC-008-2016, section 4.6: the numbers below are the tag codes, types and special values of the standard's text
+  test('values the Exif standard sets apart are named, and ordinary ones are not', () => {
+    const ALL = 0xffffffff;
+    const say = (tag: number, type: number, x: number[] | string, lang: 'en' | 'tr' = 'en') => {
+      const w = type === 3 ? 2 : 4;
+      const count = typeof x === 'string' ? x.length : type === 3 ? x.length : x.length / 2;
+      const data = new Uint8Array(typeof x === 'string' ? x.length : x.length * w);
+      if (typeof x === 'string') data.set(new TextEncoder().encode(x));
+      else x.forEach((n, i) => (w === 2 ? new DataView(data.buffer).setUint16(i * 2, n) : new DataView(data.buffer).setUint32(i * 4, n)));
+      const b = new Uint8Array(26 + data.length);
+      const v = new DataView(b.buffer);
+      b.set([0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1]);
+      v.setUint16(10, tag);
+      v.setUint16(12, type);
+      v.setUint32(14, count);
+      if (data.length > 4) (v.setUint32(18, 26), b.set(data, 26));
+      else b.set(data, 18);
+      const jpg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe1, 0, b.length + 8, ...new TextEncoder().encode('Exif\0\0'), ...b, 0xff, 0xd9]);
+      const [a, c] = [run(tiff, b, lang), run(jpeg, jpg, lang)].map((m) => m.fields.find((f) => f.name === TAGS[tag])?.val);
+      expect(c).toBe(a!);
+      return a;
+    };
+    expect(say(0x9206, 5, [ALL, 1])).toBe('4294967295/1 (infinity)');
+    expect(say(0x9206, 5, [ALL, 1], 'tr')).toBe('4294967295/1 (sonsuz)');
+    expect(say(0x9206, 5, [0, 1])).toBe('0/1 (unknown)');
+    expect(say(0x9206, 5, [5, 2])).toBe('5/2');
+    expect(say(0x9203, 10, [ALL, 100])).toBe('-1/100 (unknown)');
+    expect(say(0x9203, 10, [0, 100])).toBe('0/100');
+    expect(say(0xa432, 5, [24, 1, 70, 1, 0, 0, 0, 0])).toBe('24/1, 70/1, 0/0, 0/0 (0/0: F number unknown)');
+    expect(say(0xa432, 5, [24, 1, 70, 1, 28, 10, 28, 10])).toBe('24/1, 70/1, 28/10, 28/10');
+    for (const [tag, type] of [[0x9400, 10], [0x9401, 5], [0x9402, 5], [0x9403, 10], [0x9404, 5], [0x9405, 10]] as const) {
+      expect(say(tag, type, [25, ALL])).toBe(type === 5 ? '25/4294967295 (unknown)' : '25/-1 (unknown)');
+      expect(say(tag, type, [25, 1])).toBe('25/1');
+    }
+    expect(say(0xa404, 5, [0, 1])).toBe('0/1 (digital zoom not used)');
+    for (const tag of [0x8830, 0x9207, 0x9208, 0xa405, 0xa40c]) expect([say(tag, 3, [0]), say(tag, 3, [2])]).toEqual(['0 (unknown)', '2']);
+    expect([say(0x8827, 3, [65535]), say(0x8827, 3, [100])]).toEqual(['65535 (65535 or more)', '100']);
+    expect(say(0x9003, 2, '    :  :     :  :  \0')).toBe('"    :  :     :  :  " (unknown)');
+    expect(say(0x9003, 2, '1998:09:01 09:15:30\0')).toBe('1998:09:01 09:15:30');
+    expect(say(0x9291, 2, '        \0')).toBe('"        " (unknown)');
+    expect(say(0x010f, 2, '\0')).toBe('"" (unknown)');
+    expect(say(0x010e, 2, '\0')).toBe(''); // the standard gives a blank title no meaning
   });
 });

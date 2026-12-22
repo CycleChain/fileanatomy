@@ -24,7 +24,7 @@ Limits:
 
 - Markers and fill bytes; segment length
 - APP0 JFIF: version, density units and values, RGB thumbnail
-- APP1 Exif: byte order, TIFF magic, IFD0/IFD1 and Exif/GPS/Interop IFDs (tag, type, count, inline value or offset, out-of-line value), JPEG thumbnail
+- APP1 Exif: byte order, TIFF magic, IFD0/IFD1 and Exif/GPS/Interop IFDs (tag, type, count, inline value or offset, out-of-line value), special values named as in [TIFF](#tiff), JPEG thumbnail
 - APP14 Adobe: identifier, version, two flag words, colour transform
 - Other APPn: null-terminated identifier and data
 - COM text, DQT tables (8- and 16-bit), DHT class/id, code counts and symbols
@@ -221,6 +221,7 @@ Mapped structures:
 - A raw Exif blob: the `Exif\0\0` identifier, then the same TIFF structure with offsets counted from its header
 - Every IFD: entry count, each 12-byte entry as tag (named from baseline TIFF, Exif, GPS and Interoperability tables), type, count and inline value or value offset, then the next IFD offset
 - Out-of-line values (strings, rationals, arrays) with decoded values and units (px, bit, s, f-number, mm, compression and colour model names)
+- Exif values with a fixed meaning are named after the number, in TIFF, JPEG and HEIC alike: a SubjectDistance of `FFFFFFFF` is infinity and 0 is unknown, 0/0 in LensSpecification is an unknown f-number, a DigitalZoomRatio of 0 means no digital zoom, and a blank Make, Model or date is unknown
 - IFD chain (IFD0, IFD1, …), Exif IFD (0x8769), GPS IFD (0x8825), Interoperability IFD (0xA005) and SubIFDs (0x014A)
 - Pixel data: one field per strip (StripOffsets/StripByteCounts) or tile (TileOffsets/TileByteCounts); an IFD1 JPEG thumbnail
 - NewSubfileType bits (reduced resolution, page, transparency mask)
@@ -605,15 +606,27 @@ Limits: as for MP4.
 
 ## Archives
 
+**Opening a file inside an archive.** Every file in the Contents tab has an Open button, or a few words that say why it has none. Open shows the file in place of the archive, with its own fields and, for an archive in an archive, its own Contents tab; the button "← Back to …" goes one level up. All of it runs in the browser.
+
+- Opens: ZIP, DOCX, XLSX, PPTX and APK entries (stored, Deflate, Zstandard; ZIP64 too), tar entries, the files of a .tar.gz, the one file in any other .gz, members of a .deb, files of an ISO 9660 or UDF image, MSI streams, RAR entries stored without compression, 7z entries stored or packed with only Deflate or Zstandard, and Minecraft region chunks (gzip, zlib, uncompressed).
+- Checked while unpacking: the size when the archive gives one, CRC-32 (ZIP, gzip, and RAR and 7z when present) and Adler-32 (zlib chunks). Damaged data that unpacks in part is shown with a note; when nothing comes out, the archive stays open with a message.
+
+Limits:
+- Compressed data may unpack to at most 64 MiB; in a .tar.gz the file must end within the first 64 MiB of the stream. Stored data has no limit of its own.
+- Not opened: encrypted entries, LZMA, LZMA2, BZip2, PPMd and other methods, compressed RAR entries, parts of a multi-volume archive, sparse tar files, interleaved ISO files, and region chunks that use LZ4, a custom algorithm or a .mcc file.
+- Zstandard entries need the WebAssembly core.
+- A Contents tab lists at most 5 000 entries.
+
 ### ZIP
 
 [PKWARE APPNOTE.TXT](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)
 
 - Local file headers: version, flags, method, DOS time and date, CRC-32, sizes, name, extra field, file data
-- CRC-32 checked for stored (uncompressed) entries
+- CRC-32 checked for stored (uncompressed) entries, and for a compressed one when it is opened from the Contents tab
 - Data descriptors (with or without signature)
 - Central directory entries: made-by system and version, attributes, Unix mode, local header offset, comment
 - End of central directory record and archive comment
+- Contents tab: the file tree
 
 Limits:
 - ZIP64 end records and extra fields (0x0001) are followed; split (multi-disk) archives are not.
@@ -631,12 +644,12 @@ Mapped structures:
 - FNAME and FCOMMENT zero-terminated strings
 - FHCRC header CRC-16, recomputed and shown as valid/MISMATCH
 - DEFLATE stream as one field, with BFINAL/BTYPE of the first block
-- Trailer: CRC-32 and ISIZE
-- Contents tab for .tar.gz: the stream is inflated (up to 64 MiB) and, when it holds a tar, its files are listed
+- Trailer: CRC-32 and ISIZE, compared with the inflated data
+- Concatenated members, each with its own header, stream and trailer
+- Contents tab: the stream is inflated (up to 64 MiB); a tar inside has its files listed, anything else is one file, named by FNAME or else by the archive without .gz
 
 Limits:
-- The end of the DEFLATE stream is not found by inflating: the last 8 bytes are taken as the trailer, so concatenated members stay inside the data field.
-- The trailer CRC-32 and ISIZE are shown but not checked, as that needs the inflated data.
+- When a member is damaged or inflates to more than 64 MiB, the end of its stream is unknown: the last 8 bytes are taken as the trailer, and nothing after them is read.
 
 ### tar (POSIX ustar / pax / GNU)
 
@@ -651,6 +664,7 @@ Mapped structures:
 - PAX extended/global headers ('x', 'g'): each `length key=value` record; `path` renames and `size` resizes the next entry
 - GNU long name/link ('L', 'K')
 - Two end-of-archive zero blocks, record padding, trailing data
+- Contents tab: the file tree
 
 Limits:
 - Entries past 20000 show as trailing data.
@@ -671,7 +685,7 @@ Mapped structures:
 
 Limits:
 - An encoded (compressed) header is shown as its streams info; the file names inside it are not decompressed.
-- Packed data is not decompressed.
+- Packed data is one field in the map. The Contents tab opens files that are stored or packed with only Deflate or Zstandard.
 
 ### RAR
 
@@ -687,7 +701,7 @@ Mapped structures:
 - Contents tab: the file tree with sizes
 
 Limits:
-- Extra area records and packed data are not decoded.
+- Extra area records and packed data are not decoded; the Contents tab opens stored files only.
 - At most 20 000 blocks are mapped.
 
 ### ISO 9660
@@ -847,7 +861,7 @@ Mapped structures:
 - Contents tree: the ar members
 
 Limits:
-- Compressed tars are not decompressed, so the files inside control.tar and data.tar are not listed.
+- The map does not look inside compressed tars. From the Contents tab a .tar.gz member opens as gzip, whose own Contents tab lists its files; .tar.xz, .tar.zst and .tar.bz2 are not unpacked.
 - Optional gzip header fields (name, comment) stay inside the compressed data field.
 - At most 10 000 members and 2 000 tar entries per uncompressed member are mapped.
 
@@ -893,7 +907,7 @@ Mapped structures:
 - Contents tab: storages and streams
 
 Limits:
-- Tables other than _Tables and Property are not decoded, and embedded cabinets are not opened.
+- Tables other than _Tables and Property are not decoded, and the files inside embedded cabinets are not listed.
 - At most 50 000 directory entries are read.
 - A code page this site cannot decode, or none (0), is named as such; text outside ASCII is then read as UTF-8 when it is valid, else as Windows-1252.
 - A file that stops inside the padding of its last sector gives a warning; one that lacks bytes of a stream is reported as cut.
@@ -928,7 +942,7 @@ Mapped structures:
 - Contents tab: the part tree
 
 Limits:
-- The XML inside the parts is not inflated or shown.
+- The map does not inflate the parts. A part opened from the Contents tab shows its XML as raw bytes with their text.
 
 ### XLSX
 
@@ -1065,12 +1079,13 @@ Mapped structures:
 - Chunks: length, type (JSON, BIN), data
 - JSON: one field per top-level member, with item counts and the asset fields; the same for a JSON .gltf file, told by a version in its top-level asset member within the first 16 MiB
 - BIN: every buffer view of buffer 0, named by the mesh attributes and indices whose accessors read it; uncovered bytes as buffer data
+- Float accessors in the BIN chunk, sparse values included: a NaN or an infinity, which glTF 2.0 forbids in vertex attributes, morph targets, inverse bind matrices of the joints and animation data, is a warning on the buffer view, with the accessor and the offset of its first bad value
 - Marked as errors: a length too small to hold a chunk, a chunk that runs past the GLB, a first chunk that is not JSON, JSON that does not parse as an object or has no asset.version; as a warning: a chunk length that is not a multiple of 4
 - glTF 1.0: container version 1 with total length, content length, content format 0 (JSON), the JSON content and the binary body; members with their count and IDs, among them techniques, programs and GLSL shaders; buffer views of the buffer `binary_glTF` named by what reads them
 - glTF 1.0 errors: a content length of 0 or past the end, another content format, JSON that does not parse, or an asset without a version; as a warning: a body that does not start at a multiple of 4
 
 Limits:
-- Accessor values are not decoded, apart from the first vertex in the read-order tour; external and base64 buffers of a .gltf are not read.
+- Accessor values are checked for NaN and infinity but not shown, apart from the first vertex in the read-order tour; glTF 1.0, which has no such rule, is not checked; external and base64 buffers of a .gltf are not read.
 
 ### FBX
 
@@ -1080,6 +1095,7 @@ Mapped structures:
 - Header: magic, a byte that is normally 1A, the byte order flag (0 little-endian, 1 big-endian), version
 - Node records: end offset, property count, property list length, name length, name (32-bit fields before 7500, 64-bit from 7500)
 - Properties: Y, C, Z, I, F, D, L values (a C byte is shown as a bool or as its letter); S strings (name::class joins shown); R raw data; f, d, l, i, b arrays with count, encoding and compressed length
+- A NaN or an infinity in a geometry or transform array (Vertices, Normals, UV, Matrix, Weights and others, stored, zlib or, before version 7000, one property per value) or in a translation, rotation or scaling property is a warning; the array names the index of its first bad value
 - Child lists and their null records; top-level nodes and their children as regions
 - Footer
 - Text (ASCII) FBX: every statement (`Name: values`), block and its closing brace, comment and blank run, with arrays (`*N { a: … }`), objects, connections, vertices and polygons counted; versions 6 (Properties60, Connect by name) and 7 (Properties70, C by ID)
@@ -1087,7 +1103,7 @@ Mapped structures:
 - Text form errors: a block, string or array still open at the end of the file, text that is no statement, a stray brace; as a warning: an array whose count differs from its `*N`
 
 Limits:
-- zlib arrays of the binary form are not inflated.
+- Values of zlib arrays of the binary form are not shown; the arrays named above are inflated only to check them, up to 64 MiB per file. The text form is not checked for NaN.
 - The text form has no closing record, so a file cut exactly between two top-level blocks, or in a comment there, is not reported as cut. A text file that starts with a byte order mark is not recognised, and the first 50 000 statements, comments and blank runs are mapped one by one.
 - At most 50 000 nodes, 10 000 properties per node and 32 levels are mapped.
 
@@ -1102,7 +1118,7 @@ Mapped structures:
 - DNA1: names, types, type lengths and structs decoded to find struct names and the ID.name offset; REND frame range and scene, TEST thumbnail size
 
 Limits:
-- Compressed files (zstd or gzip) are not recognised.
+- A zstd-compressed file is decompressed first, up to 64 MiB, and offsets count in the result. A gzip-compressed one opens as gzip; Open in its Contents tab shows the Blender file.
 - Struct fields inside blocks are not mapped one by one; at most 50 000 blocks.
 
 ### 3DS
@@ -1114,6 +1130,7 @@ Mapped structures:
 - Version and mesh version, master scale
 - Materials: name, ambient, diffuse and specular colours (24-bit and float), percentages, texture map names
 - Objects: name, triangle mesh with vertices, texture coordinates, faces with flags, face material groups, smoothing groups, local matrix
+- A NaN or an infinity in a vertex, texture coordinate, matrix, scale, percentage, float colour, light or camera is a warning
 - Bytes after the end of the main chunk as trailing data
 
 Limits:
@@ -1244,6 +1261,7 @@ Mapped structures:
 - Triangles: three 16-bit vertex indexes and three 16-bit texture coordinate indexes, checked against the counts
 - Frames, one group each named by the frame: scale and translate (three 32-bit floats each), 16-byte name, and every vertex as x, y, z bytes and a normal index, with the decoded position byte × scale + translate
 - GL commands: each signed count (positive triangle strip, negative triangle fan), its s, t float and vertex index triples, and the 0 terminator
+- A NaN or an infinity in the scale or translate of a frame or in the s, t of a GL command is a warning
 - Bytes no offset points to, and bytes after the end offset as trailing data
 
 Limits:
@@ -1260,6 +1278,7 @@ Specification: no official document; the format is defined by id Software's rele
 - Texture coordinates: per vertex the on-seam flag and s and t in pixels
 - Triangles: per triangle the faces-front flag and its three vertex indexes; an index outside the vertex count is marked
 - Frames: one group per frame; a single frame as its bounding box, 16-byte name and vertices; a frame group as its pose count, bounding box, end times and one group per pose; each vertex shown packed and decoded to Quake units with its normal index
+- A NaN or an infinity in the scale, origin, bounding radius, eye position, size or a group end time is a warning
 - Bytes after the last frame are mapped as trailing data
 
 Limits:
@@ -1296,10 +1315,10 @@ Specification: no official document from Mojang; the format is community-documen
 - Strings: 16-bit length and the quoted text, decoded from modified UTF-8 (C0 80 as NUL, surrogate pairs as one character); arrays (Byte, Int, Long): signed 32-bit count and the first 16 values
 - Lists: element type and count, scalar elements one by one (first 256), string, list and compound elements recursively with `[i]` paths; compounds end with their TAG_End byte
 - Unknown tag types, negative counts and nesting deeper than 512 levels are marked; a file cut inside a tag is marked short; bytes after the root are trailing data
-- A file starting 1F 8B is named as gzip-compressed NBT and not decompressed; the gzip page opens it
+- A file starting 1F 8B opens as gzip; Open in its Contents tab shows the NBT inside
 
 Limits:
-- Only uncompressed NBT is parsed: gzip and zlib files must be decompressed first. The varint NBT of the Bedrock network protocol is not read.
+- The map covers uncompressed NBT only; a file that is one bare zlib stream must be decompressed first. The varint NBT of the Bedrock network protocol is not read.
 - Little-endian NBT is recognised only with a TAG_Compound root and at least one whole named tag in it. In a file with several roots in a row the first one is mapped and the rest is trailing data.
 - Region files have a section of their own: [Minecraft region](#minecraft-region).
 - A lone surrogate in modified UTF-8 shows as one replacement character.
@@ -1318,7 +1337,7 @@ Specification: no official document from Mojang; community-documented: [Region f
 - Contents tab: the chunks, such as `chunk 3, 2.nbt`
 
 Limits:
-- The NBT inside a chunk is not mapped; decompressed, it opens on the NBT page.
+- The NBT inside a chunk is not part of the map; Open in the Contents tab shows it as an NBT file of its own.
 - At most 8 MiB of zlib data is inflated per file; the Adler-32 of later chunks shows "not checked". gzip and LZ4 chunks are checked by their first bytes only.
 - A region file without any chunk, or cut before its first one, is not recognised.
 - `.mcc` files are not recognised on their own.
@@ -1417,6 +1436,7 @@ Mapped structures:
 - Every chunk: type with its name, body size (the 12-byte header not counted), library ID with the decoded version (3.x formula, or the pre-3.1.0.1 stamp shifted by 8) and build, and its bits; sizes past the parent chunk or the end of the file are marked
 - Container chunks (Clump, Frame List, Geometry List, Geometry, Material List, Material, Texture, Atomic, Texture Dictionary, Texture Native, World, Extension and others) are walked recursively, one group per chunk
 - Structs: Clump atomic, light and camera counts; frames with rotation matrix, position, parent and matrix flags; geometry count; geometry format flags as bits, triangle, vertex and morph target counts, lighting (before 3.4), prelit colours, UV sets, triangles and morph targets with bounding sphere, positions and normals; material list indices; material colour, textured flag and lighting; atomic frame and geometry index and flags; texture dictionary count and device ID
+- A NaN or an infinity in a frame, bounding sphere, lighting value, texture coordinate, position or normal is a warning; an array names the offset of its first bad value
 - String chunks as text; a chain of top-level chunks; bytes after the last chunk as trailing data
 
 Limits:

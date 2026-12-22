@@ -19,8 +19,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('Why can’t this site list the files in most 7z archives?', 'Bu site neden çoğu 7z arşivindeki dosyaları listeleyemiyor?'),
     a: t(
-      'By default 7-Zip compresses the header too: the end of the file then holds an encoded header (property 0x17) that only describes a packed stream. The names are inside that stream, compressed with LZMA. Archives made with -mhc=off keep a plain header that this site decodes.',
-      '7-Zip varsayılan olarak başlığı da sıkıştırır: dosyanın sonunda yalnızca bir paketli akışı tanımlayan kodlanmış bir başlık (özellik 0x17) bulunur. Adlar LZMA ile sıkıştırılmış olarak o akışın içindedir. -mhc=off ile yapılan arşivler bu sitenin çözdüğü düz başlığı korur.',
+      'By default 7-Zip compresses the header too: the end of the file then holds an encoded header (property 0x17) that only describes a packed stream. The names are inside that stream, compressed with LZMA. Archives made with -mhc=off keep a plain header that this site decodes. A listed file has an Open button only when it is stored or packed with nothing but Deflate or Zstandard. LZMA and LZMA2, which most 7z archives use, are not unpacked here.',
+      '7-Zip varsayılan olarak başlığı da sıkıştırır: dosyanın sonunda yalnızca bir paketli akışı tanımlayan kodlanmış bir başlık (özellik 0x17) bulunur. Adlar LZMA ile sıkıştırılmış olarak o akışın içindedir. -mhc=off ile yapılan arşivler bu sitenin çözdüğü düz başlığı korur. Listelenen bir dosyanın yanında Aç düğmesi, ancak sıkıştırılmadan saklandıysa ya da yalnızca Deflate veya Zstandard ile sıkıştırıldıysa bulunur. Çoğu 7z arşivinin kullandığı LZMA ve LZMA2 burada açılmaz.',
     ),
   },
   {

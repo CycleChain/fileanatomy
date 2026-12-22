@@ -19,8 +19,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('Where are images in a presentation stored?', 'Sunumdaki görseller nerede saklanır?'),
     a: t(
-      'As separate files in ppt/media/, usually stored without recompression. A slide refers to an image through an r:embed ID that its .rels file maps to the media file.',
-      'ppt/media/ içinde ayrı dosyalar olarak; çoğunlukla yeniden sıkıştırılmadan saklanır. Bir slayt görsele, .rels dosyasının medya dosyasına eşlediği bir r:embed kimliğiyle başvurur.',
+      'As separate files in ppt/media/, usually stored without recompression. A slide refers to an image through an r:embed ID that its .rels file maps to the media file. On this page, press Open next to an image in the Contents tab to see its own fields.',
+      'ppt/media/ içinde ayrı dosyalar olarak; çoğunlukla yeniden sıkıştırılmadan saklanır. Bir slayt görsele, .rels dosyasının medya dosyasına eşlediği bir r:embed kimliğiyle başvurur. Bir görselin kendi alanlarını görmek için bu sayfada İçerik sekmesinde yanındaki Aç düğmesine basın.',
     ),
   },
   {
