@@ -66,6 +66,7 @@ types:
         type: rgb
         repeat: expr
         repeat-expr: 16
+        doc: For 4 bits per pixel or fewer; versions 0 and 3 store no palette here.
       - id: reserved
         type: u1
       - id: num_planes

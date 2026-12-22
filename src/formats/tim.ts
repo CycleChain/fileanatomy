@@ -1,4 +1,5 @@
 import { H2, by, hx, reader } from '../core/bytes';
+import type { Reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import type { Builder } from '../core/model';
 import { seq, size } from '../core/model';
@@ -19,17 +20,21 @@ const modes = (t: T) => [
 const pixels = (m: number, w: number) => [w * 4, w * 2, w, Math.floor((w * 2) / 3), w][m] ?? w;
 
 /**
- * ID 0x00000010, flags with pixel mode 0-4 and the CLUT bit only, and a whole first block header whose length is
+ * ID 0x00000010, flags with pixel mode 0-4, and a whole first block header whose length is
  * its 12 bytes plus width × height 16-bit units, neither zero. The 4-byte ID alone fits many unrelated files.
+ * The flag bits above bit 3 should be 0, but some writers leave old values there, so they are not checked here.
  */
 export function timMatch(b: Uint8Array) {
   if (b.length < 8 + BLOCK) return false;
   const r = reader(b, true);
   const f = r.u32(4);
-  if (r.u32(0) !== ID || f & ~0xf || (f & 7) > 4) return false;
+  if (r.u32(0) !== ID || (f & 7) > 4) return false;
   const [w, h] = [r.u16(16), r.u16(18)];
   return w > 0 && h > 0 && r.u32(8) === BLOCK + w * h * 2;
 }
+
+/** The image block at p has a length too small for its own rows. Nothing follows the image, so the rows win over the length. */
+const tooShort = (r: Reader, p: number) => p + BLOCK <= r.len && r.u32(p) < BLOCK + r.u16(p + 8) * r.u16(p + 10) * 2;
 
 export function tim(b: Uint8Array, B: Builder) {
   const { t } = B;
@@ -41,12 +46,13 @@ export function tim(b: Uint8Array, B: Builder) {
     ['id', 4, 'sig', 'ID', (x) => hx(x), t('0x10 in the first byte, then version 0 and two reserved zero bytes, read as one little-endian 32-bit value.', 'İlk byte’ta 0x10, ardından sürüm 0 ve iki ayrılmış sıfır byte; tek bir little-endian 32 bitlik değer olarak okunur.')],
     ['flags', 4, 'hdr', t('Flags', 'Bayraklar'), (x) => {
       const f = Number(x);
-      return `${hx(f)}: ${modes(t)[f & 7] ?? t('unknown mode', 'bilinmeyen mod')}${f & 8 ? t(', CLUT present', ', CLUT var') : ''}`;
-    }, t('Bits 0-2: pixel mode (0 = 4-bit, 1 = 8-bit, 2 = 16-bit, 3 = 24-bit, 4 = mixed). Bit 3: a CLUT block follows.', 'Bit 0-2: piksel modu (0 = 4 bit, 1 = 8 bit, 2 = 16 bit, 3 = 24 bit, 4 = karışık). Bit 3: ardından bir CLUT bloğu gelir.')],
+      return `${hx(f)}: ${modes(t)[f & 7] ?? t('unknown mode', 'bilinmeyen mod')}${f & 8 ? t(', CLUT present', ', CLUT var') : ''}${f > 15 ? t(', reserved bits set', ', ayrılmış bitler dolu') : ''}`;
+    }, t('Bits 0-2: pixel mode (0 = 4-bit, 1 = 8-bit, 2 = 16-bit, 3 = 24-bit, 4 = mixed). Bit 3: a CLUT block follows. The other bits are reserved and should be 0.', 'Bit 0-2: piksel modu (0 = 4 bit, 1 = 8 bit, 2 = 16 bit, 3 = 24 bit, 4 = karışık). Bit 3: ardından bir CLUT bloğu gelir. Diğer bitler ayrılmıştır ve 0 olmalıdır.')],
   ]);
   if (h._end < 8) return B.short(b.length);
   const flags = Number(h.flags);
   const mode = flags & 7;
+  if (flags > 15) B.bad('warn');
   B.bits([
     { at: 0, w: 3, name: t('Pixel mode', 'Piksel modu'), vals: Object.fromEntries(modes(t).map((x, i) => [i, x])), desc: t('Bits per pixel of the image block.', 'Görüntü bloğunun piksel başına bit sayısı.') },
     { at: 3, name: t('CLUT flag', 'CLUT bayrağı'), desc: t('Set when a colour look-up table block comes before the image block.', 'Görüntü bloğundan önce bir renk arama tablosu (CLUT) bloğu geliyorsa açıktır.') },
@@ -57,7 +63,7 @@ export function tim(b: Uint8Array, B: Builder) {
     const name = clut ? 'CLUT' : t('Image', 'Görüntü');
     B.group(name);
     const L = seq(r, B, p, [['len', 4, 'len', clut ? t('CLUT block length', 'CLUT blok uzunluğu') : t('Image block length', 'Görüntü blok uzunluğu'), (x) => by(x), t('Bytes in this block, counting its own 12-byte header.', 'Bu bloktaki byte sayısı; 12 byte’lık kendi başlığı dahil.')]]);
-    if (L._end > p && Number(L.len) < BLOCK) B.bad();
+    if (L._end > p && (Number(L.len) < BLOCK || (!clut && tooShort(r, p)))) B.bad();
     const k = seq(r, B, p + 4, [
       ['x', 2, 'hdr', clut ? t('CLUT VRAM X', 'CLUT VRAM X') : t('Image VRAM X', 'Görüntü VRAM X'), undefined, t('Left edge in the 1024 × 512 frame buffer, in 16-bit units, where the console loads the block.', 'Konsolun bloğu yüklediği 1024 × 512 kare arabelleğinde sol kenar, 16 bitlik birim olarak.')],
       ['y', 2, 'hdr', clut ? t('CLUT VRAM Y', 'CLUT VRAM Y') : t('Image VRAM Y', 'Görüntü VRAM Y'), undefined, t('Top edge in the frame buffer, in lines.', 'Kare arabelleğinde üst kenar, satır olarak.')],
@@ -73,7 +79,7 @@ export function tim(b: Uint8Array, B: Builder) {
       return b.length;
     }
     const [w, ht, len] = [Number(k.w), Number(k.h), Number(L.len)];
-    const n = len >= BLOCK ? len - BLOCK : w * ht * 2;
+    const n = len < BLOCK || (!clut && tooShort(r, p)) ? w * ht * 2 : len - BLOCK;
     if (p + BLOCK + n > b.length) B.short(b.length);
     if (n) {
       if (clut) B.add(p + BLOCK, n, 'dat', t('CLUT entries', 'CLUT girdileri'), t(`${w * ht} colours × 16 bit`, `${w * ht} renk × 16 bit`), t('Each colour is little-endian 16-bit: red in bits 0-4, green 5-9, blue 10-14, and bit 15 the semi-transparency (STP) bit. 0x0000 is drawn transparent.', 'Her renk little-endian 16 bittir: kırmızı bit 0-4, yeşil 5-9, mavi 10-14’te, bit 15 yarı saydamlık (STP) bitidir. 0x0000 saydam çizilir.'));
@@ -118,7 +124,7 @@ function tour(b: Uint8Array, B: Builder) {
   const mode = f & 7;
   const clut = (f & 8) !== 0;
   const name = modes(t)[mode];
-  const rest = f & ~0xf;
+  const rest = (f & ~0xf) >>> 0;
   B.step(4, 4, t(`Flags ${hx(f)}: bits 0-2 give pixel mode ${mode}`, `Bayraklar ${hx(f)}: bit 0-2’deki piksel modu ${mode}`) + (name
     ? t(`, ${name}. `, `, yani ${name}. `)
     : t(', which the format does not define (0-4). ', '; biçim bu modu tanımlamaz (0-4). '))
@@ -138,12 +144,15 @@ function tour(b: Uint8Array, B: Builder) {
       + (x >= 1024 || y >= 512 ? t(' That point is outside the frame buffer.', ' Bu nokta kare arabelleğinin dışında.') : ''));
     const [w, h] = [r.u16(p + 8), r.u16(p + 10)];
     const need = w * h * 2;
-    const n = L >= BLOCK ? L - BLOCK : need;
+    const low = !isClut && L >= BLOCK && tooShort(r, p);
+    const n = L < BLOCK || low ? need : L - BLOCK;
     const sum = isClut
       ? t(`${num(w)} colours per CLUT × ${num(h)} CLUT${h === 1 ? '' : 's'} = ${num(w * h)} entries of 2 bytes, ${num(need)} bytes.`, `CLUT başına ${num(w)} renk × ${num(h)} CLUT = 2 byte’lık ${num(w * h)} girdi, ${num(need)} byte.`)
       : pixels3(w, mode) + t(` There are ${num(h)} rows of ${num(w)} × 2 = ${num(w * 2)} bytes, ${num(need)} bytes in all.`, ` ${num(w * 2)} byte’lık (${num(w)} × 2) ${num(h)} satır var, toplam ${num(need)} byte.`);
     const fit = L < BLOCK
       ? t(' Take the data size from these instead.', ' Veri boyutunu bunun yerine bunlardan al.')
+      : low ? t(` The block length leaves only ${num(L)} − 12 = ${num(L - BLOCK)}, too few for these rows; `, ` Blok uzunluğu yalnızca ${num(L)} − 12 = ${num(L - BLOCK)} bırakıyor, bu satırlar için az; `)
+        + (p + BLOCK + need <= len ? t('the file holds them all, so the length is wrong and the rows are taken.', 'dosyada hepsi var; uzunluk yanlış, satırlar esas alınır.') : t('the rows are taken.', 'satırlar esas alınır.'))
       : n === need ? t(` That matches the block length: ${num(L)} − 12 = ${num(n)}.`, ` Bu blok uzunluğuyla uyuşuyor: ${num(L)} − 12 = ${num(n)}.`)
       : t(` The block length leaves ${num(L)} − 12 = ${num(n)} instead; the block still ends where its length says.`, ` Blok uzunluğu ise ${num(L)} − 12 = ${num(n)} bırakıyor; blok yine uzunluğunun dediği yerde biter.`);
     const d = p + BLOCK;
@@ -210,7 +219,5 @@ function tour(b: Uint8Array, B: Builder) {
     B.step(last, row, t(`The last row, row ${num(h - 1)}, starts at ${hx(d)} + ${num(h - 1)} × ${num(row)} = ${hx(last)} and ends at ${hx(last + row)}`, `Son satır (${num(h - 1)}. satır) ${hx(d)} + ${num(h - 1)} × ${num(row)} = ${hx(last)} konumunda başlar ve ${hx(last + row)} konumunda biter`)
       + (last + row === len ? t(', the end of the file.', '; dosyanın sonu da orası.') : '.'));
   }
-  if (q < len) B.step(q, len - q, q < d + h * row
-    ? t(`By its length the image block ends at ${hx(q)}, before its rows end at ${hx(d + h * row)}; the ${size(t, len - q)} after ${hx(q)} lie outside the block.`, `Uzunluğuna göre görüntü bloğu, satırları ${hx(d + h * row)} konumunda bitmeden önce, ${hx(q)} konumunda biter; ${hx(q)} sonrasındaki ${size(t, len - q)} bloğun dışında kalır.`)
-    : t(`The image block ends at ${hx(q)}; a TIM ends there, so the ${size(t, len - q)} after it lie outside the block.`, `Görüntü bloğu ${hx(q)} konumunda biter; bir TIM orada sona erer, ardındaki ${size(t, len - q)} bloğun dışında kalır.`));
+  if (q < len) B.step(q, len - q, t(`The image block ends at ${hx(q)}; a TIM ends there, so the ${size(t, len - q)} after it lie outside the block.`, `Görüntü bloğu ${hx(q)} konumunda biter; bir TIM orada sona erer, ardındaki ${size(t, len - q)} bloğun dışında kalır.`));
 }

@@ -16,6 +16,18 @@ struct Relocation {
     SectionRef target;
 };
 
+struct Marshalling {
+    u32 count;
+    u32 offset_in_section;
+    SectionRef type;
+};
+
+// a table of a BitKnit2 section: compressed, after its size
+struct PackedTable {
+    u32 size;
+    u8 data[size];
+};
+
 struct SectionHeader {
     u32 compression;
     u32 data_offset;
@@ -29,8 +41,15 @@ struct SectionHeader {
     u32 marshalling_offset;
     u32 num_marshalling;
     u8 data[data_size] @ data_offset;
-    if (compression == 0)
+    if (compression == 0) {
         Relocation relocations[num_relocations] @ relocations_offset;
+        Marshalling marshalling[num_marshalling] @ marshalling_offset;
+    } else if (compression == 4) {
+        if (num_relocations != 0)
+            PackedTable packed_relocations @ relocations_offset;
+        if (num_marshalling != 0)
+            PackedTable packed_marshalling @ marshalling_offset;
+    }
 };
 
 struct FileHeader {

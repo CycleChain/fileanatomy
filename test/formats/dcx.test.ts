@@ -107,4 +107,11 @@ describe('dcx', () => {
       for (const c of mutations(b, 300)) expectCoverage(run(dcx, c), c.length);
     }
   });
+
+  test('scan lines missing from a page before the last one are reported', async () => {
+    const b = (await load('dcx/sample.dcx')).slice();
+    expect(run(dcx, b).short).toBeUndefined();
+    b[0x1004 + 10]! += 5; // page 1 now asks for more rows than stand before page 2
+    expect(run(dcx, b).short).toBe(0x1090);
+  });
 });

@@ -2,15 +2,10 @@ import { at, by, H2, hx } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { size } from '../core/model';
 import type { Builder } from '../core/model';
+import { id3End, id3Size, id3Tag } from './id3';
 
 const MAX_FRAMES = 5_000;
 const RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
-
-/** Bytes taken by a leading ID3v2 tag, or 0. */
-function id3Size(b: Uint8Array) {
-  if (b.length < 10 || !at(b, 0, 'ID3') || (b[6]! | b[7]! | b[8]! | b[9]!) & 0x80) return 0;
-  return 10 + ((b[6]! << 21) | (b[7]! << 14) | (b[8]! << 7) | b[9]!) + (b[5]! & 0x10 ? 10 : 0);
-}
 
 /** Frame length when an ADTS header starts at p: sync 0xFFF, layer 00, a valid sample rate. */
 function frameAt(b: Uint8Array, p: number) {
@@ -19,12 +14,22 @@ function frameAt(b: Uint8Array, p: number) {
   return n >= 7 + (b[p + 1]! & 1 ? 0 : 2) ? n : 0;
 }
 
-/** ADTS: a valid frame header at the start (or after an ID3v2 tag), followed by another one or the end of the file. */
+/** ADTS: a valid frame header at the start (or after ID3v2 tags), followed by another one, with or without a tag between them, or the end of the file. */
 export function aacMatch(b: Uint8Array) {
-  const p = id3Size(b);
+  const p = id3End(b);
   const n = frameAt(b, p);
+  const q = p + n + id3Size(b, p + n);
   // a first frame cut by the end of the file still counts, so truncated files are recognised
-  return n > 0 && (p + n >= b.length || frameAt(b, p + n) > 0 || (p + n + 7 > b.length && b[p + n] === 0xff));
+  return n > 0 && (q >= b.length || frameAt(b, q) > 0 || (q + 7 > b.length && b[q] === 0xff));
+}
+
+/** The next offset at or after q with a frame header that another one, a tag or the end of the file follows, or the end of the file. */
+function sync(b: Uint8Array, q: number) {
+  for (; q < b.length; q++) {
+    const n = frameAt(b, q);
+    if (id3Size(b, q) || (n && (q + n === b.length || frameAt(b, q + n) || id3Size(b, q + n)))) return q;
+  }
+  return b.length;
 }
 
 const PROFILE = (t: T) => [t('AAC Main', 'AAC Main'), 'AAC LC', 'AAC SSR', 'AAC LTP'];
@@ -57,21 +62,21 @@ export function aac(b: Uint8Array, B: Builder) {
     { at: 2, w: 11, name: 'adts_buffer_fullness', desc: t('0x7FF means variable bit rate.', '0x7FF değişken bit hızı demektir.') },
     { at: 0, w: 2, name: 'number_of_raw_data_blocks_in_frame', desc: t('Raw data blocks minus 1.', 'Ham veri bloğu sayısı eksi 1.') },
   ];
-  let p = Math.min(id3Size(b), b.length);
-  if (p) {
-    B.group(t('ID3v2 tag', 'ID3v2 etiketi'));
-    B.add(0, Math.min(10, p), 'hdr', t('ID3v2 header', 'ID3v2 başlığı'), `ID3v2.${b[3]}.${b[4]}`, t('Some encoders put an ID3v2 tag before the ADTS frames for title and artist.', 'Bazı kodlayıcılar başlık ve sanatçı için ADTS çerçevelerinden önce bir ID3v2 etiketi koyar.'));
-    if (p > 10) B.add(10, p - 10, 'dat', t('ID3v2 frames', 'ID3v2 çerçeveleri'), by(p - 10));
-  }
+  let p = 0;
   let i = 0;
-  while (p < b.length && i < MAX_FRAMES) {
+  let tags = 0;
+  while (p < b.length && i < MAX_FRAMES && tags < MAX_FRAMES) {
+    if (id3Size(b, p)) {
+      p = id3Tag(b, B, p, t('A tag before or between the ADTS frames, for a title or, in streams, for timed data. Players step over it by its size.', 'ADTS çerçevelerinden önce ya da aralarında duran bir etiket; başlık bilgisi ya da akışlarda zamanlanmış veri taşır. Oynatıcılar boyutuna bakarak atlar.'));
+      tags++;
+      continue;
+    }
     const n = frameAt(b, p);
     if (!n) {
       // the file ends inside a frame header
       if (p + 7 > b.length && b[p] === 0xff) B.short(b.length);
       // lost sync: look for the next frame header, or stop
-      let q = p + 1;
-      while (q < b.length && !(frameAt(b, q) && (q + frameAt(b, q) === b.length || frameAt(b, q + frameAt(b, q))))) q++;
+      const q = sync(b, p + 1);
       B.group(t('Non-audio data', 'Ses dışı veri'));
       B.add(p, q - p, 'dat', t('Non-audio data', 'Ses dışı veri'), by(q - p), t('Bytes that do not start with an ADTS sync word.', 'ADTS eşzamanlama sözcüğüyle başlamayan byte’lar.'));
       p = q;
@@ -107,23 +112,20 @@ export function aac(b: Uint8Array, B: Builder) {
     // shortcut: frames past MAX_FRAMES are one field, upgrade with paging in the viewer
     B.add(p, b.length - p, 'dat', t('Remaining frames', 'Kalan çerçeveler'), by(b.length - p), t(`Only the first ${MAX_FRAMES} frames are mapped one by one.`, `Yalnızca ilk ${MAX_FRAMES} çerçeve tek tek gösterilir.`));
   }
-  tour(b, B);
+  // the tour walks every frame, also those past MAX_FRAMES
+  if (tour(b, B) && i >= MAX_FRAMES) B.short(b.length);
 }
 
-/** The read-order tour: skip a leading ID3v2 tag, read the first ADTS header bit by bit, then go frame to frame by aac_frame_length. */
-function tour(b: Uint8Array, B: Builder) {
+/** The read-order tour: skip a leading ID3v2 tag, read the first ADTS header bit by bit, then go frame to frame by aac_frame_length. Returns true when the file ends inside a frame. */
+function tour(b: Uint8Array, B: Builder): boolean {
   const { t } = B;
   const len = b.length;
   const num = (x: number) => t(x.toLocaleString('en'), x.toLocaleString('tr'));
   const hb = (o: number) => '0x' + H2[b[o]!];
   const bytes = (o: number, n: number) => Array.from(b.subarray(o, o + n), (v) => H2[v]).join(' ');
-  /** The next frame header at or after q that the parser accepts after lost sync, or the end of the file. */
-  const sync = (q: number) => {
-    while (q < len && !(frameAt(b, q) && (q + frameAt(b, q) === len || frameAt(b, q + frameAt(b, q))))) q++;
-    return q;
-  };
   const st: [number, number, string][] = [];
   const tag = id3Size(b);
+  const lead = id3End(b);
   if (tag) {
     const n = tag - 10 - (b[5]! & 0x10 ? 10 : 0);
     const foot = b[5]! & 0x10;
@@ -131,12 +133,18 @@ function tour(b: Uint8Array, B: Builder) {
       `Check for “ID3” at 0x0: an ID3v2.${b[3]}.${b[4]} tag comes before the audio. Its size at 0x6, ${bytes(6, 4)}, is synchsafe, 7 bits per byte: ${num(n)}. Skip it: 10 + ${num(n)}${foot ? ' + 10 for the footer' : ''} = ${num(tag)}, so the first frame should be at ${hx(tag)}.`,
       `0x0 konumunda “ID3”ü denetle: sesten önce bir ID3v2.${b[3]}.${b[4]} etiketi geliyor. 0x6 konumundaki boyutu ${bytes(6, 4)} synchsafe, byte başına 7 bit: ${num(n)}. Etiketi atla: 10 + ${num(n)}${foot ? ' + alt bilgi için 10' : ''} = ${num(tag)}; ilk çerçeve ${hx(tag)} konumunda olmalı.`,
     ) + (tag > len ? t(` That is past the end of the file at ${hx(len)}: no audio follows.`, ` Bu, ${hx(len)} konumundaki dosya sonunu aşıyor: ardından ses gelmiyor.`)
-      : tag === len ? t(' That is the end of the file: no audio follows.', ' Bu, dosyanın sonu: ardından ses gelmiyor.') : '')]);
+      : tag === len ? t(' That is the end of the file: no audio follows.', ' Bu, dosyanın sonu: ardından ses gelmiyor.')
+      : lead > tag ? t(` But another ID3v2 tag starts there. Skip it the same way: the tags end at ${hx(lead)}.`, ` Ama orada bir ID3v2 etiketi daha başlıyor. Onu da aynı biçimde atla: etiketler ${hx(lead)} konumunda biter.`) : '')]);
   }
   /** The file ends inside what starts like a frame header. */
   const cutHead = (o: number) => o + 7 > len && b[o] === 0xff && (o + 1 >= len || (b[o + 1]! & 0xf6) === 0xf0);
-  const p = Math.min(tag, len);
-  const f = frameAt(b, p) ? p : sync(p + 1);
+  const p = Math.min(lead, len);
+  /** The next frame header after lost sync, past any tags in the way. */
+  const resync = (q: number) => {
+    for (q = sync(b, q); id3Size(b, q); ) q = frameAt(b, q + id3Size(b, q)) ? q + id3Size(b, q) : sync(b, q + id3Size(b, q));
+    return Math.min(q, len);
+  };
+  const f = frameAt(b, p) ? p : resync(p + 1);
   if (p < len && f >= len) st.push([p, len - p, cutHead(p)
     ? t(`The file ends ${size(t, len - p)} into the first frame header, which takes 7: there is no audio.`, `Dosya, 7 byte’lık ilk çerçeve başlığının yalnızca ${size(t, len - p)}’ını içeriyor: ses yok.`)
     : t(`No sync word 0xFFF starts a valid header at ${hx(p)}, and scanning to the end finds none followed by another: there is no audio.`, `${hx(p)} konumunda geçerli bir başlık başlatan 0xFFF eşzamanlama sözcüğü yok; sona kadar taramak da ardından bir başkası gelen bir başlık bulmuyor: ses yok.`)]);
@@ -146,7 +154,7 @@ function tour(b: Uint8Array, B: Builder) {
   )]);
   if (f >= len) {
     for (const [o, n, say] of st) B.step(o, n, say);
-    return;
+    return cutHead(p);
   }
 
   const n = frameAt(b, f);
@@ -171,8 +179,8 @@ function tour(b: Uint8Array, B: Builder) {
     `Sonraki byte ${hb(f + 2)}: profil ${prof}, yani ses nesne türü ${prof} + 1 = ${prof + 1}, ${name}; örnekleme frekansı dizini ${sfi}, ${num(rate)} Hz; özel bit ${(b2 >> 1) & 1}; kanal yapılandırmasının üst biti ${b2 & 1}.`,
   )]);
   st.push([f + 3, 4, t(
-    `Next 4 bytes, ${bytes(f + 3, 4)}: channel configuration ${ch}, ${CHANNELS(t, ch)}; four copyright bits; aac_frame_length ${num(n)}, header included, so the next frame is at ${hx(f)} + ${num(n)} = ${hx(f + n)}; buffer fullness ${hx(full)}${full === 0x7ff ? ', variable bit rate' : ''}; number_of_raw_data_blocks_in_frame ${nb}, so ${nb} + 1 = ${nb + 1} block${nb ? 's' : ''} of 1,024 samples per channel.`,
-    `Sonraki 4 byte ${bytes(f + 3, 4)}: kanal yapılandırması ${ch}, ${CHANNELS(t, ch)}; dört telif biti; aac_frame_length ${num(n)}, başlık dahil, yani sonraki çerçeve ${hx(f)} + ${num(n)} = ${hx(f + n)} konumunda; arabellek doluluğu ${hx(full)}${full === 0x7ff ? ', değişken bit hızı' : ''}; number_of_raw_data_blocks_in_frame ${nb}, yani kanal başına 1.024 örneklik ${nb} + 1 = ${nb + 1} blok.`,
+    `Next 4 bytes, ${bytes(f + 3, 4)}: channel configuration ${ch}, ${CHANNELS(t, ch)}; four copyright bits; aac_frame_length ${num(n)}, header included, so ${id3Size(b, f + n) ? 'the frame ends' : 'the next frame is'} at ${hx(f)} + ${num(n)} = ${hx(f + n)}; buffer fullness ${hx(full)}${full === 0x7ff ? ', variable bit rate' : ''}; number_of_raw_data_blocks_in_frame ${nb}, so ${nb} + 1 = ${nb + 1} block${nb ? 's' : ''} of 1,024 samples per channel.`,
+    `Sonraki 4 byte ${bytes(f + 3, 4)}: kanal yapılandırması ${ch}, ${CHANNELS(t, ch)}; dört telif biti; aac_frame_length ${num(n)}, başlık dahil, yani ${id3Size(b, f + n) ? 'çerçevenin sonu' : 'sonraki çerçeve'} ${hx(f)} + ${num(n)} = ${hx(f + n)} konumunda; arabellek doluluğu ${hx(full)}${full === 0x7ff ? ', değişken bit hızı' : ''}; number_of_raw_data_blocks_in_frame ${nb}, yani kanal başına 1.024 örneklik ${nb} + 1 = ${nb + 1} blok.`,
   ) + (f + n > len ? t(` The file ends at ${hx(len)}, ${size(t, f + n - len)} short of that: this frame is cut.`, ` Dosya ${hx(len)} konumunda, bunun ${size(t, f + n - len)} gerisinde bitiyor: bu çerçeve kesik.`) : '')
     + (n < head ? t(` That is shorter than the ${head}-byte header: the frame is damaged.`, ` Bu, ${head} byte’lık başlıktan kısa: çerçeve bozuk.`)
       : n === head ? t(` That leaves no raw data after the ${head}-byte header.`, ` Bu, ${head} byte’lık başlıktan sonra ham veriye yer bırakmıyor.`) : '')]);
@@ -192,11 +200,17 @@ function tour(b: Uint8Array, B: Builder) {
   )]);
 
   // walk every frame: each header is O(1), so the walk is linear in the file
-  let q = f, count = 0, blocks = 0, mixed = false, gaps = 0, gapBytes = 0, gap = -1, gapEnd = 0, last = f, cut = false, rest = -1;
+  let q = f, count = 0, blocks = 0, tags = 0, mid = -1, mixed = false, gaps = 0, gapBytes = 0, gap = -1, gapEnd = 0, last = f, cut = false, rest = -1;
   while (q < len) {
     const m = frameAt(b, q);
+    const skip = id3Size(b, q);
+    if (skip) {
+      if (!tags++) mid = q;
+      q += skip;
+      continue;
+    }
     if (!m) {
-      const r = sync(q + 1);
+      const r = sync(b, q + 1);
       if (r >= len) {
         rest = q;
         break;
@@ -227,6 +241,10 @@ function tour(b: Uint8Array, B: Builder) {
       `${hx(f2)} konumuna git: ${bytes(f2, 2)} sonraki eşzamanlama sözcüğü. Başlığını aynı biçimde oku; ${same ? 'sabit kısmı ilk çerçeveninkini tekrarlıyor: sürüm, profil, hız ve kanallar aynı' : 'sabit kısmı ilk çerçeveninkinden farklı'}.`,
     )]);
   }
+  if (mid >= 0) st.push([mid, id3Size(b, mid), t(
+    `“ID3” at ${hx(mid)} starts an ID3v2 tag between frames, ${size(t, id3Size(b, mid))} long. Skip it by its size; the audio goes on after it.${tags > 1 ? ` The file holds ${num(tags)} such tags after its first frame.` : ''}`,
+    `${hx(mid)} konumundaki “ID3”, çerçevelerin arasında ${size(t, id3Size(b, mid))} uzunluğunda bir ID3v2 etiketini başlatır. Boyutuna bakarak atla; ses ondan sonra sürer.${tags > 1 ? ` Dosyada ilk çerçeveden sonra böyle ${num(tags)} etiket var.` : ''}`,
+  )]);
   if (gap >= 0) st.push([gap, gapEnd - gap, t(
     `${hx(gap)} holds ${bytes(gap, 2)}, not a valid frame header: sync is lost. This site then scans ahead for 0xFFF starting a valid header with another one, or the end of the file, right after its frame: the next is at ${hx(gapEnd)}, ${size(t, gapEnd - gap)} on.`,
     `${hx(gap)} konumunda ${bytes(gap, 2)} var, geçerli bir çerçeve başlığı değil: eşzaman kayboldu. Bu site o zaman ileride, geçerli bir başlık başlatan ve çerçevesinin hemen ardından bir başkası ya da dosyanın sonu gelen 0xFFF’yi arar: sonraki ${size(t, gapEnd - gap)} ileride, ${hx(gapEnd)} konumunda.`,
@@ -265,4 +283,5 @@ function tour(b: Uint8Array, B: Builder) {
         : t(`No valid frame header starts at ${hx(rest)}, and scanning to the end finds none followed by another: the last ${size(t, r)} are not audio.`, `${hx(rest)} konumunda geçerli bir çerçeve başlığı yok; sona kadar taramak da ardından bir başkası gelen bir başlık bulmuyor: son ${size(t, r)} ses değil.`)]);
   }
   for (const [o, n, say] of st) B.step(o, n, say);
+  return cut || (rest >= 0 && cutHead(rest));
 }

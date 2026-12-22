@@ -10,7 +10,7 @@ import std.mem;
 
 struct Header {
     u8 version;
-    u8 year;      // years since 1900
+    u8 year;      // year minus 1900, or its last two digits (below 80 means 20xx)
     u8 month;
     u8 day;
     u32 num_records;
@@ -26,7 +26,7 @@ struct Header {
 };
 
 struct Column {
-    char name[11];
+    char name[11];   // in the code page of language_driver
     char type;
     u32 address;
     u8 length;

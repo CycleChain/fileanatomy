@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
+import { parse } from '../../src/formats';
 import { ogg } from '../../src/formats/ogg';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
@@ -105,5 +108,36 @@ describe('Ogg', () => {
     expect(performance.now() - t0).toBeLessThan(2000);
     expectCoverage(m, huge.length);
     expect(m.groups.at(-1)!.name).toBe('Remaining pages');
+  });
+
+  test('whole pages without the EOS flag: a warning once audio follows the headers, an error while a packet or the headers are open', () => {
+    const crc = (a: Uint8Array) => {
+      let c = 0;
+      for (const x of a) {
+        c = (c ^ (x << 24)) >>> 0;
+        for (let k = 0; k < 8; k++) c = (c & 0x80000000 ? (c << 1) ^ 0x04c11db7 : c << 1) >>> 0;
+      }
+      return c;
+    };
+    const mk = (flags: number, seq: number, segs: number[], body: number[]) => {
+      const a = page(segs, body);
+      a[5] = flags;
+      a[18] = seq;
+      new DataView(a.buffer).setUint32(22, crc(a), true);
+      return a;
+    };
+    const head = mk(2, 0, [19], [...ascii('OpusHead'), 1, 1, 0, 0, 0x80, 0xbb, 0, 0, 0, 0, 0]);
+    const tags = mk(0, 1, [16], [...ascii('OpusTags'), 0, 0, 0, 0, 0, 0, 0, 0]);
+    const audio = mk(0, 2, [3], [0x78, 1, 2]);
+    const open = mk(0, 2, [255], new Array(255).fill(0x78));
+    const check = (...p: Uint8Array[]) => {
+      const b = new Uint8Array(p.flatMap((x) => [...x]));
+      return diagnose(parse(b), b, translator('en'));
+    };
+    expect(check(head, tags, audio)).toMatchObject({ status: 'suspicious', findings: [{ level: 'warn', why: 'cut' }] });
+    expect(check(head, tags, open).status).toBe('broken');
+    expect(check(head, tags).status).toBe('broken');
+    expect(check(head).status).toBe('broken');
+    expect(check(head, tags, mk(4, 2, [3], [0x78, 1, 2])).status).toBe('healthy');
   });
 });

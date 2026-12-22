@@ -19,7 +19,7 @@ Binary bir [FBX dosyası](/tr/fbx/) sabit 27 byte'lık bir başlıkla açılır:
 00000010: 7279 2020 001a 00e8 1c00 00a2 0700 0000  ry  ............
 ```
 
-İlk 21 byte `Kaydara FBX Binary`, iki boşluk ve bir sıfır byte'tır. [Sihirli değer](/tr/magic/4b-61-79-64/), formatı Autodesk'ten önce geliştiren Kaydara'nın adını taşır. Ardından her zaman `1A 00` olan iki byte ve 4 byte'lık sürüm gelir: `E8 1C 00 00`, yani 7400, FBX 7.4. Tüm sayılar little-endian'dır.
+İlk 21 byte `Kaydara FBX Binary`, iki boşluk ve bir sıfır byte'tır. [Sihirli değer](/tr/magic/4b-61-79-64/), formatı Autodesk'ten önce geliştiren Kaydara'nın adını taşır. Ardından `1A` byte'ı, bir byte sırası işareti (`00` little-endian, `01` big-endian) ve 4 byte'lık sürüm gelir: `E8 1C 00 00`, yani 7400, FBX 7.4. Çoğu dosya gibi bu örnek de little-endian'dır.
 
 İlk düğüm kaydı 27. ofsette başlar. 7500 öncesi sürümlerde kayıt başlığı 13 byte artı addır:
 

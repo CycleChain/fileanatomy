@@ -11,6 +11,7 @@ doc: |
   (version, file size, CRC-32 of the rest, section header offset and count, root type and root
   object references, tags), then 44-byte section headers. Each section has its data, a
   relocation table of 12-byte entries and a mixed-marshalling table of 16-byte entries.
+  Sections compressed with BitKnit2 (4) have both tables compressed too, each after a uint32 size.
   Layout as described by LSLib.
 doc-ref: https://github.com/Norbyte/lslib/blob/master/LSLib/Granny/GR2/Format.cs
 seq:
@@ -97,9 +98,37 @@ types:
         repeat: expr
         repeat-expr: num_relocations
         if: compression == 0
+      marshalling:
+        pos: marshalling_offset
+        type: marshalling_entry
+        repeat: expr
+        repeat-expr: num_marshalling
+        if: compression == 0
+      packed_relocations:
+        pos: relocations_offset
+        type: packed_table
+        if: compression == 4 and num_relocations != 0
+      packed_marshalling:
+        pos: marshalling_offset
+        type: packed_table
+        if: compression == 4 and num_marshalling != 0
   relocation:
     seq:
       - id: offset_in_section
         type: u4
       - id: target
         type: section_ref
+  marshalling_entry:
+    seq:
+      - id: count
+        type: u4
+      - id: offset_in_section
+        type: u4
+      - id: object_type
+        type: section_ref
+  packed_table:
+    seq:
+      - id: len_data
+        type: u4
+      - id: data
+        size: len_data

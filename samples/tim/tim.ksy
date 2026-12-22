@@ -8,7 +8,9 @@ meta:
 doc: |
   Sony PlayStation texture: an 8-byte header (ID 0x10 and flags), an optional CLUT block when
   flags bit 3 is set, then the image block. Each block has a 12-byte header: length (including
-  the header), VRAM X and Y, width in 16-bit units and height.
+  the header), VRAM X and Y, width in 16-bit units and height. Flag bits above bit 3 should be 0,
+  but some files have leftover values there. Some files also store an image block length too small
+  for width * height * 2; the rows then go on past the end of this spec's image block.
 doc-ref: https://psx-spx.consoledev.net/cdromfileformats/
 seq:
   - id: magic

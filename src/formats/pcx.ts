@@ -56,7 +56,7 @@ export function pcx(b: Uint8Array, B: Builder) {
   ]);
   if (h._end < 16) return B.short(b.length);
   const deep = Number(h.bpp) * (b[65] ?? 1) > 4;
-  B.add(16, 48, 'dat', t('EGA palette', 'EGA paleti'), `16 × RGB · ${deep ? t('not used at this depth', 'bu derinlikte kullanılmaz') : t('used at this depth', 'bu derinlikte kullanılır')}`, t('16 colours of 3 bytes each, for images of 4 bits per pixel or fewer.', 'Piksel başına 4 bit ya da daha az olan görüntüler için 3’er byte’lık 16 renk.'));
+  B.add(16, 48, 'dat', t('EGA palette', 'EGA paleti'), `16 × RGB · ${deep ? t('not used at this depth', 'bu derinlikte kullanılmaz') : h.ver === 0 || h.ver === 3 ? t(`not used in version ${h.ver}`, `sürüm ${h.ver} içinde kullanılmaz`) : t('used at this depth', 'bu derinlikte kullanılır')}`, t('16 colours of 3 bytes each, for images of 4 bits per pixel or fewer. Versions 0 and 3 store no palette here.', 'Piksel başına 4 bit ya da daha az olan görüntüler için 3’er byte’lık 16 renk. Sürüm 0 ve 3 burada palet saklamaz.'));
   const g = seq(r, B, 64, [
     ['res', 1, 'hdr', t('Reserved', 'Ayrılmış'), undefined, t('Should be 0.', '0 olmalıdır.')],
     ['planes', 1, 'hdr', t('Colour planes', 'Renk düzlemleri'), undefined, t('Planes stored one after another in each scan line: 3 for 24-bit RGB, 1 for paletted images.', 'Her tarama satırında art arda saklanan düzlemler: 24 bit RGB için 3, paletli görüntüler için 1.')],
@@ -128,7 +128,10 @@ export function pcx(b: Uint8Array, B: Builder) {
     }
     if (rest >= 0) B.add(rest, p - rest, 'dat', t('More scan lines', 'Diğer tarama satırları'), by(p - rest), t(`Only the first ${MAX_LINES} scan lines are mapped one by one.`, `Yalnızca ilk ${MAX_LINES} tarama satırı tek tek gösterilir.`));
   }
-  if (line < height && !vga) B.short(b.length);
+  // rows missing before the palette or the end of the file, or the last run without its value byte
+  if (line < height || scan.lost) B.short(limit);
+  // the palette marker follows the rows, but the file ends inside the 768 bytes after it
+  else if (!vga && bpp === 8 && planes === 1 && p < limit && b[p] === 0x0c && limit - p < VGA) B.short(limit);
 
   if (p < limit) {
     if (vga) B.add(p, limit - p, 'dat', t('Padding before palette', 'Palet öncesi dolgu'), by(limit - p), t('Bytes between the last scan line and the 256-colour palette.', 'Son tarama satırı ile 256 renkli palet arasındaki byte’lar.'));

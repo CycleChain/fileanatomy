@@ -25,7 +25,7 @@ function size(b: Uint8Array, o: number) {
   return ` · ${r.u16(o + 8) - r.u16(o + 4) + 1} × ${r.u16(o + 10) - r.u16(o + 6) + 1} px`;
 }
 
-/** Maps a page with the PCX parser at `base`; only the last page can be cut short or have bytes past its end. */
+/** Maps a page with the PCX parser at `base`; only the last page can have bytes past its end. */
 const page = (B: Builder, base: number, prefix: string, last: boolean): Builder => ({
   t: B.t,
   group: (name) => B.group(prefix + name),
@@ -34,7 +34,7 @@ const page = (B: Builder, base: number, prefix: string, last: boolean): Builder 
   bits: (spec, le) => B.bits(spec, le),
   // a page's own read order is not the container's tour
   step() {},
-  short: (o) => last && B.short(base + o),
+  short: (o) => B.short(base + o),
   trailing: () => last && B.trailing(),
   trait: (x) => B.trait({ ...x, o: base + x.o }),
   add: (o, n, k, name, val, desc) => B.add(base + o, n, k, name, val, desc),

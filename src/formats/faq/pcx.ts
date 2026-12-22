@@ -19,8 +19,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('Where is the palette in a 256-colour PCX?', '256 renkli bir PCX’te palet nerede?'),
     a: t(
-      'At the very end. Version 5 files with 8 bits per pixel in one plane store a 0x0C marker byte and then 768 bytes: 256 colours of red, green and blue. Read it from the file size minus 769, not by decoding the image first. Images of 4 bits per pixel or fewer use the 16-colour EGA palette inside the header at offset 16 instead.',
-      'En sonda. Tek düzlemde piksel başına 8 bit olan sürüm 5 dosyaları 0x0C işaretçi byte’ını, ardından 768 byte’ı saklar: kırmızı, yeşil ve maviden oluşan 256 renk. Paleti önce görüntüyü çözerek değil, dosya boyutundan 769 çıkararak okuyun. Piksel başına 4 bit ya da daha az olan görüntüler ise başlıkta 16 ofsetindeki 16 renkli EGA paletini kullanır.',
+      'At the very end. Version 5 files with 8 bits per pixel in one plane store a 0x0C marker byte and then 768 bytes: 256 colours of red, green and blue. Read it from the file size minus 769, not by decoding the image first. Images of 4 bits per pixel or fewer use the 16-colour EGA palette inside the header at offset 16 instead, except in versions 0 and 3, which store no palette.',
+      'En sonda. Tek düzlemde piksel başına 8 bit olan sürüm 5 dosyaları 0x0C işaretçi byte’ını, ardından 768 byte’ı saklar: kırmızı, yeşil ve maviden oluşan 256 renk. Paleti önce görüntüyü çözerek değil, dosya boyutundan 769 çıkararak okuyun. Piksel başına 4 bit ya da daha az olan görüntüler ise başlıkta 16 ofsetindeki 16 renkli EGA paletini kullanır; palet saklamayan sürüm 0 ve 3 bunun dışındadır.',
     ),
   },
   {

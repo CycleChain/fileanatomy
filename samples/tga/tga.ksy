@@ -116,10 +116,12 @@ types:
         type: u4
       - id: postage_stamp_ofs
         type: u4
+        doc: Small copy of the image (width byte, height byte, uncompressed pixels); 0 if none.
       - id: scan_line_ofs
         type: u4
       - id: attributes_type
         type: u1
+        doc: 3 = real alpha, 4 = premultiplied alpha; with 0, 1 or 2 there is no usable alpha.
 enums:
   image_type:
     0: no_image

@@ -84,7 +84,7 @@ The PPTX sample has 38 entries, mostly template: a slide master, eleven slide la
 
 ## AndroidManifest.xml and classes.dex mark an APK
 
-An APK has no `[Content_Types].xml`. This site calls a ZIP an APK when it holds `AndroidManifest.xml` and either `classes.dex` or `resources.arsc`. The sample stores the manifest first:
+An APK has no `[Content_Types].xml`. This site calls a ZIP an APK when it holds `AndroidManifest.xml` together with `classes.dex`, `resources.arsc` or a native library under `lib/`, or when that manifest is binary XML. The sample stores the manifest first:
 
 ```
 00000000: 504b 0304 0000 0000 0800 0000 2100 12a0  PK..........!...

@@ -138,11 +138,12 @@ export function blend(b: Uint8Array, B: Builder) {
   const seen = new Set<string>();
   let owner = '';
   for (const h of heads) {
-    const s = dna?.structs[h.sdna];
+    // index 0 marks raw data: entry 0 of the catalogue is an ordinary struct in most versions and does not describe the block
+    const s = h.sdna ? dna?.structs[h.sdna] : undefined;
     const d = h.p + bh;
     const e = Math.min(d + h.len, b.length);
     let idn = '';
-    const off = dna?.idName.get(h.sdna);
+    const off = h.sdna ? dna?.idName.get(h.sdna) : undefined;
     if (off !== undefined && h.code !== 'DATA' && d + off < e) {
       const z = b.indexOf(0, d + off);
       idn = new TextDecoder().decode(b.subarray(d + off, z < 0 || z > e ? e : z));

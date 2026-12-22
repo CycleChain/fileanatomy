@@ -3,7 +3,7 @@ import type { T } from '../core/i18n';
 import { size } from '../core/model';
 import type { Builder } from '../core/model';
 
-/** Blocks and index entries mapped one by one; the rest of each region is one field. */
+/** Blocks and index entries mapped one by one; the rest are read and checked too, but shown as one field per run. */
 const MAX_ITEMS = 2_000;
 const HDR = 5;
 const FOOTER = 8;
@@ -31,9 +31,11 @@ function uvarint(b: Uint8Array, o: number, z: number): [number, number] {
   return [0, 0];
 }
 
+/** Nanoseconds since 1970 as an ISO date with every digit; trailing zeros go in groups of three. */
 const when = (ns: bigint) => {
-  const ms = Number(ns / 1_000_000n);
-  return Math.abs(ms) <= 8.64e15 ? new Date(ms).toISOString().replace('.000Z', 'Z') : `${ns} ns`;
+  const f = ((ns % 1_000_000_000n) + 1_000_000_000n) % 1_000_000_000n; // BigInt division rounds toward zero; times before 1970 need the floor
+  const frac = String(f).padStart(9, '0').replace(/(000){1,3}$/, '');
+  return new Date(Number((ns - f) / 1_000_000n)).toISOString().replace('.000Z', (frac && '.' + frac) + 'Z');
 };
 
 export function tsm(b: Uint8Array, B: Builder) {
@@ -66,9 +68,47 @@ export function tsm(b: Uint8Array, B: Builder) {
   const blocks: { o: number; z: number }[] = [];
   let p = idx;
   let items = 0;
+  /** Keeps the block the entry at `o` points to; false when it cannot be one. A block holds at least its CRC, type byte, varint length and one section byte. */
+  const keep = (o: number) => {
+    const off = r.big(o + 16);
+    const sz = r.u32(o + 24);
+    const ok = off >= HDR && sz > 6 && off + BigInt(sz) <= io;
+    if (ok) blocks.push({ o: Number(off), z: Number(off) + sz });
+    return ok;
+  };
+  /** Reads k entries from `o` without mapping them: how many are whole and how many point to no possible block. */
+  const skim = (o: number, k: number) => {
+    const whole = Math.min(k, Math.floor((end - o) / ENTRY));
+    let bad = 0;
+    for (let i = 0; i < whole; i++) if (!keep(o + i * ENTRY)) bad++;
+    return [whole, bad] as const;
+  };
+  /** One field for index bytes [o, z) that were read but not mapped; its colour is a size field’s, as the entries hold offsets and sizes. */
+  const rest = (o: number, z: number, name: string, what: string, bad: number, cut: boolean) => {
+    B.add(o, z - o, cut || !what ? 'dat' : 'len', name, what ? `${by(z - o)} · ${what}${bad ? t(`, ${bad} with an impossible offset or size`, `, ${bad} tanesinin ofseti ya da boyutu olanaksız`) : ''}` : by(z - o), what ? t('Read and followed to the blocks like the entries before, but not mapped one by one.', 'Önceki girdiler gibi okunur ve blokları izlenir, ama tek tek gösterilmez.') : '');
+    if (cut || bad) B.bad();
+  };
   while (p < end) {
-    if (p + 2 > end || items >= MAX_ITEMS) {
+    if (p + 2 > end) {
       B.add(p, end - p, 'dat', t('More index', 'Dizinin devamı'), by(end - p));
+      break;
+    }
+    if (items >= MAX_ITEMS) {
+      let [q, keys, ents, bad, cut] = [p, 0, 0, 0, false];
+      while (q < end && !cut) {
+        const kl = q + 2 <= end ? r.u16(q) : 0;
+        if ((cut = q + 5 + kl > end)) break;
+        const cnt = r.u16(q + 3 + kl);
+        q += 5 + kl;
+        const [whole, wrong] = skim(q, cnt);
+        keys++;
+        ents += whole;
+        bad += wrong;
+        cut = whole < cnt;
+        q += whole * ENTRY;
+      }
+      B.group(t('More index', 'Dizinin devamı'));
+      rest(p, end, t('More index', 'Dizinin devamı'), t(`${keys} keys, ${ents} entries`, `${keys} anahtar, ${ents} girdi`), bad, cut);
       break;
     }
     const kl = r.u16(p);
@@ -89,8 +129,8 @@ export function tsm(b: Uint8Array, B: Builder) {
     for (let i = 0; i < cnt && p < end; i++, items++) {
       if (p + ENTRY > end || items >= MAX_ITEMS) {
         const z = Math.min(p + (cnt - i) * ENTRY, end);
-        B.add(p, z - p, 'dat', t('More index entries', 'Diğer dizin girdileri'), by(z - p));
-        if (p + ENTRY > end) B.bad();
+        const [whole, bad] = skim(p, cnt - i);
+        rest(p, z, t('More index entries', 'Diğer dizin girdileri'), whole ? t(`${whole} entries`, `${whole} girdi`) : '', bad, whole < cnt - i);
         p = z;
         break;
       }
@@ -98,11 +138,8 @@ export function tsm(b: Uint8Array, B: Builder) {
       B.add(p, 8, 'hdr', t('Min time', 'En erken zaman'), when(mn), t('Earliest timestamp in the block, in nanoseconds since 1970 UTC.', 'Bloktaki en erken zaman damgası, 1970 UTC’den beri nanosaniye.'));
       B.add(p + 8, 8, 'hdr', t('Max time', 'En geç zaman'), when(mx));
       B.add(p + 16, 8, 'len', t('Block offset', 'Blok ofseti'), hx(off), t('Where the block’s CRC-32 starts.', 'Bloğun CRC-32’sinin başladığı yer.'));
-      // A block holds at least its CRC, type byte, varint length and one section byte.
-      const ok = off >= HDR && sz > 6 && off + BigInt(sz) <= io;
-      if (!ok) B.bad(off + BigInt(sz) > BigInt(n));
+      if (!keep(p)) B.bad(off + BigInt(sz) > BigInt(n));
       B.add(p + 24, 4, 'len', t('Block size', 'Blok boyutu'), by(sz), t('Bytes of the block, its 4-byte CRC included.', 'Bloğun byte sayısı, 4 byte’lık CRC dahil.'));
-      if (ok) blocks.push({ o: Number(off), z: Number(off) + sz });
       p += ENTRY;
     }
   }
@@ -111,17 +148,37 @@ export function tsm(b: Uint8Array, B: Builder) {
   blocks.sort((x, y) => x.o - y.o);
   let cur = HDR;
   let i = 0;
-  const rest = (o: number, z: number) => {
+  const stray = (o: number, z: number) => {
     B.group(t('Data blocks', 'Veri blokları'));
     B.add(o, z - o, 'dat', t('Unreferenced block data', 'Başvurulmayan blok verisi'), by(z - o), t('Bytes between the header and the index that no index entry points to.', 'Başlık ile dizin arasında hiçbir dizin girdisinin göstermediği byte’lar.'));
   };
+  // blocks past the cap, joined while they touch
+  let run: { o: number; z: number; n: number; bad: number; first: number } | undefined;
+  const flush = () => {
+    if (!run) return;
+    const { o, z, n: k, bad, first } = run;
+    B.group(t('More blocks', 'Diğer bloklar'));
+    B.add(o, z - o, 'dat', t('More blocks', 'Diğer bloklar'), `${by(z - o)} · ` + t(`${k} block${k === 1 ? '' : 's'}, CRC-32 `, `${k} blok, CRC-32 `) + (bad ? t(`MISMATCH in ${bad}, the first at ${hx(first)}`, `${bad} blokta UYUŞMUYOR, ilki ${hx(first)} konumunda`) : t('valid', 'doğru')), t(`Only the first ${MAX_ITEMS} blocks are mapped one by one; the CRC-32 of each of these is checked too.`, `Yalnızca ilk ${MAX_ITEMS} blok tek tek gösterilir; bunların her birinin CRC-32’si de denetlenir.`));
+    if (bad) B.bad();
+    run = undefined;
+  };
   for (const { o, z } of blocks) {
-    if (o < cur || i >= MAX_ITEMS) continue;
-    if (o > cur) rest(cur, o);
-    block(b, B, o, z, ++i);
+    if (o < cur) continue;
+    if (o > cur) {
+      flush();
+      stray(cur, o);
+    }
+    if (i < MAX_ITEMS) block(b, B, o, z, ++i);
+    else {
+      run ??= { o, z, n: 0, bad: 0, first: 0 };
+      run.z = z;
+      run.n++;
+      if (crc32(b, o + 4, z) !== r.u32(o) && !run.bad++) run.first = o;
+    }
     cur = z;
   }
-  if (cur < idx) rest(cur, idx);
+  flush();
+  if (cur < idx) stray(cur, idx);
 }
 
 function block(b: Uint8Array, B: Builder, o: number, z: number, i: number) {

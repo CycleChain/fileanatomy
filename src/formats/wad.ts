@@ -6,16 +6,21 @@ import { size } from '../core/model';
 /** Directory entries and lump records mapped one by one; the rest of a longer table or lump is one field. */
 const MAX_ROWS = 20_000;
 const MAX_RECORDS = 2_000;
+/** Fields the lump records of a whole file may take, so that a WAD with many maps stays below the builder's cap. */
+const MAX_RECORD_FIELDS = 100_000;
+/** Largest directory offset (512 MB) and lump count believed when the directory lies past the end of the file; text after the magic reads as larger numbers. */
+const FAR = 0x20000000;
+const MANY = 65_536;
 const HDR = 12;
 const ENTRY = 16;
 
-/** 'IWAD' or 'PWAD', then a directory that starts after the header and fits in the file. */
+/** 'IWAD' or 'PWAD', then a directory that starts after the header; one past the end of the file is a cut WAD. */
 export function wadMatch(b: Uint8Array) {
   if (b.length < HDR || !(at(b, 0, 'IWAD') || at(b, 0, 'PWAD'))) return false;
   const r = reader(b, true);
   const n = r.u32(4);
   const d = r.u32(8);
-  return d >= HDR && d + n * ENTRY <= b.length;
+  return d >= HDR && (d + n * ENTRY <= b.length || (n > 0 && n <= MANY && d < FAR));
 }
 
 /** A NUL-padded 8-byte name; bytes outside printable ASCII show as '?'. */
@@ -88,7 +93,7 @@ export function wad(b: Uint8Array, B: Builder) {
   if (dir >= HDR && fit < n) B.short(b.length);
   const ents = Array.from({ length: Math.min(fit, MAX_ROWS) }, (_, i) => {
     const p = dir + i * ENTRY;
-    return { p, off: r.u32(p), size: r.u32(p + 4), name: name8(b, p + 8) };
+    return { i, p, off: r.u32(p), size: r.u32(p + 4), name: name8(b, p + 8) };
   });
   const hexen = ents.some((e) => e.name === 'BEHAVIOR');
 
@@ -105,17 +110,23 @@ export function wad(b: Uint8Array, B: Builder) {
       return true;
     });
 
-  const recs = (lump: string, o: number, z: number, size: number, cols: Col[]) => {
+  let room = MAX_RECORD_FIELDS;
+  const recs = (lump: string, o: number, z: number, size: number, cols: Col[], broken?: (o: number, name: string) => boolean) => {
     const count = Math.floor((z - o) / size);
-    for (let i = 0; i < Math.min(count, MAX_RECORDS); i++) {
+    const rows = Math.min(count, MAX_RECORDS, Math.floor(room / cols.length));
+    room -= rows * cols.length;
+    for (let i = 0; i < rows; i++) {
       let p = o + i * size;
       for (const [w, k, name, val, desc, bits] of cols) {
         p = add(p, w, k, name, val(p), desc ?? '');
         if (bits) B.bits(bits);
+        if (broken?.(p - w, name)) B.bad();
       }
     }
-    let p = o + Math.min(count, MAX_RECORDS) * size;
-    if (count > MAX_RECORDS) p = add(p, (count - MAX_RECORDS) * size, 'dat', t('More records', 'Diğer kayıtlar'), t(`${count - MAX_RECORDS} records`, `${count - MAX_RECORDS} kayıt`), t(`Only the first ${MAX_RECORDS} records of ${lump} are mapped one by one.`, `${lump} lump’ının yalnızca ilk ${MAX_RECORDS} kaydı tek tek gösterilir.`));
+    let p = o + rows * size;
+    if (count > rows) p = add(p, (count - rows) * size, 'dat', t('More records', 'Diğer kayıtlar'), t(`${count - rows} records`, `${count - rows} kayıt`), rows
+      ? t(`Only the first ${rows} records of ${lump} are mapped one by one.`, `${lump} lump’ının yalnızca ilk ${rows} kaydı tek tek gösterilir.`)
+      : t(`The ${lump} records here are not mapped one by one: earlier lumps already reached the limit for one file.`, `Buradaki ${lump} kayıtları tek tek gösterilmez: önceki lump’lar tek dosya için konan sınıra ulaştı.`));
     if (p < z) add(p, z - p, 'dat', t('Partial record', 'Eksik kayıt'), by(z - p), t(`Bytes left over: the lump size is not a multiple of the ${size}-byte ${lump} record.`, `Artan byte’lar: lump boyutu ${size} byte’lık ${lump} kaydının katı değil.`));
   };
   const xy = (o: number) => `(${s16(b, o)}, ${s16(b, o + 2)})`;
@@ -145,13 +156,19 @@ export function wad(b: Uint8Array, B: Builder) {
     { at: 8, name: t('Always on automap', 'Otomatik haritada hep var') },
     { at: 9, name: t('Pass use', 'Kullanımı geçir'), desc: t('Boom extension: a use action passes through to lines behind.', 'Boom uzantısı: kullanma eylemi arkadaki çizgilere geçer.') },
   ];
+  /** The number of vertices in the VERTEXES lump of the map a LINEDEFS entry belongs to, or Infinity when the map has none. */
+  const vertices = (i: number) => {
+    for (let j = i + 1; j < ents.length && MAP_LUMPS.includes(ents[j]!.name) && ents[j]!.name !== 'LINEDEFS'; j++) if (ents[j]!.name === 'VERTEXES') return Math.floor(ents[j]!.size / 4);
+    for (let j = i - 1; j >= 0 && MAP_LUMPS.includes(ents[j]!.name) && ents[j]!.name !== 'LINEDEFS'; j--) if (ents[j]!.name === 'VERTEXES') return Math.floor(ents[j]!.size / 4);
+    return Infinity;
+  };
   const sidedef = (x: number) => (x === 0xffff ? t('none', 'yok') : String(x));
 
   if (n && dir >= HDR && dir < len) tour();
 
   /** The read order: the directory entry by entry, then the first map or the first lump with data, then every lump against the file. */
   function tour() {
-    const ent = (i: number) => ents[i] ?? { p: dir + i * ENTRY, off: r.u32(dir + i * ENTRY), size: r.u32(dir + i * ENTRY + 4), name: name8(b, dir + i * ENTRY + 8) };
+    const ent = (i: number) => ents[i] ?? { i, p: dir + i * ENTRY, off: r.u32(dir + i * ENTRY), size: r.u32(dir + i * ENTRY + 4), name: name8(b, dir + i * ENTRY + 8) };
     const label = (s: string) => s || t('(no name)', '(adsız)');
     const name = (o: number) => tex(o) || t('(empty)', '(boş)');
     B.step(dir, fit < n ? len - dir : fit * ENTRY, fit < n
@@ -310,6 +327,19 @@ export function wad(b: Uint8Array, B: Builder) {
     if (top < len) B.step(top, len - top, t(`The last ${size(t, len - top)}, from ${hx(top)}, belong to no lump and lie outside the directory: nothing in the WAD points to them.`, `${hx(top)} konumundan başlayan son ${size(t, len - top)} hiçbir lump’a ait değil ve dizinin dışında: WAD içinde hiçbir şey onlara işaret etmiyor.`));
   }
 
+  // the directory first: it must be mapped whole before the lump records use up the field cap
+  if (fit) {
+    B.group(t('Directory', 'Dizin'));
+    for (const e of ents) {
+      add(e.p, 4, 'len', t('Lump offset', 'Lump ofseti'), hx(e.off), t('Where the lump starts, from the start of the file. Markers often hold the current write position.', 'Lump’ın dosya başından itibaren başladığı yer. İşaretçilerde çoğu zaman o anki yazma konumu durur.'));
+      if (e.size && e.off >= b.length) B.bad(true);
+      else if (e.size && e.off < HDR) B.bad();
+      add(e.p + 4, 4, 'len', t('Lump size', 'Lump boyutu'), by(e.size), t('Length of the lump in bytes; 0 for a marker.', 'Lump’ın byte cinsinden uzunluğu; işaretçide 0.'));
+      if (e.off < b.length && e.off + e.size > b.length) B.bad(true);
+      add(e.p + 8, 8, 'str', t('Lump name', 'Lump adı'), e.size ? e.name : t(`${e.name} (marker)`, `${e.name} (işaretçi)`), t('Up to 8 ASCII characters, NUL-padded. A size-0 lump is a marker: a map header such as MAP01 or E1M1, or a namespace bound such as S_START and S_END.', 'NUL ile doldurulmuş en fazla 8 ASCII karakter. Boyutu 0 olan lump bir işaretçidir: MAP01 ya da E1M1 gibi harita başlığı ya da S_START ve S_END gibi ad alanı sınırı.'));
+    }
+    if (fit > MAX_ROWS) add(dir + MAX_ROWS * ENTRY, (fit - MAX_ROWS) * ENTRY, 'len', t('More directory entries', 'Diğer dizin girdileri'), t(`${fit - MAX_ROWS} entries`, `${fit - MAX_ROWS} girdi`), t(`Only the first ${MAX_ROWS} entries are mapped one by one.`, `Yalnızca ilk ${MAX_ROWS} girdi tek tek gösterilir.`));
+  }
   for (const e of lumps) {
     const z = Math.min(e.off + e.size, b.length);
     if (z < e.off + e.size) B.short(b.length);
@@ -326,13 +356,15 @@ export function wad(b: Uint8Array, B: Builder) {
         [2, 'hdr', t('Thing flags', 'Nesne bayrakları'), (p) => flagVal(r.u16(p), thingBits, t), t('Which skill levels and game modes place the thing.', 'Nesnenin hangi zorluk seviyelerinde ve oyun kiplerinde yerleştirildiği.'), thingBits],
       ]);
     } else if (e.name === 'LINEDEFS' && !hexen) {
+      const vc = vertices(e.i);
+      const LINE = t('Linedef vertices', 'Çizgi köşeleri');
       recs('LINEDEFS', o, z, 14, [
-        [4, 'dat', t('Linedef vertices', 'Çizgi köşeleri'), (p) => t(`${r.u16(p)} to ${r.u16(p + 2)}`, `başlangıç ${r.u16(p)}, bitiş ${r.u16(p + 2)}`), t('Start and end vertex numbers in VERTEXES; the right side faces right when walking from start to end.', 'VERTEXES içindeki başlangıç ve bitiş köşe numaraları; baştan sona yürürken sağ yüz sağa bakar.')],
+        [4, 'dat', LINE, (p) => t(`${r.u16(p)} to ${r.u16(p + 2)}`, `başlangıç ${r.u16(p)}, bitiş ${r.u16(p + 2)}`), t('Start and end vertex numbers in VERTEXES; the right side faces right when walking from start to end.', 'VERTEXES içindeki başlangıç ve bitiş köşe numaraları; baştan sona yürürken sağ yüz sağa bakar.')],
         [2, 'hdr', t('Linedef flags', 'Çizgi bayrakları'), (p) => flagVal(r.u16(p), lineBits, t), '', lineBits],
         [2, 'hdr', t('Special', 'Özel eylem'), (p) => String(r.u16(p)), t('Action type such as a door or lift; 0 for none.', 'Kapı ya da asansör gibi eylem türü; yoksa 0.')],
         [2, 'hdr', t('Sector tag', 'Sektör etiketi'), (p) => String(r.u16(p)), t('The special acts on sectors with this tag.', 'Özel eylem bu etiketi taşıyan sektörlere uygulanır.')],
         [4, 'dat', t('Sidedefs', 'Yan tanımları'), (p) => t(`right ${sidedef(r.u16(p))}, left ${sidedef(r.u16(p + 2))}`, `sağ ${sidedef(r.u16(p))}, sol ${sidedef(r.u16(p + 2))}`), t('Sidedef numbers of the right and left side; 0xFFFF (−1) means no side.', 'Sağ ve sol yüzün yan tanımı numaraları; 0xFFFF (−1) yüz olmadığını belirtir.')],
-      ]);
+      ], (p, name) => name === LINE && Math.max(r.u16(p), r.u16(p + 2)) >= vc);
     } else if (e.name === 'SIDEDEFS') {
       recs('SIDEDEFS', o, z, 30, [
         [4, 'dat', t('Texture offset', 'Doku ofseti'), (p) => `x ${s16(b, p)}, y ${s16(b, p + 2)}`],
@@ -364,17 +396,6 @@ export function wad(b: Uint8Array, B: Builder) {
     }
   }
 
-  if (fit) {
-    B.group(t('Directory', 'Dizin'));
-    for (const e of ents) {
-      add(e.p, 4, 'len', t('Lump offset', 'Lump ofseti'), hx(e.off), t('Where the lump starts, from the start of the file. Markers often hold the current write position.', 'Lump’ın dosya başından itibaren başladığı yer. İşaretçilerde çoğu zaman o anki yazma konumu durur.'));
-      if (e.size && e.off >= b.length) B.bad(true);
-      add(e.p + 4, 4, 'len', t('Lump size', 'Lump boyutu'), by(e.size), t('Length of the lump in bytes; 0 for a marker.', 'Lump’ın byte cinsinden uzunluğu; işaretçide 0.'));
-      if (e.off < b.length && e.off + e.size > b.length) B.bad(true);
-      add(e.p + 8, 8, 'str', t('Lump name', 'Lump adı'), e.size ? e.name : t(`${e.name} (marker)`, `${e.name} (işaretçi)`), t('Up to 8 ASCII characters, NUL-padded. A size-0 lump is a marker: a map header such as MAP01 or E1M1, or a namespace bound such as S_START and S_END.', 'NUL ile doldurulmuş en fazla 8 ASCII karakter. Boyutu 0 olan lump bir işaretçidir: MAP01 ya da E1M1 gibi harita başlığı ya da S_START ve S_END gibi ad alanı sınırı.'));
-    }
-    if (fit > MAX_ROWS) add(dir + MAX_ROWS * ENTRY, (fit - MAX_ROWS) * ENTRY, 'len', t('More directory entries', 'Diğer dizin girdileri'), t(`${fit - MAX_ROWS} entries`, `${fit - MAX_ROWS} girdi`), t(`Only the first ${MAX_ROWS} entries are mapped one by one.`, `Yalnızca ilk ${MAX_ROWS} girdi tek tek gösterilir.`));
-  }
   if (dir >= HDR && dirEnd < b.length && fit < n) {
     B.group(t('Directory', 'Dizin'));
     add(dirEnd, b.length - dirEnd, 'len', t('Cut directory entry', 'Kesik dizin girdisi'), by(b.length - dirEnd), t('The file ends inside a 16-byte directory entry.', 'Dosya 16 byte’lık bir dizin girdisinin içinde bitiyor.'));
@@ -388,7 +409,8 @@ export function wad(b: Uint8Array, B: Builder) {
     if (o > p) B.add(p, o - p, 'dat', t('Unreferenced bytes', 'Başvurulmayan byte’lar'), by(o - p), t('Bytes between lumps that no directory entry points to, such as padding or a lump whose entry was removed.', 'Hiçbir dizin girdisinin işaret etmediği, lump’lar arasındaki byte’lar: dolgu ya da girdisi silinmiş bir lump gibi.'));
     p = Math.max(p, z);
   }
-  if (p < b.length) {
+  if (p < b.length && n && dir >= b.length) B.add(p, b.length - p, 'dat', t('Lump data', 'Lump verisi'), by(b.length - p), t('The lumps’ bytes. The directory that names them lies past the end of the file, so they cannot be told apart.', 'Lump’ların byte’ları. Onları adlandıran dizin dosyanın sonundan ötede; bu yüzden birbirinden ayrılamazlar.'));
+  else if (p < b.length) {
     B.add(p, b.length - p, 'dat', t('Trailing data', 'Sondaki veri'), by(b.length - p), t('Bytes after the last lump and the directory; nothing in the WAD points to them.', 'Son lump’tan ve dizinden sonraki byte’lar; WAD içinde hiçbir şey onlara işaret etmez.'));
     B.trailing();
   }

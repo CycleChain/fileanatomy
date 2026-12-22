@@ -14,7 +14,8 @@ doc: |
   ELF object file: a 16-byte identification block (e_ident), the ELF header,
   a program header table (segments, for loading) and a section header table
   (sections, for linking). EI_CLASS picks 32- or 64-bit field widths and
-  EI_DATA picks the byte order of everything after e_ident.
+  EI_DATA picks the byte order of everything after e_ident. Counts too big for the 16-bit
+  header fields are in section header 0 (extended numbering).
 doc-ref: https://refspecs.linuxfoundation.org/elf/gabi4+/contents.html
 seq:
   - id: ident
@@ -67,7 +68,9 @@ types:
           cases:
             'ei_class::b32': u4
             'ei_class::b64': u8
-        doc: Virtual address where execution starts.
+        doc: |
+          Virtual address where execution starts. With PowerPC64 ELFv1 it is the address of a function
+          descriptor; on ARM and MIPS an odd address selects the Thumb or compressed instruction set.
       - id: e_phoff
         type:
           switch-on: _root.ident.ei_class
@@ -91,31 +94,47 @@ types:
         type: u2
       - id: e_phnum
         type: u2
+        doc: 0xFFFF (PN_XNUM) means the count is in sh_info of section header 0.
       - id: e_shentsize
         type: u2
       - id: e_shnum
         type: u2
+        doc: 0 with a section header table means the count is in sh_size of section header 0.
       - id: e_shstrndx
         type: u2
-        doc: Index of the section that holds section names (.shstrtab).
+        doc: |
+          Index of the section that holds section names (.shstrtab); 0xFFFF (SHN_XINDEX) means it is
+          in sh_link of section header 0.
     instances:
+      section_zero:
+        pos: e_shoff
+        size: e_shentsize
+        type: section_header
+        if: e_shoff != 0 and e_shentsize != 0
+        doc: Section header 0; its size, link and info hold the counts that do not fit the ELF header.
+      num_program_headers:
+        value: 'e_phnum == 0xffff and e_shoff != 0 ? section_zero.sh_info : e_phnum'
+      num_section_headers:
+        value: 'e_shnum == 0 and e_shoff != 0 and e_shentsize != 0 ? section_zero.sh_size : e_shnum'
+      name_section_index:
+        value: 'e_shstrndx == 0xffff and e_shoff != 0 ? section_zero.sh_link : e_shstrndx'
       program_headers:
         pos: e_phoff
         size: e_phentsize
         type: program_header
         repeat: expr
-        repeat-expr: e_phnum
+        repeat-expr: num_program_headers
         if: e_phoff != 0 and e_phentsize != 0
       section_headers:
         pos: e_shoff
         size: e_shentsize
         type: section_header
         repeat: expr
-        repeat-expr: e_shnum
+        repeat-expr: num_section_headers
         if: e_shoff != 0 and e_shentsize != 0
       shstrtab:
-        value: section_headers[e_shstrndx]
-        if: e_shoff != 0 and e_shentsize != 0 and e_shstrndx < e_shnum
+        value: section_headers[name_section_index]
+        if: e_shoff != 0 and e_shentsize != 0 and name_section_index < num_section_headers
         doc: Section header of the section-name string table.
     types:
       program_header:
@@ -192,7 +211,10 @@ types:
               cases:
                 'ei_class::b32': u4
                 'ei_class::b64': u8
-            doc: 1 = W writable, 2 = A occupies memory, 4 = X executable.
+            doc: |
+              1 = W writable, 2 = A occupies memory, 4 = X executable, 0x10 = M mergeable, 0x20 = S strings,
+              0x40 = I sh_info is a section index, 0x80 = L link order, 0x100 = O OS-specific, 0x200 = G group,
+              0x400 = T thread-local, 0x800 = C compressed.
           - id: sh_addr
             type:
               switch-on: _root.ident.ei_class
@@ -236,7 +258,7 @@ types:
             pos: _parent.shstrtab.sh_offset + sh_name
             type: strz
             encoding: ASCII
-            if: _parent.e_shstrndx < _parent.e_shnum and _parent.shstrtab.has_body
+            if: _parent.name_section_index < _parent.num_section_headers and _parent.shstrtab.has_body
           body:
             io: _root._io
             pos: sh_offset

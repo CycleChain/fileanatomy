@@ -105,11 +105,11 @@ describe('exec family bit fields', () => {
 describe('exec family truncation', () => {
   // DMG keeps its trailer at the end, so a cut image is not recognised; APK and PE were already reported
   for (const key of ['elf', 'wasm', 'class', 'macho', 'deb', 'msi', 'sqlite'])
-    test(`${key}: the sample cut at 30, 60 and 90% is broken, the whole sample is healthy`, async () => {
+    test(`${key}: the sample cut at up to 90% is broken, the whole sample is healthy`, async () => {
       const b = await load(fmt(key).sample);
       expect(check(parse(b, 'en'), b).status).toBe('healthy');
-      // MSI needs its directory sector to be recognised at all, which a 30% cut loses
-      for (const p of key === 'msi' ? [0.6, 0.9] : [0.3, 0.6, 0.9]) {
+      // MSI: a 30% cut loses the directory sector needed to recognise it, a 90% cut loses only the padding of the last sector
+      for (const p of key === 'msi' ? [0.6, 0.8] : [0.3, 0.6, 0.9]) {
         const c = b.subarray(0, Math.floor(b.length * p));
         const m = parse(c, 'en');
         expect(m.fmt).toBe(fmt(key).name);

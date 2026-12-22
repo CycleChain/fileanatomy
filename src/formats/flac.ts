@@ -1,7 +1,8 @@
-import { by, hx, reader } from '../core/bytes';
+import { at, by, hx, reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { seq, size } from '../core/model';
 import type { Builder } from '../core/model';
+import { id3End, id3Size, id3Tag } from './id3';
 
 const MAX_BLOCKS = 1000;
 const MAX_SEEKPOINTS = 1000;
@@ -112,10 +113,22 @@ function head(b: Uint8Array, p: number): Head | null {
   return { n: q + 1 - p, num, numLen: extra + 1, bs, sr };
 }
 
+/** How many of the `count` comments listed from q on lie whole before `end`. */
+function comments(b: Uint8Array, q: number, end: number, count: number) {
+  const le = reader(b, true);
+  let i = 0;
+  for (; i < count && q + 4 <= end && q + 4 + le.u32(q) <= end; i++) q += 4 + le.u32(q);
+  return i;
+}
+
 interface Blk { p: number; type: number; last: boolean; n: number }
 interface Frame { s: number; h: Head; fe: number; ok: boolean }
 /** What the parse found, for the read-order tour. */
 interface Walk {
+  /** Where “fLaC” stands: 0, or the end of the ID3v2 tags in front of it. */
+  base: number;
+  /** The first frame larger than the STREAMINFO maximum allows. */
+  big?: number;
   blocks: Blk[];
   /** Where the metadata walk ended. */
   metaEnd: number;
@@ -158,9 +171,10 @@ function tour(b: Uint8Array, B: Builder, w: Walk) {
   const quote = (o: number, n: number) => `“${r.utf(o, Math.max(0, Math.min(n, TOUR_TEXT, len - o)))}${n > TOUR_TEXT ? '…' : ''}”`;
   const { blocks } = w;
 
-  const si = blocks[0]?.type === 0 && blocks[0].n >= 34 && 42 <= len;
+  const { base } = w;
+  const si = blocks[0]?.type === 0 && blocks[0].n >= 34 && base + 42 <= len;
   // the packed rate, channels, bits and total of STREAMINFO, 10 bytes into its data
-  const x = 18;
+  const x = base + 18;
   const rate = si ? (b[x]! << 12) | (b[x + 1]! << 4) | (b[x + 2]! >> 4) : 0;
   const bits = si ? (((b[x + 2]! & 1) << 4) | (b[x + 3]! >> 4)) + 1 : 0;
   const total = si ? (b[x + 3]! & 15) * 2 ** 32 + r.u32(x + 4) : 0;
@@ -168,9 +182,13 @@ function tour(b: Uint8Array, B: Builder, w: Walk) {
   const lacks = late ? t('which is not the first block here, so a strict reader rejects the file', 'ama STREAMINFO burada ilk blok değil; katı bir okuyucu dosyayı reddeder')
     : blocks[0]?.type === 0 ? t('which is too short here to give it', 'ama STREAMINFO burada bunu veremeyecek kadar kısa') : t('which this file lacks', 'bu dosyada yok');
 
-  B.step(0, 4, t(
-    'Check the first 4 bytes for “fLaC”. Metadata blocks follow, each with a 4-byte header: bit 7 of its first byte marks the last block, the low 7 bits give the type, and the next 3 bytes give the length of its data, big-endian.',
-    'İlk 4 byte’ın “fLaC” olduğunu denetle. Ardından meta veri blokları gelir; her birinin 4 byte’lık başlığında ilk byte’ın 7. biti son bloğu işaretler, alt 7 bit türü, sonraki 3 byte da verinin uzunluğunu big-endian olarak verir.',
+  if (base) B.step(0, base, t(
+    `The file starts with “ID3”, not with “fLaC”: an ID3v2 tag that a tagging program put there. FLAC does not define it, but common players step over it by its size. ${id3Size(b) < base ? 'Another tag follows; the tags end' : 'It ends'} at ${hx(base)}, and the FLAC stream starts there.`,
+    `Dosya “fLaC” ile değil “ID3” ile başlıyor: bir etiketleme programının koyduğu ID3v2 etiketi. FLAC onu tanımlamaz, ama yaygın oynatıcılar boyutuna bakarak atlar. ${id3Size(b) < base ? 'Ardından bir etiket daha geliyor; etiketler' : 'Etiket'} ${hx(base)} konumunda biter ve FLAC akışı orada başlar.`,
+  ));
+  B.step(base, 4, t(
+    'Check the first 4 bytes of the stream for “fLaC”. Metadata blocks follow, each with a 4-byte header: bit 7 of its first byte marks the last block, the low 7 bits give the type, and the next 3 bytes give the length of its data, big-endian.',
+    'Akışın ilk 4 byte’ının “fLaC” olduğunu denetle. Ardından meta veri blokları gelir; her birinin 4 byte’lık başlığında ilk byte’ın 7. biti son bloğu işaretler, alt 7 bit türü, sonraki 3 byte da verinin uzunluğunu big-endian olarak verir.',
   ) + (blocks.length ? '' : t(' The file ends before the first block header: there is no metadata and no audio.', ' Dosya ilk blok başlığından önce bitiyor: ne meta veri ne de ses var.')));
 
   const next = ({ p, n, last }: Blk) => {
@@ -228,8 +246,8 @@ function tour(b: Uint8Array, B: Builder, w: Walk) {
       const minf = f24(d + 4), maxf = f24(d + 7);
       const fs = (v: number) => (v ? size(t, v) : t('0 (unknown)', '0 (bilinmiyor)'));
       B.step(d + 4, 6, t(
-        `Minimum frame size ${fs(minf)}, maximum ${fs(maxf)}. ${maxf ? 'A reader that looks for the next frame need not search further than the maximum.' : 'With no maximum, a reader cannot bound its search for the next frame.'}`,
-        `En küçük çerçeve boyutu ${fs(minf)}, en büyüğü ${fs(maxf)}. ${maxf ? 'Sonraki çerçeveyi arayan okuyucu en büyük boyuttan öteye bakmak zorunda değildir.' : 'En büyük boyut bilinmeyince okuyucu sonraki çerçeve aramasını sınırlayamaz.'}`,
+        `Minimum frame size ${fs(minf)}, maximum ${fs(maxf)}. ${w.big !== undefined ? `But the frame at ${hx(w.big)} goes on past it, so the maximum is wrong and this site searches further for the next frame.` : maxf ? 'It tells a reader how much memory one packed frame can take, and how far to look for the next one.' : 'With no maximum, a reader cannot bound its search for the next frame.'}`,
+        `En küçük çerçeve boyutu ${fs(minf)}, en büyüğü ${fs(maxf)}. ${w.big !== undefined ? `Ama ${hx(w.big)} konumundaki çerçeve bunu aşıyor; yani en büyük boyut yanlış ve bu site sonraki çerçeveyi daha ileride arar.` : maxf ? 'Okuyucuya paketli bir çerçevenin en çok ne kadar bellek tutacağını ve sonrakini ne kadar ileride arayacağını söyler.' : 'En büyük boyut bilinmeyince okuyucu sonraki çerçeve aramasını sınırlayamaz.'}`,
       ));
       const chm = (b[x + 2]! >> 1) & 7;
       B.step(x, 8, t(
@@ -255,6 +273,8 @@ function tour(b: Uint8Array, B: Builder, w: Walk) {
       if (v + 4 > end || v + 4 > len) continue;
       const count = le.u32(v);
       B.step(v, 4, t(`The comment count at ${hx(v)}, also little-endian: ${num(count)}.${count ? '' : ' No comments follow.'}`, `${hx(v)} konumundaki yorum sayısı, o da little-endian: ${num(count)}.${count ? '' : ' Ardından yorum gelmiyor.'}`));
+      const held = comments(b, v + 4, Math.min(end, len), Math.min(count, MAX_COMMENTS));
+      if (end <= len && held < Math.min(count, MAX_COMMENTS)) B.step(v, 4, t(`But the block holds only ${num(held)} whole comment${held === 1 ? '' : 's'} before its end at ${hx(end)}: the count or a length is wrong. Strict readers reject the block; others keep the comments that are there.`, `Ama blok, ${hx(end)} konumundaki sonuna kadar yalnızca ${num(held)} tam yorum tutuyor: sayı ya da bir uzunluk yanlış. Katı okuyucular bloğu reddeder; diğerleri var olan yorumları kullanır.`));
       const c = v + 4;
       if (!count || c + 4 > end || c + 4 > len) continue;
       const L2 = le.u32(c);
@@ -384,8 +404,8 @@ function tour(b: Uint8Array, B: Builder, w: Walk) {
       : w.count < 3 ? t(` The file ends at ${hx(len)} inside this frame, before its CRC-16.`, ` Dosya bu çerçevenin içinde, CRC-16’dan önce ${hx(len)} konumunda bitiyor.`) : '';
   }
   if (w.lost !== undefined) st.push([w.lost, len - w.lost, t(
-    `A frame header stands at ${hx(w.lost)}, but no next frame turns up within ${size(t, w.scan)} of it: the ${size(t, len - w.lost)} from there to the end are not read as frames.`,
-    `${hx(w.lost)} konumunda bir çerçeve başlığı var, ama ondan sonraki ${size(t, w.scan)} içinde yeni bir çerçeve çıkmıyor: oradan sona kadarki ${size(t, len - w.lost)} çerçeve olarak okunmaz.`,
+    `A frame header stands at ${hx(w.lost)}, but no next frame turns up ${w.lost + w.scan < len ? `within ${size(t, w.scan)} of it` : 'in the rest of the file'}: the ${size(t, len - w.lost)} from there to the end are not read as frames.`,
+    `${hx(w.lost)} konumunda bir çerçeve başlığı var, ama ${w.lost + w.scan < len ? `ondan sonraki ${size(t, w.scan)} içinde` : 'dosyanın kalanında'} yeni bir çerçeve çıkmıyor: oradan sona kadarki ${size(t, len - w.lost)} çerçeve olarak okunmaz.`,
   )]);
   if (w.cap !== undefined) st.push([w.cap, len - w.cap, t(
     `This site walks at most ${num(MAX_FRAMES)} frames; the ${size(t, len - w.cap)} from ${hx(w.cap)} on are left as one piece.`,
@@ -420,15 +440,17 @@ export function flac(b: Uint8Array, B: Builder) {
     { at: 0, name: t('Reserved', 'Ayrılmış'), desc: t('Must be 0.', '0 olmalı.') },
   ];
 
+  const base = Math.min(id3End(b), b.length);
+  for (let o = 0; o < base; ) o = id3Tag(b, B, o, t('A tag some programs put in front of FLAC. The format does not define it; players step over it by its size.', 'Bazı programların FLAC’ın önüne koyduğu etiket. Biçim onu tanımlamaz; oynatıcılar boyutuna bakarak atlar.'));
   B.group(t('FLAC signature', 'FLAC imzası'));
-  B.add(0, 4, 'sig', t('Signature', 'İmza'), 'fLaC', t('Every native FLAC stream starts with these 4 ASCII bytes.', 'Her yerel FLAC akışı bu 4 ASCII byte ile başlar.'));
+  B.add(base, 4, 'sig', t('Signature', 'İmza'), 'fLaC', t('Every native FLAC stream starts with these 4 ASCII bytes.', 'Her yerel FLAC akışı bu 4 ASCII byte ile başlar.'));
 
   let streamRate = 0;
   let streamBits = 0;
   let maxFrame = 0;
   let minFrame = 0;
   let total = 0;
-  let p = 4;
+  let p = base + 4;
   const blocks: Blk[] = [];
   for (let k = 0; k < MAX_BLOCKS && p + 4 <= b.length; k++) {
     const h = b[p]!;
@@ -441,6 +463,8 @@ export function flac(b: Uint8Array, B: Builder) {
     const [name, desc] = BT[type] ?? [t(`Block type ${type}`, `Blok türü ${type}`), type === 127 ? t('Type 127 is invalid; it would clash with a frame sync code.', 'Tür 127 geçersizdir; çerçeve eşleme koduyla karışırdı.') : t('Reserved block type.', 'Ayrılmış blok türü.')];
     B.group(t(`${name} block`, `${name} bloğu`));
     B.add(p, 1, 'hdr', t('Last-block flag / type', 'Son blok bayrağı / tür'), `${last ? t('last', 'son') : t('more follow', 'devamı var')} · ${type} ${name}`, t('Bit 7 is set on the last metadata block; the low 7 bits give the block type. ', 'Bit 7 son meta veri bloğunda 1 olur; alt 7 bit blok türünü verir. ') + desc);
+    // STREAMINFO must be the first block; readers such as metaflac and FFmpeg reject the file otherwise
+    if (!k && type !== 0) B.bad();
     B.bits(BLOCK_BITS);
     B.add(p + 1, 3, 'len', t('Block length', 'Blok uzunluğu'), by(n), t('24-bit big-endian size of the block data.', 'Blok verisinin 24 bit big-endian boyutu.'));
 
@@ -460,7 +484,8 @@ export function flac(b: Uint8Array, B: Builder) {
       streamBits = (((b[x + 2]! & 1) << 4) | (b[x + 3]! >> 4)) + 1;
       total = (b[x + 3]! & 15) * 2 ** 32 + r.u32(x + 4);
       const secs = streamRate ? ` · ${(total / streamRate).toFixed(3)} s` : '';
-      B.add(x, 8, 'hdr', t('Stream properties', 'Akış özellikleri'), `${streamRate} Hz · ${ch} ${t('ch', 'kanal')} · ${streamBits} bit · ${total} ${t('samples', 'örnek')}${secs}`, t('Bit-packed: 20 bits sample rate, 3 bits channels − 1, 5 bits bits per sample − 1, 36 bits total samples per channel (0 = unknown).', 'Bit düzeyinde paketli: 20 bit örnekleme hızı, 3 bit kanal − 1, 5 bit örnek başına bit − 1, 36 bit kanal başına toplam örnek (0 = bilinmiyor).'));
+      const length = total ? `${total} ${t('samples', 'örnek')}${secs}` : t('length unknown', 'uzunluk bilinmiyor');
+      B.add(x, 8, 'hdr', t('Stream properties', 'Akış özellikleri'), `${streamRate} Hz · ${ch} ${t('ch', 'kanal')} · ${streamBits} bit · ${length}`, t('Bit-packed: 20 bits sample rate, 3 bits channels − 1, 5 bits bits per sample − 1, 36 bits total samples per channel (0 = unknown).', 'Bit düzeyinde paketli: 20 bit örnekleme hızı, 3 bit kanal − 1, 5 bit örnek başına bit − 1, 36 bit kanal başına toplam örnek (0 = bilinmiyor).'));
       B.bits([
         { at: 44, w: 20, name: t('Sample rate', 'Örnekleme hızı'), desc: t('In Hz.', 'Hz cinsinden.') },
         { at: 41, w: 3, name: t('Channels − 1', 'Kanal − 1') },
@@ -496,6 +521,9 @@ export function flac(b: Uint8Array, B: Builder) {
         const count = le.u32(q);
         B.add(q, 4, 'len', t('Comment count', 'Yorum sayısı'), count, t('Number of NAME=value comments that follow.', 'Ardından gelen NAME=değer yorumlarının sayısı.'));
         q += 4;
+        const want = Math.min(count, MAX_COMMENTS);
+        // the block ends before the comments it counts; most readers keep the ones that are there
+        if (d + n <= b.length && comments(b, q, end, want) < want) B.bad('warn');
         for (let i = 0; i < count && i < MAX_COMMENTS && q < end; i++) if (!str(t('Comment', 'Yorum'), t('Field name, “=”, UTF-8 value. Names are case-insensitive ASCII.', 'Alan adı, “=”, UTF-8 değer. Adlar büyük/küçük harf duyarsız ASCII’dir.'))) break;
       }
       if (q < end) B.add(q, end - q, 'dat', t('Remaining data', 'Kalan veri'), by(end - q));
@@ -538,15 +566,17 @@ export function flac(b: Uint8Array, B: Builder) {
   }
   if (p > b.length) B.short(b.length);
 
+  // some programs append an ID3v1 tag, which is no part of the last frame
+  const stop = b.length - 128 >= p && at(b, b.length - 128, 'TAG') ? b.length - 128 : b.length;
   // Frames: the next frame starts where a valid header (CRC-8) follows bytes whose CRC-16 matches.
-  const scan = maxFrame ? maxFrame + 64 : MAX_FRAME_SCAN;
+  let scan = maxFrame ? maxFrame + 64 : MAX_FRAME_SCAN;
   const chName = (c: number) => (c < 8 ? `${c + 1} ${c ? t('channels', 'kanal') : t('channel', 'kanal')}${t(', independent', ', bağımsız')}` : [t('left/side', 'sol/fark'), t('side/right', 'fark/sağ'), t('mid/side', 'orta/fark')][c - 8]!);
   let s = p;
   let h = head(b, s);
-  const walk: Walk = { blocks, metaEnd: p, scan, count: 0, seen: 0 };
-  if (!h && s < b.length) {
+  const walk: Walk = { base, blocks, metaEnd: p, scan, count: 0, seen: 0 };
+  if (!h && s < stop) {
     let j = s + 1;
-    while (j < b.length && !(b[j] === 0xff && head(b, j))) j++;
+    while (j < stop && !(b[j] === 0xff && head(b, j))) j++;
     walk.junk = j;
     B.group(t('Unparsed data', 'Ayrıştırılmamış veri'));
     B.add(s, j - s, 'dat', t('Unparsed data', 'Ayrıştırılmamış veri'), by(j - s), t('Bytes after the metadata that do not start with a valid frame header: junk or a damaged frame.', 'Meta veriden sonra geçerli bir çerçeve başlığıyla başlamayan byte’lar: çöp ya da bozuk çerçeve.'));
@@ -557,15 +587,18 @@ export function flac(b: Uint8Array, B: Builder) {
   let i = 0;
   let seen = 0;
   // CRC-16 search can rescan bytes after false syncs; once this budget is spent, the first valid header wins
-  let budget = 4 * b.length + MAX_FRAME_SCAN;
-  for (; h && i < MAX_FRAMES; i++) {
+  let budget = 4 * stop + MAX_FRAME_SCAN;
+  let lost = false;
+  /** Damaged frames past MAX_FRAMES. */
+  let wrong = 0;
+  while (h) {
     let crc = 0;
     for (let k = s; k < s + h.n; k++) crc = ((crc << 8) & 0xffff) ^ CRC16[(crc >> 8) ^ b[k]!]!;
     let k = s + h.n;
     let first = -1;
     let next = -1;
     let nh: Head | null = null;
-    const lim = Math.min(b.length - 1, s + scan);
+    const lim = Math.min(stop - 1, s + scan);
     for (let j = s + h.n + 2; j < lim; j++) {
       for (; k < j - 2; k++) crc = ((crc << 8) & 0xffff) ^ CRC16[(crc >> 8) ^ b[k]!]!;
       if (first >= 0 && budget <= 0) break;
@@ -583,25 +616,51 @@ export function flac(b: Uint8Array, B: Builder) {
     let end = next;
     if (end < 0) {
       if (first >= 0 && budget <= 0) end = first;
-      else if (s + scan >= b.length - 1) {
+      else if (s + scan >= stop - 1) {
         // last frame: runs to the end of the file
-        budget -= b.length - 2 - k;
-        for (; k < b.length - 2; k++) crc = ((crc << 8) & 0xffff) ^ CRC16[(crc >> 8) ^ b[k]!]!;
-        end = first >= 0 && b.length >= 2 && ((b[b.length - 2]! << 8) | b[b.length - 1]!) !== crc ? first : b.length;
+        budget -= stop - 2 - k;
+        for (; k < stop - 2; k++) crc = ((crc << 8) & 0xffff) ^ CRC16[(crc >> 8) ^ b[k]!]!;
+        const ok = stop >= 2 && ((b[stop - 2]! << 8) | b[stop - 1]!) === crc;
+        // no end found, and more bytes left than STREAMINFO allows for one frame: not one damaged frame
+        end = ok ? stop : first >= 0 ? first : walk.big === s ? -1 : stop;
       } else end = first;
-      if (end > 0 && end < b.length) nh = head(b, end);
+      if (end > 0 && end < stop) nh = head(b, end);
     }
     if (end < 0) {
-      B.group(t('Unparsed data', 'Ayrıştırılmamış veri'));
-      B.add(s, b.length - s, 'dat', t('Unparsed data', 'Ayrıştırılmamış veri'), by(b.length - s), t('No valid frame boundary was found within the maximum frame size.', 'En büyük çerçeve boyutu içinde geçerli bir çerçeve sınırı bulunamadı.'));
-      walk.lost = s;
-      s = b.length;
+      // some streams hold frames larger than STREAMINFO says: search once more without that limit
+      if (scan < MAX_FRAME_SCAN) {
+        scan = MAX_FRAME_SCAN;
+        walk.big = s;
+        continue;
+      }
+      if (walk.big === s) walk.big = undefined;
+      lost = true;
       break;
     }
     const mid = s + h.n;
     const fe = end;
     let fcrc = 0;
     if (fe - 2 >= mid) for (let q = s; q < fe - 2; q++) fcrc = ((fcrc << 8) & 0xffff) ^ CRC16[(fcrc >> 8) ^ b[q]!]!;
+
+    // the last frame is cut when STREAMINFO promises more samples or it is smaller than any frame
+    seen += h.bs;
+    const cut = fe >= stop && (seen < total || fe - s < minFrame);
+    const c = fe - 2 >= mid ? r.u16(fe - 2) : fcrc;
+    // no matching CRC-16: the frame or the next header is damaged, which says nothing about the maximum
+    if (c !== fcrc && walk.big === s) walk.big = undefined;
+    // a matching CRC-16 proves the frame whole, even when it is smaller than STREAMINFO allows
+    if (c === fcrc && cut && (seen < total || fe - 2 < mid)) B.short(b.length);
+    if (i >= MAX_FRAMES) {
+      walk.cap ??= s;
+      if (c !== fcrc) {
+        wrong++;
+        if (cut) B.short(b.length);
+      }
+      s = fe;
+      if (fe >= stop) break;
+      h = nh;
+      continue;
+    }
 
     B.group(t(`Frame ${i + 1}`, `Çerçeve ${i + 1}`));
     const fixed = (b[s + 1]! & 1) === 0;
@@ -617,33 +676,39 @@ export function flac(b: Uint8Array, B: Builder) {
     if (extra > 0) B.add(s + 4 + h.numLen, extra, 'hdr', t('Explicit block size / rate', 'Açık blok boyutu / hız'), extra + ' byte', t('Block size − 1 and/or sample rate stored outside the code table.', 'Kod tablosunun dışında saklanan blok boyutu − 1 ve/veya örnekleme hızı.'));
     B.add(s + h.n - 1, 1, 'chk', 'CRC-8', hx(b[s + h.n - 1]!) + t(' · valid', ' · doğru'), t('CRC-8 (polynomial 0x07) of the frame header. This site recomputes it to find frames.', 'Çerçeve başlığının CRC-8’i (polinom 0x07). Bu site çerçeveleri bulmak için yeniden hesaplar.'));
     if (fe - 2 > mid) B.add(mid, fe - 2 - mid, 'dat', t('Subframes', 'Alt çerçeveler'), by(fe - 2 - mid), t('One subframe per channel: constant, verbatim, fixed or LPC prediction plus Rice-coded residual.', 'Kanal başına bir alt çerçeve: sabit, olduğu gibi, sabit ya da LPC tahmini ile Rice kodlu artık.'));
-    seen += h.bs;
-    // the last frame is cut when STREAMINFO promises more samples or it is smaller than any frame
-    const cut = fe >= b.length && (seen < total || fe - s < minFrame);
-    const c = fe - 2 >= mid ? r.u16(fe - 2) : fcrc;
     if (fe - 2 >= mid) B.add(fe - 2, 2, 'chk', 'CRC-16', hx(c) + ok(c === fcrc), t('CRC-16 (polynomial 0x8005) of the whole frame before it. This site recomputes and compares it.', 'Kendinden önceki tüm çerçevenin CRC-16’sı (polinom 0x8005). Bu site yeniden hesaplayıp karşılaştırır.'));
     if (c !== fcrc) B.bad(cut);
-    else if (cut) B.short(b.length);
     const fr = { s, h, fe, ok: fe - 2 >= mid && c === fcrc };
     if (!i) walk.first = fr;
     else if (i === 1) walk.second = fr;
     walk.last = fr;
     walk.count = i + 1;
     walk.seen = seen;
-    if (fe >= b.length) {
-      s = fe;
-      break;
-    }
+    i++;
     s = fe;
+    if (fe >= stop) break;
     h = nh;
   }
-  // STREAMINFO promises samples but the file ends right after the metadata
-  if (!i && total && p >= b.length) B.short(b.length);
-  if (i >= MAX_FRAMES && s < b.length) walk.cap = s;
-  if (i >= MAX_FRAMES && s < b.length) {
+  walk.scan = scan;
+  if (walk.cap !== undefined) {
     B.group(t('Remaining frames', 'Kalan çerçeveler'));
     // shortcut: frames past MAX_FRAMES are one field, upgrade with paging in the viewer
-    B.add(s, b.length - s, 'dat', t('Remaining frames', 'Kalan çerçeveler'), by(b.length - s), t(`Only the first ${MAX_FRAMES} frames are mapped one by one.`, `Yalnızca ilk ${MAX_FRAMES} çerçeve tek tek gösterilir.`));
+    B.add(walk.cap, s - walk.cap, 'dat', t('Remaining frames', 'Kalan çerçeveler'), by(s - walk.cap) + (wrong ? t(` · CRC-16 MISMATCH in ${wrong} of them`, ` · ${wrong} tanesinde CRC-16 UYUŞMUYOR`) : ''), t(`Only the first ${MAX_FRAMES} frames are mapped one by one; the CRC-16 of the others is checked too.`, `Yalnızca ilk ${MAX_FRAMES} çerçeve tek tek gösterilir; diğerlerinin CRC-16’sı da denetlenir.`));
+    if (wrong) B.bad();
+  }
+  if (lost) {
+    // STREAMINFO promises more than this frame: the stream itself is damaged or cut, not followed by other data
+    if (seen + h!.bs < total) B.short(b.length);
+    B.group(t('Unparsed data', 'Ayrıştırılmamış veri'));
+    B.add(s, stop - s, 'gap', t('Unparsed data', 'Ayrıştırılmamış veri'), by(stop - s), t('A frame starts here, but no end was found for it: no later frame header follows a matching CRC-16. Other data may follow the audio.', 'Burada bir çerçeve başlıyor ama sonu bulunamadı: CRC-16’sı tutan bir çerçeve sonundan sonra yeni bir çerçeve başlığı gelmiyor. Sesin ardından başka veri geliyor olabilir.'));
+    walk.lost = s;
+    s = stop;
+  }
+  // STREAMINFO promises samples but the file ends right after the metadata
+  if (!i && total && p >= stop) B.short(b.length);
+  if (stop < b.length) {
+    B.group(t('ID3v1 tag', 'ID3v1 etiketi'));
+    B.add(stop, 128, 'dat', t('ID3v1 tag', 'ID3v1 etiketi'), by(128), t('128 bytes that start with “TAG”, put after the audio by a tagging program. FLAC does not define this tag; its own tags are in the VORBIS_COMMENT block.', '“TAG” ile başlayan 128 byte; bir etiketleme programı sesin ardına koymuş. FLAC bu etiketi tanımlamaz; kendi etiketleri VORBIS_COMMENT bloğundadır.'));
   }
   tour(b, B, walk);
 }

@@ -4,6 +4,7 @@ import { size, type Builder } from '../core/model';
 import { nums } from './bmp';
 
 const MAX_VIEWS = 10_000;
+const JSON_CHUNK = 0x4e4f534a;
 /** JSON bytes searched for the asset member, which may stand anywhere in the object. */
 const MAX_ASSET_SCAN = 16 << 20;
 
@@ -82,23 +83,28 @@ const TOP = (t: T): Record<string, string> => ({
 });
 const COMPONENT: Record<number, string> = { 5120: 'byte', 5121: 'ubyte', 5122: 'short', 5123: 'ushort', 5125: 'uint', 5126: 'float' };
 
-/** The JSON object in [p, z), one field per top-level member; returns the parsed JSON when it is valid. */
-function json(b: Uint8Array, p: number, z: number, B: Builder) {
+/** The JSON object in [p, z), one field per top-level member; returns the parsed JSON when it is valid. A faulty text is marked unless it is only `cut` short. */
+function json(b: Uint8Array, p: number, z: number, B: Builder, cut: boolean) {
   const { t } = B;
   const D = TOP(t);
   const m = members(b, p, z);
   let doc: Record<string, unknown> | null = null;
+  let q = z;
+  while (q > p && (b[q - 1] === 0 || b[q - 1] === 0x20)) q--;
   try {
-    doc = JSON.parse(new TextDecoder().decode(b.subarray(p, z)).replace(/[\0 ]+$/, ''));
+    doc = JSON.parse(new TextDecoder().decode(b.subarray(p, q)));
   } catch {
     // invalid or cut JSON: members are still mapped, without summaries
   }
+  const wrong = cut ? '' : !m || !doc ? t(' · not a valid JSON object', ' · geçerli bir JSON nesnesi değil') : typeof obj(doc.asset).version !== 'string' ? t(' · no asset.version', ' · asset.version yok') : '';
   if (!m) {
-    B.add(p, z - p, 'str', 'JSON', by(z - p));
+    B.add(p, z - p, 'str', 'JSON', by(z - p) + wrong);
+    if (wrong) B.bad('error');
     return doc;
   }
   if (m.open > p) B.add(p, m.open - p, 'str', t('Whitespace', 'Boşluk'), by(m.open - p));
-  B.add(m.open, (m.list[0]?.o ?? m.close) - m.open, 'str', t('Object start', 'Nesne başlangıcı'), '{');
+  B.add(m.open, (m.list[0]?.o ?? m.close) - m.open, 'str', t('Object start', 'Nesne başlangıcı'), '{' + wrong);
+  if (wrong) B.bad('error');
   for (const x of m.list) {
     const v = doc?.[x.key];
     const val = Array.isArray(v) ? t(`${v.length} item${v.length === 1 ? '' : 's'}`, `${v.length} öğe`) : v && typeof v === 'object' ? Object.entries(v).map(([k, w]) => `${k}: ${typeof w === 'object' ? '…' : w}`).join(', ') : v === undefined ? '' : String(v);
@@ -112,9 +118,10 @@ export function gltf(b: Uint8Array, B: Builder) {
   const { t } = B;
   if (!at(b, 0, 'glTF')) {
     B.group('JSON');
-    walk(b, 0, b.length, json(b, 0, b.length, B), null, false, B);
     // the top-level object never closes: the text was cut
-    if (members(b, 0, b.length)?.close === b.length) B.short(b.length);
+    const cut = members(b, 0, b.length)?.close === b.length;
+    walk(b, 0, b.length, json(b, 0, b.length, B, cut), null, false, B);
+    if (cut) B.short(b.length);
     return;
   }
   const r = reader(b, true);
@@ -126,6 +133,9 @@ export function gltf(b: Uint8Array, B: Builder) {
   B.add(8, 4, 'len', t('Length', 'Uzunluk'), by(len) + (len !== b.length ? t(' · file is ' + b.length, ' · dosya ' + b.length) : ''), t('Total length of the file, header and chunks included.', 'Başlık ve bloklar dahil dosyanın toplam uzunluğu.'));
   // shorter than the file: the rest is appended data; longer: the file was cut
   if (len > b.length) B.bad(true);
+  // no room for a chunk header, so no JSON, which every GLB needs
+  else if (len < 12 || (len < 20 && b.length >= 20)) B.bad('error');
+  if (b.length < 20) B.short(b.length);
   const stop = len >= 12 && len < b.length ? len : b.length;
   let doc: Record<string, unknown> | null = null;
   let doc0: Record<string, unknown> | null = null;
@@ -133,13 +143,17 @@ export function gltf(b: Uint8Array, B: Builder) {
   for (let n = 0; p + 8 <= stop && n < 64; n++) {
     const cl = r.u32(p);
     const ty = r.u32(p + 4);
-    const name = ty === 0x4e4f534a ? 'JSON' : ty === 0x004e4942 ? 'BIN' : hx(ty);
+    const name = ty === JSON_CHUNK ? 'JSON' : ty === 0x004e4942 ? 'BIN' : hx(ty);
     B.group(t(`${name} chunk`, `${name} bloğu`));
-    B.add(p, 4, 'len', t('Chunk length', 'Blok uzunluğu'), by(cl));
+    B.add(p, 4, 'len', t('Chunk length', 'Blok uzunluğu'), by(cl), t('Length of the chunk data, a multiple of 4.', 'Blok verisinin uzunluğu, 4’ün katı.'));
+    if (p + 8 + cl > b.length) B.bad(true);
+    else if (p + 8 + cl > stop || (n === 0 && !cl && ty === JSON_CHUNK)) B.bad('error');
+    else if (cl % 4) B.bad('warn');
     B.add(p + 4, 4, 'sig', t('Chunk type', 'Blok türü'), name, t('JSON (0x4E4F534A) holds the scene description; BIN (0x004E4942) the binary buffer.', 'JSON (0x4E4F534A) sahne tanımını, BIN (0x004E4942) ikili arabelleği taşır.'));
+    if (n === 0 && ty !== JSON_CHUNK) B.bad('error');
     const d = p + 8;
     const e = Math.min(d + cl, stop);
-    if (name === 'JSON') doc = json(b, d, e, B);
+    if (name === 'JSON') doc = e > d ? json(b, d, e, B, e < d + cl) : null;
     else if (name === 'BIN') bin(b, d, e, doc, B);
     else if (e > d) B.add(d, e - d, 'dat', t('Chunk data', 'Blok verisi'), by(cl));
     if (n === 0) doc0 = doc;
@@ -226,16 +240,16 @@ function glbTour(b: Uint8Array, doc: Obj | null, B: Builder) {
   B.step(8, 4, total === len
     ? t(`Read the total length: ${size(t, total)}, the same as the file.`, `Toplam uzunluğu oku: ${size(t, total)}; dosyayla aynı.`)
     : total > len
-      ? t(`Read the total length: ${size(t, total)}, but the file has ${size(t, len)}: it was cut, and ${size(t, total - len)} are missing.`, `Toplam uzunluğu oku: ${size(t, total)}, ama dosya ${size(t, len)}: dosya kesilmiş, ${size(t, total - len)} eksik.`)
+      ? t(`Read the total length: ${size(t, total)}, but the file has ${size(t, len)}: it was cut, and ${size(t, total - len)} ${total - len === 1 ? 'is' : 'are'} missing.`, `Toplam uzunluğu oku: ${size(t, total)}, ama dosya ${size(t, len)}: dosya kesilmiş, ${size(t, total - len)} eksik.`)
       : total < 12
         ? t(`Read the total length: ${size(t, total)}, less than the 12-byte header itself, so the value is wrong. Read on to the end of the file.`, `Toplam uzunluğu oku: ${size(t, total)}; 12 byte’lık başlığın kendisinden bile kısa, yani değer yanlış. Dosyanın sonuna kadar oku.`)
-        : t(`Read the total length: ${size(t, total)}, less than the file’s ${size(t, len)}. The GLB ends at ${hx(total)}; the ${size(t, len - total)} after it are not part of it.`, `Toplam uzunluğu oku: ${size(t, total)}; dosyanın ${size(t, len)} uzunluğundan kısa. GLB ${hx(total)} konumunda biter; sonraki ${size(t, len - total)} ona ait değil.`));
+        : t(`Read the total length: ${size(t, total)}, less than the file’s ${size(t, len)}. The GLB ends at ${hx(total)}; the ${size(t, len - total)} after it ${len - total === 1 ? 'is' : 'are'} not part of it.`, `Toplam uzunluğu oku: ${size(t, total)}; dosyanın ${size(t, len)} uzunluğundan kısa. GLB ${hx(total)} konumunda biter; sonraki ${size(t, len - total)} ona ait değil.`));
   if (stop < 20) {
     B.step(Math.min(12, len - 1), Math.max(1, stop - 12), t(`The GLB ends at ${hx(stop)}, before chunk 0’s 8-byte header: there is no JSON, so a reader stops.`, `GLB ${hx(stop)} konumunda, 0. bloğun 8 byte’lık başlığından önce bitiyor: JSON yok, okuyucu durur.`));
     return;
   }
   const cl = r.u32(12);
-  const isJson = r.u32(16) === 0x4e4f534a;
+  const isJson = r.u32(16) === JSON_CHUNK;
   const de = 20 + cl;
   B.step(12, 8, t(`Read chunk 0’s header: length ${num(cl)}, type ${isJson ? 'JSON' : hx(r.u32(16))}.`, `0. bloğun başlığını oku: uzunluk ${num(cl)}, tür ${isJson ? 'JSON' : hx(r.u32(16))}.`) + (!isJson
     ? t(' The format requires chunk 0 to be JSON, so a reader stops.', ' Biçim 0. bloğun JSON olmasını ister; okuyucu durur.')
@@ -244,7 +258,7 @@ function glbTour(b: Uint8Array, doc: Obj | null, B: Builder) {
       + (cl % 4 ? t(` The format requires chunk lengths in multiples of 4, and ${num(cl)} is not one.`, ` Biçim blok uzunluklarının 4’ün katı olmasını ister; ${num(cl)} değil.`) : '')));
   if (!isJson) return;
   let bin: Bin | null = null;
-  if (de < stop && de + 8 > stop) B.step(de, stop - de, t(`Look for chunk 1 at ${hx(de)}: only ${size(t, stop - de)} of its 8-byte header are here, so there is no BIN chunk.`, `1. bloğu ${hx(de)} konumunda ara: 8 byte’lık başlığının yalnızca ${size(t, stop - de)} burada; BIN bloğu yok.`));
+  if (de < stop && de + 8 > stop) B.step(de, stop - de, t(`Look for chunk 1 at ${hx(de)}: only ${size(t, stop - de)} of its 8-byte header ${stop - de === 1 ? 'is' : 'are'} here, so there is no BIN chunk.`, `1. bloğu ${hx(de)} konumunda ara: 8 byte’lık başlığının yalnızca ${size(t, stop - de)} burada; BIN bloğu yok.`));
   else if (de < stop) {
     const bl = r.u32(de);
     const isBin = r.u32(de + 4) === 0x004e4942;

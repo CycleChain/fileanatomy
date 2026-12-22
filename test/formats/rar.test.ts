@@ -86,4 +86,60 @@ describe('rar', () => {
     expect(field(m, 'Unread data')).toMatchObject({ o: 20, n: 90 });
     expect(rarEntries(enc)).toEqual([]);
   });
+
+  /** A RAR 4 block: header fields after the 7 common bytes, then data; the CRC is right. */
+  const block4 = (type: number, flags: number, rest: number[], data: number[] = []) => {
+    const h = [0, 0, type, flags & 255, flags >> 8, 7 + rest.length, 0, ...rest];
+    const c = crc32js(new Uint8Array(h), 2, h.length);
+    return [c & 255, (c >> 8) & 255, ...h.slice(2), ...data];
+  };
+  const le = (x: number) => [x & 255, (x >> 8) & 255, (x >> 16) & 255, (x >>> 24) & 255];
+  const file4 = (name: number[], ver: number, flags = 0, high: number[] = []) => block4(0x74, 0x8000 | flags, [...le(5), ...le(5), 3, ...le(0), ...le(0), ver, 0x30, name.length, 0, ...le(0), ...high, ...name], [1, 2, 3, 4, 5]);
+  const rar4 = (...blocks: number[][]) => new Uint8Array([...new TextEncoder().encode('Rar!'), 0x1a, 0x07, 0, ...block4(0x73, 0, [0, 0, 0, 0, 0, 0]), ...blocks.flat()]);
+  const ascii = (s: string) => [...new TextEncoder().encode(s)];
+  const status = (x: Uint8Array) => diagnose(parse(x), x, translator('en'));
+
+  test('RAR 4 without an end block: a warning when every file needs a version before 2.9, else an error', () => {
+    const old = rar4(file4(ascii('a.txt'), 20), file4(ascii('b.txt'), 15));
+    expect(status(old)).toMatchObject({ status: 'suspicious', findings: [{ level: 'warn', why: 'cut' }] });
+    expect(parse(old).tour!.at(-1)!.say).toContain('before RAR 3.0');
+    expect(status(rar4(file4(ascii('a.txt'), 29))).status).toBe('broken');
+    expect(status(rar4(file4(ascii('a.txt'), 20), file4(ascii('b.txt'), 29))).status).toBe('broken');
+    expect(status(rar4()).status).toBe('broken');
+    for (const n of [1, 3, 20, 43]) expect([n, status(old.subarray(0, old.length - n)).status]).toEqual([n, 'broken']);
+    expect(status(rar4(file4(ascii('a.txt'), 29), block4(0x7b, 0x4000, []))).status).toBe('healthy');
+  });
+
+  test('RAR 4 Unicode names are decoded from the part after the zero byte', () => {
+    const uni = [0x95, 0x5c, 0x2e, 0x74, 0x78, 0x74, 0, 0x68, 0xaa, 0x68, 0x88, 0x2e, 0, 0x74, 0, 0x78, 0, 0x80, 0x74, 0];
+    const b = rar4(file4(uni, 29, 0x200), block4(0x7b, 0x4000, []));
+    expect(rarEntries(b)[0]!.path).toBe('\u8868.txt');
+    expect(field(run(rar, b), 'Name')?.val).toBe('\u8868.txt');
+    // the other codes: a plain byte, a byte with the high byte, a copied run, a run with a correction
+    const all = [...ascii('dir\\abcdef'), 0, 0x04, 0b11_00_01_11, 2, 0x78, 0x31, 0x81, 1];
+    expect(rarEntries(rar4(file4(all, 29, 0x200)))[0]!.path).toBe('dir/x\u0431\u0464\u0465\u0466');
+    // no zero byte: the name is UTF-8; a cut encoding keeps what was read and does not throw
+    expect(rarEntries(rar4(file4([...new TextEncoder().encode('ç.txt')], 29, 0x200)))[0]!.path).toBe('ç.txt');
+    expect(rarEntries(rar4(file4(uni.slice(0, 11), 29, 0x200)))[0]!.path).toBe('\u8868');
+    expect(rarEntries(rar4(file4(uni.slice(0, 7), 29, 0x200)))).toHaveLength(1);
+  });
+
+  test('RAR 4 large files: the high 32 bits count in both sizes', () => {
+    const b = rar4(file4(ascii('A.TXT'), 29, 0x100, [...le(0), ...le(1)]), block4(0x7b, 0x4000, []));
+    expect(rarEntries(b).map((e) => [e.path, e.size])).toEqual([['A.TXT', 4294967301]]);
+    const m = run(rar, b);
+    expect(field(m, 'Unpacked size')?.val).toBe('4294967301 byte');
+    expect(field(m, 'Packed size')?.val).toBe('5 byte');
+    expect(status(b).status).toBe('healthy');
+  });
+
+  test('RAR 5 algorithm version 1: five bits of dictionary size and a fraction', () => {
+    const h = [...[2, 0], 0, 0, 0, 0x81, 0x83, 0x07, 1, 1, 0x61];
+    const body = [h.length, ...h];
+    const c = crc32js(new Uint8Array(body), 0, body.length);
+    const b = new Uint8Array([...ascii('Rar!'), 0x1a, 0x07, 1, 0, ...le(c), ...body]);
+    const m = parse(b);
+    expect(field(m, 'Compression')?.val).toBe('v1, normal, dict 9175040 KB');
+    expect(m.tour!.map((x) => x.say).join()).toContain('dictionary 9,175,040 KB');
+  });
 });

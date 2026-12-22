@@ -26,8 +26,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('Where are the strings of an MSI database?', 'Bir MSI veritabanının dizeleri nerede?'),
     a: t(
-      'Every distinct string is stored once: _StringPool holds the code page and a length and reference count per string, _StringData holds the characters back to back. Table cells refer to strings by their index in the pool.',
-      'Her farklı dize bir kez saklanır: _StringPool kod sayfasını ve her dize için uzunluk ile başvuru sayısını, _StringData da karakterleri art arda tutar. Tablo hücreleri dizelere havuzdaki dizinleriyle başvurur.',
+      'Every distinct string is stored once: _StringPool holds the code page and a length and reference count per string, _StringData holds the characters back to back, in that code page. Table cells refer to strings by their index in the pool.',
+      'Her farklı dize bir kez saklanır: _StringPool kod sayfasını ve her dize için uzunluk ile başvuru sayısını, _StringData da karakterleri o kod sayfasıyla art arda tutar. Tablo hücreleri dizelere havuzdaki dizinleriyle başvurur.',
     ),
   },
   {

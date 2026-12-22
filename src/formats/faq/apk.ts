@@ -5,8 +5,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('Is an APK a ZIP file?', 'APK bir ZIP dosyası mı?'),
     a: t(
-      'Yes, with fixed entries: AndroidManifest.xml in binary XML, classes.dex with the compiled code, resources.arsc and res/ with resources, lib/ with native libraries and META-INF/ with the v1 signature.',
-      'Evet, sabit kayıtlarla: ikili XML olarak AndroidManifest.xml, derlenmiş kodla classes.dex, kaynaklarla resources.arsc ve res/, yerel kütüphanelerle lib/ ve v1 imzasıyla META-INF/.',
+      'Yes, with fixed entries: AndroidManifest.xml in binary XML, classes.dex with the compiled code, resources.arsc and res/ with resources, lib/ with native libraries and META-INF/ with the v1 signature. A split package holds only some of these: one for a CPU type has the manifest and lib/, but no classes.dex.',
+      'Evet, sabit kayıtlarla: ikili XML olarak AndroidManifest.xml, derlenmiş kodla classes.dex, kaynaklarla resources.arsc ve res/, yerel kütüphanelerle lib/ ve v1 imzasıyla META-INF/. Bölünmüş bir paket bunların yalnızca bir kısmını taşır: tek bir işlemci türü için olanda manifest ve lib/ vardır, classes.dex yoktur.',
     ),
   },
   {

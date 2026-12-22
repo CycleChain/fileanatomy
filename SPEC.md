@@ -129,7 +129,9 @@ Mapped structures:
 - 18-byte header: image ID length, colour map type, image type, colour map spec, origin, width, height, pixel depth, image descriptor (alpha bits, row order)
 - Image ID and colour map
 - Pixel data: one field when uncompressed, one field per RLE packet when run-length encoded
-- Developer area bytes before the extension area
+- Bytes around the extension area: the postage stamp (its size in pixels) when the extension area points to it, developer area bytes when the footer gives a developer directory, other data otherwise
+- Alpha: the attributes type of the extension area decides whether the image has alpha; without that area the descriptor’s alpha bits do, and a 32-bit colour map keeps its fourth byte as alpha
+- Missing pixels are reported also when a footer or an extension area follows them
 - TGA 2.0 extension area (495 bytes): author, comments, timestamp, job, software, key colour, aspect ratio, gamma, table offsets, attributes type
 - TGA 2.0 footer: extension and developer offsets, `TRUEVISION-XFILE.` signature
 
@@ -177,15 +179,17 @@ Mapped structures:
 - 128-byte preamble and the `DICM` prefix
 - File Meta Information (group 0002, always explicit VR little endian): group length, version, SOP class and instance UIDs, transfer syntax UID, implementation class UID and version name
 - Every data element as its own group named by tag and attribute name: tag, VR, reserved bytes, 16- or 32-bit length, value (strings trimmed, UIDs named, numbers with units, short binaries as hex)
-- Data sets in explicit VR little endian, implicit VR little endian and explicit VR big endian, chosen by the transfer syntax
-- Sequences (SQ, and UN of undefined length) with defined or undefined length: items, item delimiters and sequence delimiters, nested elements marked with `>`
-- Pixel Data (7FE0,0010) with its size from Rows, Columns and Bits Allocated; encapsulated pixel data as the Basic Offset Table and one field per compressed fragment
+- Data sets in explicit VR little endian, implicit VR little endian and explicit VR big endian, chosen by the transfer syntax. When the first element has no VR letters and its length fits as implicit VR, the data set is read as implicit VR and the transfer syntax is reported
+- Text values decoded with a single-valued Specific Character Set (0008,0005): UTF-8, GB18030, GBK and the single-byte sets
+- Sequences (SQ, and UN of undefined length) with defined or undefined length: items, item delimiters and sequence delimiters, nested elements marked with `>`. A file that ends before the delimiter of an undefined length is reported as cut at every depth; a wrong tag in place of the delimiter is a warning
+- Pixel Data (7FE0,0010) with its size from Rows, Columns and Bits Allocated of the same data set (an icon in an item has its own); encapsulated pixel data as the Basic Offset Table and one field per compressed fragment
 
 Limits:
 - Only a curated set of common attributes is named; other tags show as unknown or private attributes, and their VR is UN in implicit VR files.
 - A deflated data set (1.2.840.10008.1.2.1.99) is one field; it is not inflated.
 - Files without the preamble and `DICM` (bare data sets) are not recognised.
-- At most 5 000 elements are mapped one by one, and sequences nested deeper than 8 levels are one field.
+- Text in several character sets (ISO 2022 escape sequences) is shown byte by byte as Latin-1.
+- At most 5 000 elements are mapped one by one, and sequences nested deeper than 64 levels are one field; both are still walked to find where they end and whether the file is cut.
 
 ### TIFF
 
@@ -262,10 +266,10 @@ Limits:
 Spec: [ZSoft PCX File Format Technical Reference Manual](https://web.archive.org/web/20100206055706/http://www.qzx.com/pc-gpe/pcx.txt), [Encyclopedia of Graphics File Formats: PCX](https://www.fileformat.info/format/pcx/egff.htm)
 
 Maps:
-- 128-byte header: manufacturer 0x0A, version (PC Paintbrush 2.5 to 3.0), encoding, bits per pixel, image window Xmin/Ymin/Xmax/Ymax (width and height derived), horizontal and vertical DPI, 16-colour EGA palette (marked used or not used at this depth), reserved byte, colour planes, bytes per line, palette info, screen size, filler
+- 128-byte header: manufacturer 0x0A, version (PC Paintbrush 2.5 to 3.0), encoding, bits per pixel, image window Xmin/Ymin/Xmax/Ymax (width and height derived), horizontal and vertical DPI, 16-colour EGA palette (marked used, not used at this depth, or not used in versions 0 and 3), reserved byte, colour planes, bytes per line, palette info, screen size, filler
 - Image data: one field per scan line (all planes of the row) with its encoded size, decoded size and the count of RLE runs and literal bytes; runs that cross into the next line are carried over
 - Uncompressed scan lines when the encoding is 0
-- VGA palette: the 0x0C marker and 256 RGB entries in the last 769 bytes of 8-bit, one-plane files
+- VGA palette: the 0x0C marker and 256 RGB entries in the last 769 bytes of 8-bit, one-plane files; scan lines missing before it are reported
 - Bytes between the last scan line and the palette; bytes after the image when there is no palette, as trailing data
 
 Limits:
@@ -295,7 +299,7 @@ Mapped structures:
 - 12-byte file header: `PIF\0` signature, file size, pixel data offset
 - 16-byte information header: image type (eight 16-bit codes), bits per pixel, width, height, image size, colour table size in bytes (with the colour count for indexed types), compression (0 or `0x7DDE` RLE)
 - Colour table at `0x1C` (RGB888, RGB565 or RGB332 entries) and any unused bytes before the pixel data offset
-- Pixel data: one field when raw, one field per RLE packet (signed count byte, then one pixel or that many raw pixels)
+- Pixel data: one field when raw, one field per RLE packet (signed count byte, then one pixel or that many raw pixels); too few or too many pixels for width × height are reported
 - Bytes after the image data as trailing data
 
 Limits:
@@ -308,9 +312,9 @@ Limits:
 Specification: Sony PlayStation TIM image format, as documented in [psx-spx: CDROM File Formats, TIM](https://psx-spx.consoledev.net/cdromfileformats/)
 
 Mapped structures:
-- 8-byte header: ID 0x10 (with version 0), flags (pixel mode in bits 0-2: 4-bit, 8-bit, 16-bit, 24-bit, mixed; CLUT flag in bit 3)
+- 8-byte header: ID 0x10 (with version 0), flags (pixel mode in bits 0-2: 4-bit, 8-bit, 16-bit, 24-bit, mixed; CLUT flag in bit 3); set bits above bit 3 are a warning
 - CLUT block when bit 3 is set: block length, VRAM X and Y, colours per CLUT, CLUT count, 16-bit colour entries
-- Image block: block length, VRAM X and Y, width in 16-bit units (with the pixel width for the mode), height, pixel data
+- Image block: block length, VRAM X and Y, width in 16-bit units (with the pixel width for the mode), height, pixel data; a block length too small for the rows is reported, and the rows are mapped
 - Bytes after the image block as trailing data
 
 Limits:
@@ -323,7 +327,7 @@ Specification: [[MS-WMF]: Windows Metafile Format](https://learn.microsoft.com/e
 
 Mapped structures:
 - Aldus placeable header (22 bytes, optional): key `0x9AC6CDD7`, handle, bounding box, units per inch, reserved, checksum (XOR of the first ten 16-bit words, verified)
-- META_HEADER (18 bytes): type (memory or disk), header size, version (0x0100 or 0x0300), file size in words (checked against the file), object count, largest record, members
+- META_HEADER (18 bytes): type (memory or disk), header size, version (0x0100 or 0x0300), file size in words (checked against the file; a size that counts the placeable header too is accepted when it is the whole file and META_EOF ends it), object count, largest record, members
 - Records, one group each, named by function (META_SETWINDOWORG, META_CREATEPENINDIRECT, META_RECTANGLE, ... META_EOF): size in words and function number
 - Decoded parameters: window and viewport origin and extent, MOVETO/LINETO, rectangle, ellipse, round rectangle and clip rectangles, map and background mode, colours (ColorRef), object indexes, pen style (style, end cap and join bits), pen width, brush style, polygon and polyline points, TEXTOUT text and position, STRETCHDIB raster operation, source and destination and its embedded DIB (header, colour table, pixels)
 - Bytes after META_EOF as trailing data
@@ -374,15 +378,18 @@ Limits:
 
 Spec: [RFC 9639 – Free Lossless Audio Codec (FLAC)](https://www.rfc-editor.org/rfc/rfc9639)
 
+- ID3v2 tags in front of the stream: header and frames as one block each
 - `fLaC` signature
 - Metadata block header: last-block flag + type, 24-bit length
+- STREAMINFO missing or not first, and a comment count larger than the block holds, are warnings
 - STREAMINFO: min/max block size, min/max frame size, bit-packed sample rate / channels / bits / total samples (one field), MD5
 - SEEKTABLE: every seek point (sample, offset, samples; placeholders marked)
 - VORBIS_COMMENT: vendor string, comment count, each NAME=value (little-endian lengths)
 - PICTURE: type (all 21 ID3 picture types), MIME, description, dimensions, depth, colours, picture data
 - APPLICATION: ID + data; PADDING and CUESHEET as one field
 - Frames: sync + blocking strategy, block size / sample rate, channels / sample size, coded frame or sample number, explicit size/rate bytes, CRC-8 (recomputed), subframes, CRC-16 (recomputed, valid/MISMATCH)
-- Frame boundaries: a valid header (CRC-8) preceded by bytes whose CRC-16 matches; bytes before the first valid header are one field
+- Frame boundaries: a valid header (CRC-8) preceded by bytes whose CRC-16 matches; bytes before the first valid header are one field. The search starts within the STREAMINFO maximum frame size and goes on to 2 MB when that finds nothing
+- Bytes after the last frame that belong to no frame are an unmapped region
 
 Limits:
 - CUESHEET contents are one field; upgrade when cue sheets need a per-track view
@@ -423,6 +430,7 @@ Mapped structures:
 - Vorbis identification header: channels, rate, signed bit rates, block sizes, framing bit; setup header magic
 - Opus audio packets: TOC byte (config, mode, bandwidth, frame duration, stereo, frame count)
 - Junk between pages is skipped by searching for the next `OggS`
+- A stream without an EOS page is a warning when every page and packet is whole and data follows the codec headers, else an error
 
 Limits:
 - At most 10 000 pages (to stay under the viewer's field limit); later pages are one "Not listed" field
@@ -435,7 +443,7 @@ Limits:
 Specification: ISO/IEC 13818-7 and 14496-3 (ADTS), [ADTS header layout](https://wiki.multimedia.cx/index.php/ADTS)
 
 Mapped structures:
-- Leading ID3v2 tag header and frames as one block
+- ID3v2 tags before and between the ADTS frames: header and frames as one block each
 - Per ADTS frame: sync word with MPEG version and protection flag, profile and sample rate byte, channel configuration with frame length, buffer fullness and block count, block positions (CRC frames with several blocks) and CRC when present, raw data block
 - Bytes that break the frame chain, up to the next valid frame
 
@@ -595,7 +603,8 @@ Mapped structures:
 - RAR 5 blocks: header CRC (checked), header size, type, flags, extra area size, data size
 - Main archive header flags; file and service headers: file flags, unpacked size, attributes, modification time, data CRC, compression (version, solid, method, dictionary), host OS, name; extra area; data
 - End of archive block; an encryption header stops the walk, as the rest is encrypted
-- RAR 4 blocks: CRC (checked), type, flags, size, added size; file headers with sizes, CRC, DOS time, method and name; a main header with encrypted headers stops the walk
+- RAR 4 blocks: CRC (checked), type, flags, size, added size; file headers with sizes (64-bit with the large file flag), CRC, DOS time, method and name (the packed Unicode form when there is one); a main header with encrypted headers stops the walk
+- RAR 4 archives without an end block: a warning when every file needs a version below 2.9, as RAR before 3.0 wrote no end block, else an error
 - Contents tab: the file tree with sizes
 
 Limits:
@@ -609,14 +618,19 @@ Specification: [ECMA-119](https://ecma-international.org/publications-and-standa
 Mapped structures:
 - System area (zeros, or an MBR on [hybrid images](https://wiki.syslinux.org/wiki/index.php?title=Isohybrid))
 - Volume descriptors: primary and supplementary (Joliet) with every field, boot record with the El Torito catalog pointer, terminator
+- El Torito boot catalog: validation, default and section entries, and each boot image as one field
+- Descriptor sets of further sessions, with their path tables and trees
+- The text a mastering program (mkisofs, libarchive) leaves after the terminator
+- UDF volume recognition sectors, and UDF structures named by their descriptor tag (checksum and CRC checked)
 - L and M path tables, one entry per directory
 - Directory records of every directory in both trees: extent, length, time, flags, name, SUSP / Rock Ridge entries (PX, NM, TF, ER...), also in the continuation areas CE entries point to
 - File data and sector padding
-- Contents tab: the Joliet (or primary) tree with sizes
+- Contents tab: the Joliet (or primary) tree of the first session with sizes; the extents of one file are joined
 
 Limits:
 - At most 50 000 directory records and 32 directory levels are read; a continuation area is read up to the end of its sector.
-- UDF structures and the boot images are not decoded.
+- UDF structures are named, not read, so a file that only UDF lists stays an unmapped region. Boot images are not decoded, and only the first sector of a boot catalog is read.
+- At most 16 further descriptor sets are read.
 
 ## Executables
 
@@ -627,12 +641,15 @@ Limits:
 - e_ident: magic, class, byte order, version, OS ABI, padding
 - ELF header: type, machine, entry point, table offsets and sizes
 - Program headers: type, flags (RWX), offsets, addresses, sizes, alignment (32- and 64-bit layouts)
-- Section headers with names from .shstrtab, and each section's contents
+- Section headers with names from .shstrtab, and each section's contents; flags as readelf's letters, other bits as hex
+- Extended numbering: section header 0 gives the section count (`e_shnum` 0), the program header count (`e_phnum` 0xFFFF) and the name table index (`e_shstrndx` 0xFFFF)
+- Entry point: followed through the function descriptor of PowerPC64 ELFv1, and without the Thumb or MIPS16/microMIPS bit
+- A file without section headers is reported as cut when a LOAD segment runs past its end
 - Notes (build ID, ABI tag, GNU properties) with the section's 4- or 8-byte alignment; the trap instructions LLD fills the last code page with
 
 Limits:
-- At most 256 program headers. The extended section count (`e_shnum` 0, the number in section 0) is not read.
-- The notes of at most 512 note sections are read one by one; further note sections are one field each.
+- The first 256 program headers are split into fields; the rest are one field, though their LOAD segments are still mapped. At most 65 536 section headers are read.
+- The notes of at most 512 note sections are read one by one, 256 per section; further notes and note sections are one field each.
 - Symbol and relocation tables are shown as one field per section.
 
 ### PE / EXE (Windows)
@@ -744,6 +761,7 @@ Mapped structures:
 - APK Signing Block: block size, each ID-value pair (v2, v3, v3.1, verity padding, source stamp, Play metadata), size again and the "APK Sig Block 42" magic
 - Zero padding before the block
 - Contents tab: the file tree
+- Recognised by AndroidManifest.xml together with classes.dex, resources.arsc or a lib/<abi>/*.so library, or by a manifest in Android binary XML alone, as split packages have
 
 Limits:
 - Binary XML, DEX and the signer structures inside each pair are not decoded.
@@ -770,14 +788,16 @@ Specification: [MS-CFB Compound File Binary](https://learn.microsoft.com/en-us/o
 Mapped structures:
 - Header: signature, versions, sector and mini sector shifts, sector counts, first directory, mini FAT and DIFAT sectors, the 109-entry DIFAT
 - FAT, DIFAT and mini FAT sectors
-- Directory: every 128-byte entry (name with MSI decoding, type, colour, siblings and child, CLSID, times, start sector, size)
+- Directory: every 128-byte entry (name with MSI decoding, type, colour, siblings and child, CLSID, creation and modification times, start sector, size)
 - Streams, in the regular or the mini stream, with mini sector padding; unused mini sectors and free sectors
-- Values: SummaryInformation properties, string pool and string data, the table list, the Property table
+- Values: SummaryInformation properties with their dates, string pool and string data, the table list, the Property table; strings are decoded in the code page that _StringPool (for the tables) or property 1 (for SummaryInformation) names
 - Contents tab: storages and streams
 
 Limits:
 - Tables other than _Tables and Property are not decoded, and embedded cabinets are not opened.
 - At most 50 000 directory entries are read.
+- A code page this site cannot decode, or none (0), is named as such; text outside ASCII is then read as UTF-8 when it is valid, else as Windows-1252.
+- A file that stops inside the padding of its last sector gives a warning; one that lacks bytes of a stream is reported as cut.
 
 ## Documents
 
@@ -850,15 +870,17 @@ Limits:
 Specification: [dBASE III PLUS / dBASE IV table file structure (Xbase file format description)](https://www.clicketyclick.dk/databases/xbase/format/dbf.html), [Microsoft Visual FoxPro: Table File Structure (.dbc, .dbf, .frx, .lbx, .mnx, .pjx, .scx, .vcx)](https://learn.microsoft.com/en-us/previous-versions/visualstudio/foxpro/st4a0s68(v=vs.80)), [Microsoft Visual FoxPro: RECCOUNT( ) Function](https://learn.microsoft.com/en-us/previous-versions/ctf3dt6d(v=vs.90))
 
 Mapped structures:
-- 32-byte header: version byte (version number, memo and SQL flag bits), last update date (YY MM DD), record count, header length, record length, incomplete transaction and encryption flags, multi-user area, production MDX flag or Visual FoxPro table flags (bits), language driver ID with its code page
+- 32-byte header: version byte (version number, memo and SQL flag bits), last update date (year minus 1900 or its last two digits, MM, DD; a year byte below 80 means 20xx), record count, header length, record length, incomplete transaction and encryption flags, multi-user area, production MDX flag or Visual FoxPro table flags (bits), language driver ID with its code page
 - Column descriptors (32 bytes each): name, type, data address, length, decimal count, Visual FoxPro column flags (bits) and autoincrement values, reserved bytes
 - Header terminator 0x0D, the 263-byte Visual FoxPro database backlink, any padding up to the header length
-- Records: deletion flag (space or `*`), then one field per column with a typed value: C text, N/F numbers, D dates as YYYY-MM-DD, L logicals named, M/G/P/B memo block numbers, Visual FoxPro I integers, Y currency, T date-time, O/B doubles
+- Records: deletion flag (space or `*`), then one field per column with a typed value: C and V text decoded in the header’s code page, N/F numbers, D dates as YYYY-MM-DD, L logicals named, M/G/P/B memo block numbers, Visual FoxPro I integers, Y currency, T date-time with milliseconds, O/B doubles; V and Q cells end at the length in their last byte when their bit in _NullFlags is set; Q, W and null flags as hex
 - 0x1A end-of-file marker; bytes after it are trailing data
 
 Limits:
 - Records are mapped one by one up to 20 000 cells; the rest is one field.
 - The record count is clamped to the records that fit in the file; a cut record is flagged.
+- Code pages 895, 10006 and 10029 are named but not decoded. With those, or when the header names no code page, text outside ASCII is read as UTF-8 when it is valid, else as Windows-1252, and the field says so. Binary character columns with bytes outside ASCII show as hex.
+- NULL cells show the value stored under them.
 - dBASE 7 tables (version 0x04, 0x8C) use a longer header and are not recognised; memo files (.dbt, .fpt) and index files (.mdx, .cdx, .ndx) are separate formats and not parsed.
 
 ### gettext MO
@@ -890,7 +912,7 @@ Mapped structures:
 
 Limits:
 - Encoded values and non-RLE timestamps are one field each; simple8b, Gorilla, bit-packed and Snappy data are not decoded.
-- At most 2 000 index entries and blocks are mapped one by one; the rest are one field.
+- At most 2 000 index entries and blocks are mapped one by one; the rest are one field per run, but they are read too: every entry is checked against the file and every block against its CRC-32.
 - Block bytes no index entry points to are one field; without a valid index offset the blocks and index are one field.
 - Tombstone (.tombstone) and WAL (.wal) files are not parsed.
 
@@ -928,8 +950,8 @@ Limits:
 Specification: [Wavefront OBJ](https://paulbourke.net/dataformats/obj/)
 
 Mapped structures:
-- Every line: comments, v, vt, vn, vp (numbered), f, l, p (numbered faces), o and g (each object or group is its own region), s, mtllib, usemtl; the other statements of the format, such as curves and surfaces, under one common name; a statement continued with a backslash is one field
-- Detection: the first 4 KiB must hold only OBJ statements and at least one v; when they hold only comments, the first 64 KiB
+- Every line: comments, v, vt, vn, vp (numbered), f, l, p (numbered faces), o and g (each object or group is its own region), s, mtllib, usemtl; the other statements of the format, such as curves and surfaces, under one common name; a statement continued with a backslash is one field; a comment that ends a statement (a # at the start of a word) is not part of its values
+- Detection: the first 4 KiB must hold only OBJ statements, or the extensions vw (skin weights) and t (OpenSubdiv tags), and at least one v; when they hold only comments, the first 64 KiB
 
 Limits:
 - At most 20 000 lines are mapped one by one; the rest is one field.
@@ -944,6 +966,7 @@ Mapped structures:
 - Chunks: length, type (JSON, BIN), data
 - JSON: one field per top-level member, with item counts and the asset fields; the same for a JSON .gltf file, told by a version in its top-level asset member within the first 16 MiB
 - BIN: every buffer view of buffer 0, named by the mesh attributes and indices whose accessors read it; uncovered bytes as buffer data
+- Marked as errors: a length too small to hold a chunk, a chunk that runs past the GLB, a first chunk that is not JSON, JSON that does not parse as an object or has no asset.version; as a warning: a chunk length that is not a multiple of 4
 
 Limits:
 - Accessor values are not decoded; external and base64 buffers of a .gltf are not read.
@@ -953,9 +976,9 @@ Limits:
 Specification: none published; [Blender's description of the binary format](https://code.blender.org/2013/08/fbx-binary-file-format-specification/)
 
 Mapped structures:
-- Header: magic, the 1A 00 bytes, version
+- Header: magic, a byte that is normally 1A, the byte order flag (0 little-endian, 1 big-endian), version
 - Node records: end offset, property count, property list length, name length, name (32-bit fields before 7500, 64-bit from 7500)
-- Properties: Y, C, I, F, D, L values; S strings (name::class joins shown); R raw data; f, d, l, i, b arrays with count, encoding and compressed length
+- Properties: Y, C, Z, I, F, D, L values (a C byte is shown as a bool or as its letter); S strings (name::class joins shown); R raw data; f, d, l, i, b arrays with count, encoding and compressed length
 - Child lists and their null records; top-level nodes and their children as regions
 - Footer
 
@@ -969,7 +992,7 @@ Specification: [Blender developer docs: blend file](https://developer.blender.or
 
 Mapped structures:
 - Header: magic, pointer size and byte order (12-byte) or header size, format version and version (17-byte)
-- Block headers: code, length, old address, SDNA index (with the struct name), count; 20, 24 or 32 bytes
+- Block headers: code, length, old address, SDNA index (with the struct name; 0 marks raw data and gets no name), count; 20, 24 or 32 bytes
 - Block data named by struct type; datablocks grouped under their ID name, DATA blocks under their owner
 - DNA1: names, types, type lengths and structs decoded to find struct names and the ID.name offset; REND frame range and scene, TEST thumbnail size
 
@@ -986,6 +1009,7 @@ Mapped structures:
 - Version and mesh version, master scale
 - Materials: name, ambient, diffuse and specular colours (24-bit and float), percentages, texture map names
 - Objects: name, triangle mesh with vertices, texture coordinates, faces with flags, face material groups, smoothing groups, local matrix
+- Bytes after the end of the main chunk as trailing data
 
 Limits:
 - Keyframer chunks are mapped as chunks without decoding their tracks.
@@ -999,10 +1023,10 @@ Mapped structures:
 - Magic block: the 16-byte signature (byte order and pointer size), headers size, header format, reserved
 - File header (version 6 or 7): version, file size, CRC-32 (checked over the bytes after the header), section header offset and count, root type and root object references, tag, extra tags, string table CRC
 - Section headers: compression, data offset and sizes, alignment, Oodle stops, relocation and marshalling offsets and counts
-- Section data; relocations (slot offset, target section and offset) and mixed-marshalling entries of uncompressed sections
+- Section data; relocations (slot offset, target section and offset) and mixed-marshalling entries of uncompressed sections; for compressed sections each table is one block (BitKnit2: a uint32 size and the compressed table)
 
 Limits:
-- Oodle and BitKnit sections are not decompressed, and objects are not decoded from their type descriptors.
+- Oodle and BitKnit sections and their tables are not decompressed; at most 10 000 entries per table are mapped one by one, and objects are not decoded from their type descriptors.
 
 ## Game data
 
@@ -1012,10 +1036,10 @@ Specification: [The Unofficial Doom Specs, v1.666 (Matthew S Fell)](https://www.
 
 Mapped structures:
 - 12-byte header: identification `IWAD` (internal, complete game data) or `PWAD` (patch), lump count, directory offset (little-endian 32-bit)
-- Directory: 16-byte entries of lump offset, lump size and 8-byte NUL-padded name; size-0 entries named as markers (`MAP01`, `E1M1`, `S_START`, `S_END`); offsets and sizes past the end of the file are flagged
+- Directory: 16-byte entries of lump offset, lump size and 8-byte NUL-padded name; size-0 entries named as markers (`MAP01`, `E1M1`, `S_START`, `S_END`); offsets and sizes past the end of the file are flagged, and so is a lump that starts inside the header; a WAD whose directory lies past the end of the file is still recognised and reported as cut (up to 65 536 lumps and a directory offset below 512 MB)
 - One group per lump, named after the lump
 - THINGS (10-byte records): position, angle, type (player and deathmatch starts named), flags as bits (skill levels, ambush, multiplayer only, Boom and MBF bits)
-- LINEDEFS (14-byte records): start and end vertex, flags as bits (impassable, two-sided, unpegged, secret, automap bits), special, sector tag, right and left sidedef
+- LINEDEFS (14-byte records): start and end vertex (a number past the map's VERTEXES is an error), flags as bits (impassable, two-sided, unpegged, secret, automap bits), special, sector tag, right and left sidedef
 - SIDEDEFS (30 bytes): texture offsets, upper, lower and middle texture names, sector; VERTEXES (4 bytes): X, Y; SECTORS (26 bytes): floor and ceiling heights and flats, light level, special, tag
 - PLAYPAL: the first colour as RGB, the rest as palette data
 - Other lumps as one data field; bytes no entry points to as unreferenced, bytes after the last part as trailing data
@@ -1023,7 +1047,7 @@ Mapped structures:
 Limits:
 - Graphics, sounds, the node lumps (SEGS, SSECTORS, NODES, REJECT, BLOCKMAP) and other lumps are not decoded.
 - Hexen-format maps (a BEHAVIOR lump in the directory) use longer THINGS and LINEDEFS records; those lumps are shown as data.
-- At most 20 000 directory entries and 2 000 records per lump are mapped one by one; lumps that overlap the header, the directory or an earlier lump are mapped once.
+- At most 20 000 directory entries, 2 000 records per lump and 100 000 record fields per file are mapped one by one, and only mapped linedefs have their vertices checked; lumps that overlap the header, the directory or an earlier lump are mapped once.
 
 ### Quake PAK
 
@@ -1032,7 +1056,7 @@ Specification: no official document; the format is defined by id Software's rele
 - 12-byte header: magic PACK, directory offset and directory length (32-bit little-endian); the length shown with its entry count (length / 64); a length that is not a multiple of 64 or a directory past the end of the file is marked
 - Directory: one 64-byte entry per file, each as its 56-byte NUL-padded path, offset and size; offsets and sizes past the end of the file are marked
 - Files: one group per file, named by its path, with its bytes as one field and a quoted preview when the file is printable text
-- Works with the directory at the end (as the id tools write it) or anywhere after the header
+- Works with the directory at the end (as the id tools write it) or anywhere after the header; a PAK whose directory lies past the end of the file is still recognised and reported as cut (up to 65 536 entries and a directory offset below 512 MB), except when the offset reads as a Git pack's big-endian version 2 or 3
 - Bytes no entry points to are mapped as unreferenced; bytes after the last file and the directory as trailing data
 
 Limits:
@@ -1147,8 +1171,8 @@ Specification: no official specification; Blizzard never published one and the f
 - VER: 17 for Warcraft II, 19 for Beyond the Dark Portal; DESC: the 32-byte NUL-padded description
 - OWNR and SIDE: one byte per player slot (players 1-8, unused 9-15, neutral), shown as controller and race
 - ERA / ERAX: the tileset (forest, winter, wasteland, swamp); DIM: width and height in tiles
-- MTXM: the tile map as one field with its tile count
-- UNIT: 8-byte records of position, type, owner and value; gold mines, oil patches and oil wells (0x56, 0x57) show their resources (value × 2500), other units passive or active
+- MTXM: the tile map as one field with its tile count; the lengths of MTXM, SQM, REGM and OILM are checked against the size in DIM
+- UNIT: 8-byte records of position, type, owner and value; gold mines, oil patches and oil wells (0x56, 0x57) show their resources (value × 2500), other units passive or active; a position outside the map is a warning
 - Other sections (UDTA, ALOW, UGRD, SGLD, SLBR, SOIL, AIPL, SQM, OILM, REGM) are one field each; bytes that do not start with a section name are trailing data
 
 Limits:
@@ -1163,15 +1187,15 @@ Specification: no official document from Mojang; the format is community-documen
 - Root: one named tag, normally TAG_Compound (10); type byte, unsigned 16-bit big-endian name length and the name in modified UTF-8
 - Every tag as its own group, named by its path (`Data.Pos`, `Data.Inventory[0].id`); an unnamed root shows as Root
 - Scalars: Byte, Short, Int, Long, Float and Double shown as signed big-endian values
-- Strings: 16-bit length and the quoted text; arrays (Byte, Int, Long): signed 32-bit count and the first 16 values
+- Strings: 16-bit length and the quoted text, decoded from modified UTF-8 (C0 80 as NUL, surrogate pairs as one character); arrays (Byte, Int, Long): signed 32-bit count and the first 16 values
 - Lists: element type and count, scalar elements one by one (first 256), string, list and compound elements recursively with `[i]` paths; compounds end with their TAG_End byte
 - Unknown tag types, negative counts and nesting deeper than 512 levels are marked; a file cut inside a tag is marked short; bytes after the root are trailing data
 - A file starting 1F 8B is named as gzip-compressed NBT and not decompressed; the gzip page opens it
 
 Limits:
-- Only uncompressed Java edition (big-endian) NBT is parsed: gzip and zlib files must be decompressed first, and Bedrock edition's little-endian and varint NBT are not read.
+- Only uncompressed Java edition (big-endian) NBT is parsed: gzip and zlib files must be decompressed first, and Bedrock edition's little-endian and varint NBT are not read; a file whose first child name reads only in little-endian order is not taken for Java NBT.
 - Region files (.mca, .mcr) are not parsed; their chunks are zlib-compressed NBT.
-- Modified UTF-8's two-byte NUL and surrogate pairs are decoded as plain UTF-8.
+- A lone surrogate in modified UTF-8 shows as one replacement character.
 
 ### Heroes of Might and Magic BMP
 

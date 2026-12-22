@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { pcx, pcxMatch } from '../../src/formats/pcx';
 import { FORMATS } from '../../src/formats';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
 /** A 128-byte header with no image data. */
@@ -122,5 +124,39 @@ describe('pcx', () => {
     const b = await load('pcx/sample.pcx');
     for (let n = 0; n <= b.length; n++) expectCoverage(run(pcx, b.subarray(0, n)), n);
     for (const c of mutations(b, 300)) expectCoverage(run(pcx, c), c.length);
+  });
+});
+
+describe('pcx: rows missing before the palette, and whose palette it is', () => {
+  const pal = new Uint8Array(769);
+  pal[0] = 0x0c;
+  const d = (b: Uint8Array) => {
+    const m = run(pcx, b);
+    expectCoverage(m, b.length);
+    return diagnose(m, b, translator('en'));
+  };
+  test('an 8-bit image whose rows run out before the VGA palette is incomplete', () => {
+    const rows = (n: number) => new Uint8Array(Array.from({ length: n }, () => [1, 2, 3, 4]).flat());
+    expect(d(cat(header(8, 1, 4, 4, 4), rows(4), pal)).status).toBe('healthy');
+    expect(d(cat(header(8, 1, 4, 4, 4), rows(2), pal)).status).toBe('broken');
+    expect(d(cat(header(8, 1, 4, 4, 4), pal)).status).toBe('broken');
+    // the last run has a count but no value byte
+    expect(d(cat(header(8, 1, 4, 4, 4), rows(3), new Uint8Array([0xc4]), pal)).status).toBe('broken');
+    expect(d(cat(header(8, 3, 4, 1, 4), new Uint8Array([0xcc]))).status).toBe('broken');
+  });
+
+  test('versions 0 and 3 do not use the header palette', () => {
+    const label = (version: number, bpp = 1, planes = 3) => field(run(pcx, cat(header(bpp, planes, 8, 1, 2, version), new Uint8Array(6))), 'EGA palette')?.val;
+    expect(label(3)).toBe('16 × RGB · not used in version 3');
+    expect(label(0)).toBe('16 × RGB · not used in version 0');
+    expect(label(5)).toBe('16 × RGB · used at this depth');
+    expect(label(3, 8)).toBe('16 × RGB · not used at this depth');
+  });
+
+  test('a file cut inside its 256-colour palette is cut', () => {
+    const b = cat(header(8, 1, 2, 1, 2), new Uint8Array([1, 2, 0x0c]), new Uint8Array(768).fill(9));
+    const status = (x: Uint8Array) => diagnose(run(pcx, x), x, translator('en')).status;
+    expect(status(b)).toBe('healthy');
+    for (const n of [1, 400, 768]) expect([n, status(b.subarray(0, b.length - n))]).toEqual([n, 'broken']);
   });
 });

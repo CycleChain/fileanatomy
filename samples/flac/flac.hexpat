@@ -6,7 +6,7 @@
 
 // FLAC native stream (RFC 9639): "fLaC", metadata blocks, then audio frames.
 // Frames carry no length field, so only the first frame header is mapped;
-// the remaining audio is one byte array.
+// the remaining audio is one byte array. Reads files without an ID3v2 tag in front.
 
 import std.mem;
 import std.io;

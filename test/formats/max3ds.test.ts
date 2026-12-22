@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { max3ds, max3dsMatch } from '../../src/formats/max3ds';
-import { FORMATS } from '../../src/formats';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
+import { FORMATS, parse } from '../../src/formats';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
+
+const verdict = (b: Uint8Array) => diagnose(parse(b), b, translator('en'));
 
 describe('3ds', () => {
   test('sample: chunk tree, material, object, vertices, faces', async () => {
@@ -35,5 +39,17 @@ describe('3ds', () => {
     expectCoverage(m, b.length);
     expect(field(m, 'Count')).toBeUndefined();
     expect([field(m, 'Face 0')?.val, field(m, 'Face 1')?.val]).toEqual(['0x1', '0x2']);
+  });
+
+  test('bytes after the main chunk are appended data, not another chunk', () => {
+    const chunk = (id: number, data: number[]) => [id & 255, id >> 8, data.length + 6, 0, 0, 0, ...data];
+    const v = [3, 0, 0, 0];
+    const main = chunk(0x4d4d, [...chunk(2, v), ...chunk(0x3d3d, [...chunk(0x3d3e, v), ...chunk(0x3d3e, v)])]);
+    const b = Uint8Array.from([...main, ...new TextEncoder().encode('hello world!')]);
+    const m = run(max3ds, b);
+    expectCoverage(m, b.length);
+    expect(m.fields.at(-1)).toMatchObject({ o: 42, n: 12, name: 'Trailing data', tail: true });
+    expect(verdict(b).status).toBe('healthy');
+    expect(verdict(b.subarray(0, 30)).status).toBe('broken');
   });
 });

@@ -1,4 +1,6 @@
 import { H2, by, hx, reader } from '../core/bytes';
+import { codePage } from '../core/codepage';
+import type { CodePage } from '../core/codepage';
 import type { T } from '../core/i18n';
 import type { Builder } from '../core/model';
 import { size } from '../core/model';
@@ -65,9 +67,22 @@ const LANG: Record<number, [string, string, string]> = {
   0x57: ['1252', 'the current ANSI code page, assumed Western here', 'geçerli ANSI kod sayfası, burada Batı Avrupa varsayılıyor'],
   0x64: ['852', 'DOS Eastern European', 'DOS Doğu Avrupa'],
   0x65: ['866', 'DOS Russian', 'DOS Rusça'],
+  0x66: ['865', 'DOS Nordic', 'DOS İskandinav'],
+  0x67: ['861', 'DOS Icelandic', 'DOS İzlandaca'],
+  0x68: ['895', 'DOS Czech, Kamenický', 'DOS Çekçe, Kamenický'],
+  0x69: ['620', 'DOS Polish, Mazovia', 'DOS Lehçe, Mazovia'],
+  0x6a: ['737', 'DOS Greek', 'DOS Yunanca'],
   0x6b: ['857', 'DOS Turkish', 'DOS Türkçe'],
+  0x78: ['950', 'Windows Traditional Chinese', 'Windows Geleneksel Çince'],
+  0x79: ['949', 'Windows Korean', 'Windows Korece'],
+  0x7a: ['936', 'Windows Simplified Chinese', 'Windows Basitleştirilmiş Çince'],
+  0x7b: ['932', 'Windows Japanese', 'Windows Japonca'],
+  0x7c: ['874', 'Windows Thai', 'Windows Tayca'],
   0x7d: ['1255', 'Windows Hebrew', 'Windows İbranice'],
   0x7e: ['1256', 'Windows Arabic', 'Windows Arapça'],
+  0x96: ['10007', 'Macintosh Russian', 'Macintosh Rusça'],
+  0x97: ['10029', 'Macintosh Eastern European', 'Macintosh Doğu Avrupa'],
+  0x98: ['10006', 'Macintosh Greek', 'Macintosh Yunanca'],
   0xc8: ['1250', 'Windows Eastern European', 'Windows Doğu Avrupa'],
   0xc9: ['1251', 'Windows Russian', 'Windows Rusça'],
   0xca: ['1254', 'Windows Turkish', 'Windows Türkçe'],
@@ -81,11 +96,16 @@ const slice = (b: Uint8Array, o: number, n: number) => {
   return s;
 };
 const latin1 = (s: Uint8Array) => String.fromCharCode(...s);
-const nameOf = (s: Uint8Array) => latin1(s.subarray(0, 11)).replace(/\0[\s\S]*$/, '').trim();
+const pageOf = (lang: number) => codePage(Number(LANG[lang]?.[0] ?? 0));
+/** The text before the first zero byte; some writers leave old bytes after it, which must not sway the guess of the code page. */
+const zstr = (s: Uint8Array, page: CodePage) => page.text(s.subarray(0, s.includes(0) ? s.indexOf(0) : s.length));
+const nameOf = (s: Uint8Array, page: CodePage) => zstr(s.subarray(0, 11), page).trim();
+/** Byte 1 is the year minus 1900 or the last two digits of the year; dBASE came out in 1980, so a value below 80 means 20xx. */
+const century = (y: number) => (y < 80 ? 2000 : 1900);
 
 /**
  * DBF has no magic, so the header must add up: a known version byte, a real month and day, a header length of
- * 32 + 32 per column + 1 (+ 263 for Visual FoxPro, or + 1 zero byte after the terminator in dBASE), column descriptors with a name and a known type,
+ * 32 + 32 per column + 1 (+ 263 for Visual FoxPro, or + 1 zero byte after the terminator in dBASE), column descriptors with a name (its first byte a letter, an underscore or outside ASCII) and a known type,
  * the 0x0D terminator where the header length puts it, and a record length of 1 + the column lengths.
  */
 export function dbfMatch(b: Uint8Array) {
@@ -101,7 +121,7 @@ export function dbfMatch(b: Uint8Array) {
   let sum = 1;
   for (let i = 0; i < n; i++) {
     const o = HDR + i * DESC;
-    if (!/[A-Za-z_]/.test(String.fromCharCode(b[o]!)) || !TYPES.includes(String.fromCharCode(b[o + 11]!))) return false;
+    if (!/[A-Za-z_\x80-\xff]/.test(String.fromCharCode(b[o]!)) || !TYPES.includes(String.fromCharCode(b[o + 11]!))) return false;
     sum += b[o + 16]!;
   }
   return b[HDR + n * DESC] === 0x0d && sum === rl;
@@ -112,10 +132,43 @@ interface Col {
   type: string;
   len: number;
   dec: number;
+  /** Visual FoxPro: holds bytes that no code page applies to. */
+  bin: boolean;
+  /** Visual FoxPro: the column can hold NULL. */
+  nullable: boolean;
 }
 
+const column = (d: Uint8Array, vfp: boolean, page: CodePage): Col => ({ name: nameOf(d, page), type: String.fromCharCode(d[11]!), len: d[16]!, dec: d[17]!, bin: vfp && !!(d[18]! & 4), nullable: vfp && !!(d[18]! & 2) });
+
+/**
+ * The real length of each varchar and varbinary cell, or undefined when it fills its column. _NullFlags has one bit per V or Q column,
+ * set when the cell's last byte is its length, then one per nullable column, counted in column order.
+ */
+function lengths(cols: Col[], vfp: boolean) {
+  const bits = new Map<Col, number>();
+  let flags = -1;
+  let bit = 0;
+  let o = 1;
+  for (const c of cols) {
+    if (c.type === '0') flags = o;
+    if (c.type === 'V' || c.type === 'Q') bits.set(c, bit++);
+    if (c.nullable) bit++;
+    o += c.len;
+  }
+  return (c: Col, rec: Uint8Array, s: Uint8Array) => {
+    const k = bits.get(c);
+    if (!vfp || k === undefined || flags < 0 || s.length < c.len || !(rec[flags + (k >> 3)]! & (1 << (k & 7)))) return undefined;
+    const n = s[s.length - 1]!;
+    return n < c.len ? n : undefined;
+  };
+}
+
+const hex = (s: Uint8Array) => Array.from(s, (x) => H2[x]).join(' ');
+/** Whether a cell shows as text; a binary column does only when its bytes are ASCII. */
+const isText = (c: Col, s: Uint8Array) => (c.type === 'C' || c.type === 'V') && !(c.bin && s.some((x) => x > 127));
+
 /** A cell's value, typed by its column. */
-function cell(t: T, c: Col, s: Uint8Array) {
+function cell(t: T, c: Col, s: Uint8Array, page: CodePage) {
   const v = new DataView(s.buffer, s.byteOffset, s.byteLength);
   const a = latin1(s);
   const tr = a.trim();
@@ -124,7 +177,7 @@ function cell(t: T, c: Col, s: Uint8Array) {
   switch (c.type) {
     case 'C':
     case 'V':
-      return a.replace(/[\0 ]+$/, '');
+      return isText(c, s) ? page.text(s).replace(/[\0 ]+$/, '') : hex(s);
     case 'N':
     case 'F':
       return tr || empty;
@@ -145,7 +198,7 @@ function cell(t: T, c: Col, s: Uint8Array) {
       if (s.length !== 8) return tr;
       const jd = v.getUint32(0, true);
       const d = new Date((jd - 2440588) * 86400000 + v.getUint32(4, true));
-      return !jd ? empty : isNaN(d.getTime()) ? String(jd) : d.toISOString().slice(0, 19).replace('T', ' ');
+      return !jd ? empty : isNaN(d.getTime()) ? String(jd) : d.toISOString().replace('T', ' ').replace(/(\.000)?Z$/, '');
     }
     case 'O':
       return s.length === 8 ? String(v.getFloat64(0, true)) : tr;
@@ -156,8 +209,8 @@ function cell(t: T, c: Col, s: Uint8Array) {
     case 'G':
     case 'P':
       return s.length === 4 ? memo(v.getUint32(0, true)) : /^\d+$/.test(tr) ? memo(Number(tr)) : tr || memo(0);
-    default:
-      return tr || [...s].map((x) => H2[x]).join(' ');
+    default: // Q, W and the null flags are not text
+      return hex(s) || empty;
   }
 }
 
@@ -181,16 +234,18 @@ function tour(b: Uint8Array, B: Builder) {
   B.step(0, 1, t(`Read the 32-byte header from the start. The version byte is 0x${H2[ver]}: `, `32 byte’lık başlığı baştan oku. Sürüm byte’ı 0x${H2[ver]}: `)
     + (name ?? t('not a version this site knows, so the rest may not follow the dBASE layout', 'bu sitenin tanıdığı bir sürüm değil; geri kalanı dBASE düzenine uymayabilir'))
     + (memo && !vfp ? t(`. ${ver === 0xf5 ? 'This version says' : 'Bit 7 is set, which says'} a ${memo} memo file goes with the table; that is a separate file, not part of this one.`, `. ${ver === 0xf5 ? 'Bu sürüm' : 'Açık olan 7. bit'} tablonun yanında bir ${memo} memo dosyası olduğunu söyler; o ayrı bir dosyadır, bu dosyanın parçası değildir.`) : '.'));
-  B.step(1, 3, t(`The last update date, one byte each: year ${b[1]} + 1900 = ${1900 + b[1]!}, month ${b[2]}, day ${b[3]}.`, `Son güncelleme tarihi, her biri bir byte: yıl ${b[1]} + 1900 = ${1900 + b[1]!}, ay ${b[2]}, gün ${b[3]}.`));
+  B.step(1, 3, t(`The last update date, one byte each: year ${b[1]} + ${century(b[1]!)} = ${century(b[1]!) + b[1]!}, month ${b[2]}, day ${b[3]}.`, `Son güncelleme tarihi, her biri bir byte: yıl ${b[1]} + ${century(b[1]!)} = ${century(b[1]!) + b[1]!}, ay ${b[2]}, gün ${b[3]}.`));
   B.step(4, 4, t(`The record count, ${num(count)}, deleted records included.`, `Kayıt sayısı ${num(count)}; silinmiş kayıtlar dahil.`));
   B.step(8, 2, t(`The header length, ${num(hl)} (${hx(hl)}): the first record starts there.`, `Başlık uzunluğu ${num(hl)} (${hx(hl)}): ilk kayıt orada başlar.`));
   B.step(10, 2, t(`The record length, ${num(rl)}: every record takes that many bytes, its deletion flag included.`, `Kayıt uzunluğu ${num(rl)}: her kayıt, silme işareti dahil bu kadar byte tutar.`));
   if (vfp) B.step(28, 1, t(`Visual FoxPro keeps its table flags in byte 28: 0x${H2[b[28]!]}. `, `Visual FoxPro tablo bayraklarını 28. byte’ta tutar: 0x${H2[b[28]!]}. `)
     + (memo ? t('Bit 1 is set: a .fpt memo file goes with the table; it is a separate file, not part of this one.', '1. bit açık: tablonun yanında bir .fpt memo dosyası vardır; o ayrı bir dosyadır, bu dosyanın parçası değildir.') : t('Bit 1 is clear: no .fpt memo file goes with the table.', '1. bit kapalı: tablonun yanında .fpt memo dosyası yoktur.')));
   const lang = LANG[b[29]!];
+  const page = pageOf(b[29]!);
+  const guess = t(' Text outside ASCII is shown as UTF-8 when it is valid UTF-8, else as Windows-1252.', ' ASCII dışındaki metin, geçerli UTF-8 ise UTF-8, değilse Windows-1252 olarak gösterilir.');
   B.step(29, 1, t(`The language driver at byte 29 is 0x${H2[b[29]!]}`, `29. byte’taki dil sürücüsü 0x${H2[b[29]!]}`)
-    + (lang ? t(`: ${lang[1]}, code page ${lang[0]}. Decode the text columns with it.`, `: ${lang[2]}, kod sayfası ${lang[0]}. Metin sütunlarını bununla çöz.`)
-      : b[29] ? t(', which this site does not map to a code page.', '; bu site onu bir kod sayfasına eşlemiyor.') : t(': not set, so the file does not say which code page its text is in.', ': ayarlanmamış; dosya metninin hangi kod sayfasında olduğunu söylemiyor.')));
+    + (lang ? t(`: ${lang[1]}, code page ${lang[0]}. `, `: ${lang[2]}, kod sayfası ${lang[0]}. `) + (page.known ? t('Decode the text columns with it.', 'Metin sütunlarını bununla çöz.') : t('This site has no table for it.', 'Bu sitede onun tablosu yok.'))
+      : b[29] ? t(', which this site does not map to a code page.', '; bu site onu bir kod sayfasına eşlemiyor.') : t(': not set, so the file does not say which code page its text is in.', ': ayarlanmamış; dosya metninin hangi kod sayfasında olduğunu söylemiyor.')) + (page.known ? '' : guess));
 
   const cols: Col[] = [];
   let p = HDR;
@@ -198,7 +253,7 @@ function tour(b: Uint8Array, B: Builder) {
   while (p < len && b[p] !== 0x0d && cols.length < MAX_COLS) {
     const k = cols.length + 1;
     if (p + DESC > len) return B.step(p, len - p, t(`Column descriptor ${k} at ${hx(p)} needs 32 bytes, but the file ends at ${hx(len)}.`, `${hx(p)} konumundaki ${k}. sütun tanımlayıcısı 32 byte ister, ama dosya ${hx(len)} konumunda bitiyor.`));
-    const c = { name: nameOf(b.subarray(p, p + 11)), type: String.fromCharCode(b[p + 11]!), len: b[p + 16]!, dec: b[p + 17]! };
+    const c = column(b.subarray(p, p + DESC), vfp, page);
     cols.push(c);
     if (k <= TOUR_COLS) B.step(p, DESC, t(`Column ${k} at ${hx(p)}: name “${c.name}”, type ${c.type} (${typeName(t, c.type)}), ${size(t, c.len)}${c.dec ? `, ${c.dec} decimal${c.dec === 1 ? '' : 's'}` : ''}. `, `${hx(p)} konumunda ${k}. sütun: adı “${c.name}”, türü ${c.type} (${typeName(t, c.type)}), ${size(t, c.len)}${c.dec ? `, ${c.dec} ondalık` : ''}. `)
       + (c.len === 1 ? t(`In a record it takes byte ${num(w)}.`, `Kayıtta ${num(w)}. byte’ı tutar.`) : c.len ? t(`In a record it takes bytes ${num(w)} to ${num(w + c.len - 1)}.`, `Kayıtta ${num(w)}. ile ${num(w + c.len - 1)}. byte’lar arasını tutar.`) : t('It takes no room in a record.', 'Kayıtta yer tutmaz.')));
@@ -219,7 +274,7 @@ function tour(b: Uint8Array, B: Builder) {
     + (w === rl ? t(', the record length.', ', yani kayıt uzunluğu.') : t(`, but the record length says ${num(rl)}.`, `, ama kayıt uzunluğu ${num(rl)} diyor.`)));
   p++;
   if (vfp && p + BACKLINK <= hl && p + BACKLINK <= len) {
-    const s = latin1(b.subarray(p, p + BACKLINK)).replace(/\0[\s\S]*$/, '');
+    const s = zstr(b.subarray(p, p + BACKLINK), page);
     B.step(p, BACKLINK, s
       ? t(`Visual FoxPro puts a 263-byte database backlink after the terminator: the table belongs to the database “${s}”.`, `Visual FoxPro sonlandırıcının ardına 263 byte’lık bir veritabanı geri bağlantısı koyar: tablo “${s}” veritabanına aittir.`)
       : t('Visual FoxPro puts a 263-byte database backlink after the terminator. Its first byte is 00: a free table, in no .dbc database.', 'Visual FoxPro sonlandırıcının ardına 263 byte’lık bir veritabanı geri bağlantısı koyar. İlk byte’ı 00: hiçbir .dbc veritabanına ait olmayan serbest bir tablo.'));
@@ -236,6 +291,7 @@ function tour(b: Uint8Array, B: Builder) {
     : t('neither a space nor *: not a flag the format defines.', 'ne boşluk ne *: biçimin tanımladığı bir işaret değil.'));
   const steps: [number, number, string][] = [];
   if (n) {
+    const real = lengths(cols, vfp);
     steps.push([hl, 1, t(`Jump to the header length, ${hx(hl)}: record 1 starts with its deletion flag, ${flag(hl)}`, `Başlık uzunluğunun gösterdiği ${hx(hl)} konumuna atla: 1. kayıt silme işaretiyle başlar, ${flag(hl)}`)]);
     let off = 1;
     let shown = 0;
@@ -245,11 +301,14 @@ function tour(b: Uint8Array, B: Builder) {
       if (!c.len) continue;
       const z = Math.min(c.len, rl - off);
       const q = hl + off;
-      const v = cell(t, c, b.subarray(q, q + z));
-      const text = c.type === 'C' || c.type === 'V' ? `“${v}”` : v;
+      const raw = b.subarray(q, q + z);
+      const used = real(c, b.subarray(hl, hl + rl), raw);
+      const v = cell(t, c, raw.subarray(0, used), page);
+      const text = isText(c, raw.subarray(0, used)) ? `“${v}”` : v;
       const label = c.name || t(`Column ${k + 1}`, `Sütun ${k + 1}`);
       const box = c.type === 'M' || c.type === 'G' || c.type === 'P' || (c.type === 'B' && z !== 8);
       steps.push([q, z, t(`${label} is at ${hx(hl)} + ${off} = ${hx(q)}${off === 1 ? ' (the 1 skips the deletion flag)' : ''}, ${size(t, z)}: ${text}.`, `${label}: ${hx(hl)} + ${off} = ${hx(q)}${off === 1 ? ' (1, silme işaretini atlar)' : ''} konumunda ${size(t, z)}: ${text}.`)
+        + (used === undefined ? '' : t(` Its bit in the null flags is set, so its last byte, ${H2[used]}, is the real length: ${size(t, used)}.`, ` Null bayraklarındaki biti açık; bu yüzden son byte’ı (${H2[used]}) gerçek uzunluktur: ${size(t, used)}.`))
         + (box ? t(` It is a block number in the ${memo || 'memo'} file; the memo itself is in that separate file, not in this one.`, ` Bu, ${memo || 'memo'} dosyasındaki bir blok numarasıdır; memonun kendisi o ayrı dosyadadır, bu dosyada değil.`) : '')]);
       off += z;
       shown++;
@@ -306,7 +365,7 @@ export function dbf(b: Uint8Array, B: Builder) {
       { at: 4, w: 3, name: t('SQL table', 'SQL tablosu'), desc: t('Non-zero for dBASE IV SQL tables.', 'dBASE IV SQL tablolarında sıfırdan farklı.') },
       { at: 7, name: t('Memo file', 'Memo dosyası'), desc: t('A .dbt memo file holds the text of the memo columns.', 'Memo sütunlarının metni bir .dbt dosyasındadır.') },
     ]);
-  B.add(1, 3, 'hdr', t('Last update', 'Son güncelleme'), `${1900 + h[1]!}-${String(h[2]).padStart(2, '0')}-${String(h[3]).padStart(2, '0')}`, t('Year since 1900, month and day, one byte each.', '1900’den bu yana yıl, ay ve gün; her biri bir byte.'));
+  B.add(1, 3, 'hdr', t('Last update', 'Son güncelleme'), `${century(h[1]!) + h[1]!}-${String(h[2]).padStart(2, '0')}-${String(h[3]).padStart(2, '0')}`, t('Year, month and day, one byte each. Some writers store the year minus 1900, others only its last two digits, so a year byte below 80 is read as 20xx.', 'Yıl, ay ve gün; her biri bir byte. Kimi yazıcılar yılın 1900 eksiğini, kimileri yalnızca son iki hanesini yazar; bu yüzden 80’den küçük yıl byte’ı 20xx olarak okunur.'));
   B.add(4, 4, 'len', t('Record count', 'Kayıt sayısı'), String(count), t('Records in the table, deleted ones included.', 'Silinmişler dahil tablodaki kayıt sayısı.'));
   B.add(8, 2, 'len', t('Header length', 'Başlık uzunluğu'), by(hl), t('Where the first record starts: 32 + 32 per column + 1, plus 263 in Visual FoxPro.', 'İlk kaydın başladığı yer: 32 + sütun başına 32 + 1, Visual FoxPro’da ayrıca 263.'));
   B.add(10, 2, 'len', t('Record length', 'Kayıt uzunluğu'), by(rl), t('One deletion flag byte plus the lengths of all columns.', 'Bir silme işareti byte’ı artı tüm sütunların uzunlukları.'));
@@ -326,7 +385,8 @@ export function dbf(b: Uint8Array, B: Builder) {
     B.bits([{ at: 0, name: t('Production .mdx', 'Üretim .mdx'), desc: t('The table has a production index file.', 'Tablonun üretim dizin dosyası vardır.') }]);
   }
   const lang = LANG[h[29]!];
-  B.add(29, 1, 'hdr', t('Language driver', 'Dil sürücüsü'), `0x${H2[h[29]!]} (${lang ? t(`${lang[1]}, code page ${lang[0]}`, `${lang[2]}, kod sayfası ${lang[0]}`) : h[29] ? t('unknown', 'bilinmiyor') : t('not set', 'ayarlanmamış')})`, t('The code page the text columns are written in.', 'Metin sütunlarının yazıldığı kod sayfası.'));
+  const page = pageOf(h[29]!);
+  B.add(29, 1, 'hdr', t('Language driver', 'Dil sürücüsü'), `0x${H2[h[29]!]} (${lang ? t(`${lang[1]}, code page ${lang[0]}`, `${lang[2]}, kod sayfası ${lang[0]}`) : h[29] ? t('unknown', 'bilinmiyor') : t('not set', 'ayarlanmamış')})`, t('The code page the text columns are written in.', 'Metin sütunlarının yazıldığı kod sayfası.') + (page.known ? '' : t(' This table names none that this site can decode, so text outside ASCII is shown as UTF-8 when it is valid UTF-8, else as Windows-1252.', ' Bu tablo sitenin çözebildiği bir kod sayfası söylemiyor; ASCII dışındaki metin, geçerli UTF-8 ise UTF-8, değilse Windows-1252 olarak gösterilir.')));
   B.add(30, 2, 'dat', t('Reserved', 'Ayrılmış'), by(2));
   if (b.length <= HDR) return B.short(b.length);
 
@@ -334,7 +394,7 @@ export function dbf(b: Uint8Array, B: Builder) {
   let p = HDR;
   while (p < b.length && b[p] !== 0x0d && cols.length < MAX_COLS) {
     const d = slice(b, p, DESC);
-    const c = { name: nameOf(d), type: String.fromCharCode(d[11]!), len: d[16]!, dec: d[17]! };
+    const c = column(d, vfp, page);
     cols.push(c);
     B.group(t(`Column ${cols.length}: ${c.name}`, `Sütun ${cols.length}: ${c.name}`));
     B.add(p, 11, 'str', t('Column name', 'Sütun adı'), c.name, t('Up to 10 characters, padded with zero bytes.', 'En çok 10 karakter, sıfır byte’larla doldurulur.'));
@@ -365,7 +425,7 @@ export function dbf(b: Uint8Array, B: Builder) {
   const start = Math.max(p, hl);
   if (vfp && p + BACKLINK <= start) {
     B.group(t('Database backlink', 'Veritabanı geri bağlantısı'));
-    const s = latin1(slice(b, p, BACKLINK)).replace(/\0[\s\S]*$/, '');
+    const s = zstr(slice(b, p, BACKLINK), page);
     p = B.add(p, BACKLINK, 'str', t('Database backlink', 'Veritabanı geri bağlantısı'), s || t('none (free table)', 'yok (serbest tablo)'), t('Path of the .dbc database container the table belongs to; the first byte is 00 for a free table.', 'Tablonun ait olduğu .dbc veritabanı kabının yolu; serbest tabloda ilk byte 00’dır.'));
   }
   if (p < start) p = B.add(p, start - p, 'dat', t('Header padding', 'Başlık dolgusu'), by(start - p), t('Bytes between the terminator and the first record that the header length leaves.', 'Başlık uzunluğunun sonlandırıcı ile ilk kayıt arasında bıraktığı byte’lar.'));
@@ -378,6 +438,7 @@ export function dbf(b: Uint8Array, B: Builder) {
   const fit = rl ? Math.floor((b.length - start) / rl) : 0;
   const n = Math.min(count, fit);
   const shown = Math.min(n, Math.max(1, Math.floor(MAX_CELLS / (cols.length + 1))));
+  const real = lengths(cols, vfp);
   p = start;
   for (let i = 0; i < shown; i++, p += rl) {
     const del = b[p] === 0x2a;
@@ -387,7 +448,14 @@ export function dbf(b: Uint8Array, B: Builder) {
       const z = Math.min(c.len, p + rl - q);
       if (!c.len) continue;
       if (z <= 0) break;
-      q = B.add(q, z, c.type === 'C' || c.type === 'V' ? 'str' : 'dat', c.name || t(`Column ${k + 1}`, `Sütun ${k + 1}`), cell(t, c, b.subarray(q, q + z)), `${c.type} (${typeName(t, c.type)}), ${by(c.len)}${c.dec ? t(`, ${c.dec} decimals`, `, ${c.dec} ondalık`) : ''}`);
+      const raw = b.subarray(q, q + z);
+      const used = real(c, b.subarray(p, p + rl), raw);
+      const s = raw.subarray(0, used);
+      const text = isText(c, s);
+      const assumed = text ? page.assumed(s) : '';
+      q = B.add(q, z, c.type === 'C' || c.type === 'V' ? 'str' : 'dat', c.name || t(`Column ${k + 1}`, `Sütun ${k + 1}`), cell(t, c, s, page), `${c.type} (${typeName(t, c.type)}), ${by(c.len)}${c.dec ? t(`, ${c.dec} decimals`, `, ${c.dec} ondalık`) : ''}`
+        + (used === undefined ? '' : t(`. The last byte holds the real length, ${used}, as the column’s bit in _NullFlags says.`, `. Sütunun _NullFlags içindeki bitinin söylediği gibi son byte gerçek uzunluğu tutar: ${used}.`))
+        + (assumed ? t(`. Code page not known; read as ${assumed}.`, `. Kod sayfası bilinmiyor; ${assumed} olarak okundu.`) : ''));
     }
     if (q < p + rl) B.add(q, p + rl - q, 'dat', t('Record padding', 'Kayıt dolgusu'), by(p + rl - q), t('Record bytes past the last column: the record length is larger than the columns add up to.', 'Son sütundan sonraki kayıt byte’ları: kayıt uzunluğu sütunların toplamından büyük.'));
   }

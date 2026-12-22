@@ -48,8 +48,8 @@ export interface Field {
   gi: number;
   /** The size the parser declared, when the file ends inside the field and it was clipped to n. */
   cut?: number;
-  /** The parser found this value wrong: a checksum that does not match, a size or offset out of bounds; 'eof' when it points past the end of the file, 'warn' when readers accept the file all the same. */
-  bad?: 'eof' | 'value' | 'warn';
+  /** The parser found this value wrong: a checksum that does not match, a size or offset out of bounds; 'eof' when it points past the end of the file, 'warn' when readers accept the file all the same, 'error' when they refuse it whatever the field's kind. */
+  bad?: 'eof' | 'value' | 'warn' | 'error';
   /** The field is a flags integer; these name its bits. */
   bits?: Bit[];
   /** Byte order of a multi-byte flags integer: true for little-endian. */
@@ -124,7 +124,7 @@ interface Draft {
   desc: string;
   g: { name: string };
   cut?: number;
-  bad?: 'eof' | 'value' | 'warn';
+  bad?: Field['bad'];
   bits?: Bit[];
   le?: boolean;
   tail?: true;
@@ -138,8 +138,8 @@ export interface Builder {
   t: T;
   group(name: string): void;
   add(o: number, n: number, k: Kind, name: string, val?: unknown, desc?: string): number;
-  /** Marks the field added last as wrong (failed checksum, size or offset out of bounds); `eof` when it reaches past the file end, `warn` when readers accept the file all the same. */
-  bad(how?: boolean | 'warn'): void;
+  /** Marks the field added last as wrong (failed checksum, size or offset out of bounds); `eof` when it reaches past the file end, `warn` when readers accept the file all the same, `error` when they refuse it. */
+  bad(how?: boolean | 'warn' | 'error'): void;
   /** Names the bits of the field added last, a flags integer stored little-endian (`le`) or big-endian. */
   bits(spec: Bit[], le?: boolean): void;
   /** Marks the field added last as bytes past the end of the format (appended data); findings read it as the overlay. */
@@ -189,7 +189,7 @@ export function builder(t: T) {
     },
     bad(how = false) {
       const d = drafts[drafts.length - 1];
-      if (d && !full) d.bad = how === 'warn' ? 'warn' : how ? 'eof' : 'value';
+      if (d && !full) d.bad = typeof how === 'string' ? how : how ? 'eof' : 'value';
     },
     bits(spec, le = true) {
       const d = drafts[drafts.length - 1];
@@ -202,8 +202,10 @@ export function builder(t: T) {
       if (d && !full) d.tail = true;
     },
     short(o, maybe = false) {
-      if (short === undefined) soft = maybe;
-      short ??= o;
+      // a certain cut found after a possible one replaces it
+      if (short !== undefined && (maybe || !soft)) return;
+      short = o;
+      soft = maybe;
     },
     partial(say) {
       partial ||= say;

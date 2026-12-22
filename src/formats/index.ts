@@ -262,7 +262,7 @@ const ABOUT: Record<FormatKey, About> = {
   },
   aac: {
     parser: aac, sample: 'aac/sample.aac', exts: ['aac', 'adts'], mime: 'audio/aac',
-    summary: (t) => t('Raw AAC audio in ADTS frames: each frame starts with a 7-byte header (sync word, profile, sample rate, channels, frame length) and an optional CRC, followed by the encoded audio. An ID3v2 tag may come first.', 'ADTS çerçevelerinde ham AAC sesi: her çerçeve 7 byte’lık bir başlıkla (eşzamanlama sözcüğü, profil, örnekleme hızı, kanallar, çerçeve uzunluğu) ve isteğe bağlı CRC ile başlar, ardından kodlanmış ses gelir. Önde bir ID3v2 etiketi olabilir.'),
+    summary: (t) => t('Raw AAC audio in ADTS frames: each frame starts with a 7-byte header (sync word, profile, sample rate, channels, frame length) and an optional CRC, followed by the encoded audio. ID3v2 tags may come first or between frames.', 'ADTS çerçevelerinde ham AAC sesi: her çerçeve 7 byte’lık bir başlıkla (eşzamanlama sözcüğü, profil, örnekleme hızı, kanallar, çerçeve uzunluğu) ve isteğe bağlı CRC ile başlar, ardından kodlanmış ses gelir. Önde ya da çerçeve aralarında ID3v2 etiketleri olabilir.'),
     sampleNote: (t) => t('Sample: 0.15 s of a 440 Hz tone, AAC LC mono at 22 050 Hz, five ADTS frames (766 bytes), encoded with FFmpeg for this project.', 'Örnek: 440 Hz tonun 0,15 saniyesi, 22 050 Hz mono AAC LC, beş ADTS çerçevesi (766 byte); bu proje için FFmpeg ile kodlandı.'),
   },
   mp3: {
@@ -402,7 +402,7 @@ const ABOUT: Record<FormatKey, About> = {
   },
   fbx: {
     parser: fbx, sample: 'fbx/sample.fbx', exts: ['fbx'], mime: 'application/vnd.autodesk.fbx',
-    summary: (t) => t('Binary FBX: the Kaydara header and version, then the node tree. Every node record maps its end offset, property count, property list length and name, each typed property (int, float, double, string, raw, and arrays with their zlib sizes) and its child records with the null record that closes them. Versions 7500 and later use 64-bit record fields.', 'İkili FBX: Kaydara başlığı ve sürümü, ardından düğüm ağacı. Her düğüm kaydı bitiş konumunu, özellik sayısını, özellik listesi uzunluğunu ve adını, her türlü özelliği (int, float, double, dize, ham ve zlib boyutlarıyla diziler) ve alt kayıtlarını onları kapatan boş kayıtla eşler. 7500 ve sonraki sürümler 64 bit kayıt alanları kullanır.'),
+    summary: (t) => t('Binary FBX: the Kaydara header with its byte order and version, then the node tree. Every node record maps its end offset, property count, property list length and name, each typed property (int, float, double, string, raw, and arrays with their zlib sizes) and its child records with the null record that closes them. Versions 7500 and later use 64-bit record fields.', 'İkili FBX: byte sırası ve sürümüyle Kaydara başlığı, ardından düğüm ağacı. Her düğüm kaydı bitiş konumunu, özellik sayısını, özellik listesi uzunluğunu ve adını, her türlü özelliği (int, float, double, dize, ham ve zlib boyutlarıyla diziler) ve alt kayıtlarını onları kapatan boş kayıtla eşler. 7500 ve sonraki sürümler 64 bit kayıt alanları kullanır.'),
     sampleNote: (t) => t('Sample: a cube with one material as FBX 7.4 (15 180 bytes), exported from Blender for this project.', 'Örnek: bir malzemeli küp, FBX 7.4 (15 180 byte); bu proje için Blender’dan dışa aktarıldı.'),
   },
   blend: {
@@ -417,7 +417,7 @@ const ABOUT: Record<FormatKey, About> = {
   },
   gr2: {
     parser: gr2, sample: 'gr2/sample.gr2', exts: ['gr2'], mime: 'application/octet-stream',
-    summary: (t) => t('Granny 3D (.gr2): the 16-byte signature with its byte order and pointer size, the file header with a checked CRC-32, root type and object references and tags, every 44-byte section header, section data, and the relocation and mixed-marshalling tables of uncompressed sections.', 'Granny 3D (.gr2): bayt sırası ve işaretçi boyutuyla 16 byte’lık imza, denetlenen CRC-32’si, kök tür ve nesne başvuruları ve etiketleriyle dosya başlığı, her 44 byte’lık bölüm başlığı, bölüm verisi ve sıkıştırılmamış bölümlerin yer değiştirme ve karma dönüştürme tabloları.'),
+    summary: (t) => t('Granny 3D (.gr2): the 16-byte signature with its byte order and pointer size, the file header with a checked CRC-32, root type and object references and tags, every 44-byte section header, section data, and the relocation and mixed-marshalling tables; those of compressed sections are shown as one block each.', 'Granny 3D (.gr2): bayt sırası ve işaretçi boyutuyla 16 byte’lık imza, denetlenen CRC-32’si, kök tür ve nesne başvuruları ve etiketleriyle dosya başlığı, her 44 byte’lık bölüm başlığı, bölüm verisi, yer değiştirme ve karma dönüştürme tabloları; sıkıştırılmış bölümlerin tabloları birer blok olarak gösterilir.'),
     sampleNote: (t) => t('Sample: a minimal little-endian 32-bit file with three uncompressed sections and one relocation (288 bytes), written byte by byte for this project from LSLib’s description of the format.', 'Örnek: üç sıkıştırılmamış bölüm ve bir yer değiştirme içeren en küçük little-endian 32 bit dosya (288 byte); bu proje için LSLib’in format tanımından byte byte yazıldı.'),
   },
   wad: {

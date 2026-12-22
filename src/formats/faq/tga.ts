@@ -26,15 +26,15 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('In what order are the colour bytes stored?', 'Renk byte’ları hangi sırayla saklanır?'),
     a: t(
-      'Little-endian BGR or BGRA: a 24-bit pixel is blue, green, red. 16-bit pixels pack 5 bits per channel as ARRRRRGG GGGBBBBB, read as a little-endian 16-bit value. The low 4 bits of the descriptor say how many of the bits are alpha.',
-      'Little-endian BGR ya da BGRA: 24 bitlik bir piksel mavi, yeşil, kırmızı sırasındadır. 16 bitlik pikseller kanal başına 5 bit kullanır ve ARRRRRGG GGGBBBBB olarak little-endian 16 bitlik değer biçiminde okunur. Tanımlayıcının alt 4 biti bunların kaçının alfa olduğunu söyler.',
+      'Little-endian BGR or BGRA: a 24-bit pixel is blue, green, red. 16-bit pixels pack 5 bits per channel as ARRRRRGG GGGBBBBB, read as a little-endian 16-bit value. The low 4 bits of the descriptor say how many of the bits are alpha. In a TGA 2.0 file with an extension area, the attributes type also has to be 3 or 4; with 0, 1 or 2 the image is opaque.',
+      'Little-endian BGR ya da BGRA: 24 bitlik bir piksel mavi, yeşil, kırmızı sırasındadır. 16 bitlik pikseller kanal başına 5 bit kullanır ve ARRRRRGG GGGBBBBB olarak little-endian 16 bitlik değer biçiminde okunur. Tanımlayıcının alt 4 biti bunların kaçının alfa olduğunu söyler. Uzantı alanı olan bir TGA 2.0 dosyasında öznitelik türünün de 3 ya da 4 olması gerekir; 0, 1 ya da 2 ise görüntü opaktır.',
     ),
   },
   {
     q: t('What is in the TGA 2.0 extension area?', 'TGA 2.0 uzantı alanında ne var?'),
     a: t(
-      'A fixed 495-byte block that the footer points to: author name and comments, a timestamp, job name and time, the software that wrote the file, a key colour, the pixel aspect ratio, gamma, offsets to a colour correction table, a thumbnail and a scan line table, and whether the alpha channel is premultiplied.',
-      'Alt bilginin işaret ettiği sabit 495 byte’lık blok: yazar adı ve yorumları, zaman damgası, iş adı ve süresi, dosyayı yazan yazılım, anahtar renk, piksel en boy oranı, gama, renk düzeltme tablosuna, küçük resme ve satır tablosuna konumlar ve alfa kanalının önceden çarpılmış olup olmadığı.',
+      'A fixed 495-byte block that the footer points to: author name and comments, a timestamp, job name and time, the software that wrote the file, a key colour, the pixel aspect ratio, gamma, offsets to a colour correction table, a thumbnail and a scan line table, and an attributes type that says whether there is usable alpha and whether it is premultiplied.',
+      'Alt bilginin işaret ettiği sabit 495 byte’lık blok: yazar adı ve yorumları, zaman damgası, iş adı ve süresi, dosyayı yazan yazılım, anahtar renk, piksel en boy oranı, gama, renk düzeltme tablosuna, küçük resme ve satır tablosuna konumlar ve kullanılabilir alfa olup olmadığını, varsa önceden çarpılıp çarpılmadığını söyleyen bir öznitelik türü.',
     ),
   },
   {

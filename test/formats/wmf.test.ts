@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { wmf, wmfMatch } from '../../src/formats/wmf';
 import { FORMATS } from '../../src/formats';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
 const names = (m: ReturnType<typeof run>) => m.groups.map((g) => g.name);
@@ -140,4 +142,33 @@ describe('wmf', () => {
       for (const c of mutations(b, 300)) expectCoverage(run(wmf, c), c.length);
     }
   });
+});
+
+test('a file size that counts the placeable header too is accepted only when it is the whole file', () => {
+  const make = (words: number, eof = 0) => {
+    const b = new Uint8Array(54);
+    const v = new DataView(b.buffer);
+    v.setUint32(0, 0x9ac6cdd7, true);
+    v.setUint16(14, 1440, true);
+    let x = 0;
+    for (let i = 0; i < 20; i += 2) x ^= v.getUint16(i, true);
+    v.setUint16(20, x, true);
+    [1, 9, 0x300].forEach((n, i) => v.setUint16(22 + i * 2, n, true));
+    v.setUint32(28, words, true);
+    v.setUint32(34, 4, true);
+    [4, 0, 0x0103, 8, 3, 0, eof].forEach((n, i) => v.setUint16(40 + i * 2, n, true));
+    return b;
+  };
+  const d = (b: Uint8Array) => {
+    const m = run(wmf, b);
+    expectCoverage(m, b.length);
+    return diagnose(m, b, translator('en'));
+  };
+  expect(d(make(16)).status).toBe('healthy');
+  expect([d(make(27)).status, d(make(27)).findings]).toEqual(['healthy', []]);
+  expect(field(run(wmf, make(27)), 'File size')?.val).toBe('27 words (54 byte) · counts the 22-byte placeable header too');
+  expect(d(make(28)).status).toBe('broken');
+  expect(d(make(27, 0x0103)).status).toBe('broken'); // no META_EOF at the end
+  const plain = make(27).slice(22); // no placeable header to count
+  expect(d(plain).status).toBe('broken');
 });

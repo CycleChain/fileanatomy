@@ -1,10 +1,22 @@
 import { describe, expect, test } from 'bun:test';
 import { pud, pudMatch } from '../../src/formats/pud';
-import { FORMATS } from '../../src/formats';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
+import { FORMATS, parse } from '../../src/formats';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
 const names = (m: ReturnType<typeof run>) => m.groups.map((g) => g.name);
 const vals = (m: ReturnType<typeof run>, name: string) => m.fields.filter((f) => f.name === name).map((f) => f.val);
+
+const verdict = (b: Uint8Array) => diagnose(parse(b), b, translator('en'));
+const section = (name: string, ...data: number[]) => [...new TextEncoder().encode(name), data.length & 255, data.length >> 8, 0, 0, ...data];
+/** A 4 × 2 map with the given MTXM length and unit x position. */
+const small = (tiles: number, x: number) => Uint8Array.from([
+  ...section('TYPE', ...new TextEncoder().encode('WAR2 MAP'), 0, 0, 10, 255, 1, 2, 3, 4),
+  ...section('DIM ', 4, 0, 2, 0),
+  ...section('MTXM', ...new Array(tiles).fill(0)),
+  ...section('UNIT', x, 0, 0, 0, 0, 0, 0, 0),
+]);
 
 describe('pud', () => {
   test('sample: 32x32 map, named sections, players, two units', async () => {
@@ -95,5 +107,11 @@ describe('pud', () => {
     const tr = run(pud, b, 'tr');
     expect(tr.fields.map((f) => [f.o, f.n])).toEqual(en.fields.map((f) => [f.o, f.n]));
     expect(tr.fields.find((f) => f.o === 4)?.name).toBe('Bölüm uzunluğu');
+  });
+
+  test('a tile map of the wrong size and a unit outside the map are reported', () => {
+    expect(verdict(small(16, 3))).toMatchObject({ status: 'healthy', findings: [] });
+    expect(verdict(small(2, 3))).toMatchObject({ status: 'suspicious', findings: [{ title: 'Unexpected value: Section length (MTXM)' }] });
+    expect(verdict(small(16, 250))).toMatchObject({ status: 'suspicious', findings: [{ why: 'value', title: 'Unexpected value: Unit position (UNIT)' }] });
   });
 });

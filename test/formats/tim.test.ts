@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { tim, timMatch } from '../../src/formats/tim';
 import { FORMATS } from '../../src/formats';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
+import { parse } from '../../src/formats';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
 const names = (m: ReturnType<typeof run>) => m.groups.map((g) => g.name);
@@ -72,7 +75,7 @@ describe('tim', () => {
     };
     expect(bad(1, 1)).toBe(false); // version
     expect(bad(4, 5)).toBe(false); // pixel mode 5
-    expect(bad(5, 1)).toBe(false); // reserved flag bits
+    expect(bad(5, 1)).toBe(true); // reserved flag bits: the block length still fits
     expect(bad(8, 4)).toBe(false); // first block shorter than its header
     expect(timMatch(s.subarray(0, 7))).toBe(false);
     // the ID alone, or a block of zero size, is not enough
@@ -102,5 +105,54 @@ describe('tim', () => {
       }
       for (const c of mutations(b, 300)) expectCoverage(run(tim, c), c.length);
     }
+  });
+});
+
+describe('tim: reserved flag bits and a wrong image length', () => {
+  /** An 8-byte header, then one image block with the given length field, width and height. */
+  const make = (flags: number, len: number, w: number, h: number, data: number) => {
+    const b = new Uint8Array(20 + data);
+    const v = new DataView(b.buffer);
+    v.setUint32(0, 0x10, true);
+    v.setUint32(4, flags, true);
+    v.setUint32(8, len, true);
+    v.setUint16(16, w, true);
+    v.setUint16(18, h, true);
+    return b;
+  };
+  const check = (b: Uint8Array) => {
+    const m = run(tim, b);
+    expectCoverage(m, b.length);
+    expect(run(tim, b, 'tr').fields.map((f) => [f.o, f.n, f.bad])).toEqual(m.fields.map((f) => [f.o, f.n, f.bad]));
+    return { m, d: diagnose(m, b, translator('en')) };
+  };
+
+  test('leftover bits above bit 3 do not hide a TIM whose first block length fits; they are a warning', () => {
+    for (const flags of [0x0028f602, 0x80000002]) {
+      const b = make(flags, 44, 4, 4, 32);
+      expect(timMatch(b)).toBe(true);
+      const { m, d } = check(b);
+      expect(field(m, 'Flags')?.val).toBe(`0x${flags.toString(16).toUpperCase()}: 16-bit direct, reserved bits set`);
+      expect([d.status, d.findings.map((f) => f.title)]).toEqual(['suspicious', ['Unexpected value: Flags (Header)']]);
+      expect(parse(b).tour![1]!.say).toContain(`The bits above bit 3, 0x${(flags - 2).toString(16).toUpperCase()}, are reserved`);
+    }
+    expect(timMatch(make(0x0028f602, 45, 4, 4, 32))).toBe(false);
+    expect(timMatch(make(0x0028f605, 44, 4, 4, 32))).toBe(false);
+  });
+
+  test('an image block length too small for its rows is the fault, not the pixels after it', () => {
+    const { m, d } = check(make(2, 28, 4, 16, 128));
+    expect(field(m, 'Pixels')).toMatchObject({ n: 128, val: '4 × 16 px, 128 byte' });
+    expect(m.fields.at(-1)!.name).toBe('Pixels');
+    expect(field(m, 'Image block length')).toMatchObject({ val: '28 byte', bad: 'value' });
+    expect([d.status, d.findings.map((f) => f.title)]).toEqual(['suspicious', ['Unexpected value: Image block length (Image)']]);
+    // bytes after the rows are still trailing data
+    expect(check(make(2, 28, 4, 16, 133)).m.fields.at(-1)).toMatchObject({ n: 5, tail: true });
+    // the rows do not fit in the file either: the pixels are missing
+    const short = check(make(2, 28, 4, 16, 100));
+    expect(short.d.status).toBe('broken');
+    expect(field(short.m, 'Pixels')).toMatchObject({ n: 100, val: '4 × 16 px, 128 byte' });
+    // an exact length raises nothing
+    expect(check(make(2, 140, 4, 16, 128)).d.findings).toEqual([]);
   });
 });

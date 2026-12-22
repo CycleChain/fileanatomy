@@ -4,6 +4,7 @@
 import { esc } from '../core/bytes';
 import type { Lang } from '../core/i18n';
 import { translator } from '../core/i18n';
+import { elfCounts } from '../formats/elf';
 import { cpuName } from '../formats/macho';
 
 export type Arch = 'x86-64' | 'x86-32' | 'arm64';
@@ -156,9 +157,8 @@ function elf(b: Uint8Array): Code | null {
   const phoff = u(w ? 32 : 28);
   const shoff = u(w ? 40 : 32);
   const phes = v.getUint16(w ? 54 : 42, true);
-  const phn = v.getUint16(w ? 56 : 44, true);
   const shes = v.getUint16(w ? 58 : 46, true);
-  const shn = v.getUint16(w ? 60 : 48, true);
+  const { phnum: phn, shnum: shn } = elfCounts(b);
   const secs = [];
   for (let i = 0; shoff && i < shn; i++) {
     const s = shoff + i * shes;

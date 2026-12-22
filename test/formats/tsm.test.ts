@@ -1,11 +1,80 @@
 import { describe, expect, test } from 'bun:test';
+import { crc32 } from '../../src/core/bytes';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
 import { FORMATS } from '../../src/formats';
 import { tsm, tsmMatch } from '../../src/formats/tsm';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
 const all = (m: ReturnType<typeof run>, name: string) => m.fields.filter((f) => f.name === name).map((f) => f.val);
 
+/** A file of made-up blocks, 12 bytes each, with one index entry per block; every key holds `per` entries. */
+function many(blocks: number, per: number, time = 0n) {
+  const keys = Math.ceil(blocks / per);
+  const idx = 5 + 12 * blocks;
+  const b = new Uint8Array(idx + 6 * keys + 28 * blocks + 8);
+  const v = new DataView(b.buffer);
+  b.set([0x16, 0xd1, 0x16, 0xd1, 1]);
+  let p = idx;
+  for (let i = 0; i < blocks; i++) {
+    const o = 5 + 12 * i;
+    b.set([0, 2, 0x10, i & 255, 0x10, i >> 8, 7, 7], o + 4); // float, two timestamp bytes, five value bytes
+    v.setUint32(o, crc32(b, o + 4, o + 12));
+    if (i % per === 0) {
+      b.set([0, 1, 65 + ((i / per) % 26), 0], p);
+      v.setUint16(p + 4, Math.min(per, blocks - i));
+      p += 6;
+    }
+    v.setBigInt64(p, time);
+    v.setBigInt64(p + 8, time);
+    v.setBigUint64(p + 16, BigInt(o));
+    v.setUint32(p + 24, 12);
+    p += 28;
+  }
+  v.setBigUint64(b.length - 8, BigInt(idx));
+  return b;
+}
+const verdict = (b: Uint8Array) => {
+  const m = run(tsm, b);
+  return diagnose(m, b, translator('en')).status;
+};
+
 describe('tsm', () => {
+  test('blocks past the first 2,000 are named as blocks and their CRCs are checked', () => {
+    for (const per of [1, 2500]) {
+      const b = many(2003, per);
+      const m = run(tsm, b);
+      expectCoverage(m, b.length);
+      expect(field(m, 'Unreferenced block data')).toBeUndefined();
+      expect(field(m, 'More blocks')?.val).toBe('36 byte · 3 blocks, CRC-32 valid');
+      expect(field(m, per === 1 ? 'More index' : 'More index entries')?.val).toBe(per === 1 ? '102 byte · 3 keys, 3 entries' : '84 byte · 3 entries');
+      expect(verdict(b)).toBe('healthy');
+      expect(run(tsm, b, 'tr').fields.length).toBe(m.fields.length);
+      const c = b.slice();
+      c[5 + 12 * 2001 + 8]! ^= 1;
+      expect(field(run(tsm, c), 'More blocks')?.val).toBe(`36 byte · 3 blocks, CRC-32 MISMATCH in 1, the first at 0x${(5 + 12 * 2001).toString(16).toUpperCase()}`);
+      expect(verdict(c)).toBe('broken');
+      // the last entry points past the index: its block belongs to no entry, and the entry is wrong
+      const d = b.slice();
+      new DataView(d.buffer).setUint32(d.length - 12, 1 << 30);
+      const md = run(tsm, d);
+      expectCoverage(md, d.length);
+      expect(field(md, 'More blocks')?.val).toBe('24 byte · 2 blocks, CRC-32 valid');
+      expect(field(md, 'Unreferenced block data')?.n).toBe(12);
+      expect(verdict(d)).toBe('suspicious');
+    }
+  });
+
+  test('times keep their nanoseconds, before 1970 too', () => {
+    const min = (ns: bigint) => field(run(tsm, many(1, 1, ns)), 'Min time')?.val;
+    expect(min(1596026785252324308n)).toBe('2020-07-29T12:46:25.252324308Z');
+    expect(min(1589833980573832000n)).toBe('2020-05-18T20:33:00.573832Z');
+    expect(min(1589833980573000000n)).toBe('2020-05-18T20:33:00.573Z');
+    expect(min(1589833980000000000n)).toBe('2020-05-18T20:33:00Z');
+    expect(min(-1n)).toBe('1969-12-31T23:59:59.999999999Z');
+    expect(min(-(1n << 63n))).toBe('1677-09-21T00:12:43.145224192Z');
+  });
+
   test('sample: header, a float and an integer block, index and footer', async () => {
     const b = await load('tsm/sample.tsm');
     expect(tsmMatch(b)).toBe(true);

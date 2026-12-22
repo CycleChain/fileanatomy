@@ -12,8 +12,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('How do I recognise a TIM file from its bytes?', 'Bir TIM dosyasını byte’larından nasıl tanırım?'),
     a: t(
-      'It starts with 10 00 00 00: ID 0x10, version 0 and two zero bytes. The next 32-bit little-endian value is the flags word, 0 to 4 with or without bit 3 (0x08). The first block’s length at offset 8 equals 12 plus width × height × 2 from its own header.',
-      '10 00 00 00 ile başlar: 0x10 kimliği, 0 sürümü ve iki sıfır byte. Sonraki 32 bitlik little-endian değer bayrak sözcüğüdür; 3. bit (0x08) açık ya da kapalı, 0 ile 4 arası. 8 ofsetindeki ilk blok uzunluğu, kendi başlığındaki 12 artı genişlik × yükseklik × 2’ye eşittir.',
+      'It starts with 10 00 00 00: ID 0x10, version 0 and two zero bytes. The next 32-bit little-endian value is the flags word: bits 0-2 hold a mode of 0 to 4 and bit 3 (0x08) may be set. The bits above should be 0, but some files have leftover values there. The first block’s length at offset 8 equals 12 plus width × height × 2 from its own header.',
+      '10 00 00 00 ile başlar: 0x10 kimliği, 0 sürümü ve iki sıfır byte. Sonraki 32 bitlik little-endian değer bayrak sözcüğüdür: 0-2. bitler 0 ile 4 arası bir mod tutar, 3. bit (0x08) açık olabilir. Üstteki bitler 0 olmalıdır, ama bazı dosyalarda orada eski değerler kalmıştır. 8 ofsetindeki ilk blok uzunluğu, kendi başlığındaki 12 artı genişlik × yükseklik × 2’ye eşittir.',
     ),
   },
   {

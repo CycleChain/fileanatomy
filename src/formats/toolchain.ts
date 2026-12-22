@@ -72,7 +72,8 @@ export function markers(b: Uint8Array, a: number, z: number, t: T): Trait[] {
   if (i >= 0) {
     const e = runEnd(b, i, z);
     const s = latin(b, i, e);
-    out.push({ kind: 'compiler', name: 'GCC', detail: s.match(/\)\s*(\S+)/)?.[1] ?? s.slice(5), o: i, n: e - i, why: t(`GCC records itself as “${s}” in the .comment section of every object it compiles.`, `GCC derlediği her nesnenin .comment bölümüne kendini “${s}” diye yazar.`) });
+    // the vendor text may hold parentheses of its own: the version follows the one that closes it
+    out.push({ kind: 'compiler', name: 'GCC', detail: (s.match(/^GCC: \((?:[^()]|\([^()]*\))*\)\s*(\S+)/) ?? s.match(/\)\s+(\d\S*)/))?.[1] ?? s.slice(5), o: i, n: e - i, why: t(`GCC records itself as “${s}” in the .comment section of every object it compiles.`, `GCC derlediği her nesnenin .comment bölümüne kendini “${s}” diye yazar.`) });
   }
   i = find(b, CLANG, a, z);
   if (i >= 0) {

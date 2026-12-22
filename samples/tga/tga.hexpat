@@ -49,9 +49,9 @@ struct ExtensionArea {
     u16 pixel_aspect[2];
     u16 gamma[2];
     u32 color_corr_ofs;
-    u32 postage_stamp_ofs;
+    u32 postage_stamp_ofs; // small copy of the image: width byte, height byte, pixels
     u32 scan_line_ofs;
-    u8 attributes_type;
+    u8 attributes_type; // 3 real alpha, 4 premultiplied; 0, 1 or 2: no usable alpha
 };
 
 Header header @ 0x00;

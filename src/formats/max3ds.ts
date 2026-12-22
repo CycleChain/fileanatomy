@@ -156,10 +156,18 @@ export function max3ds(b: Uint8Array, B: Builder) {
     }
     if (p < z) B.add(p, z - p, 'dat', t('Trailing bytes', 'Sondaki byte’lar'), by(z - p));
   };
-  chunks(0, b.length, 0);
+  // the main chunk is the whole model: bytes after its end are appended data, not a sibling chunk
+  const main = b.length >= 6 && r.u16(0) === 0x4d4d && r.u32(2) >= 6 ? Math.min(r.u32(2), b.length) : b.length;
+  chunks(0, main, 0);
   if (stopped >= 0) {
     B.group(t('Rest of the file', 'Dosyanın geri kalanı'));
-    B.add(stopped, b.length - stopped, 'dat', t('More chunks', 'Diğer bloklar'), by(b.length - stopped), t('Chunks past the first 50 000 or nested too deep are not mapped one by one.', 'İlk 50 000 bloktan sonrakiler ya da çok derindekiler tek tek eşlenmez.'));
+    B.add(stopped, main - stopped, 'dat', t('More chunks', 'Diğer bloklar'), by(main - stopped), t('Chunks past the first 50 000 or nested too deep are not mapped one by one.', 'İlk 50 000 bloktan sonrakiler ya da çok derindekiler tek tek eşlenmez.'));
+  }
+
+  if (main < b.length) {
+    B.group(t('Trailing data', 'Sondaki veri'));
+    B.add(main, b.length - main, 'dat', t('Trailing data', 'Sondaki veri'), by(b.length - main), t('Bytes after the end of the main chunk; no chunk holds them.', 'Ana bloğun sonundan sonraki byte’lar; hiçbir bloğa ait değiller.'));
+    B.trailing();
   }
 
   // The tour walks the tree again in file order, as a reader does, opening only the first chunk of each kind it explains.

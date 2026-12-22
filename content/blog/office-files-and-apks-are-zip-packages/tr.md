@@ -84,7 +84,7 @@ PPTX örneğinde 38 kayıt var, çoğu şablon: bir asıl slayt, on bir slayt d�
 
 ## AndroidManifest.xml ve classes.dex bir APK'yı işaretler
 
-APK'da `[Content_Types].xml` yoktur. Bu site bir ZIP'i, `AndroidManifest.xml` ile birlikte `classes.dex` ya da `resources.arsc` taşıyorsa APK sayar. Örnek manifesti ilk sırada tutar:
+APK'da `[Content_Types].xml` yoktur. Bu site bir ZIP'i, `AndroidManifest.xml` ile birlikte `classes.dex`, `resources.arsc` ya da `lib/` altında bir yerel kütüphane taşıyorsa veya bu manifest ikili XML ise APK sayar. Örnek manifesti ilk sırada tutar:
 
 ```
 00000000: 504b 0304 0000 0000 0800 0000 2100 12a0  PK..........!...

@@ -139,6 +139,8 @@ function walk(b: Uint8Array, B: Builder, out: Page[]) {
   ];
   /** Streams that began (BOS) and have not ended (EOS) yet. */
   const open = new Set<number>();
+  /** Per stream: the packets that are complete, and whether the last one goes on in the next page. */
+  const packets = new Map<number, { done: number; split: boolean }>();
   let p = 0;
   for (let pages = 0; p < b.length && pages < MAX_PAGES; pages++) {
     if (!at(b, p, 'OggS')) {
@@ -177,6 +179,11 @@ function walk(b: Uint8Array, B: Builder, out: Page[]) {
     ]);
     if (Number(h.f) & 2) open.add(serial);
     if (Number(h.f) & 4) open.delete(serial);
+    const pk = packets.get(serial) ?? { done: 0, split: false };
+    if (Number(h.f) & 2) pk.done = 0;
+    for (let i = p + 27; i < d && i < b.length; i++) if (b[i]! < 255) pk.done++;
+    if (n && d <= b.length) pk.split = b[d - 1] === 255;
+    packets.set(serial, pk);
     const c = r.u32(p + 22);
     const ok = whole && oggCrc(b, p, end) === c;
     B.add(p + 22, 4, 'chk', 'CRC-32', hx(c) + (!whole ? t(' · page truncated', ' · sayfa kesik') : ok ? t(' · valid', ' · doğru') : t(' · MISMATCH', ' · UYUŞMUYOR')), t(
@@ -214,14 +221,17 @@ function walk(b: Uint8Array, B: Builder, out: Page[]) {
       return -1;
     }
   }
-  // a stream that began but never sent its EOS page was cut at a page boundary
-  if (p >= b.length && open.size) B.short(b.length);
+  // a stream that began but never sent its EOS page: an encoder that did not set the flag, when every packet is whole and data follows the headers; else a cut at a page boundary
+  if (p >= b.length && open.size) B.short(b.length, [...open].every((s) => !packets.get(s)!.split && packets.get(s)!.done > (HEADERS[codecs.get(s) ?? ''] ?? Infinity)));
   if (p < b.length) {
     B.group(t('Remaining pages', 'Kalan sayfalar'));
     B.add(p, b.length - p, 'dat', t('Not listed', 'Listelenmedi'), by(b.length - p), t('Pages after the page limit of this viewer.', 'Bu görüntüleyicinin sayfa sınırından sonraki sayfalar.'));
   }
   return -1;
 }
+
+/** Header packets each codec sends before its data. shortcut: Ogg FLAC can send more than 2, upgrade by reading the count in its first packet. */
+const HEADERS: Record<string, number> = { Opus: 2, Vorbis: 3, FLAC: 2, Theora: 3, Speex: 2 };
 
 /** Header packets after the first that the tour describes one by one before it sums up the rest. */
 const TOUR_HEADERS = 4;
@@ -543,7 +553,7 @@ function tour(b: Uint8Array, B: Builder, pages: Page[], cut: number) {
     `: the page at ${hx(L.p)}${shown.has(Li) ? ', read above' : ''}. Its granule position is ${num(G)}. ${dur}${from0}`,
     `: ${shown.has(Li) ? 'yukarıda okunan, ' : ''}${hx(L.p)} konumundaki sayfa. Granül konumu ${num(G)}. ${dur}${from0}`,
   ));
-  if (!(L.f & 4)) notes.push(t('This page lacks the EOS flag, so the stream may have been cut short.', 'Bu sayfada EOS bayrağı yok; akış yarıda kesilmiş olabilir.'));
+  if (!(L.f & 4)) notes.push(t('This page lacks the EOS flag: the stream may have been cut short, or its encoder did not set the flag.', 'Bu sayfada EOS bayrağı yok: akış yarıda kesilmiş ya da kodlayıcı bayrağı koymamış olabilir.'));
   const later = pages.slice(Li + 1).filter((g) => g.s === s0).length;
   if (later) notes.push(later === 1
     ? t('The player passes over the page of this stream after it: that page is cut short, fails the CRC or has no usable granule position.', 'Oynatıcı bu akışın ondan sonraki sayfasını atlar: o sayfa ya kesik ya CRC’den geçmiyor ya da kullanılabilir bir granül konumu taşımıyor.')

@@ -46,6 +46,9 @@ export function wmfMatch(b: Uint8Array) {
   return header(b, 0);
 }
 
+/** Some writers count the placeable header in the file size too: the size is the whole file, and META_EOF is its last 6 bytes. */
+const countsAll = (b: Uint8Array, base: number, words: number) => base > 0 && words * 2 === b.length && [3, 0, 0, 0, 0, 0].every((x, i) => b[b.length - 6 + i] === x);
+
 type P = 'i16' | 'u16' | 'color' | 'obj' | 'map' | 'bk' | 'pen' | 'brush' | 'rop' | 'pts' | 'text' | 'dib';
 /** Parameters of the records decoded here, in file order (MS-WMF stores most coordinates last-first). */
 const params = (t: T): Record<number, [P, string][]> => {
@@ -106,8 +109,9 @@ export function wmf(b: Uint8Array, B: Builder) {
   p = B.add(p, 2, 'hdr', t('Version', 'Sürüm'), `${h4(ver)}${ver === 0x300 ? t(' (Windows 3.0, DIBs)', ' (Windows 3.0, DIB’ler)') : ver === 0x100 ? ' (Windows 2.0)' : ''}`, t('0x0300 supports device-independent bitmaps; 0x0100 does not.', '0x0300 aygıttan bağımsız bit eşlemleri destekler; 0x0100 desteklemez.'));
   const words = r.u32(p);
   const fits = base + words * 2 === b.length;
-  p = B.add(p, 4, 'len', t('File size', 'Dosya boyutu'), t(`${words} words (${words * 2} byte)`, `${words} sözcük (${words * 2} byte)`) + (fits ? t(' · matches', ' · uyuyor') : ''), t('Size of the metafile in 16-bit words, header included, placeable header excluded.', 'Metafile’ın 16 bitlik sözcük olarak boyutu; başlık dahil, yerleştirilebilir başlık hariç.'));
-  if (base + words * 2 > b.length) B.bad(true);
+  const all = countsAll(b, base, words);
+  p = B.add(p, 4, 'len', t('File size', 'Dosya boyutu'), t(`${words} words (${words * 2} byte)`, `${words} sözcük (${words * 2} byte)`) + (fits ? t(' · matches', ' · uyuyor') : all ? t(' · counts the 22-byte placeable header too', ' · 22 byte’lık yerleştirilebilir başlığı da sayıyor') : ''), t('Size of the metafile in 16-bit words, header included, placeable header excluded. Some writers count the placeable header too.', 'Metafile’ın 16 bitlik sözcük olarak boyutu; başlık dahil, yerleştirilebilir başlık hariç. Bazı yazıcılar yerleştirilebilir başlığı da sayar.'));
+  if (base + words * 2 > b.length && !all) B.bad(true);
   p = B.add(p, 2, 'hdr', t('Object count', 'Nesne sayısı'), r.u16(p), t('Size of the object table: pens, brushes, fonts, palettes and regions alive at once.', 'Nesne tablosunun boyutu: aynı anda var olan kalemler, fırçalar, yazı tipleri, paletler ve bölgeler.'));
   p = B.add(p, 4, 'len', t('Largest record', 'En büyük kayıt'), t(`${r.u32(p)} words`, `${r.u32(p)} sözcük`), t('Size of the largest record, so a player can allocate one buffer.', 'En büyük kaydın boyutu; oynatıcı tek bir arabellek ayırabilsin diye.'));
   p = B.add(p, 2, 'hdr', t('Number of members', 'Üye sayısı'), r.u16(p), t('Unused; 0.', 'Kullanılmaz; 0.'));
@@ -279,8 +283,9 @@ function tour(b: Uint8Array, B: Builder) {
   const typeName = type === 1 ? t(' (in memory)', ' (bellekte)') : type === 2 ? t(' (on disk)', ' (diskte)') : t(', not 1 or 2', '; 1 ya da 2 değil');
   const verName = ver === 0x300 ? t(', which allows device-independent bitmaps', '; aygıttan bağımsız bit eşlemlere izin verir') : ver === 0x100 ? t(', which does not support device-independent bitmaps', '; aygıttan bağımsız bit eşlemleri desteklemez') : t(', not 0x100 or 0x300', '; 0x100 ya da 0x300 değil');
   B.step(base, 6, t(`At ${hx(base)} the META_HEADER: type ${type}${typeName}, header size ${words(hw)}${hw === 9 ? ' = 18 bytes' : ', not the 9 words its 18 bytes make'}, version ${h4(ver)}${verName}.`, `${hx(base)} konumunda META_HEADER: tür ${type}${typeName}, başlık boyutu ${words(hw)}${hw === 9 ? ' = 18 byte' : '; oysa 18 byte’lık başlık 9 sözcük eder'}, sürüm ${h4(ver)}${verName}.`));
-  const fw = r.u32(base + 6), fe = base + fw * 2;
-  B.step(base + 6, 4, t(`The file size is ${words(fw)}, counted from ${hx(base)}: ${hx(base)} + ${num(fw)} × 2 = ${hx(fe)}`, `Dosya boyutu ${hx(base)} konumundan sayılan ${words(fw)}: ${hx(base)} + ${num(fw)} × 2 = ${hx(fe)}`)
+  const fw = r.u32(base + 6), all = countsAll(b, base, fw), fe = all ? len : base + fw * 2;
+  if (all) B.step(base + 6, 4, t(`The file size is ${words(fw)} = ${sz(t, len)}, the length of the whole file: the writer counted the 22-byte placeable header too, which MS-WMF leaves out.`, `Dosya boyutu ${words(fw)} = ${sz(t, len)}, yani tüm dosyanın uzunluğu: yazan program, MS-WMF’nin saymadığı 22 byte’lık yerleştirilebilir başlığı da saymış.`));
+  else B.step(base + 6, 4, t(`The file size is ${words(fw)}, counted from ${hx(base)}: ${hx(base)} + ${num(fw)} × 2 = ${hx(fe)}`, `Dosya boyutu ${hx(base)} konumundan sayılan ${words(fw)}: ${hx(base)} + ${num(fw)} × 2 = ${hx(fe)}`)
     + (fe === len ? t(', the end of the file.', ', dosyanın sonu.') : fe > len ? t(`, but the file ends at ${hx(len)}, ${sz(t, fe - len)} sooner.`, `; ama dosya ${sz(t, fe - len)} önce, ${hx(len)} konumunda bitiyor.`) : t(`; the file goes on to ${hx(len)}.`, `; dosya ise ${hx(len)} konumuna kadar sürüyor.`)));
   const slots: ({ kind: string; at: number } | undefined)[] = new Array(r.u16(base + 10));
   B.step(base + 10, 2, slots.length

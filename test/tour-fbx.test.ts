@@ -132,8 +132,8 @@ describe('FBX read-order tour', () => {
     expect(says(back).at(-1)).toContain('“A” at 0x1B gives end offset 0xA, not past its own start');
     same(back);
 
-    const odd = file((o) => node(o, 'Q', [0x5a, 1, 2, 3]));
-    expect(says(odd)[3]).toBe('Read its 1 property at 0x29: type code 0x5A is not one the format defines.');
+    const odd = file((o) => node(o, 'Q', [0x51, 1, 2, 3]));
+    expect(says(odd)[3]).toBe('Read its 1 property at 0x29: type code 0x51 is not one the format defines.');
     same(odd);
 
     const kids = file((o) => node(o, 'P', [], [(q) => node(q, 'K', I(7))]));

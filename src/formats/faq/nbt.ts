@@ -33,8 +33,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('Is NBT big-endian or little-endian?', 'NBT big-endian mı little-endian mı?'),
     a: t(
-      'Java edition NBT is big-endian: name lengths, integers, floats and counts are stored most significant byte first. Bedrock edition stores the same tags little-endian, and its network form uses variable-length integers, so a Java reader cannot open Bedrock files without switching byte order.',
-      'Java sürümü NBT’si big-endian’dır: ad uzunlukları, tamsayılar, kayan noktalı sayılar ve sayılar en anlamlı byte önce saklanır. Bedrock sürümü aynı etiketleri little-endian saklar, ağ biçimi ise değişken uzunluklu tamsayılar kullanır; bu yüzden bir Java okuyucusu byte sırasını değiştirmeden Bedrock dosyalarını açamaz.',
+      'Java edition NBT is big-endian: name lengths, integers, floats and counts are stored most significant byte first. Bedrock edition stores the same tags little-endian, and its network form uses variable-length integers, so a Java reader cannot open Bedrock files without switching byte order. This page reads Java edition NBT only.',
+      'Java sürümü NBT’si big-endian’dır: ad uzunlukları, tamsayılar, kayan noktalı sayılar ve sayılar en anlamlı byte önce saklanır. Bedrock sürümü aynı etiketleri little-endian saklar, ağ biçimi ise değişken uzunluklu tamsayılar kullanır; bu yüzden bir Java okuyucusu byte sırasını değiştirmeden Bedrock dosyalarını açamaz. Bu sayfa yalnızca Java sürümü NBT’sini okur.',
     ),
   },
   {

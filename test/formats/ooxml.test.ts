@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { apk, apkMatch, docx, docxMatch, pptx, pptxMatch, xlsx, xlsxMatch } from '../../src/formats/ooxml';
 import { archiveEntries } from '../../src/core/archive';
 import { FORMATS } from '../../src/formats';
+import { zipSync } from 'fflate';
+import { parse } from '../../src/formats';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
 const CASES = [
@@ -39,6 +41,20 @@ describe('Office Open XML and APK', () => {
     ]);
     expect(field(m, 'Magic')?.val).toBe('APK Sig Block 42');
     expect(field(m, 'Alignment padding')).toBeDefined();
+  });
+
+  test('apk: a split package without classes.dex or resources.arsc; other ZIP files with a manifest are not one', () => {
+    const text = new TextEncoder().encode('<manifest package="a.b"/>');
+    const bin = new Uint8Array(3000).map((_, i) => (i * i) & 63);
+    bin.set([3, 0, 8, 0]);
+    const fmt = (files: Record<string, Uint8Array>, level: 0 | 9 = 9) => parse(zipSync(files, { level }), 'en').fmt;
+    expect(fmt({ 'AndroidManifest.xml': text, 'lib/arm64-v8a/libx.so': bin })).toBe('APK');
+    expect(fmt({ 'AndroidManifest.xml': bin })).toBe('APK');
+    expect(fmt({ 'AndroidManifest.xml': bin }, 0)).toBe('APK');
+    // an Android library: text manifest, classes.jar and jni/ instead of lib/
+    expect(fmt({ 'AndroidManifest.xml': text, 'classes.jar': text, 'jni/arm64-v8a/libx.so': bin })).toBe('ZIP');
+    expect(fmt({ 'AndroidManifest.xml': new Uint8Array() })).toBe('ZIP');
+    expect(fmt({ 'lib/arm64-v8a/libx.so': bin })).toBe('ZIP');
   });
 
   test('truncation and mutations keep coverage', async () => {

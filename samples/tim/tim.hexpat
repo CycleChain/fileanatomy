@@ -3,7 +3,8 @@
 #pragma description PlayStation TIM image
 #pragma endian little
 
-// Header, optional CLUT block and image block.
+// Header, optional CLUT block and image block. Reserved flag bits should be 0, but may hold leftover values.
+// Some files store an image block length too small for width * height * 2; the rows then go on after the block.
 // Spec: PlayStation file formats, TIM (Sony, Run-Time Library file format documentation)
 
 enum PixelMode : u8 { Bpp4 = 0, Bpp8 = 1, Bpp16 = 2, Bpp24 = 3, Mixed = 4 };

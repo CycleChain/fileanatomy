@@ -5,6 +5,7 @@
 #pragma endian big
 
 // ADTS frames: 7-byte header (9 with CRC, plus 2 per block after the first), then the raw AAC data blocks.
+// Reads files without ID3v2 tags.
 // Spec: ISO/IEC 13818-7 / 14496-3, https://wiki.multimedia.cx/index.php/ADTS
 
 import std.mem;

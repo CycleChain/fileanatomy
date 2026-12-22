@@ -97,9 +97,10 @@ describe('MSI read-order tour', () => {
     expect(last(b.subarray(0, 0x700))).toContain('Its child is entry 4, but the directory read here holds only 4 entries');
     expect(last(b.subarray(0, 8))).toContain('the file ends at 0x8');
     // the mini stream is cut
-    expect(last(b.subarray(0, 0xb00))).toContain('no mini stream');
+    expect(last(b.subarray(0, 0xb00))).toContain('but the file ends at 0xB00: the stream’s bytes are missing');
+    expect(last(b.subarray(0, 0xa00))).toContain('no mini stream');
     const big = load('presets/big-stream.msi');
-    expect(last(big.subarray(0, 0x1500))).toContain('needs 9 sectors of 512, but its chain gives only 3');
+    expect(last(big.subarray(0, 0x1500))).toContain('needs 9 sectors of 512, but its chain gives only 4');
     for (let n = 0; n <= b.length; n += 37) if (n) same(b.subarray(0, n));
     for (let n = 0; n <= big.length; n += 97) if (n) same(big.subarray(0, n));
   });

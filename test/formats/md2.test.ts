@@ -1,9 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { md2, md2Match } from '../../src/formats/md2';
-import { FORMATS } from '../../src/formats';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
+import { FORMATS, parse } from '../../src/formats';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
 const vals = (m: ReturnType<typeof run>, re: RegExp) => m.fields.filter((f) => re.test(f.name)).map((f) => f.val);
+
+const verdict = (b: Uint8Array) => diagnose(parse(b), b, translator('en'));
 
 describe('md2', () => {
   test('sample: header, skin, texture coordinates, triangles, one frame and a strip', async () => {
@@ -88,5 +92,18 @@ describe('md2', () => {
       expect(tr.fields.map((f) => [f.o, f.n])).toEqual(en.fields.map((f) => [f.o, f.n]));
       expect(tr.groups[0]?.name).toBe('Başlık');
     }
+  });
+
+  test('an index out of range breaks the model, but is not called a checksum', () => {
+    const make = (tri: number, normal: number) => {
+      const d = new DataView(new ArrayBuffer(128));
+      [0x32504449, 8, 1, 1, 44, 0, 1, 1, 1, 0, 1, 68, 68, 72, 84, 128, 128].forEach((x, i) => d.setInt32(4 * i, x, true));
+      d.setUint16(74, tri, true);
+      d.setUint8(127, normal);
+      return new Uint8Array(d.buffer);
+    };
+    expect(verdict(make(0, 0))).toMatchObject({ status: 'healthy', findings: [] });
+    expect(verdict(make(1, 0))).toMatchObject({ status: 'broken', findings: [{ level: 'error', why: 'value', title: 'Unexpected value: Triangle 0 (Triangles)' }] });
+    expect(verdict(make(0, 200))).toMatchObject({ status: 'broken', findings: [{ level: 'error', why: 'value' }] });
   });
 });

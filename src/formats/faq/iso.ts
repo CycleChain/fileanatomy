@@ -26,15 +26,15 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('How does a bootable ISO work?', 'Önyüklenebilir ISO nasıl çalışır?'),
     a: t(
-      'A boot record descriptor with the "EL TORITO SPECIFICATION" identifier points at a boot catalog, which lists boot images for BIOS or UEFI. Hybrid images also put an MBR in the system area so the same file boots from a USB stick.',
-      '"EL TORITO SPECIFICATION" tanımlayıcılı bir önyükleme kaydı tanımlayıcısı, BIOS ya da UEFI için önyükleme kalıplarını listeleyen bir önyükleme kataloğunu gösterir. Hibrit kalıplar sistem alanına bir MBR de koyar; böylece aynı dosya USB bellekten de önyüklenir.',
+      'A boot record descriptor with the "EL TORITO SPECIFICATION" identifier points at a boot catalog, which lists boot images for BIOS or UEFI. An image need not be a file in the directory tree; this site then shows it as a boot image. Hybrid images also put an MBR in the system area so the same file boots from a USB stick.',
+      '"EL TORITO SPECIFICATION" tanımlayıcılı bir önyükleme kaydı tanımlayıcısı, BIOS ya da UEFI için önyükleme kalıplarını listeleyen bir önyükleme kataloğunu gösterir. Bir kalıbın dizin ağacında dosya olarak bulunması gerekmez; bu site onu o zaman önyükleme kalıbı olarak gösterir. Hibrit kalıplar sistem alanına bir MBR de koyar; böylece aynı dosya USB bellekten de önyüklenir.',
     ),
   },
   {
     q: t('Where are the files in an ISO image?', 'ISO kalıbında dosyalar nerede?'),
     a: t(
-      'Each directory record holds the file’s extent, its first sector, and its length. File data starts on a sector boundary and is contiguous, so a file can be read without any allocation table.',
-      'Her dizin kaydı dosyanın kapsamını, yani ilk sektörünü ve uzunluğunu taşır. Dosya verisi bir sektör sınırında başlar ve bitişiktir; böylece bir dosya hiçbir ayırma tablosu olmadan okunabilir.',
+      'Each directory record holds the file’s extent, its first sector, and its length. File data starts on a sector boundary and an extent is contiguous, so a file can be read without any allocation table. A file larger than one extent has several records in a row; flag bit 7 (0x80) is set on all but the last.',
+      'Her dizin kaydı dosyanın kapsamını, yani ilk sektörünü ve uzunluğunu taşır. Dosya verisi bir sektör sınırında başlar ve bir kapsam bitişiktir; böylece bir dosya hiçbir ayırma tablosu olmadan okunabilir. Tek kapsama sığmayan bir dosyanın art arda birkaç kaydı olur; sonuncusu dışında hepsinde 7. bayrak biti (0x80) doludur.',
     ),
   },
   {

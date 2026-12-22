@@ -1,9 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { quakepak, quakepakMatch } from '../../src/formats/quakepak';
-import { FORMATS } from '../../src/formats';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
+import { FORMATS, parse } from '../../src/formats';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
 const vals = (m: ReturnType<typeof run>, re: RegExp) => m.fields.filter((f) => re.test(f.name)).map((f) => f.val);
+
+const verdict = (b: Uint8Array) => diagnose(parse(b), b, translator('en'));
 
 describe('quakepak', () => {
   test('sample: header, three files grouped by path, directory at the end', async () => {
@@ -75,5 +79,26 @@ describe('quakepak', () => {
       expect(tr.fields.map((f) => [f.o, f.n])).toEqual(en.fields.map((f) => [f.o, f.n]));
       expect(tr.groups[0]?.name).toBe('Başlık');
     }
+  });
+
+  test('a PAK cut anywhere after its header is recognised and broken; Git packs and text are not claimed', () => {
+    const b = new Uint8Array(176);
+    const d = new DataView(b.buffer);
+    const e = new TextEncoder();
+    b.set(e.encode('PACK'));
+    d.setUint32(4, 112, true);
+    d.setUint32(8, 64, true);
+    b.set(e.encode('a.txt'), 112);
+    d.setUint32(168, 12, true);
+    d.setUint32(172, 100, true);
+    expect(verdict(b).status).toBe('healthy');
+    for (let n = 12; n < b.length; n++) {
+      const c = b.subarray(0, n);
+      expect([n, parse(c).fmt, verdict(c).status, verdict(c).summary]).toEqual([n, 'Quake PAK', 'broken', 'The file looks truncated: it ends before its structure does.']);
+      expectCoverage(run(quakepak, c), n);
+      expect(run(quakepak, c).fields.some((f) => f.tail)).toBe(false);
+    }
+    for (const v of [2, 3]) expect(quakepakMatch(Uint8Array.from([...e.encode('PACK'), 0, 0, 0, v, 0, 0, 1, 0, ...new Array(64).fill(0)]))).toBe(false);
+    expect(quakepakMatch(e.encode('PACK my box with @@@@ jugs'))).toBe(false);
   });
 });

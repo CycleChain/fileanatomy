@@ -4,7 +4,8 @@ import { size } from '../core/model';
 import type { Builder } from '../core/model';
 
 const MAX_LINES = 20_000;
-const KEYWORD = /^(?:#.*|(?:v|vt|vn|vp|f|l|p|o|g|s|mtllib|usemtl|cstype|deg|bmat|step|curv2?|surf|parm|trim|hole|scrv|sp|end|con|mg|bevel|c_interp|d_interp|lod|usemap|maplib|shadow_obj|trace_obj|call|csh)(?:[ \t].*)?)$/;
+/** Statements of the format, plus two extensions common in files: vw (skin weights) and t (OpenSubdiv tags). */
+const KEYWORD = /^(?:#.*|(?:v|vt|vn|vp|vw|t|f|l|p|o|g|s|mtllib|usemtl|cstype|deg|bmat|step|curv2?|surf|parm|trim|hole|scrv|sp|end|con|mg|bevel|c_interp|d_interp|lod|usemap|maplib|shadow_obj|trace_obj|call|csh)(?:[ \t].*)?)$/;
 
 /** Wavefront OBJ: plain text whose first lines are comments or OBJ statements, with at least one vertex. */
 export function objMatch(b: Uint8Array) {
@@ -35,6 +36,12 @@ const STATEMENT = (t: T): Record<string, [string, string]> => ({
   mtllib: [t('Material library', 'Malzeme kütüphanesi'), t('The .mtl file with the material definitions.', 'Malzeme tanımlarını taşıyan .mtl dosyası.')],
   usemtl: [t('Use material', 'Malzeme kullan'), t('Material for the faces that follow, from the .mtl file.', 'Ardından gelen yüzler için .mtl dosyasındaki malzeme.')],
 });
+
+/** The arguments of a statement without the comment that may end the line; a # inside a word, as in 1.#IND, is not a comment. */
+const bare = (s: string) => {
+  const i = (' ' + s).search(/\s#/);
+  return i < 0 ? s : s.slice(0, i).trimEnd();
+};
 
 export function obj(b: Uint8Array, B: Builder) {
   const { t } = B;
@@ -69,7 +76,8 @@ export function obj(b: Uint8Array, B: Builder) {
     }
     const line = parts.map((x, i) => (i < parts.length - 1 ? x.replace(/\\\r?\n$/, ' ') : x)).join('').replace(/\r?\n$/, '');
     const word = /^\s*(\S+)/.exec(line)?.[1] ?? '';
-    const rest = line.trim().slice(word.length).trim();
+    const args = line.trim().slice(word.length).trim();
+    const rest = bare(args);
     if (word === 'o' || word === 'g') B.group(`${S[word]![0]} · ${rest}`);
     if (!word) B.add(p, e - p, 'str', t('Blank line', 'Boş satır'), '');
     else if (word.startsWith('#')) B.add(p, e - p, 'str', t('Comment', 'Yorum'), line.slice(line.indexOf('#') + 1).trim());
@@ -77,7 +85,7 @@ export function obj(b: Uint8Array, B: Builder) {
       const [name, desc] = Object.hasOwn(S, word) ? S[word]! : [t('Statement', 'İfade'), t('A statement this site does not describe.', 'Bu sitenin açıklamadığı bir ifade.')];
       const k = (count[word] = (count[word] ?? 0) + 1);
       const num = word === 'v' || word === 'vt' || word === 'vn' || word === 'f' ? ` ${k}` : '';
-      B.add(p, e - p, word === 'o' || word === 'g' ? 'hdr' : word === 'mtllib' || word === 'usemtl' ? 'str' : 'dat', name + num, rest, k === 1 ? desc : '');
+      B.add(p, e - p, word === 'o' || word === 'g' ? 'hdr' : word === 'mtllib' || word === 'usemtl' ? 'str' : 'dat', name + num, rest, (k === 1 ? desc : '') + (rest === args ? '' : (k === 1 && desc ? ' ' : '') + t(`Comment on the line: ${clip(args.slice(rest.length).trim().slice(1).trim())}`, `Satırdaki yorum: ${clip(args.slice(rest.length).trim().slice(1).trim())}`)));
     }
     const kind = word.startsWith('#') ? '#' : word;
     see(w, p, e, kind, kind === '#' ? line.slice(line.indexOf('#') + 1).trim() : rest, kind === prev);
@@ -218,7 +226,7 @@ function tour(b: Uint8Array, B: Builder, w: Walk, count: Record<string, number>)
       const [pv = '', pt, pn] = c.split('/');
       const v = res(pv, f.nv);
       const at = v.ok ? w.at.v[v.i - 1]! : ([f.o, f.e] as const);
-      const xyz = v.ok ? clip(dec.decode(b.subarray(at[0], Math.min(at[1], at[0] + 200))).trim().replace(/^v\s+/, '')) : '';
+      const xyz = v.ok ? clip(bare(dec.decode(b.subarray(at[0], Math.min(at[1], at[0] + 200))).trim().replace(/^v\s+/, ''))) : '';
       const sub = (p: string | undefined, n: number, en: string, tr: string) => {
         if (!p) return '';
         const r = res(p, n);

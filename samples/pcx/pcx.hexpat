@@ -30,7 +30,7 @@ struct Header {
     u16 ymax;
     u16 hdpi;
     u16 vdpi;
-    RGB ega_palette[16];
+    RGB ega_palette[16]; // 4 bits per pixel or fewer; versions 0 and 3 store no palette here
     u8 reserved;
     u8 num_planes;
     u16 bytes_per_line;

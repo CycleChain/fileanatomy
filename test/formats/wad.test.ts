@@ -1,10 +1,33 @@
 import { describe, expect, test } from 'bun:test';
 import { wad, wadMatch } from '../../src/formats/wad';
-import { FORMATS } from '../../src/formats';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
+import { FORMATS, parse } from '../../src/formats';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
 const names = (m: ReturnType<typeof run>) => m.groups.map((g) => g.name);
 const vals = (m: ReturnType<typeof run>, name: string) => m.fields.filter((f) => f.name === name).map((f) => f.val);
+
+const verdict = (b: Uint8Array) => diagnose(parse(b), b, translator('en'));
+/** A PWAD of the given lumps with its directory at the end; `off` replaces a lump's offset. */
+const pwad = (lumps: { name: string; data: Uint8Array | number[]; off?: number }[]) => {
+  const dir = 12 + lumps.reduce((n, l) => n + l.data.length, 0);
+  const b = new Uint8Array(dir + 16 * lumps.length);
+  const d = new DataView(b.buffer);
+  const e = new TextEncoder();
+  b.set(e.encode('PWAD'));
+  d.setUint32(4, lumps.length, true);
+  d.setUint32(8, dir, true);
+  let p = 12;
+  lumps.forEach((l, i) => {
+    b.set(l.data, p);
+    d.setUint32(dir + 16 * i, l.off ?? p, true);
+    d.setUint32(dir + 16 * i + 4, l.data.length, true);
+    b.set(e.encode(l.name), dir + 16 * i + 8);
+    p += l.data.length;
+  });
+  return b;
+};
 
 describe('wad', () => {
   test('sample: PWAD header, one-sector MAP01 lumps, directory with a marker', async () => {
@@ -97,7 +120,9 @@ describe('wad', () => {
       return wadMatch(c);
     };
     expect(set(0, 0x44415758)).toBe(false); // XWAD
-    expect(set(4, 7)).toBe(false); // directory runs past the end
+    expect(set(4, 7)).toBe(true); // directory runs past the end: a cut WAD
+    expect(set(4, 0x01000000)).toBe(false); // a big-endian count
+    expect(set(8, 0x20202020)).toBe(false); // text
     expect(set(8, 4)).toBe(false); // directory inside the header
     expect(wadMatch(s.subarray(0, 11))).toBe(false);
     expect(wadMatch(new TextEncoder().encode('PWAD is a text line, not a header'))).toBe(false);
@@ -116,5 +141,35 @@ describe('wad', () => {
     expect(tr.fields.map((f) => [f.o, f.n])).toEqual(en.fields.map((f) => [f.o, f.n]));
     expect(tr.groups[0]?.name).toBe('Başlık');
     expect(tr.fields.find((f) => f.o === 4)?.name).toBe('Lump sayısı');
+  });
+
+  test('the directory is mapped whole even when the map records alone would fill the field cap', () => {
+    const maps = Array.from({ length: 16 }, () => [{ name: 'THINGS', data: new Uint8Array(20_000) }, { name: 'LINEDEFS', data: new Uint8Array(28_000) }, { name: 'SIDEDEFS', data: new Uint8Array(60_000) }]).flat();
+    const b = pwad(maps);
+    const m = parse(b);
+    expectCoverage(m, b.length);
+    expect(m.full).toBeFalsy();
+    expect(vals(m, 'Lump name')).toHaveLength(48);
+    expect(m.fields.some((f) => f.k === 'gap')).toBe(false);
+    expect(m.fields.length).toBeLessThan(101_000);
+    expect(verdict(b).status).toBe('healthy');
+  });
+
+  test('a WAD cut anywhere after its header is recognised and broken', () => {
+    const b = pwad([{ name: 'DATA', data: new Uint8Array(100).fill(7) }]);
+    expect(verdict(b).status).toBe('healthy');
+    for (let n = 12; n < b.length; n++) {
+      const c = b.subarray(0, n);
+      expect([n, parse(c).fmt, verdict(c).status, verdict(c).summary]).toEqual([n, 'Doom WAD', 'broken', 'The file looks truncated: it ends before its structure does.']);
+      expectCoverage(run(wad, c), n);
+      expect(run(wad, c).fields.some((f) => f.tail)).toBe(false);
+    }
+  });
+
+  test('a lump inside the header and a linedef with a missing vertex are reported', () => {
+    expect(verdict(pwad([{ name: 'THINGS', data: new Array(10).fill(0), off: 4 }]))).toMatchObject({ status: 'suspicious', findings: [{ title: 'Unexpected value: Lump offset (Directory)' }] });
+    const map = (end: number) => pwad([{ name: 'MAP01', data: [] }, { name: 'LINEDEFS', data: [0, 0, end, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff] }, { name: 'VERTEXES', data: new Array(8).fill(0) }]);
+    expect(verdict(map(1)).status).toBe('healthy');
+    expect(verdict(map(9))).toMatchObject({ status: 'broken', findings: [{ why: 'value', title: 'Unexpected value: Linedef vertices (LINEDEFS)' }] });
   });
 });

@@ -37,8 +37,8 @@ const TOUR_SECTIONS = 30;
 /** Bytes per tile in the per-tile map sections. */
 const PER_TILE: Record<string, number> = { MTXM: 2, SQM: 2, REGM: 2, OILM: 1 };
 
-/** Records how a map loader walks the section chain: TYPE first, then each section by its length. */
-function tour(b: Uint8Array, B: Builder, desc: Record<string, [string, string]>, owner: (x: number) => string, race: (x: number) => string, era: (x: number) => string, unitName: Record<number, [string, string]>) {
+/** Records how a map loader walks the section chain: TYPE first, then each section by its length. Returns the map size of the first DIM section. */
+function tour(b: Uint8Array, B: Builder, desc: Record<string, [string, string]>, owner: (x: number) => string, race: (x: number) => string, era: (x: number) => string, unitName: Record<number, [string, string]>): [number, number] | undefined {
   const { t } = B;
   const r = reader(b, true);
   const len = b.length;
@@ -61,9 +61,10 @@ function tour(b: Uint8Array, B: Builder, desc: Record<string, [string, string]>,
     p += 8 + n;
   }
   if (!secs.length) {
-    return step(0, Math.min(8, len), stop === 'head'
+    step(0, Math.min(8, len), stop === 'head'
       ? t(`The file is only ${size(t, len)} long; it ends inside the first 8-byte section header, which must be TYPE.`, `Dosya yalnızca ${size(t, len)} uzunluğunda; TYPE olması gereken ilk 8 byte’lık bölüm başlığının içinde bitiyor.`)
       : t('The file does not start with a TYPE section; the format requires TYPE first, so this is not a Warcraft II map.', 'Dosya bir TYPE bölümüyle başlamıyor; biçim ilk bölümün TYPE olmasını ister, bu yüzden bu bir Warcraft II haritası değil.'));
+    return;
   }
 
   const dimSec = secs.find((s) => s.name === 'DIM' && s.n >= 4 && s.p + 12 <= len);
@@ -162,6 +163,7 @@ function tour(b: Uint8Array, B: Builder, desc: Record<string, [string, string]>,
   }
   if (stop === 'head') step(p, len - p, t(`The file ends at ${hx(len)}, inside the 8-byte header of the next section.`, `Dosya ${hx(len)} konumunda, sonraki bölümün 8 byte’lık başlığının içinde bitiyor.`));
   if (stop === 'junk') step(p, len - p, t(`The ${size(t, len - p)} at ${hx(p)} do not start with a section name, so the walk stops there.`, `${hx(p)} konumundaki ${size(t, len - p)} bir bölüm adıyla başlamıyor; okuma orada durur.`));
+  return dimSec && [w, h];
 }
 
 export function pud(b: Uint8Array, B: Builder) {
@@ -198,7 +200,7 @@ export function pud(b: Uint8Array, B: Builder) {
     0x00: ['footman', 'piyade'], 0x01: ['grunt', 'grunt'], 0x02: ['peasant', 'köylü'], 0x03: ['peon', 'peon'],
     0x5c: ['gold mine', 'altın madeni'], 0x5d: ['oil patch', 'petrol alanı'], 0x5e: ['human start location', 'insan başlangıç noktası'], 0x5f: ['orc start location', 'ork başlangıç noktası'],
   };
-  tour(b, B, desc, owner, race, era, unitName);
+  const dim = tour(b, B, desc, owner, race, era, unitName);
 
   let p = 0;
   let first = true;
@@ -219,6 +221,8 @@ export function pud(b: Uint8Array, B: Builder) {
     const o = p + 8;
     const z = Math.min(o + len, b.length);
     if (o + len > b.length) B.bad(true), B.short(b.length);
+    // a tile map holds one entry per tile of the map
+    else if (dim && Object.hasOwn(PER_TILE, name) && len !== dim[0] * dim[1] * PER_TILE[name]!) B.bad();
     first = false;
     let q = o;
     const rest = () => {
@@ -254,6 +258,7 @@ export function pud(b: Uint8Array, B: Builder) {
       const count = Math.floor((z - q) / 8);
       for (let i = 0; i < Math.min(count, MAX_UNITS); i++) {
         q = B.add(q, 4, 'dat', t('Unit position', 'Birim konumu'), `(${r.u16(q)}, ${r.u16(q + 2)})`, t('X and Y in tiles, 16-bit each.', 'Karo cinsinden X ve Y, her biri 16 bit.'));
+        if (dim && (r.u16(q - 4) >= dim[0] || r.u16(q - 2) >= dim[1])) B.bad('warn');
         const ty = b[q]!;
         const un = unitName[ty];
         q = B.add(q, 1, 'hdr', t('Unit type', 'Birim türü'), un ? `${hx(ty)} (${t(...un)})` : hx(ty), t('Unit type number, such as 0x5C gold mine, 0x5D oil patch, 0x5E and 0x5F human and orc start locations.', 'Birim türü numarası; örneğin 0x5C altın madeni, 0x5D petrol alanı, 0x5E ve 0x5F insan ve ork başlangıç noktaları.'));

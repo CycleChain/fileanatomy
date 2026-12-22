@@ -16,7 +16,7 @@ doc: |
   Frames have no length field: a decoder finds the end of a frame by decoding
   its subframes or by checking CRC-16 before the next sync code. This spec
   therefore maps only the header of the first frame and keeps the frames as
-  one raw block.
+  one raw block. This spec reads files without an ID3v2 tag in front.
 doc-ref: https://www.rfc-editor.org/rfc/rfc9639
 seq:
   - id: magic

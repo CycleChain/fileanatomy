@@ -1,11 +1,20 @@
 import { describe, expect, test } from 'bun:test';
 import { gzipSync } from 'fflate';
 import { nbt, nbtMatch } from '../../src/formats/nbt';
-import { FORMATS } from '../../src/formats';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
+import { FORMATS, parse } from '../../src/formats';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
 const SAMPLES = ['nbt/sample.nbt', 'nbt/presets/nested.nbt', 'nbt/presets/empty.nbt'];
 const val = (m: ReturnType<typeof run>, group: string, name: string) => m.fields.find((f) => m.groups[f.gi]?.name === group && f.name === name)?.val;
+
+const verdict = (b: Uint8Array) => diagnose(parse(b), b, translator('en'));
+/** One named tag; `le` writes the name length the Bedrock way. */
+const tag = (type: number, name: string, payload: number[], le = false) => {
+  const n = new TextEncoder().encode(name);
+  return [type, ...(le ? [n.length & 255, n.length >> 8] : [n.length >> 8, n.length & 255]), ...n, ...payload];
+};
 
 describe('nbt', () => {
   test('sample: every tag type, one group per tag named by its path', async () => {
@@ -100,5 +109,30 @@ describe('nbt', () => {
       expect(tr.fields.map((f) => [f.o, f.n])).toEqual(en.fields.map((f) => [f.o, f.n]));
       expect(tr.fields[0]?.name).toBe('Etiket türü');
     }
+  });
+
+  test('little-endian (Bedrock) trees are not taken for Java NBT; Java files stay, cut ones too', () => {
+    const is = (b: number[]) => nbtMatch(Uint8Array.from(b));
+    const body = [...tag(3, 'format_version', [1, 0, 0, 0], true), ...tag(8, 'n', [2, 0, 0x68, 0x69], true), 0];
+    expect(is(tag(10, '', body, true))).toBe(false);
+    // the first child is itself an unnamed compound
+    expect(is(tag(10, '', [...tag(10, '', body, true), 0], true))).toBe(false);
+    // big enough for the byte-swapped name length to fit
+    expect(is(tag(10, '', [...body, ...new Array(5000).fill(0)], true))).toBe(false);
+    // cut inside the first name
+    expect(is(tag(10, '', body, true).slice(0, 12))).toBe(false);
+    const java = tag(10, '', [...tag(3, 'format_version', [0, 0, 0, 1]), ...tag(8, 'n', [0, 2, 0x68, 0x69]), 0]);
+    for (let n = 5; n <= java.length; n++) expect([n, is(java.slice(0, n))]).toEqual([n, true]);
+    for (let n = 5; n < java.length; n++) expect(verdict(Uint8Array.from(java.slice(0, n))).status).toBe('broken');
+    expect(verdict(Uint8Array.from(java)).status).toBe('healthy');
+  });
+
+  test('strings and names are modified UTF-8: surrogate pairs, the two-byte NUL, a lone surrogate', () => {
+    const read = (s: number[]) => JSON.parse(val(run(nbt, Uint8Array.from(tag(10, '', [...tag(8, 'a', [0, s.length, ...s]), 0]))), 'a', 'Value')!);
+    expect(read([0xed, 0xa0, 0xbd, 0xed, 0xb8, 0x80])).toBe('\u{1F600}');
+    expect(read([0x78, 0xc0, 0x80])).toBe('x\0');
+    expect(read([0x61, 0xed, 0xa0, 0xbd, 0x62])).toBe('a\ufffdb');
+    expect(read([0xef, 0xbb, 0xbf, 0x61])).toBe('\ufeffa');
+    expect(read([0xc3, 0xbc, 0xed, 0x9f, 0xbf])).toBe('ü\ud7ff');
   });
 });

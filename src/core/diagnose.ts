@@ -50,8 +50,8 @@ export function diagnose(m: Model, b: Uint8Array, t: T): Diagnosis {
     const o = m.short;
     // at or past the end of the file no field covers o, so the last one is selected
     const i = m.fields.findIndex((f) => f.o + f.n > o);
-    if (m.soft) out.push({ level: 'warn', why: 'cut', title: t('The closing record is missing', 'Kapanış kaydı yok'), detail: t(`Readers accept this, but nothing shows whether the file was cut at offset ${o}.`, `Okuyucular bunu kabul eder, ama dosyanın ${o} konumunda kesilip kesilmediği anlaşılamaz.`), f: i < 0 ? last : i, o });
-    else out.push({ level: 'error', why: 'cut', title: t('The file ends before the format does', 'Dosya, format bitmeden sona eriyor'), detail: t(`More structure was expected at offset ${o}, such as its closing record.`, `${o} konumunda kapanış kaydı gibi başka bir yapı bekleniyordu.`), f: i < 0 ? last : i, o });
+    if (m.soft) out.push({ level: 'warn', why: 'cut', title: t('The closing record or padding is missing', 'Kapanış kaydı ya da dolgu yok'), detail: t(`Readers accept this, but nothing shows whether the file was cut at offset ${o}.`, `Okuyucular bunu kabul eder, ama dosyanın ${o} konumunda kesilip kesilmediği anlaşılamaz.`), f: i < 0 ? last : i, o });
+    else out.push({ level: 'error', why: 'cut', title: t('Part of the file is missing', 'Dosyanın bir kısmı eksik'), detail: t(`More was expected at offset ${o}, such as a closing record or the rest of the data before it.`, `${o} konumunda daha fazlası bekleniyordu; örneğin bir kapanış kaydı ya da ondan önceki verinin kalanı.`), f: i < 0 ? last : i, o });
   }
   m.fields.forEach((f, i) => {
     const name = f.name + where(f);
@@ -59,9 +59,10 @@ export function diagnose(m: Model, b: Uint8Array, t: T): Diagnosis {
       out.push({ level: 'error', why: 'cut', title: t(`File ends inside ${name}`, `Dosya ${name} içinde bitiyor`), detail: t(`${f.cut} bytes declared, ${f.n} present`, `${f.cut} byte bildirilmiş, ${f.n} byte var`), f: i, o: f.o });
     if (f.bad === 'eof') out.push({ level: 'error', why: 'cut', title: t(`${name} reaches past the end of the file`, `${name} dosyanın sonunu aşıyor`), detail: f.val + at(f), f: i, o: f.o });
     else if (f.bad) {
-      const chk = f.k === 'chk' || f.k === 'dat';
+      // stored data is flagged for its own checksum (its value then says so) or for a value inside it, such as an index out of range
+      const chk = f.k === 'chk' || (f.k === 'dat' && /MISMATCH|UYUŞMUYOR/.test(f.val));
       out.push({
-        level: chk && f.bad !== 'warn' ? 'error' : 'warn',
+        level: f.bad === 'error' || ((chk || f.k === 'dat') && f.bad !== 'warn') ? 'error' : 'warn',
         why: chk ? 'chk' : 'value',
         title: chk ? t(`Checksum does not match: ${name}`, `Sağlama tutmuyor: ${name}`) : t(`Unexpected value: ${name}`, `Beklenmeyen değer: ${name}`),
         detail: f.val + at(f),

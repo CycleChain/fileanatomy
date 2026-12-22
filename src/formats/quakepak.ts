@@ -10,13 +10,18 @@ const TOUR_ENTRIES = 5;
 /** Directory entries mapped one by one; the rest of a longer directory is one field. */
 const MAX_ROWS = 20_000;
 
-/** 'PACK', a directory length that is a whole number of 64-byte entries, and a directory after the header that ends inside the file. */
+/** Largest directory offset (512 MB) and entry count believed when the directory lies past the end of the file; text after “PACK” reads as a larger offset. */
+const FAR = 0x20000000;
+const MANY = 65_536;
+
+/** 'PACK', a directory length that is a whole number of 64-byte entries, and a directory after the header. One past the end of the file is a cut PAK, unless the bytes are a Git pack: big-endian version 2 or 3. */
 export function quakepakMatch(b: Uint8Array) {
   if (b.length < HDR || !at(b, 0, 'PACK')) return false;
   const r = reader(b, true);
   const o = r.u32(4);
   const n = r.u32(8);
-  return n % ENTRY === 0 && o >= HDR && o + n <= b.length;
+  if (n % ENTRY || o < HDR) return false;
+  return o + n <= b.length || (n > 0 && n <= MANY * ENTRY && o < FAR && o !== 0x02000000 && o !== 0x03000000);
 }
 
 /** The text of a file when every byte is printable ASCII or whitespace, quoted, first 40 characters. */
@@ -184,7 +189,8 @@ export function quakepak(b: Uint8Array, B: Builder) {
     if (o > p) B.add(p, o - p, 'dat', t('Unreferenced bytes', 'Başvurulmayan byte’lar'), by(o - p), t('Bytes between the mapped parts that no directory entry points to: deleted or replaced files, or padding.', 'Gösterilen kısımlar arasında hiçbir dizin girdisinin işaret etmediği byte’lar: silinmiş ya da değiştirilmiş dosyalar veya dolgu.'));
     p = Math.max(p, z);
   }
-  if (p < b.length) {
+  if (p < b.length && dirLen && dirOff >= b.length) B.add(p, b.length - p, 'dat', t('File data', 'Dosya verisi'), by(b.length - p), t('The files’ bytes. The directory that names them lies past the end of the file, so they cannot be told apart.', 'Dosyaların byte’ları. Onları adlandıran dizin dosyanın sonundan ötede; bu yüzden birbirinden ayrılamazlar.'));
+  else if (p < b.length) {
     B.add(p, b.length - p, 'dat', t('Trailing data', 'Sondaki veri'), by(b.length - p), t('Bytes after the last file and the directory; no entry points to them.', 'Son dosya ve dizinden sonraki byte’lar; hiçbir girdi onlara işaret etmez.'));
     B.trailing();
   }

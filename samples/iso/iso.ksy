@@ -11,7 +11,8 @@ doc: |
   An ISO 9660 image is a sequence of 2048-byte sectors. Sectors 0 to 15 are the system area;
   volume descriptors start at sector 16 and end with a terminator (type 255). The primary
   descriptor points at the root directory, whose records point at files and subdirectories.
-  Numbers are stored both-endian: little-endian, then big-endian.
+  Numbers are stored both-endian: little-endian, then big-endian. A disc written in several
+  sessions has more descriptor sets later on; this spec reads the first.
 doc-ref: https://wiki.osdev.org/ISO_9660
 seq:
   - id: system_area

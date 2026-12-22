@@ -1,4 +1,5 @@
 import { at, by, hx, reader } from '../core/bytes';
+import { codePage } from '../core/codepage';
 import type { ArchiveEntry } from '../core/listing';
 import { ENTRIES_MAX } from '../core/listing';
 import type { T } from '../core/i18n';
@@ -14,6 +15,9 @@ const FREE = 0xffffffff;
 const EOC = 0xfffffffe;
 const MAX_CHAIN = 1 << 20;
 const MAX_ENTRIES = 50_000;
+/** Table names and characters of one string shown in a field. */
+const MAX_NAMES = 500;
+const MAX_CHARS = 1000;
 const CLSID_MSI = ['000c1084-0000-0000-c000-000000000046', '000c1086-0000-0000-c000-000000000046', '000c1087-0000-0000-c000-000000000046'];
 
 const guid = (b: Uint8Array, o: number) => {
@@ -62,6 +66,8 @@ function cfb(b: Uint8Array) {
   const cutoff = r.u32(56);
   const at_ = (s: number) => (s + 1) * ss;
   const valid = (s: number) => s < 0xfffffffa && at_(s) + ss <= b.length;
+  /** The sector starts in the file; some writers leave the padding of the file's last sector out. */
+  const begins = (s: number) => s < 0xfffffffa && at_(s) < b.length;
   // DIFAT: 109 entries in the header, then a chain of DIFAT sectors whose last entry links on
   const fatSectors: number[] = [];
   const difatSectors: number[] = [];
@@ -83,15 +89,20 @@ function cfb(b: Uint8Array) {
     const fs = fatSectors[k];
     return fs === undefined ? EOC : r.u32(at_(fs) + ((s * 4) % ss));
   };
-  const chain = (start: number) => {
+  // no two streams share a sector, so walking every chain a few times stays far below this; crossed chains of a damaged file end here
+  let left = 16 * Math.ceil(b.length / 64);
+  const chain = (start: number, ok = valid) => {
     const out: number[] = [];
     const seen = new Set<number>();
-    for (let s = start; valid(s) && !seen.has(s) && out.length < MAX_CHAIN; s = fat(s)) {
+    for (let s = start; ok(s) && !seen.has(s) && out.length < MAX_CHAIN && left > 0; s = fat(s)) {
+      left -= ss / 64;
       seen.add(s);
       out.push(s);
     }
     return out;
   };
+  /** The chain of a stream, whose last sector may be cut. */
+  const streamChain = (start: number) => chain(start, begins);
   const dirSectors = chain(r.u32(48));
   const dirs: Dir[] = [];
   for (const s of dirSectors)
@@ -105,30 +116,34 @@ function cfb(b: Uint8Array) {
     const s = miniFatSectors[Math.floor((m * 4) / ss)];
     return s === undefined ? EOC : r.u32(at_(s) + ((m * 4) % ss));
   };
-  const container = dirs[0]?.type === 5 ? chain(dirs[0].start) : [];
+  const container = dirs[0]?.type === 5 ? streamChain(dirs[0].start) : [];
   /** File offsets of a stream's bytes as [offset, length] runs, from the FAT or the mini FAT. */
   const runs = (d: Dir): [number, number][] => {
     const out: [number, number][] = [];
-    let left = d.size;
-    const push = (o: number, n: number) => {
+    let rest = d.size;
+    /** Adds n bytes at o; false when the file ends inside them, so nothing more can follow. */
+    const push = (o: number, want: number) => {
+      const n = Math.min(want, b.length - o);
+      if (n <= 0) return false;
       const last = out[out.length - 1];
       if (last && last[0] + last[1] === o) last[1] += n;
       else out.push([o, n]);
+      return n === want;
     };
     if (d.type === 5 || d.size >= cutoff) {
-      for (const s of chain(d.start)) {
-        if (left <= 0) break;
-        push(at_(s), Math.min(ss, left));
-        left -= ss;
+      for (const s of streamChain(d.start)) {
+        if (rest <= 0 || !push(at_(s), Math.min(ss, rest))) break;
+        rest -= ss;
       }
     } else {
+      if (mss < 1) throw new RangeError('mini sector size');
       const seen = new Set<number>();
-      for (let m = d.start; m < 0xfffffffa && !seen.has(m) && left > 0 && seen.size < MAX_CHAIN; m = miniFat(m)) {
+      for (let m = d.start; m < 0xfffffffa && !seen.has(m) && rest > 0 && seen.size < MAX_CHAIN && left > 0; m = miniFat(m)) {
+        left--;
         seen.add(m);
         const s = container[Math.floor((m * mss) / ss)];
-        if (s === undefined) break;
-        push(at_(s) + ((m * mss) % ss), Math.min(mss, left));
-        left -= mss;
+        if (s === undefined || !push(at_(s) + ((m * mss) % ss), Math.min(mss, rest))) break;
+        rest -= mss;
       }
     }
     return out;
@@ -155,7 +170,7 @@ function cfb(b: Uint8Array) {
     }
   };
   if (dirs[0] && dirs[0].child < dirs.length) walk(dirs[0].child, '', 0);
-  return { r, ss, mss, cutoff, at_, valid, fat, chain, fatSectors, difatSectors, dirSectors, miniFatSectors, container, dirs, runs, read, paths };
+  return { r, ss, mss, cutoff, at_, valid, fat, streamChain, fatSectors, difatSectors, dirSectors, miniFatSectors, container, dirs, runs, read, paths };
 }
 
 export const msiMatch = (b: Uint8Array) => {
@@ -166,42 +181,88 @@ export const msiMatch = (b: Uint8Array) => {
   return o + 128 <= b.length && b[o + 66] === 5 && CLSID_MSI.includes(guid(b, o + 80));
 };
 
-/** SummaryInformation property set: the properties as "name: value". */
-function summary(s: Uint8Array) {
+/** FILETIME (100 ns since 1601 UTC) as an ISO date. */
+const filetime = (x: bigint) => {
+  const d = new Date(Number(x / 10_000n) - 11_644_473_600_000);
+  return isNaN(d.getTime()) ? String(x) : d.toISOString().replace('.000Z', 'Z');
+};
+
+/** What a code page number says; with `guess`, there is text outside ASCII that it does not help to decode. */
+const pageSay = (t: T, cp: number, guess: boolean) =>
+  t(`code page ${cp}`, `kod sayfası ${cp}`) + (cp ? '' : t(' (none named)', ' (belirtilmemiş)'))
+  + (guess ? (cp ? t(', which this site cannot decode', ', bu site bunu çözemiyor') : '') + t('; text outside ASCII is shown as UTF-8 when it is valid UTF-8, else as Windows-1252', '; ASCII dışındaki metin, geçerli UTF-8 ise UTF-8, değilse Windows-1252 olarak gösterilir') : '');
+
+/** SummaryInformation property set: the properties as "name: value", strings in the code page of property 1. */
+function summary(t: T, s: Uint8Array) {
   const r = reader(s, true);
   if (s.length < 48 || r.u16(0) !== 0xfffe) return '';
   const so = r.u32(44);
+  if (so + 8 > s.length) return '';
   const n = Math.min(r.u32(so + 4), 64);
   const NAMES: Record<number, string> = { 2: 'Title', 3: 'Subject', 4: 'Author', 5: 'Keywords', 6: 'Comments', 7: 'Template', 8: 'Last saved by', 9: 'Revision (package code)', 12: 'Created', 13: 'Saved', 14: 'Schema', 15: 'Source flags', 18: 'Application', 19: 'Security' };
-  const out: string[] = [];
+  const props: [id: number, p: number][] = [];
   for (let i = 0; i < n && so + 8 + 8 * i + 8 <= s.length; i++) {
-    const id = r.u32(so + 8 + 8 * i);
     const p = so + r.u32(so + 12 + 8 * i);
-    if (!NAMES[id] || p + 8 > s.length) continue;
+    if (p + 8 <= s.length) props.push([r.u32(so + 8 + 8 * i), p]);
+  }
+  const cpAt = props.find(([id, p]) => id === 1 && r.u16(p) === 2)?.[1];
+  const cp = cpAt === undefined ? 0 : r.u16(cpAt + 4);
+  const page = codePage(cp);
+  const out: string[] = [];
+  let guessed = false;
+  for (const [id, p] of props) {
+    if (!NAMES[id]) continue;
     const vt = r.u16(p);
-    const v = vt === 30 ? new TextDecoder('latin1').decode(s.subarray(p + 8, p + 8 + Math.max(0, Math.min(r.u32(p + 4), s.length - p - 8) - 1))) : vt === 3 ? String(r.u32(p + 4) | 0) : vt === 2 ? String(r.u16(p + 4)) : vt === 64 ? 'FILETIME' : '';
+    let v = '';
+    if (vt === 30) {
+      const x = s.subarray(p + 8, Math.min(s.length, p + 8 + r.u32(p + 4)));
+      const z = x.indexOf(0);
+      const y = z < 0 ? x : x.subarray(0, z);
+      v = page.text(y);
+      guessed ||= !!page.assumed(y);
+    } else if (vt === 3) v = String(r.u32(p + 4) | 0);
+    else if (vt === 2) v = String(r.u16(p + 4));
+    else if (vt === 64 && p + 12 <= s.length) v = filetime(r.big(p + 4));
     if (v) out.push(`${NAMES[id]}: ${v}`);
   }
-  return out.join(' · ');
+  return out.join(' · ') + (guessed ? ` · ${pageSay(t, cp, true)}` : '');
 }
 
-/** _StringPool (code page, then length and reference count per string) with _StringData: the strings in order. */
-function strings(pool: Uint8Array, data: Uint8Array) {
+/** The strings of the database, decoded when asked for. */
+interface Strings {
+  /** Pool entries, unused ones included; string 0, the null string, is not one of them. */
+  n: number;
+  /** The code page number in the pool's first entry. */
+  cp: number;
+  /** The code page is not known and there is text outside ASCII. */
+  guess: boolean;
+  at(i: number): string;
+}
+
+/** _StringPool (code page, then length and reference count per string) with _StringData. */
+function strings(pool: Uint8Array, data: Uint8Array): Strings {
   const r = reader(pool, true);
-  const out: string[] = ['']; // string 0 is the null string
-  const dec = new TextDecoder();
-  let p = 0;
-  for (let o = 4; o + 4 <= pool.length && out.length < 10_000; o += 4) {
+  const cp = pool.length < 4 ? 0 : r.u32(0) & 0x7fffffff; // the top bit says how wide string references are
+  const page = codePage(cp);
+  const ends = new Uint32Array(Math.max(1, pool.length >> 2)); // where string i ends in _StringData
+  let n = 0;
+  for (let o = 4; o + 4 <= pool.length; o += 4) {
     let len = r.u16(o);
     if (len === 0 && r.u16(o + 2) && o + 8 <= pool.length) {
       // a zero length with a reference count means the next entry holds a 32-bit length
       len = r.u32(o + 4);
       o += 4;
     }
-    out.push(dec.decode(data.subarray(p, p + len)));
-    p += len;
+    n++;
+    ends[n] = Math.min(ends[n - 1]! + len, data.length);
   }
-  return out;
+  const at = (i: number) => {
+    if (i === 0) return '';
+    if (i > n) return '?';
+    const [a, z] = [ends[i - 1]!, ends[i]!];
+    return page.text(data.subarray(a, Math.min(z, a + MAX_CHARS))) + (z - a > MAX_CHARS ? '…' : '');
+  };
+  return { n, cp, guess: !page.known && data.some((x) => x > 127), at };
 }
 
 /** String references in a table stream, 2 bytes each, or 3 when the top bit of the string pool's first entry is set. */
@@ -251,6 +312,10 @@ export function msi(b: Uint8Array, B: Builder) {
 
   // FAT sectors the header counts but the file does not hold: it was cut
   if (F.fatSectors.length < r.u32(44)) B.short(b.length);
+  // so does a directory whose next sector is not whole in the file: the streams it names are lost
+  const lastDir = F.dirSectors[F.dirSectors.length - 1];
+  const nextDir = lastDir === undefined ? r.u32(48) : F.fat(lastDir);
+  if (nextDir < 0xfffffffa && !F.valid(nextDir)) B.short(b.length);
   const used = new Set<number>();
   const sectors = (list: number[], group: string, name: string, val: (s: number) => string, desc = '') => {
     list.forEach((s, i) => {
@@ -271,6 +336,7 @@ export function msi(b: Uint8Array, B: Builder) {
 
   // Directory: 128-byte entries
   const TYPE: Record<number, string> = { 0: t('unused', 'kullanılmıyor'), 1: t('storage', 'depolama'), 2: t('stream', 'akış'), 5: t('root', 'kök') };
+  const time = (x: bigint) => (x ? filetime(x) : t('not set', 'ayarlanmamış'));
   const sid = (v: number) => (v === FREE ? t('none', 'yok') : String(v));
   for (const s of F.dirSectors) used.add(s);
   for (const d of F.dirs) {
@@ -289,7 +355,7 @@ export function msi(b: Uint8Array, B: Builder) {
     const clsid = guid(b, o + 80);
     B.add(o + 80, 16, 'hdr', 'CLSID', /^0{8}-/.test(clsid) && /^[0-]+$/.test(clsid) ? t('zero', 'sıfır') : `{${clsid.toUpperCase()}}${CLSID_MSI.includes(clsid) ? ' · Windows Installer' : ''}`);
     B.add(o + 96, 4, 'hdr', t('State bits', 'Durum bitleri'), hx(r.u32(o + 96)));
-    B.add(o + 100, 16, 'hdr', t('Created and modified', 'Oluşturma ve değişiklik'), r.big(o + 100) || r.big(o + 108) ? 'FILETIME' : t('not set', 'ayarlanmamış'));
+    B.add(o + 100, 16, 'hdr', t('Created and modified', 'Oluşturma ve değişiklik'), r.big(o + 100) || r.big(o + 108) ? `${time(r.big(o + 100))}, ${time(r.big(o + 108))}` : t('not set', 'ayarlanmamış'), t('Two FILETIME values: 100 ns ticks since 1601-01-01 UTC.', 'İki FILETIME değeri: 1601-01-01 UTC’den bu yana 100 ns’lik adımlar.'));
     B.add(o + 116, 4, 'hdr', t('Start sector', 'Başlangıç sektörü'), d.type === 2 && d.size < F.cutoff ? t(`mini sector ${d.start}`, `mini sektör ${d.start}`) : sid(d.start));
     B.add(o + 120, 8, 'len', t('Stream size', 'Akış boyutu'), by(d.size));
   }
@@ -298,22 +364,26 @@ export function msi(b: Uint8Array, B: Builder) {
   const named = (d: Dir) => F.paths.get(d.i) ?? msiName(d.name);
   const pool = F.dirs.find((d) => named(d) === '!_StringPool');
   const sdata = F.dirs.find((d) => named(d) === '!_StringData');
-  let strs: string[] = [];
+  let strs: Strings | undefined;
   // a damaged stream can stop the mapping below; the tour still runs to its last move
   try {
     const poolBytes = pool ? F.read(pool) : new Uint8Array();
-    strs = pool && sdata ? strings(poolBytes, F.read(sdata)) : [];
+    strs = pool && sdata ? strings(poolBytes, F.read(sdata)) : undefined;
+    const str = (i: number) => strs?.at(i) ?? '?';
     const value = (d: Dir) => {
       const n = named(d);
-      if (n === '[5]SummaryInformation') return summary(F.read(d)) || by(d.size);
-      if (n === '!_StringData') return strs.slice(1, 12).map((s) => JSON.stringify(s)).join(', ') + (strs.length > 12 ? ' …' : '');
-      if (n === '!_StringPool') return t(`${strs.length - 1} strings`, `${strs.length - 1} dize`);
-      if (n === '!_Tables') return stringRefs(poolBytes, F.read(d)).map((i) => strs[i] ?? '?').join(', ');
+      if (n === '[5]SummaryInformation') return summary(t, F.read(d)) || by(d.size);
+      if (n === '!_StringData') return strs ? Array.from({ length: Math.min(strs.n, 11) }, (_, i) => JSON.stringify(str(i + 1))).join(', ') + (strs.n > 11 ? ' …' : '') : '';
+      if (n === '!_StringPool') return strs ? t(`${strs.n} strings`, `${strs.n} dize`) + ' · ' + pageSay(t, strs.cp, strs.guess) : '';
+      if (n === '!_Tables') {
+        const x = stringRefs(poolBytes, F.read(d));
+        return x.slice(0, MAX_NAMES).map(str).join(', ') + (x.length > MAX_NAMES ? ' …' : '');
+      }
       if (n === '!Property') {
         // two string columns stored one after the other: Property ids, then Value ids
         const x = stringRefs(poolBytes, F.read(d));
         const rows = x.length >> 1;
-        const id = (i: number) => strs[x[i]!] ?? '?';
+        const id = (i: number) => str(x[i]!);
         return Array.from({ length: Math.min(rows, 20) }, (_, i) => `${id(i)} = ${id(rows + i)}`).join(', ');
       }
       return by(d.size);
@@ -326,22 +396,28 @@ export function msi(b: Uint8Array, B: Builder) {
       '!_Columns': t('Column definitions of every table.', 'Her tablonun sütun tanımları.'),
     };
     const cov: [number, number][] = [];
+    // some writers leave out the padding of the file's last sector; its bytes that are missing
+    const lack = b.length % ss ? ss - (b.length % ss) : 0;
+    const noPad = t(`The file ends ${size(t, lack)} before the end of its last sector. All bytes of the stream are here; only the padding is missing.`, `Dosya, son sektörünün bitişinden ${size(t, lack)} önce sona eriyor. Akışın bütün byte’ları burada; yalnızca dolgu eksik.`);
     for (const d of F.dirs) {
       if (d.type !== 2 || !d.size) continue;
       const n = named(d);
       const rs = F.runs(d);
-      // a stream whose sector chain ends before its size: its sectors are past the end of the file
-      if (rs.reduce((a, [, n]) => a + n, 0) < d.size) B.short(b.length);
-      if (d.size >= F.cutoff) for (const s of F.chain(d.start)) used.add(s);
-      B.group(t(`Stream ${n}`, `Akış ${n}`));
-      rs.forEach(([o, len], i) => B.add(o, len, 'dat', i ? t('Stream data (continued)', 'Akış verisi (devam)') : n, i ? by(len) : value(d), i ? '' : DESC[n] ?? (n.startsWith('!') ? t('An MSI table, stored column by column; string columns hold string pool indexes.', 'Sütun sütun saklanan bir MSI tablosu; dize sütunları dize havuzu dizinlerini tutar.') : '')));
+      const big = d.size >= F.cutoff;
       const tail = rs[rs.length - 1];
-      if (d.size >= F.cutoff && tail) {
+      // a stream whose sector chain ends before its size: its bytes are past the end of the file
+      const whole = rs.reduce((a, [, n]) => a + n, 0) >= d.size;
+      if (!whole) B.short(b.length);
+      const cutPad = whole && !!tail && Math.ceil((tail[0] + tail[1]) / ss) * ss > b.length;
+      if (big) for (const s of F.streamChain(d.start)) used.add(s);
+      B.group(t(`Stream ${n}`, `Akış ${n}`));
+      rs.forEach(([o, len], i) => B.add(o, len, 'dat', i ? t('Stream data (continued)', 'Akış verisi (devam)') : n, i ? by(len) : value(d), [i ? '' : DESC[n] ?? (n.startsWith('!') ? t('An MSI table, stored column by column; string columns hold string pool indexes.', 'Sütun sütun saklanan bir MSI tablosu; dize sütunları dize havuzu dizinlerini tutar.') : ''), cutPad && i === rs.length - 1 ? noPad : ''].filter(Boolean).join(' ')));
+      if (big && tail) {
         const end = Math.min(Math.ceil((tail[0] + tail[1]) / ss) * ss, b.length);
         if (end > tail[0] + tail[1]) B.add(tail[0] + tail[1], end - tail[0] - tail[1], 'dat', t('Sector padding', 'Sektör dolgusu'), by(end - tail[0] - tail[1]), t('The rest of the stream’s last sector.', 'Akışın son sektörünün kalanı.'));
       }
-      if (d.size < F.cutoff) for (const [o, len] of rs) {
-        const end = Math.ceil((o + len) / F.mss) * F.mss;
+      if (!big) for (const [o, len] of rs) {
+        const end = Math.min(Math.ceil((o + len) / F.mss) * F.mss, b.length);
         if (end > o + len) B.add(o + len, end - o - len, 'hdr', t('Mini sector padding', 'Mini sektör dolgusu'), by(end - o - len));
         cov.push([o, end]);
       }
@@ -350,21 +426,29 @@ export function msi(b: Uint8Array, B: Builder) {
     if (root?.type === 5) {
       B.group(t('Mini stream container', 'Mini akış kapsayıcısı'));
       // the root entry's stream holds the mini sectors; the parts no small stream uses are mapped here
-      cov.sort((x, y) => x[0] - y[0]);
+      let top = 0;
+      const taken = cov.sort((x, y) => x[0] - y[0]).filter(([, e]) => e > top && (top = e)); // a piece inside an earlier one adds nothing
       let first = true;
-      for (const s of F.container) {
+      let k = 0;
+      // starts and ends both rise now, as do the sectors, so pieces that end before a sector are left behind for good
+      for (const s of [...F.container].sort((x, y) => x - y)) {
         used.add(s);
         const a = F.at_(s);
+        const z = Math.min(a + ss, b.length);
         let p = a;
-        for (const [o, e] of cov) {
-          if (e <= p || o >= a + ss) continue;
+        while (k < taken.length && taken[k]![1] <= a) k++;
+        for (let j = k; j < taken.length && taken[j]![0] < z; j++) {
+          const [o, e] = taken[j]!;
+          if (e <= p) continue;
           if (o > p) B.add(p, o - p, 'dat', t('Unused mini sectors', 'Kullanılmayan mini sektörler'), by(o - p), first ? t('Mini sectors of the root entry’s stream that no small stream uses.', 'Kök kaydın akışında hiçbir küçük akışın kullanmadığı mini sektörler.') : '');
           first = false;
           p = Math.max(p, e);
         }
-        if (p < a + ss) B.add(p, a + ss - p, 'dat', t('Unused mini sectors', 'Kullanılmayan mini sektörler'), by(a + ss - p));
+        if (p < z) B.add(p, z - p, 'dat', t('Unused mini sectors', 'Kullanılmayan mini sektörler'), by(z - p));
       }
     }
+    // the last sector is not whole, and a stream is in it: a warning, unless a stream lost bytes above
+    if (lack && used.has(Math.floor(b.length / ss) - 1)) B.short(b.length, true);
     // sectors of big streams are mapped above; the rest are free or unreferenced
     B.group(t('Other sectors', 'Diğer sektörler'));
     for (let s = 0; F.at_(s) < b.length; s++) {
@@ -374,7 +458,7 @@ export function msi(b: Uint8Array, B: Builder) {
       B.add(o, Math.min(ss, b.length - o), 'dat', next === FREE ? t('Free sector', 'Boş sektör') : t('Sector', 'Sektör'), t(`sector ${s}`, `sektör ${s}`));
     }
   } finally {
-    tour(b, B, F, pool?.type === 2 && F.paths.has(pool.i) ? pool : undefined, strs.length - 1);
+    tour(b, B, F, pool?.type === 2 && F.paths.has(pool.i) ? pool : undefined, strs?.n ?? 0);
   }
 }
 
@@ -486,7 +570,7 @@ function tour(b: Uint8Array, B: Builder, F: ReturnType<typeof cfb>, pool: Dir | 
       : t(` Start ${d.start}, size ${size(t, d.size)}: at least the ${cut} at 0x38, so it lives in regular sectors chained by the FAT, from sector ${d.start}.`, ` Başlangıç ${d.start}, boyut ${size(t, d.size)}: 0x38 konumundaki ${cut}dan küçük değil, bu yüzden FAT ile zincirlenen normal sektörlerde durur; ilk sektörü ${d.start}.`) + odd));
     if (!d.size) return;
     if (small) return mini(d);
-    const chain = F.chain(d.start);
+    const chain = F.streamChain(d.start);
     if (!chain.length) return B.step(d.o + 116, 4, t(`Sector ${d.start} is not all in the file, which ends at ${hx(len)}: the stream’s bytes are missing.`, `Sektör ${d.start}, ${hx(len)} konumunda biten dosyaya sığmıyor: akışın byte’ları eksik.`));
     const need = Math.ceil(d.size / ss);
     if (chain.length > 1 || need === 1) link(chain, 0);
@@ -495,7 +579,13 @@ function tour(b: Uint8Array, B: Builder, F: ReturnType<typeof cfb>, pool: Dir | 
     if (chain.length < need) return link(chain, chain.length - 1, t(` The stream needs ${need} sectors of ${ss}, but its chain gives only ${chain.length}.`, ` Akış ${ss} byte’lık ${need} sektör gerektirir, ama zinciri yalnızca ${chain.length} tane veriyor.`));
     const last = chain[need - 1]!;
     const rest = d.size - (need - 1) * ss;
-    B.step(at_(last), rest, t(`The stream takes ${need} sectors; the last, sector ${last} at ${sec(last)}, holds the final ${d.size} − ${need - 1} × ${ss} = ${size(t, rest)}.`, `Akış ${need} sektör kaplar; sonuncusu, ${sec(last)} konumundaki sektör ${last}, son ${d.size} − ${need - 1} × ${ss} = ${size(t, rest)}’ı tutar.`));
+    B.step(at_(last), rest, t(`The stream takes ${need} sectors; the last, sector ${last} at ${sec(last)}, holds the final ${d.size} − ${need - 1} × ${ss} = ${size(t, rest)}.`, `Akış ${need} sektör kaplar; sonuncusu, ${sec(last)} konumundaki sektör ${last}, son ${d.size} − ${need - 1} × ${ss} = ${size(t, rest)}’ı tutar.`) + cutAt(at_(last), rest));
+  }
+
+  /** What the end of the file takes from a sector at `o` whose first `n` bytes belong to the stream. */
+  function cutAt(o: number, n: number) {
+    if (o + n > len) return t(` But the file ends at ${hx(len)}: ${size(t, o + n - len)} of them are missing.`, ` Ama dosya ${hx(len)} konumunda bitiyor: bunların ${size(t, o + n - len)} kadarı eksik.`);
+    return o + ss > len ? t(` The file ends at ${hx(len)}, before the end of that sector; only its padding is missing.`, ` Dosya o sektörün bitişinden önce, ${hx(len)} konumunda sona eriyor; yalnızca dolgusu eksik.`) : '';
   }
 
   function mini(d: Dir) {
@@ -524,7 +614,9 @@ function tour(b: Uint8Array, B: Builder, F: ReturnType<typeof cfb>, pool: Dir | 
     if (s === undefined) return B.step(root.o + 120, 8, t(`Mini sector ${m} is ${m} × ${mss} = ${pos} bytes into the mini stream, past the ${cont.length * ss} bytes its chain holds: the stream’s bytes are missing.`, `Mini sektör ${m}, mini akışın başından ${m} × ${mss} = ${pos} byte ötede; zincirin tuttuğu ${cont.length * ss} byte’ın dışında: akışın byte’ları eksik.`));
     const o = at_(s) + (pos % ss);
     const n = Math.min(mss, d.size);
+    if (o >= len) return B.step(d.o + 116, 12, t(`Mini sector ${m} is ${m} × ${mss} = ${pos} bytes into the mini stream, which puts it at ${hx(o)}, but the file ends at ${hx(len)}: the stream’s bytes are missing.`, `Mini sektör ${m}, mini akışın başından ${m} × ${mss} = ${pos} byte ötede, yani ${hx(o)} konumunda; ama dosya ${hx(len)} konumunda bitiyor: akışın byte’ları eksik.`));
     B.step(o, n, t(`Mini sector ${m} is ${m} × ${mss} = ${pos} bytes into the mini stream: in ${k ? `sector ${s}, number ${k + 1} in its chain` : `its first sector, ${s}`}, at ${hx(at_(s))} + ${hx(pos % ss)} = ${hx(o)}. Read ${size(t, n)}${need > 1 ? ` of ${size(t, d.size)}` : ''}.`, `Mini sektör ${m}, mini akışın başından ${m} × ${mss} = ${pos} byte ötede: ${k ? `zincirinin ${k + 1}. sektörü olan sektör ${s}` : `ilk sektörü olan sektör ${s}`} içinde, ${hx(at_(s))} + ${hx(pos % ss)} = ${hx(o)} konumunda. ${need > 1 ? `${size(t, d.size)} içinden ` : ''}${size(t, n)} oku.`)
+      + (o + n > len ? t(` But the file ends at ${hx(len)}: ${size(t, o + n - len)} of them are missing.`, ` Ama dosya ${hx(len)} konumunda bitiyor: bunların ${size(t, o + n - len)} kadarı eksik.`) : '')
       + (d === pool && nStrings > 0 ? t(` The pool starts with a code page, then a length and reference count for each of its ${nStrings} strings.`, ` Havuz bir kod sayfasıyla başlar, ardından ${nStrings} dizesinin her biri için uzunluk ve başvuru sayısı gelir.`) : ''));
   }
 }

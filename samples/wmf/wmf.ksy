@@ -58,6 +58,7 @@ types:
         type: u2
       - id: size_words
         type: u4
+        doc: Without the placeable header; some writers count it too.
       - id: num_objects
         type: u2
       - id: max_record_words

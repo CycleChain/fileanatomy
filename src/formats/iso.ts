@@ -9,6 +9,8 @@ const S = 2048;
 const MAX_VD = 64;
 const MAX_RECORDS = 50_000;
 const MAX_DEPTH = 32;
+/** Descriptor sets after the first, one per later session of the disc. */
+const MAX_SETS = 16;
 
 export const isoMatch = (b: Uint8Array) => at(b, 16 * S + 1, 'CD001');
 
@@ -22,6 +24,99 @@ const SUSP: Record<string, string> = {
   RR: 'Rock Ridge flags', PX: 'POSIX attributes', PN: 'Device number', SL: 'Symbolic link', NM: 'Alternate name',
   CL: 'Child link', PL: 'Parent link', RE: 'Relocated directory', TF: 'Timestamps', SF: 'Sparse file', AA: 'Apple extension',
 };
+
+/** Volume recognition sectors (ECMA-167 part 2): they announce UDF next to or in place of ISO 9660. */
+const VRS = ['BEA01', 'BOOT2', 'NSR02', 'NSR03', 'TEA01'];
+const vrs = (b: Uint8Array, o: number) => (b[o] === 0 && b[o + 6] === 1 ? VRS.find((x) => at(b, o + 1, x)) : undefined);
+
+/** UDF structures by the number in their descriptor tag (ECMA-167 parts 3 and 4). */
+const UDF = (t: T): Record<number, string> => ({
+  1: t('Primary volume descriptor', 'Birincil birim tanımlayıcısı'), 2: t('Anchor volume descriptor pointer', 'Çapa birim tanımlayıcı işaretçisi'),
+  3: t('Volume descriptor pointer', 'Birim tanımlayıcı işaretçisi'), 4: t('Implementation use volume descriptor', 'Uygulama kullanımı birim tanımlayıcısı'),
+  5: t('Partition descriptor', 'Bölüm tanımlayıcısı'), 6: t('Logical volume descriptor', 'Mantıksal birim tanımlayıcısı'),
+  7: t('Unallocated space descriptor', 'Ayrılmamış alan tanımlayıcısı'), 8: t('Terminating descriptor', 'Sonlandırıcı tanımlayıcı'),
+  9: t('Logical volume integrity descriptor', 'Mantıksal birim bütünlük tanımlayıcısı'), 256: t('File set descriptor', 'Dosya kümesi tanımlayıcısı'),
+  257: t('File identifier descriptors', 'Dosya kimlik tanımlayıcıları'), 258: t('Allocation extent descriptor', 'Ayırma kapsamı tanımlayıcısı'),
+  259: t('Indirect entry', 'Dolaylı kayıt'), 260: t('Terminal entry', 'Uç kayıt'), 261: t('File entry', 'Dosya kaydı'),
+  262: t('Extended attribute header', 'Genişletilmiş öznitelik başlığı'), 263: t('Unallocated space entry', 'Ayrılmamış alan kaydı'),
+  264: t('Space bitmap descriptor', 'Alan bit eşlemi tanımlayıcısı'), 265: t('Partition integrity entry', 'Bölüm bütünlük kaydı'), 266: t('Extended file entry', 'Genişletilmiş dosya kaydı'),
+});
+
+/** Bytes of the UDF file identifier descriptor at o: 38, its implementation use and its name, padded to 4. */
+const fidSize = (b: Uint8Array, o: number) => (38 + b[o + 19]! + reader(b, true).u16(o + 36) + 3) & ~3;
+
+/** The number in the UDF descriptor tag at o, or 0 when its checksum or its CRC does not match. */
+function udfTag(b: Uint8Array, o: number) {
+  if (o + 16 > b.length) return 0;
+  const r = reader(b, true);
+  const id = r.u16(o);
+  let sum = 0;
+  for (let i = 0; i < 16; i++) if (i !== 4) sum += b[o + i]!;
+  const n = r.u16(o + 10);
+  // a file identifier descriptor covers itself only; without that limit the CRCs of a long directory overlap
+  const max = id === 257 && o + 38 <= b.length ? fidSize(b, o) : S;
+  if (!((id >= 1 && id <= 9) || (id >= 256 && id <= 266)) || (sum & 255) !== b[o + 4] || n > max - 16 || o + 16 + n > b.length) return 0;
+  let crc = 0; // CRC-16 with the polynomial 0x1021
+  for (let i = o + 16; i < o + 16 + n; i++) {
+    let x = (crc >> 8) ^ b[i]!;
+    x ^= x >> 4;
+    crc = ((crc << 8) ^ (x << 12) ^ (x << 5) ^ x) & 0xffff;
+  }
+  return crc === r.u16(o + 8) ? id : 0;
+}
+
+/** The end of the text a mastering program leaves in the sector at o, or 0: printable characters, then zeros to the end of the sector. Some versions of mkisofs put a value in the last two bytes, after “MKI ”. */
+function note(b: Uint8Array, o: number) {
+  if (o + S > b.length) return 0;
+  let z = o;
+  while (z < o + S && ((b[z]! >= 32 && b[z]! < 127) || b[z] === 10)) z++;
+  if (z - o < 4) return 0;
+  for (let p = z; p < o + S - (at(b, o, 'MKI ') ? 2 : 0); p++) if (b[p]) return 0;
+  return z;
+}
+
+const PLAT: Record<number, string> = { 0: '80x86', 1: 'PowerPC', 2: 'Mac', 0xef: 'EFI' };
+const MEDIA: [string, string, number][] = [['no emulation', 'öykünmesiz', 0], ['1.2 MB floppy', '1.2 MB disket', 1_228_800], ['1.44 MB floppy', '1.44 MB disket', 1_474_560], ['2.88 MB floppy', '2.88 MB disket', 2_949_120], ['hard disk', 'sabit disk', 0]];
+
+/** An entry of an El Torito boot catalog: 'default' and 'entry' name a boot image, of n bytes at img. */
+interface Boot { o: number; kind: 'check' | 'default' | 'header' | 'entry' | 'more'; platform: number; img: number; n: number }
+
+/** The entries of the boot catalog at c, or none when its validation entry is wrong. A catalog longer than one sector is read up to the end of that sector. */
+function bootCatalog(b: Uint8Array, c: number): Boot[] {
+  if (c + 64 > b.length) return [];
+  const r = reader(b, true);
+  let sum = 0;
+  for (let i = 0; i < 32; i += 2) sum = (sum + r.u16(c + i)) & 0xffff;
+  if (b[c] !== 1 || b[c + 30] !== 0x55 || b[c + 31] !== 0xaa || sum) return [];
+  const boot = (o: number, kind: Boot['kind'], platform: number): Boot => {
+    const img = r.u32(o + 8) * S;
+    const media = b[o + 1]! & 15;
+    let n = MEDIA[media]?.[2] || r.u16(o + 6) * 512;
+    // a hard disk image is as long as its partition table says; the count covers only what is loaded
+    if (media === 4 && img + 512 <= b.length && b[img + 510] === 0x55 && b[img + 511] === 0xaa) for (let q = img + 446; q < img + 510; q += 16) if (b[q + 4]) n = Math.max(n, (r.u32(q + 8) + r.u32(q + 12)) * 512);
+    return { o, kind, platform, img, n };
+  };
+  const out: Boot[] = [{ o: c, kind: 'check', platform: b[c + 1]!, img: 0, n: 0 }, boot(c + 32, 'default', b[c + 1]!)];
+  const z = Math.min(c + S, b.length) - 31;
+  let left = 0;
+  let platform = 0;
+  let last = false;
+  for (let o = c + 64; o < z; o += 32) {
+    const id = b[o]!;
+    if (left && id === 0x44) out.push({ o, kind: 'more', platform: 0, img: 0, n: 0 });
+    else if (left) {
+      out.push(boot(o, 'entry', platform));
+      left--;
+    } else if (!last && (id === 0x90 || id === 0x91)) {
+      platform = b[o + 1]!;
+      out.push({ o, kind: 'header', platform, img: 0, n: 0 });
+      left = r.u16(o + 2);
+      last = id === 0x91;
+    } else if (id !== 0x44) break;
+    else out.push({ o, kind: 'more', platform: 0, img: 0, n: 0 });
+  }
+  return out;
+}
 
 /** 7-byte directory record time: years since 1900, month, day, hour, minute, second, GMT offset in 15-minute units. */
 const time7 = (b: Uint8Array, o: number) => {
@@ -50,13 +145,13 @@ interface Volume {
   space: number;
 }
 
-/** Volume descriptors from sector 16 up to the terminator. */
-function volumes(b: Uint8Array) {
+/** Volume descriptors from sector `from` up to the terminator. */
+function volumes(b: Uint8Array, from = 16) {
   const r = reader(b, true);
   const out: Volume[] = [];
-  let end = 16;
+  let end = from;
   let term = false;
-  for (let s = 16; s < 16 + MAX_VD && (s + 1) * S <= b.length && at(b, s * S + 1, 'CD001'); s++) {
+  for (let s = from; s < from + MAX_VD && (s + 1) * S <= b.length && at(b, s * S + 1, 'CD001'); s++) {
     end = s + 1;
     const o = s * S;
     const type = b[o]!;
@@ -69,11 +164,13 @@ function volumes(b: Uint8Array) {
   return { vols: out, end, term };
 }
 
-/** Walks one directory tree; visit gets each record with its path, and may map it. */
-function walkTree(b: Uint8Array, v: Volume, visit: (o: number, path: string, dir: boolean, extent: number, len: number) => void, onDir?: (o: number, z: number, path: string) => void) {
+/** The directories that were read, by their first sector, and how many records may still be read. */
+const walked = (left = MAX_RECORDS) => ({ seen: new Set<number>(), left });
+
+/** Walks one directory tree; visit gets each record with its path, and may map it. Trees walked with one `done` read a directory once and share its limit. */
+function walkTree(b: Uint8Array, v: Volume, visit: (o: number, path: string, dir: boolean, extent: number, len: number) => void, onDir?: (o: number, z: number, path: string) => void, done = walked()) {
   const r = reader(b, true);
-  const seen = new Set<number>();
-  let records = 0;
+  const { seen } = done;
   const dir = (extent: number, len: number, path: string, depth: number) => {
     const o = extent * S;
     if (depth > MAX_DEPTH || seen.has(extent) || o >= b.length || !len) return;
@@ -81,19 +178,19 @@ function walkTree(b: Uint8Array, v: Volume, visit: (o: number, path: string, dir
     const z = Math.min(o + len, b.length);
     onDir?.(o, z, path);
     const kids: [number, number, string][] = [];
-    for (let p = o; p < z && records < MAX_RECORDS; ) {
+    for (let p = o; p < z && done.left > 0; ) {
       const n = b[p]!;
       if (n === 0) {
         p = (Math.floor(p / S) + 1) * S; // records never cross a sector; zeros pad to its end
         continue;
       }
       if (n < 34 || p + n > z) break;
-      records++;
+      done.left--;
       const nl = b[p + 32]!;
       const id = b.subarray(p + 33, p + 33 + nl);
       const isDir = (b[p + 25]! & 2) !== 0;
       const self = nl === 1 && id[0]! <= 1; // . and ..
-      let name = v.joliet ? ucs2(b, p + 33, nl) : ascii(b, p + 33, nl).replace(/;\d+$/, '').replace(/\.$/, '');
+      let name = v.joliet ? ucs2(b, p + 33, nl).replace(/;\d+$/, '') : ascii(b, p + 33, nl).replace(/;\d+$/, '').replace(/\.$/, '');
       const nm = rrName(b, p, n, nl);
       if (nm) name = nm;
       const full = self ? path : path ? path + '/' + name : name;
@@ -107,7 +204,7 @@ function walkTree(b: Uint8Array, v: Volume, visit: (o: number, path: string, dir
 }
 
 /** Continuation areas followed from one record; a real chain has one or two. */
-const MAX_CE = 32;
+const MAX_CE = 8;
 
 /** The system use areas of a record as [start, end]: the one in it, from q to z, then those its CE entries point to (block, offset and length). An area ends with its sector at the latest, as Linux reads it; without that, every record could point at the whole file. */
 function suspAreas(b: Uint8Array, q: number, z: number) {
@@ -147,7 +244,28 @@ function rrName(b: Uint8Array, p: number, n: number, nl: number) {
 export function iso(b: Uint8Array, B0: Builder) {
   const { t } = B0;
   let top = 0; // end of the last mapped byte
-  const B: Builder = { ...B0, add: (o, n, ...x) => ((top = Math.max(top, o + n)), B0.add(o, n, ...x)) };
+  const used: [number, number][] = []; // mapped byte ranges, as [start, end]
+  const B: Builder = {
+    ...B0,
+    add: (o, n, ...x) => {
+      top = Math.max(top, o + n);
+      const u = used.at(-1);
+      if (u && u[1] === o) u[1] = o + n;
+      else if (n > 0) used.push([o, o + n]);
+      return B0.add(o, n, ...x);
+    },
+  };
+  /** Runs of whole sectors that nothing maps so far, as [first, end). */
+  const holes = () => {
+    const out: [number, number][] = [];
+    let s = 0;
+    for (const [o, z] of used.sort((x, y) => x[0] - y[0])) {
+      if (Math.floor(o / S) > s) out.push([s, Math.floor(o / S)]);
+      s = Math.max(s, Math.ceil(z / S));
+    }
+    if (Math.floor(b.length / S) > s) out.push([s, Math.floor(b.length / S)]);
+    return out;
+  };
   const r = reader(b, true);
   const be = reader(b, false);
   const D = VD(t);
@@ -200,108 +318,196 @@ export function iso(b: Uint8Array, B0: Builder) {
     both(p + 28, 2, t('Volume sequence number', 'Birim sıra numarası'));
     B.add(p + 32, 1, 'len', t('Name length', 'Ad uzunluğu'), nl);
     const raw = nl === 1 && b[p + 33]! <= 1 ? (b[p + 33] ? '..' : '.') : joliet ? ucs2(b, p + 33, nl) : ascii(b, p + 33, nl);
-    if (nl) B.add(p + 33, nl, 'str', t('File identifier', 'Dosya tanımlayıcısı'), raw, joliet ? t('Joliet: UCS-2 big-endian, up to 64 characters.', 'Joliet: UCS-2 big-endian, en fazla 64 karakter.') : t('ISO 9660 name; files end in ;1, the version number.', 'ISO 9660 adı; dosyalar ;1 sürüm numarasıyla biter.'));
+    if (nl) B.add(p + 33, nl, 'str', t('File identifier', 'Dosya tanımlayıcısı'), raw, joliet ? t('Joliet: UCS-2 big-endian, up to 64 characters. Some programs end file names in ;1 here too.', 'Joliet: UCS-2 big-endian, en fazla 64 karakter. Bazı programlar burada da dosya adlarını ;1 ile bitirir.') : t('ISO 9660 name; files end in ;1, the version number.', 'ISO 9660 adı; dosyalar ;1 sürüm numarasıyla biter.'));
     if (nl % 2 === 0) B.add(p + 33 + nl, 1, 'hdr', t('Padding', 'Dolgu'), '1 byte');
     const q = suspStart(p, nl);
     susp(q, p + n);
     for (const [o, z] of suspAreas(b, q, p + n).slice(1)) if (!more.has(o)) more.set(o, z);
   };
 
-  // Volume descriptors
-  const pathTables: [number, number, boolean, boolean][] = [];
-  for (let s = 16; s < end; s++) {
-    const o = s * S;
-    const type = b[o]!;
-    B.group(`${D[type] ?? t('Volume descriptor', 'Birim tanımlayıcısı')}${vols.length && type === 2 && vols.find((v) => v.joliet) ? ' (Joliet)' : ''}`);
-    B.add(o, 1, 'sig', t('Descriptor type', 'Tanımlayıcı türü'), `${type} · ${D[type] ?? '?'}`);
-    B.add(o + 1, 5, 'sig', t('Standard identifier', 'Standart tanımlayıcı'), 'CD001');
-    B.add(o + 6, 1, 'hdr', t('Version', 'Sürüm'), b[o + 6]);
-    if (o + S > b.length) break;
-    if (type === 1 || type === 2) {
-      const joliet = type === 2 && /^%\/[@CE]/.test(ascii(b, o + 88, 32));
-      const str = (q: number, n: number) => (joliet ? ucs2(b, q, n) : ascii(b, q, n));
-      B.add(o + 7, 1, 'hdr', t('Volume flags', 'Birim bayrakları'), b[o + 7]);
-      // ECMA-119 8.5.3: only the supplementary descriptor defines this byte; in the primary one it is unused
-      if (type === 2) B.bits([{ at: 0, name: t('Unregistered escape sequences', 'Kayıtsız kaçış dizileri'), desc: t('At least one escape sequence is not registered under ISO 2375.', 'En az bir kaçış dizisi ISO 2375’e göre kayıtlı değil.') }]);
-      B.add(o + 8, 32, 'str', t('System identifier', 'Sistem tanımlayıcısı'), str(o + 8, 32));
-      B.add(o + 40, 32, 'str', t('Volume identifier', 'Birim tanımlayıcısı'), str(o + 40, 32), t('The name of the volume. Windows and macOS usually give the disc this name.', 'Birimin adı. Windows ve macOS diske genellikle bu adı verir.'));
-      B.add(o + 72, 8, 'hdr', t('Unused', 'Kullanılmıyor'), '8 byte');
-      both(o + 80, 4, t('Volume space size', 'Birim alanı boyutu'), (v) => t(`${v} sectors (${by(v * S)})`, `${v} sektör (${by(v * S)})`));
-      // the volume is larger than the file: the image was cut
-      if (r.u32(o + 80) * S > b.length) B.bad(true);
-      B.add(o + 88, 32, 'hdr', t('Escape sequences', 'Kaçış dizileri'), joliet ? ascii(b, o + 88, 3) + ' · Joliet' : t('none', 'yok'), t('%/@, %/C or %/E mark a Joliet descriptor with UCS-2 names (levels 1 to 3).', '%/@, %/C ya da %/E, UCS-2 adlı bir Joliet tanımlayıcısını işaretler (seviye 1-3).'));
-      both(o + 120, 2, t('Volume set size', 'Birim kümesi boyutu'));
-      both(o + 124, 2, t('Volume sequence number', 'Birim sıra numarası'));
-      both(o + 128, 2, t('Logical block size', 'Mantıksal blok boyutu'), by);
-      both(o + 132, 4, t('Path table size', 'Yol tablosu boyutu'), by);
-      const pts = r.u32(o + 132);
-      B.add(o + 140, 4, 'hdr', t('L path table', 'L yol tablosu'), t(`sector ${r.u32(o + 140)}`, `sektör ${r.u32(o + 140)}`), t('Little-endian path table.', 'Little-endian yol tablosu.'));
-      B.add(o + 144, 4, 'hdr', t('Optional L path table', 'İsteğe bağlı L yol tablosu'), r.u32(o + 144));
-      B.add(o + 148, 4, 'hdr', t('M path table', 'M yol tablosu'), t(`sector ${be.u32(o + 148)}`, `sektör ${be.u32(o + 148)}`), t('Big-endian path table.', 'Big-endian yol tablosu.'));
-      B.add(o + 152, 4, 'hdr', t('Optional M path table', 'İsteğe bağlı M yol tablosu'), be.u32(o + 152));
-      pathTables.push([r.u32(o + 140), pts, true, joliet], [be.u32(o + 148), pts, false, joliet]);
-      record(o + 156, joliet);
-      const ids: [number, number, string][] = [
-        [190, 128, t('Volume set identifier', 'Birim kümesi tanımlayıcısı')], [318, 128, t('Publisher', 'Yayıncı')],
-        [446, 128, t('Data preparer', 'Veri hazırlayıcı')], [574, 128, t('Application', 'Uygulama')],
-        [702, 37, t('Copyright file', 'Telif dosyası')], [739, 37, t('Abstract file', 'Özet dosyası')], [776, 37, t('Bibliographic file', 'Kaynakça dosyası')],
-      ];
-      for (const [q, n, name] of ids) B.add(o + q, n, 'str', name, str(o + q, n));
-      const dates: [number, string][] = [[813, t('Creation time', 'Oluşturma zamanı')], [830, t('Modification time', 'Değişiklik zamanı')], [847, t('Expiration time', 'Son kullanma zamanı')], [864, t('Effective time', 'Geçerlilik zamanı')]];
-      for (const [q, name] of dates) B.add(o + q, 17, 'hdr', name, time17(b, o + q, t));
-      B.add(o + 881, 1, 'hdr', t('File structure version', 'Dosya yapısı sürümü'), b[o + 881]);
-      B.add(o + 882, 1, 'hdr', t('Reserved', 'Ayrılmış'), b[o + 882]);
-      B.add(o + 883, 512, 'dat', t('Application use', 'Uygulama kullanımı'), by(512));
-      B.add(o + 1395, 653, 'dat', t('Reserved', 'Ayrılmış'), by(653));
-    } else if (type === 0) {
-      const sysId = ascii(b, o + 7, 32);
-      B.add(o + 7, 32, 'str', t('Boot system identifier', 'Önyükleme sistem tanımlayıcısı'), sysId);
-      B.add(o + 39, 32, 'str', t('Boot identifier', 'Önyükleme tanımlayıcısı'), ascii(b, o + 39, 32));
-      if (sysId.startsWith('EL TORITO')) {
-        const cat = r.u32(o + 71);
-        B.add(o + 71, 4, 'hdr', t('Boot catalog', 'Önyükleme kataloğu'), t(`sector ${cat}`, `sektör ${cat}`), t('El Torito: where the boot catalog with the boot image entries is.', 'El Torito: önyükleme kalıbı kayıtlarını taşıyan önyükleme kataloğunun yeri.'));
-        if (cat >= end && (cat + 1) * S <= b.length) {
-          B.group(t('Boot catalog', 'Önyükleme kataloğu'));
-          B.add(cat * S, S, 'dat', t('Boot catalog', 'Önyükleme kataloğu'), by(S), t('Validation entry, then the default and section boot entries (platform, media type, load segment, sector count, image location).', 'Doğrulama kaydı, ardından varsayılan ve bölüm önyükleme kayıtları (platform, ortam türü, yükleme segmenti, sektör sayısı, kalıp konumu).'));
-        }
-      }
-      // El Torito puts the catalog sector in the first 4 bytes of the boot system use area
-      const u = sysId.startsWith('EL TORITO') ? 75 : 71;
-      B.add(o + u, S - u, 'dat', t('Boot system use', 'Önyükleme sistem kullanımı'), by(S - u));
-    } else B.add(o + 7, S - 7, 'dat', t('Reserved', 'Ayrılmış'), by(S - 7));
-  }
-
-  // Path tables: one record per directory, the same tree as a flat list
-  for (const [sector, size, le, joliet] of pathTables) {
-    const o = sector * S;
-    if (!sector || o >= b.length || o < end * S) continue;
-    const z = Math.min(o + size, b.length);
-    B.group(`${le ? t('L path table', 'L yol tablosu') : t('M path table', 'M yol tablosu')}${joliet ? ' (Joliet)' : ''}`);
-    const rr = le ? r : be;
-    for (let p = o, i = 1; p + 8 <= z && i <= MAX_RECORDS; i++) {
-      const nl = b[p]!;
-      const n = 8 + nl + (nl & 1);
-      const nm = nl === 1 && !b[p + 8] ? t('(root)', '(kök)') : joliet ? ucs2(b, p + 8, nl) : ascii(b, p + 8, nl);
-      B.add(p, Math.min(n, z - p), 'hdr', t(`Directory ${i}`, `Dizin ${i}`), t(`${nm} · sector ${rr.u32(p + 2)} · parent ${rr.u16(p + 6)}`, `${nm} · sektör ${rr.u32(p + 2)} · üst ${rr.u16(p + 6)}`), i === 1 ? t('Name length, extended attribute length, extent location, parent directory number, name.', 'Ad uzunluğu, genişletilmiş öznitelik uzunluğu, kapsam konumu, üst dizin numarası, ad.') : '');
-      p += n;
-    }
-    const pad = Math.min(Math.ceil(z / S) * S, b.length);
-    if (pad > z) B.add(z, pad - z, 'dat', t('Sector padding', 'Sektör dolgusu'), by(pad - z));
-  }
-
-  // Directory trees and file data; Joliet trees point at the same file extents, mapped once
+  const boots: Boot[] = [];
   const files = new Set<number>();
-  for (const v of vols) {
-    try {
-      tree(v);
-    } catch {
-      // a record that points past the end of the file: the rest stays unmapped
+  /** One limit for all trees: an ISO 9660 and a Joliet tree of full size. */
+  const done = walked(2 * MAX_RECORDS);
+  /** Maps a descriptor set in the sectors from `from` to `end`, the path tables it points at and its trees. */
+  const mapSet = (from: number, end: number, vols: Volume[], tag = '') => {
+    // Volume descriptors
+    const pathTables: [number, number, boolean, boolean][] = [];
+    for (let s = from; s < end; s++) {
+      const o = s * S;
+      const type = b[o]!;
+      B.group(`${D[type] ?? t('Volume descriptor', 'Birim tanımlayıcısı')}${vols.length && type === 2 && vols.find((v) => v.joliet) ? ' (Joliet)' : ''}${tag}`);
+      B.add(o, 1, 'sig', t('Descriptor type', 'Tanımlayıcı türü'), `${type} · ${D[type] ?? '?'}`);
+      B.add(o + 1, 5, 'sig', t('Standard identifier', 'Standart tanımlayıcı'), 'CD001');
+      B.add(o + 6, 1, 'hdr', t('Version', 'Sürüm'), b[o + 6]);
+      if (o + S > b.length) break;
+      if (type === 1 || type === 2) {
+        const joliet = type === 2 && /^%\/[@CE]/.test(ascii(b, o + 88, 32));
+        const str = (q: number, n: number) => (joliet ? ucs2(b, q, n) : ascii(b, q, n));
+        B.add(o + 7, 1, 'hdr', t('Volume flags', 'Birim bayrakları'), b[o + 7]);
+        // ECMA-119 8.5.3: only the supplementary descriptor defines this byte; in the primary one it is unused
+        if (type === 2) B.bits([{ at: 0, name: t('Unregistered escape sequences', 'Kayıtsız kaçış dizileri'), desc: t('At least one escape sequence is not registered under ISO 2375.', 'En az bir kaçış dizisi ISO 2375’e göre kayıtlı değil.') }]);
+        B.add(o + 8, 32, 'str', t('System identifier', 'Sistem tanımlayıcısı'), str(o + 8, 32));
+        B.add(o + 40, 32, 'str', t('Volume identifier', 'Birim tanımlayıcısı'), str(o + 40, 32), t('The name of the volume. Windows and macOS usually give the disc this name.', 'Birimin adı. Windows ve macOS diske genellikle bu adı verir.'));
+        B.add(o + 72, 8, 'hdr', t('Unused', 'Kullanılmıyor'), '8 byte');
+        both(o + 80, 4, t('Volume space size', 'Birim alanı boyutu'), (v) => t(`${v} sectors (${by(v * S)})`, `${v} sektör (${by(v * S)})`));
+        // the volume is larger than the file: the image was cut
+        if (r.u32(o + 80) * S > b.length) B.bad(true);
+        B.add(o + 88, 32, 'hdr', t('Escape sequences', 'Kaçış dizileri'), joliet ? ascii(b, o + 88, 3) + ' · Joliet' : t('none', 'yok'), t('%/@, %/C or %/E mark a Joliet descriptor with UCS-2 names (levels 1 to 3).', '%/@, %/C ya da %/E, UCS-2 adlı bir Joliet tanımlayıcısını işaretler (seviye 1-3).'));
+        both(o + 120, 2, t('Volume set size', 'Birim kümesi boyutu'));
+        both(o + 124, 2, t('Volume sequence number', 'Birim sıra numarası'));
+        both(o + 128, 2, t('Logical block size', 'Mantıksal blok boyutu'), by);
+        both(o + 132, 4, t('Path table size', 'Yol tablosu boyutu'), by);
+        const pts = r.u32(o + 132);
+        B.add(o + 140, 4, 'hdr', t('L path table', 'L yol tablosu'), t(`sector ${r.u32(o + 140)}`, `sektör ${r.u32(o + 140)}`), t('Little-endian path table.', 'Little-endian yol tablosu.'));
+        B.add(o + 144, 4, 'hdr', t('Optional L path table', 'İsteğe bağlı L yol tablosu'), r.u32(o + 144));
+        B.add(o + 148, 4, 'hdr', t('M path table', 'M yol tablosu'), t(`sector ${be.u32(o + 148)}`, `sektör ${be.u32(o + 148)}`), t('Big-endian path table.', 'Big-endian yol tablosu.'));
+        B.add(o + 152, 4, 'hdr', t('Optional M path table', 'İsteğe bağlı M yol tablosu'), be.u32(o + 152));
+        pathTables.push([r.u32(o + 140), pts, true, joliet], [be.u32(o + 148), pts, false, joliet]);
+        record(o + 156, joliet);
+        const ids: [number, number, string][] = [
+          [190, 128, t('Volume set identifier', 'Birim kümesi tanımlayıcısı')], [318, 128, t('Publisher', 'Yayıncı')],
+          [446, 128, t('Data preparer', 'Veri hazırlayıcı')], [574, 128, t('Application', 'Uygulama')],
+          [702, 37, t('Copyright file', 'Telif dosyası')], [739, 37, t('Abstract file', 'Özet dosyası')], [776, 37, t('Bibliographic file', 'Kaynakça dosyası')],
+        ];
+        for (const [q, n, name] of ids) B.add(o + q, n, 'str', name, str(o + q, n));
+        const dates: [number, string][] = [[813, t('Creation time', 'Oluşturma zamanı')], [830, t('Modification time', 'Değişiklik zamanı')], [847, t('Expiration time', 'Son kullanma zamanı')], [864, t('Effective time', 'Geçerlilik zamanı')]];
+        for (const [q, name] of dates) B.add(o + q, 17, 'hdr', name, time17(b, o + q, t));
+        B.add(o + 881, 1, 'hdr', t('File structure version', 'Dosya yapısı sürümü'), b[o + 881]);
+        B.add(o + 882, 1, 'hdr', t('Reserved', 'Ayrılmış'), b[o + 882]);
+        B.add(o + 883, 512, 'dat', t('Application use', 'Uygulama kullanımı'), by(512));
+        B.add(o + 1395, 653, 'dat', t('Reserved', 'Ayrılmış'), by(653));
+      } else if (type === 0) {
+        const sysId = ascii(b, o + 7, 32);
+        B.add(o + 7, 32, 'str', t('Boot system identifier', 'Önyükleme sistem tanımlayıcısı'), sysId);
+        B.add(o + 39, 32, 'str', t('Boot identifier', 'Önyükleme tanımlayıcısı'), ascii(b, o + 39, 32));
+        if (sysId.startsWith('EL TORITO')) {
+          const cat = r.u32(o + 71);
+          B.add(o + 71, 4, 'hdr', t('Boot catalog', 'Önyükleme kataloğu'), t(`sector ${cat}`, `sektör ${cat}`), t('El Torito: where the boot catalog with the boot image entries is.', 'El Torito: önyükleme kalıbı kayıtlarını taşıyan önyükleme kataloğunun yeri.'));
+          if (cat >= end && (cat + 1) * S <= b.length) {
+            B.group(t('Boot catalog', 'Önyükleme kataloğu'));
+            const list = bootCatalog(b, cat * S);
+            boots.push(...list);
+            for (const e of list) {
+              const pl = `${e.platform} (${PLAT[e.platform] ?? t('unknown', 'bilinmiyor')})`;
+              const md = MEDIA[b[e.o + 1]! & 15];
+              if (e.kind === 'check') B.add(e.o, 32, 'hdr', t('Validation entry', 'Doğrulama kaydı'), t(`platform ${pl}`, `platform ${pl}`), t('Header ID 1, the platform, the name of the maker, a checksum and the key bytes 55 AA.', 'Başlık kimliği 1, platform, üreticinin adı, bir sağlama toplamı ve 55 AA anahtar byte’ları.'));
+              else if (e.kind === 'header') B.add(e.o, 32, 'hdr', t('Section header', 'Bölüm başlığı'), t(`platform ${pl} · entries: ${r.u16(e.o + 2)}`, `platform ${pl} · kayıt: ${r.u16(e.o + 2)}`), t('Starts the boot entries for one platform; 0x91 marks the last section, 0x90 says that another follows.', 'Bir platformun önyükleme kayıtlarını başlatır; 0x91 son bölümü gösterir, 0x90 ardından bir bölüm daha geldiğini söyler.'));
+              else if (e.kind === 'more') B.add(e.o, 32, 'hdr', t('Section entry extension', 'Bölüm kaydı uzantısı'), hx(b[e.o]!), t('More selection criteria for the entry before it.', 'Önceki kayıt için ek seçim ölçütleri.'));
+              else B.add(e.o, 32, 'hdr', e.kind === 'default' ? t('Default entry', 'Varsayılan kayıt') : t('Section entry', 'Bölüm kaydı'), t(`${b[e.o] === 0x88 ? 'bootable' : 'not bootable'} · ${md?.[0] ?? '?'} · ${r.u16(e.o + 6)} × 512 · sector ${r.u32(e.o + 8)}`, `${b[e.o] === 0x88 ? 'önyüklenebilir' : 'önyüklenemez'} · ${md?.[1] ?? '?'} · ${r.u16(e.o + 6)} × 512 · sektör ${r.u32(e.o + 8)}`), t('Boot indicator, media type, load segment, the number of 512-byte sectors to load, and the sector where the boot image starts.', 'Önyükleme göstergesi, ortam türü, yükleme segmenti, yüklenecek 512 byte’lık sektör sayısı ve önyükleme kalıbının başladığı sektör.'));
+            }
+            const c = list.length ? list.at(-1)!.o + 32 : cat * S;
+            if (c < (cat + 1) * S) B.add(c, (cat + 1) * S - c, 'dat', list.length ? t('Sector padding', 'Sektör dolgusu') : t('Boot catalog', 'Önyükleme kataloğu'), by((cat + 1) * S - c), list.length ? '' : t('The validation entry is wrong, so its entries are not read.', 'Doğrulama kaydı yanlış; bu yüzden kayıtları okunmaz.'));
+          }
+        }
+        // El Torito puts the catalog sector in the first 4 bytes of the boot system use area
+        const u = sysId.startsWith('EL TORITO') ? 75 : 71;
+        B.add(o + u, S - u, 'dat', t('Boot system use', 'Önyükleme sistem kullanımı'), by(S - u));
+      } else B.add(o + 7, S - 7, 'dat', t('Reserved', 'Ayrılmış'), by(S - 7));
+    }
+
+    // Path tables: one record per directory, the same tree as a flat list
+    for (const [sector, size, le, joliet] of pathTables) {
+      const o = sector * S;
+      if (!sector || o >= b.length || o < end * S) continue;
+      const z = Math.min(o + size, b.length);
+      B.group(`${le ? t('L path table', 'L yol tablosu') : t('M path table', 'M yol tablosu')}${joliet ? ' (Joliet)' : ''}${tag}`);
+      const rr = le ? r : be;
+      for (let p = o, i = 1; p + 8 <= z && i <= MAX_RECORDS; i++) {
+        const nl = b[p]!;
+        const n = 8 + nl + (nl & 1);
+        const nm = nl === 1 && !b[p + 8] ? t('(root)', '(kök)') : joliet ? ucs2(b, p + 8, nl) : ascii(b, p + 8, nl);
+        B.add(p, Math.min(n, z - p), 'hdr', t(`Directory ${i}`, `Dizin ${i}`), t(`${nm} · sector ${rr.u32(p + 2)} · parent ${rr.u16(p + 6)}`, `${nm} · sektör ${rr.u32(p + 2)} · üst ${rr.u16(p + 6)}`), i === 1 ? t('Name length, extended attribute length, extent location, parent directory number, name.', 'Ad uzunluğu, genişletilmiş öznitelik uzunluğu, kapsam konumu, üst dizin numarası, ad.') : '');
+        p += n;
+      }
+      const pad = Math.min(Math.ceil(z / S) * S, b.length);
+      if (pad > z) B.add(z, pad - z, 'dat', t('Sector padding', 'Sektör dolgusu'), by(pad - z));
+    }
+
+    // Directory trees and file data; Joliet trees point at the same file extents, mapped once
+    for (const v of vols) {
+      try {
+        tree(v);
+      } catch {
+        // a record that points past the end of the file: the rest stays unmapped
+      }
+    }
+  };
+  mapSet(16, end, vols);
+
+  // Each later session of a disc writes a descriptor set of its own, 16 sectors after its start. Its sector numbers count from the start of the disc.
+  const spaces = [vols.find((v) => !v.joliet)?.space ?? 0];
+  const sets: number[] = [];
+  for (const [from, to] of holes()) {
+    for (let s = from; s < to && sets.length < MAX_SETS; s++) {
+      if (!at(b, s * S + 1, 'CD001') || b[s * S + 6] !== 1 || b[s * S]! > 3) continue;
+      const next = volumes(b, s);
+      // a root whose first record does not name its own sector belongs to numbers counted from elsewhere
+      const own = next.vols.filter((v) => v.root && (v.root + 1) * S <= b.length && b[v.root * S]! >= 34 && b[v.root * S + 32] === 1 && !b[v.root * S + 33] && r.u32(v.root * S + 2) === v.root);
+      const tag = t(` · set ${sets.length + 2}`, ` · küme ${sets.length + 2}`);
+      if (s - 16 >= from && b.subarray((s - 16) * S, s * S).every((x) => !x)) {
+        B.group(t('System area', 'Sistem alanı') + tag);
+        B.add((s - 16) * S, 16 * S, 'dat', t('System area', 'Sistem alanı'), t('zeros', 'sıfırlar'), t('The first 16 sectors of a further session.', 'Sonraki bir oturumun ilk 16 sektörü.'));
+      }
+      sets.push(s);
+      mapSet(s, next.end, own, tag);
+      spaces.push(own.find((v) => !v.joliet)?.space ?? 0);
+      s = next.end - 1;
     }
   }
   if (more.size) B.group(t('Continuation area', 'Devam alanı'));
   for (const [o, z] of more) susp(o, z);
+  // Boot images that no directory lists. One that runs into mapped bytes ends there.
+  const free = boots.some((e) => e.n) ? holes() : [];
+  for (const e of boots) {
+    const h = e.n ? free.find(([f, z]) => e.img >= f * S && e.img < z * S) : undefined;
+    if (!h) continue;
+    const z = Math.min(e.img + e.n, h[1] * S === Math.floor(b.length / S) * S ? b.length : h[1] * S);
+    const cut = e.img + e.n > b.length && z === b.length;
+    B.group(t('Boot image', 'Önyükleme kalıbı') + ` · ${PLAT[e.platform] ?? e.platform}`);
+    B.add(e.img, z - e.img, 'dat', t('Boot image', 'Önyükleme kalıbı'), by(cut ? e.n : z - e.img) + (cut ? t(' · TRUNCATED', ' · KESİK') : ''), t('The image a boot catalog entry points at: a small file system or a boot program. This site does not read into it.', 'Bir önyükleme kataloğu kaydının gösterdiği kalıp: küçük bir dosya sistemi ya da önyükleme programı. Bu site içini okumaz.'));
+    if (cut) B.bad(true);
+    const pad = Math.min(Math.ceil(z / S) * S, b.length);
+    if (pad > z) B.add(z, pad - z, 'dat', t('Sector padding', 'Sektör dolgusu'), by(pad - z));
+    h[0] = Math.ceil(z / S);
+  }
+
+  // What stands next to the ISO 9660 volume: the note of the mastering program, and UDF, which is named but not read
+  let udf = -1;
+  const names = UDF(t);
+  for (const [from, to] of holes()) {
+    for (let s = from; s < to; s++) {
+      const o = s * S;
+      const id = vrs(b, o);
+      const text = s === end ? note(b, o) : 0;
+      if (text) {
+        B.group(t('Mastering note', 'Hazırlama notu'));
+        B.add(o, text - o, 'str', t('Mastering note', 'Hazırlama notu'), ascii(b, o, text - o).replaceAll('\n', ' · '), t('Text that the program which made the image left after the descriptors: its version, the time or its options. ISO 9660 does not define this sector.', 'Kalıbı yapan programın tanımlayıcıların ardına bıraktığı metin: sürümü, zaman ya da seçenekleri. ISO 9660 bu sektörü tanımlamaz.'));
+        const last = text <= o + S - 2 && (b[o + S - 2] || b[o + S - 1]) ? 2 : 0;
+        if (text < o + S - last) B.add(text, o + S - last - text, 'dat', t('Sector padding', 'Sektör dolgusu'), by(o + S - last - text));
+        if (last) B.add(o + S - 2, 2, 'hdr', t('End value of the note', 'Notun son değeri'), hx(be.u16(o + S - 2)), t('Some versions of mkisofs and genisoimage put a value here. Readers do not use it.', 'mkisofs ve genisoimage programlarının bazı sürümleri buraya bir değer koyar. Okuyucular kullanmaz.'));
+      } else if (id) {
+        B.group(t('UDF volume recognition', 'UDF birim tanıma'));
+        B.add(o, S, 'sig', t('Volume recognition descriptor', 'Birim tanıma tanımlayıcısı'), id, t('BEA01 opens and TEA01 closes this area; NSR02 or NSR03 between them says that the disc also holds a UDF file system.', 'Bu alanı BEA01 açar, TEA01 kapatır; aradaki NSR02 ya da NSR03 diskin bir UDF dosya sistemi de taşıdığını söyler.'));
+        if (id.startsWith('NSR') && udf < 0) udf = o;
+      } else if (udf >= 0) {
+        const kind = udfTag(b, o);
+        if (!kind) continue;
+        let z = o + S;
+        if (kind === 257) {
+          // a directory: its entries follow each other, each with a tag of its own, and can cross sectors
+          let p = o;
+          while (p < to * S && udfTag(b, p) === 257 && p + 38 <= b.length) p += fidSize(b, p);
+          z = Math.min(Math.ceil(p / S), to) * S;
+        } else while (z < to * S && udfTag(b, z) === kind) z += S;
+        B.group(t('UDF file system', 'UDF dosya sistemi'));
+        B.add(o, z - o, 'hdr', names[kind]!, `${kind} · ${by(z - o)}`, t('A UDF structure, known by its descriptor tag, whose checksum and CRC match. This site names UDF structures but does not read them.', 'Tanımlayıcı etiketinden tanınan bir UDF yapısı; etiketin sağlaması ve CRC’si tutuyor. Bu site UDF yapılarını adlandırır ama okumaz.'));
+        s = z / S - 1;
+      }
+    }
+  }
   // the zeros up to the end the volume size gives belong to the volume; mkisofs writes 150 sectors of them
-  const z = Math.min((vols.find((v) => !v.joliet)?.space ?? 0) * S, b.length);
+  const z = Math.min(Math.max(...spaces) * S, b.length);
   if (top < z && b.subarray(top, z).every((x) => !x)) {
     B.group(t('Volume padding', 'Birim dolgusu'));
     B.add(top, z - top, 'dat', t('Volume padding', 'Birim dolgusu'), by(z - top), t('Zeros up to the end of the volume that the volume space size gives.', 'Birim alanı boyutunun verdiği birim sonuna kadar sıfırlar.'));
@@ -333,9 +539,10 @@ export function iso(b: Uint8Array, B0: Builder) {
           if (p < e) B.add(p, e - p, 'dat', t('Sector padding', 'Sektör dolgusu'), by(e - p));
         }
       },
+      done,
     );
   }
-  tour(b, B, empty);
+  tour(b, B, empty, { sets, udf, note: end * S < b.length ? note(b, end * S) : 0, end });
 }
 
 // toLocaleString builds a formatter per call, which costs more than the rest of the tour
@@ -345,7 +552,7 @@ const TR = new Intl.NumberFormat('tr');
 const TOUR_RECORDS = 8;
 
 /** Records how a reader mounts the image: the descriptors from sector 16, the boot catalog, the root directory, its first file, the path tables, the volume end. */
-function tour(b: Uint8Array, B: Builder, empty: boolean) {
+function tour(b: Uint8Array, B: Builder, empty: boolean, more: { sets: number[]; udf: number; note: number; end: number }) {
   const { t } = B;
   const r = reader(b, true);
   const be = reader(b, false);
@@ -437,7 +644,6 @@ function tour(b: Uint8Array, B: Builder, empty: boolean) {
     if (past) return;
     let sum = 0;
     for (let i = 0; i < 32; i += 2) sum = (sum + r.u16(c + i)) & 0xffff;
-    const PLAT: Record<number, string> = { 0: '80x86', 1: 'PowerPC', 2: 'Mac', 0xef: 'EFI' };
     const pl = b[c + 1]!;
     const ok = b[c] === 1 && b[c + 30] === 0x55 && b[c + 31] === 0xaa && !sum;
     B.step(c, 32, t(`Check the validation entry at ${hx(c)}: header ID ${b[c]} (must be 1), platform ${pl} (${PLAT[pl] ?? 'unknown'}), key ${hx(b[c + 30]!)} ${hx(b[c + 31]!)} at ${hx(c + 30)} (must be 0x55 0xAA), and its 16 words add up to ${hx(sum)} (must be 0x0): `, `${hx(c)} konumundaki doğrulama kaydını denetle: başlık kimliği ${b[c]} (1 olmalı), platform ${pl} (${PLAT[pl] ?? 'bilinmiyor'}), ${hx(c + 30)} konumundaki anahtar ${hx(b[c + 30]!)} ${hx(b[c + 31]!)} (0x55 0xAA olmalı), 16 sözcüğün toplamı ${hx(sum)} (0x0 olmalı): `) + (ok ? t('the catalog is valid.', 'katalog geçerli.') : t('the catalog is not valid, so its entries cannot be trusted.', 'katalog geçerli değil; kayıtlarına güvenilemez.')));
@@ -448,10 +654,10 @@ function tour(b: Uint8Array, B: Builder, empty: boolean) {
     const seg = r.u16(e + 2);
     const count = r.u16(e + 6);
     const rba = r.u32(e + 8);
-    const MEDIA: [string, string, number][] = [['no emulation', 'öykünmesiz', 0], ['1.2 MB floppy', '1.2 MB disket', 1_228_800], ['1.44 MB floppy', '1.44 MB disket', 1_474_560], ['2.88 MB floppy', '2.88 MB disket', 2_949_120], ['hard disk', 'sabit disk', 0]];
     const md = MEDIA[media];
     const img = rba * S;
     B.step(e, 32, t(`Read the initial entry at ${hx(e)}: boot indicator ${hx(ind)} (${ind === 0x88 ? 'bootable' : ind ? 'not a valid indicator' : 'not bootable'}), media ${media} (${md ? md[0] : 'unknown'}), load segment ${seg ? hx(seg) : '0, which means the default 0x7C0'}, ${many(count, 'sector')} of 512 bytes to load, image at sector ${sec(rba)}.`, `${hx(e)} konumundaki ilk kaydı oku: önyükleme göstergesi ${hx(ind)} (${ind === 0x88 ? 'önyüklenebilir' : ind ? 'geçerli bir gösterge değil' : 'önyüklenemez'}), ortam ${media} (${md ? md[1] : 'bilinmiyor'}), yükleme segmenti ${seg ? hx(seg) : '0, yani varsayılan 0x7C0'}, yüklenecek ${num(count)} adet 512 byte’lık sektör, kalıp sektör ${sec(rba)} konumunda.`) + (ind === 0x88 && img >= len ? t(` That is past the end of the file at ${hx(len)}: the boot image is missing.`, ` Bu, dosyanın ${hx(len)} konumundaki sonunu aşıyor: önyükleme kalıbı yok.`) : ''));
+    sections(c);
     if (ind !== 0x88 || img >= len) return;
     // no emulation and hard disk load the sector count; a floppy image is the whole floppy
     const n = md?.[2] || count * 512;
@@ -459,6 +665,16 @@ function tour(b: Uint8Array, B: Builder, empty: boolean) {
       ? t(`The boot image at ${hx(img)} is a whole ${md[0]}, ${size(t, n)}, which firmware presents as the boot drive.`, `${hx(img)} konumundaki önyükleme kalıbı tam bir ${md[1]} (${size(t, n)}); ürün yazılımı onu önyükleme sürücüsü olarak sunar.`)
       : t(`Load the boot image at ${hx(img)}: ${num(count)} × 512 = ${size(t, n)}.`, `${hx(img)} konumundaki önyükleme kalıbını yükle: ${num(count)} × 512 = ${size(t, n)}.`)) + (img + n > len ? t(` The file ends at ${hx(len)}, so only ${size(t, len - img)} of it are here.`, ` Dosya ${hx(len)} konumunda bitiyor; kalıbın yalnızca ${size(t, len - img)} kadarı burada.`) : ''));
   }
+
+  /** The sections after the initial entry: the images for other platforms, such as EFI. */
+  function sections(c: number) {
+    const list = bootCatalog(b, c).filter((e) => e.kind === 'entry');
+    const e = list[0];
+    if (e) B.step(e.o, 32, t(`The catalog goes on after the initial entry: ${many(list.length, 'section entry').replace('entrys', 'entries')}. The first, at ${hx(e.o)}, is for platform ${e.platform} (${PLAT[e.platform] ?? 'unknown'}) and puts its image at sector ${sec(r.u32(e.o + 8))}; firmware of that platform boots it instead.`, `Katalog ilk kayıttan sonra sürüyor: ${num(list.length)} bölüm kaydı var. ${hx(e.o)} konumundaki ilki platform ${e.platform} (${PLAT[e.platform] ?? 'bilinmiyor'}) içindir ve kalıbını sektör ${sec(r.u32(e.o + 8))} konumuna koyar; o platformun ürün yazılımı bunun yerine onu önyükler.`));
+  }
+
+  if (more.note) B.step(more.end * S, more.note - more.end * S, t(`Sector ${more.end} holds text, not a descriptor: “${clean(ascii(b, more.end * S, more.note - more.end * S))}”. The program that made the image left it there; readers skip it.`, `${more.end}. sektörde tanımlayıcı değil metin var: “${clean(ascii(b, more.end * S, more.note - more.end * S))}”. Kalıbı yapan program bırakmış; okuyucular atlar.`));
+  if (more.udf >= 0) B.step(more.udf, 6, t(`“${ascii(b, more.udf + 1, 5)}” at ${hx(more.udf + 1)} says that the disc also holds a UDF file system. A reader that knows UDF can use that one instead; this walk goes on with ISO 9660.`, `${hx(more.udf + 1)} konumundaki “${ascii(b, more.udf + 1, 5)}” diskin bir UDF dosya sistemi de taşıdığını söyler. UDF bilen bir okuyucu onu kullanabilir; bu gezinti ISO 9660 ile sürer.`));
 
   if (pvd < 0) {
     B.step(16 * S, 7, cut
@@ -590,6 +806,11 @@ function tour(b: Uint8Array, B: Builder, empty: boolean) {
       + (o + pts > len ? t(` The file ends at ${hx(len)}, inside it.`, ` Dosya ${hx(len)} konumunda, onun içinde bitiyor.`) : ''));
   }
 
+  if (more.sets.length) {
+    const s = more.sets[0]!;
+    B.step(s * S, 7, t(`Another descriptor set starts at sector ${sec(s)}${more.sets.length > 1 ? `, and ${num(more.sets.length - 1)} more ${more.sets.length > 2 ? 'follow' : 'follows'}` : ''}. Discs written in several sessions have one per session, and a drive tells the reader to start from the last. This walk read the first.`, `Sektör ${sec(s)} konumunda bir tanımlayıcı kümesi daha başlıyor${more.sets.length > 1 ? `; ardından ${num(more.sets.length - 1)} küme daha geliyor` : ''}. Birkaç oturumda yazılan disklerde her oturumun bir kümesi olur ve sürücü, okuyucuya sonuncudan başlamasını söyler. Bu gezinti ilkini okudu.`));
+  }
+
   // The volume end the primary descriptor gives, against the file size
   const space = r.u32(po + 80);
   const end = space * S;
@@ -609,11 +830,16 @@ export function isoEntries(b: Uint8Array): ArchiveEntry[] {
   const v = vols.find((x) => x.joliet) ?? vols[0];
   if (!v) return [];
   const out: ArchiveEntry[] = [];
+  let goesOn = false;
   try {
     walkTree(b, v, (p, path, dir, _extent, len) => {
       const n = b[p + 32]!;
-      if ((n === 1 && b[p + 33]! <= 1) || out.length >= ENTRIES_MAX) return;
-      out.push({ path, size: dir ? -1 : len, o: p, dir });
+      if (n === 1 && b[p + 33]! <= 1) return;
+      // a file larger than one extent has a record per extent; bit 7 says that the next record goes on with it
+      const part = goesOn && !dir && out.at(-1)?.path === path;
+      goesOn = !dir && (b[p + 25]! & 0x80) !== 0;
+      if (part) out.at(-1)!.size += len;
+      else if (out.length < ENTRIES_MAX) out.push({ path, size: dir ? -1 : len, o: p, dir });
     });
   } catch {
     // a record past the end of the file: keep what was listed

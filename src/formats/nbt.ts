@@ -15,7 +15,7 @@ const ROWS = 256;
 /** Tour steps spent on single tags; the rest of the 40 go to the skip summary, the root’s TAG_End and trailing data. */
 const DETAIL = 36;
 
-/** A root TAG_Compound: type 10, a big-endian name length whose printable name fits, then a valid first child type; an empty root must end the file. */
+/** A root TAG_Compound: type 10, a big-endian name length whose printable name fits, then a valid first child type; an empty root must end the file. Bedrock's little-endian trees are told by the first child name. */
 export function nbtMatch(b: Uint8Array) {
   if (b.length < 4 || b[0] !== 10) return false;
   const n = (b[1]! << 8) | b[2]!;
@@ -23,7 +23,40 @@ export function nbtMatch(b: Uint8Array) {
   for (let i = 3; i < 3 + n; i++) if (b[i]! < 0x20 || b[i] === 0x7f) return false;
   const c = b[3 + n]!;
   if (c > 12) return false;
-  return c !== 0 || b.length === 4 + n;
+  return c ? !littleEndian(b, 3 + n) : b.length === 4 + n;
+}
+
+/** Whether the first named tag at or below o reads only as little-endian (Bedrock) NBT; a tag cut before its name ends is decided by the shorter length. */
+function littleEndian(b: Uint8Array, o: number) {
+  // an empty name looks the same in both orders: look at the first child of such a compound
+  while (b[o] === 10 && b[o + 1] === 0 && b[o + 2] === 0 && b[o + 3]) o += 3;
+  if (o + 3 > b.length) return false;
+  const be = (b[o + 1]! << 8) | b[o + 2]!;
+  const le = (b[o + 2]! << 8) | b[o + 1]!;
+  const fits = (n: number) => o + 3 + n <= b.length && !b.subarray(o + 3, o + 3 + n).some((x) => x < 0x20 || x === 0x7f);
+  return !fits(be) && (fits(le) || le < be);
+}
+
+const plain = new TextDecoder('utf-8', { ignoreBOM: true });
+const tail = (x: number | undefined) => x !== undefined && x >> 6 === 2;
+
+/** Java's modified UTF-8: NUL is C0 80, and a character past U+FFFF is a pair of 3-byte surrogates; a lone surrogate becomes U+FFFD. */
+function mutf8(s: Uint8Array) {
+  let out = '';
+  let from = 0;
+  for (let i = 0; i + 1 < s.length; i++) {
+    let c = '';
+    let n = 0;
+    if (s[i] === 0xc0 && s[i + 1] === 0x80) [c, n] = ['\0', 2];
+    else if (s[i] === 0xed && s[i + 1]! >= 0xa0 && tail(s[i + 1]) && tail(s[i + 2])) {
+      const pair = s[i + 1]! < 0xb0 && s[i + 3] === 0xed && s[i + 4]! >= 0xb0 && tail(s[i + 4]) && tail(s[i + 5]);
+      [c, n] = pair ? [String.fromCharCode(0xd000 | ((s[i + 1]! & 63) << 6) | (s[i + 2]! & 63), 0xd000 | ((s[i + 4]! & 63) << 6) | (s[i + 5]! & 63)), 6] : ['\ufffd', 3];
+    } else continue;
+    out += plain.decode(s.subarray(from, i)) + c;
+    from = i + n;
+    i = from - 1;
+  }
+  return out + plain.decode(s.subarray(from));
 }
 
 const typeName = (x: number) => `${x} · ${TYPES[x] ?? '?'}`;
@@ -34,7 +67,6 @@ const STOP = Symbol('stop');
 export function nbt(b: Uint8Array, B: Builder) {
   const { t } = B;
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  const dec = new TextDecoder();
   let p = 0;
   const len = b.length;
   // tour state: steps shown, list elements past [0] muted, where the budget ran out, the innermost part being read, compounds open, totals, lists explained
@@ -72,7 +104,7 @@ export function nbt(b: Uint8Array, B: Builder) {
     else if (curEl) last(len - 1, 1, t(`The file ends at ${hx(len)}, where element ${curEl} should start.`, `Dosya, ${curEl} öğesinin başlaması gereken ${hx(len)} konumunda bitiyor.`) + miss);
     else last(len - 1, 1, t(`The file ends at ${hx(len)}, where the next tag or a TAG_End should start.`, `Dosya, sıradaki etiketin ya da bir TAG_End’in başlaması gereken ${hx(len)} konumunda bitiyor.`) + miss);
   };
-  const text = (q: number, n: number) => (n ? t(`length ${n}, then the text: “${clip(dec.decode(b.subarray(q, q + n)))}”`, `uzunluk ${n}, ardından metin: “${clip(dec.decode(b.subarray(q, q + n)))}”`) : t('length 0, an empty string', 'uzunluk 0, boş dizgi'));
+  const text = (q: number, n: number) => (n ? t(`length ${n}, then the text: “${clip(mutf8(b.subarray(q, q + n)))}”`, `uzunluk ${n}, ardından metin: “${clip(mutf8(b.subarray(q, q + n)))}”`) : t('length 0, an empty string', 'uzunluk 0, boş dizgi'));
 
   if (b.length >= 2 && b[0] === 0x1f && b[1] === 0x8b) {
     B.group(t('gzip', 'gzip'));
@@ -122,7 +154,7 @@ export function nbt(b: Uint8Array, B: Builder) {
   const str = (lenName: string, name: string) => {
     const n = p + 2 <= b.length ? v.getUint16(p) : 0;
     take(2, 'len', lenName, () => by(n), t('Byte length of the string that follows, unsigned 16-bit big-endian; the text is modified UTF-8 with no terminator.', 'Ardından gelen dizginin byte uzunluğu, işaretsiz 16 bit big-endian; metin sonlandırıcısız değiştirilmiş UTF-8’dir.'));
-    if (n) take(n, 'str', name, (q) => JSON.stringify(dec.decode(b.subarray(q, q + n))));
+    if (n) take(n, 'str', name, (q) => JSON.stringify(mutf8(b.subarray(q, q + n))));
     return n;
   };
 
@@ -254,7 +286,7 @@ export function nbt(b: Uint8Array, B: Builder) {
       return false;
     }
     const nl = b.length - p >= 3 ? v.getUint16(p + 1) : 0;
-    const name = dec.decode(b.subarray(p + 3, Math.min(p + 3 + nl, b.length)));
+    const name = mutf8(b.subarray(p + 3, Math.min(p + 3 + nl, b.length)));
     const path = parent === null ? name || t('Root', 'Kök') : parent ? `${parent}.${name}` : name;
     B.group(path);
     take(1, parent === null ? 'sig' : 'hdr', t('Tag type', 'Etiket türü'), () => typeName(x), parent === null ? t('The root tag; Java edition files always start with TAG_Compound (10).', 'Kök etiket; Java sürümü dosyaları her zaman TAG_Compound (10) ile başlar.') : t('One byte naming the payload type, 1 to 12.', 'Yükün türünü bildiren tek byte, 1 ile 12 arası.'));

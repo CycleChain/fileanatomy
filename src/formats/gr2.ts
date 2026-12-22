@@ -67,7 +67,7 @@ export function gr2(b: Uint8Array, B: Builder) {
     B.add(0x5c, 12, 'hdr', t('Reserved', 'Ayrılmış'), '');
   }
   const sp = 0x20 + so;
-  const tables: { o: number; n: number; size: number; what: string; sec: number }[] = [];
+  const tables: { o: number; n: number; size: number; what: string; sec: number; comp: number }[] = [];
   for (let i = 0; i < Math.min(ns, MAX_ITEMS) && sp + 44 * (i + 1) <= b.length; i++) {
     const p = sp + 44 * i;
     B.group(t(`Section ${i}`, `Bölüm ${i}`));
@@ -84,25 +84,41 @@ export function gr2(b: Uint8Array, B: Builder) {
     B.add(p + 40, 4, 'len', t('Marshalling count', 'Dönüştürme sayısı'), r.u32(p + 40));
     const d = r.u32(p + 4);
     const dl = r.u32(p + 8);
-    if (dl && d < b.length) tables.push({ o: d, n: 1, size: Math.min(dl, b.length - d), what: 'data', sec: i });
-    // relocation and marshalling tables are compressed too when the section is
-    if (comp === 0) {
-      if (r.u32(p + 32)) tables.push({ o: r.u32(p + 28), n: r.u32(p + 32), size: 12, what: 'reloc', sec: i });
-      if (r.u32(p + 40)) tables.push({ o: r.u32(p + 36), n: r.u32(p + 40), size: 16, what: 'marshal', sec: i });
-    }
+    if (dl && d < b.length) tables.push({ o: d, n: 1, size: Math.min(dl, b.length - d), what: 'data', sec: i, comp });
+    if (r.u32(p + 32)) tables.push({ o: r.u32(p + 28), n: r.u32(p + 32), size: 12, what: 'reloc', sec: i, comp });
+    if (r.u32(p + 40)) tables.push({ o: r.u32(p + 36), n: r.u32(p + 40), size: 16, what: 'marshal', sec: i, comp });
   }
-  for (const x of tables.sort((a, c) => a.o - c.o)) {
+  tables.sort((a, c) => a.o - c.o);
+  for (const [k, x] of tables.entries()) {
     if (x.what === 'data') {
       B.group(t(`Section ${x.sec} data`, `Bölüm ${x.sec} verisi`));
       B.add(x.o, x.size, 'dat', t('Section data', 'Bölüm verisi'), by(x.size), t('Objects and type descriptors laid out as in memory; pointers are filled in from the relocation table.', 'Bellekteki gibi yerleştirilmiş nesneler ve tür tanımlayıcıları; işaretçiler yer değiştirme tablosundan doldurulur.'));
       continue;
     }
     B.group(x.what === 'reloc' ? t(`Section ${x.sec} relocations`, `Bölüm ${x.sec} yer değiştirmeleri`) : t(`Section ${x.sec} marshalling`, `Bölüm ${x.sec} dönüştürmeleri`));
+    if (x.comp === 4) {
+      // BitKnit2 packs the table too: a byte count, then that many bytes
+      if (x.o + 4 > b.length) continue;
+      const c = r.u32(x.o);
+      B.add(x.o, 4, 'len', t('Compressed table size', 'Sıkıştırılmış tablo boyutu'), by(c), t('Size of the BitKnit2 data that follows.', 'Ardından gelen BitKnit2 verisinin boyutu.'));
+      B.add(x.o + 4, c, 'dat', t('Compressed table', 'Sıkıştırılmış tablo'), by(c), t(`${x.n} entries of ${x.size} bytes, compressed; not unpacked here.`, `Sıkıştırılmış, ${x.size} byte’lık ${x.n} girdi; burada açılmaz.`));
+      continue;
+    }
+    if (x.comp) {
+      // whether other methods pack the table is not known here, so it is one block that stops where the next known part starts
+      if (tables[k - 1]?.o === x.o) continue;
+      let j = k + 1;
+      while (tables[j]?.o === x.o) j++;
+      const n = Math.min(x.n * x.size, (tables[j]?.o ?? b.length) - x.o, b.length - x.o);
+      if (n > 0) B.add(x.o, n, 'dat', t('Table of a compressed section', 'Sıkıştırılmış bölümün tablosu'), by(n), t(`Room for ${x.n} entries of ${x.size} bytes; not read one by one, because the section is compressed.`, `${x.size} byte’lık ${x.n} girdinin yeri; bölüm sıkıştırılmış olduğundan tek tek okunmaz.`));
+      continue;
+    }
     for (let i = 0; i < Math.min(x.n, MAX_ITEMS) && x.o + x.size * (i + 1) <= b.length; i++) {
       const q = x.o + x.size * i;
       if (x.what === 'reloc') B.add(q, 12, 'dat', t(`Relocation ${i}`, `Yer değiştirme ${i}`), t(`at ${hx(r.u32(q))} → ${ref(q + 4)}`, `${hx(r.u32(q))} konumunda → ${ref(q + 4)}`), i ? '' : t('A pointer slot in this section and the section and offset it must point to once loaded.', 'Bu bölümdeki bir işaretçi yuvası ve yüklendiğinde göstermesi gereken bölüm ile konum.'));
       else B.add(q, 16, 'dat', t(`Marshalling ${i}`, `Dönüştürme ${i}`), t(`${r.u32(q)} × at ${hx(r.u32(q + 4))}, type ${ref(q + 8)}`, `${r.u32(q)} × ${hx(r.u32(q + 4))} konumunda, tür ${ref(q + 8)}`), i ? '' : t('Objects to byte-swap by type when the file is loaded on a machine of the other byte order.', 'Dosya öteki bayt sırasındaki bir makinede yüklenirken türe göre bayt sırası çevrilecek nesneler.'));
     }
+    if (x.n > MAX_ITEMS) B.add(x.o + x.size * MAX_ITEMS, x.size * (x.n - MAX_ITEMS), 'dat', t('More entries', 'Diğer girdiler'), by(x.size * (x.n - MAX_ITEMS)), t('Entries past the first 10 000 are not mapped one by one.', 'İlk 10 000 girdiden sonrakiler tek tek eşlenmez.'));
   }
   walk(b, B, r, kind, ok);
 }

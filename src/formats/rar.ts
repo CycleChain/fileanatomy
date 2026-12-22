@@ -19,6 +19,40 @@ const TYPES4: Record<number, string> = { 0x72: 'Marker', 0x73: 'Main header', 0x
 const METHODS = ['store', 'fastest', 'fast', 'normal', 'good', 'best'];
 const OS5 = ['Windows', 'Unix'];
 
+/** Dictionary size in KB from a RAR 5 compression info: bits 10-14 give 128 KB × 2^N; algorithm version 1 adds bits 15-19 thirty-seconds of that (rarlab technote). */
+const dictKB = (comp: number) => 128 * 2 ** ((comp >> 10) & 31) * ((comp & 63) === 1 ? 1 + ((comp >> 15) & 31) / 32 : 1);
+
+/** The Unicode form of a RAR 4 name: a high byte, then groups of four 2-bit codes, each followed by the bytes of its characters. */
+function unicode4(oem: Uint8Array, enc: Uint8Array) {
+  const high = (enc[0] ?? 0) << 8;
+  const out: number[] = [];
+  let p = 1;
+  for (let codes = 0, left = 0; p < enc.length; codes <<= 2, left--) {
+    if (!left) {
+      codes = enc[p++]!;
+      left = 4;
+      if (p >= enc.length) break;
+    }
+    const c = (codes >> 6) & 3;
+    const x = enc[p++]!;
+    if (c === 0) out.push(x);
+    else if (c === 1) out.push(high | x);
+    else if (c === 2) {
+      if (p < enc.length) out.push(x | (enc[p++]! << 8));
+    } else {
+      // a run taken from the same place of the plain name; the correction moves it into the high byte's page
+      const fix = x & 0x80 ? enc[p++] ?? 0 : -1;
+      for (let n = (x & 0x7f) + 2; n > 0 && out.length < oem.length; n--) {
+        const o = oem[out.length]!;
+        out.push(fix < 0 ? o : high | ((o + fix) & 255));
+      }
+    }
+  }
+  let s = '';
+  for (let i = 0; i < out.length; i += 4096) s += String.fromCharCode(...out.slice(i, i + 4096));
+  return s;
+}
+
 /** RAR5 common header flags (rarlab technote, “General archive block format”). */
 const HEAD5 = (t: T): Bit[] => [
   { at: 0, name: t('Extra area', 'Ek alan'), desc: t('An extra area size follows and the header ends with an extra area.', 'Ardından ek alan boyutu gelir ve başlık bir ek alanla biter.') },
@@ -160,7 +194,7 @@ function block5(b: Uint8Array, p: number, B: Builder | null, t: T, R?: Read5): {
       }
       if (ff & 4 && q + 4 <= bodyEnd && R) R.f.dcrc = { o: q, n: 4, v: r.u32(q) };
       if (ff & 4 && q + 4 <= bodyEnd) q = (add(q, 4, 'chk', t('Data CRC', 'Veri CRC’si'), hx(r.u32(q)), t('CRC-32 of the unpacked file.', 'Açılmış dosyanın CRC-32’si.')), q + 4);
-      field('comp', bodyEnd, t('Compression', 'Sıkıştırma'), 'hdr', (v) => `v${v & 63}, ${METHODS[(v >> 7) & 7] ?? '?'}${v & 64 ? ', solid' : ''}, dict ${128 << ((v >> 10) & 15)} KB`, t('Algorithm version, solid flag, method 0 (store) to 5 (best), dictionary size.', 'Algoritma sürümü, katı bayrağı, yöntem 0 (saklama) ile 5 (en iyi) arası, sözlük boyutu.'));
+      field('comp', bodyEnd, t('Compression', 'Sıkıştırma'), 'hdr', (v) => `v${v & 63}, ${METHODS[(v >> 7) & 7] ?? '?'}${v & 64 ? ', solid' : ''}, dict ${dictKB(v)} KB`, t('Algorithm version, solid flag, method 0 (store) to 5 (best), dictionary size.', 'Algoritma sürümü, katı bayrağı, yöntem 0 (saklama) ile 5 (en iyi) arası, sözlük boyutu.'));
       field('host', bodyEnd, t('Host OS', 'Ana işletim sistemi'), 'hdr', (v) => `${v} · ${OS5[v] ?? '?'}`);
       const nl = field('nl', bodyEnd, t('Name length', 'Ad uzunluğu'));
       if (q + nl > bodyEnd) throw new RangeError('name');
@@ -209,7 +243,7 @@ function crc4(b: Uint8Array, p: number) {
 }
 
 /** RAR4 block: CRC16, type, flags, header size, then ADD_SIZE when flag 0x8000 is set. */
-function block4(b: Uint8Array, p: number, B: Builder | null, t: T): { type: number; end: number; file?: ArchiveEntry } | null {
+function block4(b: Uint8Array, p: number, B: Builder | null, t: T): { type: number; end: number; file?: ArchiveEntry; cut?: boolean } | null {
   const r = reader(b, true);
   if (p + 7 > b.length) return null;
   const type = b[p + 2]!;
@@ -228,9 +262,12 @@ function block4(b: Uint8Array, p: number, B: Builder | null, t: T): { type: numb
   let data = 0;
   let file: ArchiveEntry | undefined;
   if (type === 0x74 && hsize >= 32) {
-    data = r.u32(q);
-    add(q, 4, 'len', t('Packed size', 'Paketli boyut'), by(data));
-    add(q + 4, 4, 'len', t('Unpacked size', 'Açılmış boyut'), by(r.u32(q + 4)));
+    const large = (flags & 0x100) !== 0 && hsize >= 40;
+    const low = large ? t('This field holds the low 32 bits; the high 32 bits are in “High sizes”.', 'Bu alan düşük 32 biti tutar; üst 32 bit “Yüksek boyutlar” alanındadır.') : '';
+    data = r.u32(q) + (large ? r.u32(q + 25) * 2 ** 32 : 0);
+    const unpacked = r.u32(q + 4) + (large ? r.u32(q + 29) * 2 ** 32 : 0);
+    add(q, 4, 'len', t('Packed size', 'Paketli boyut'), by(data), low);
+    add(q + 4, 4, 'len', t('Unpacked size', 'Açılmış boyut'), by(unpacked), low);
     add(q + 8, 1, 'hdr', t('Host OS', 'Ana işletim sistemi'), b[q + 8]);
     add(q + 9, 4, 'chk', t('File CRC', 'Dosya CRC’si'), hx(r.u32(q + 9)));
     add(q + 13, 4, 'hdr', t('DOS time', 'DOS zamanı'), hx(r.u32(q + 13)));
@@ -240,17 +277,17 @@ function block4(b: Uint8Array, p: number, B: Builder | null, t: T): { type: numb
     add(q + 19, 2, 'len', t('Name length', 'Ad uzunluğu'), nl);
     add(q + 21, 4, 'hdr', t('Attributes', 'Öznitelikler'), hx(r.u32(q + 21)));
     q += 25;
-    if (flags & 0x100 && q + 8 <= p + hsize) {
+    if (large) {
       add(q, 8, 'len', t('High sizes', 'Yüksek boyutlar'), t('upper 32 bits of both sizes', 'iki boyutun üst 32 biti'));
-      data += r.u32(q) * 2 ** 32;
       q += 8;
     }
     const n = Math.min(nl, p + hsize - q);
     const raw = b.subarray(q, q + n);
     const z = raw.indexOf(0); // a zero byte separates the OEM name from its Unicode encoding
-    const name = new TextDecoder().decode(z >= 0 ? raw.subarray(0, z) : raw).replace(/\\/g, '/');
-    add(q, n, 'str', t('Name', 'Ad'), name);
-    file = { path: name, size: r.u32(p + 11), o: q, dir: (flags & 0xe0) === 0xe0 };
+    const uni = (flags & 0x200) !== 0 && z >= 0 && z + 1 < raw.length;
+    const name = (uni ? unicode4(raw.subarray(0, z), raw.subarray(z + 1)) : new TextDecoder().decode(z >= 0 ? raw.subarray(0, z) : raw)).replace(/\\/g, '/');
+    add(q, n, 'str', t('Name', 'Ad'), name, uni ? t('The plain name in the system’s code page, a zero byte, then the same name in a packed Unicode form, which is shown here.', 'Sistemin kod sayfasındaki düz ad, bir sıfır byte’ı, ardından aynı adın paketli Unicode biçimi; burada o gösterilir.') : '');
+    file = { path: name, size: unpacked, o: q, dir: (flags & 0xe0) === 0xe0 };
     q += n;
   } else if (flags & 0x8000 && hsize >= 11) {
     data = r.u32(q);
@@ -262,7 +299,14 @@ function block4(b: Uint8Array, p: number, B: Builder | null, t: T): { type: numb
   const end = Math.min(p + hsize + data, b.length);
   if (data) add(p + hsize, end - (p + hsize), 'dat', type === 0x74 ? t('File data', 'Dosya verisi') : t('Block data', 'Blok verisi'), by(data));
   if (data && p + hsize + data > b.length) B?.bad(true);
-  return { type, end: Math.max(end, p + hsize), file };
+  return { type, end: Math.max(end, p + hsize), file, cut: p + hsize + data > b.length };
+}
+
+/** True when the blocks before p could be a whole archive from before RAR 3.0, which has no end block: every file needs a version below 2.9 and the last block ends right at the end of the file. */
+function before3(b: Uint8Array, seen: Seen[]) {
+  const files = seen.filter((s) => s.blk?.file);
+  const L = seen.at(-1)?.blk;
+  return files.length > 0 && !!L && !L.cut && L.end === b.length && files.every((s) => b[s.p + 24]! < 29);
 }
 
 /** True when every header after the block at p is encrypted: a RAR5 encryption header, or a RAR4 main header with flag 0x80. */
@@ -301,15 +345,16 @@ export function rar(b: Uint8Array, B: Builder) {
     if ((ended = blk.type === (v5 ? 5 : 0x7b))) break;
   }
   // RAR 3.0 and later close every archive with an end-of-archive block; a block cut at the end of the file has no end either
-  if (!ended && (p >= b.length || !(v5 ? block5(b, p, null, t) : block4(b, p, null, t)))) B.short(Math.min(p, b.length));
+  const old = !v5 && !ended && before3(b, seen);
+  if (!ended && (p >= b.length || !(v5 ? block5(b, p, null, t) : block4(b, p, null, t)))) B.short(Math.min(p, b.length), old);
   if (p < b.length) {
     B.group(t('Remaining data', 'Kalan veri'));
     B.add(p, b.length - p, 'dat', t('Unread data', 'Okunmamış veri'), by(b.length - p), t('Encrypted headers, data after the end block, or a block this site cannot read.', 'Şifreli başlıklar, son bloktan sonraki veri ya da bu sitenin okuyamadığı bir blok.'));
   }
-  tour(b, B, v5, seen, ended, n >= MAX_BLOCKS);
+  tour(b, B, v5, seen, ended, n >= MAX_BLOCKS, old);
 }
 
-interface Seen { p: number; R: Read5; blk: { type: number; end: number } | null }
+interface Seen { p: number; R: Read5; blk: { type: number; end: number; file?: ArchiveEntry; cut?: boolean } | null }
 
 // toLocaleString builds a formatter on every call; the tour formats dozens of numbers per file
 const EN = new Intl.NumberFormat('en');
@@ -320,7 +365,7 @@ const TOUR_HEAD = 3;
 const TOUR_TAIL = 2;
 
 /** Records how a RAR reader walks the archive: the signature, then block by block the header CRC and size, the fields, and the data the sizes skip, up to the end of archive block. */
-function tour(b: Uint8Array, B: Builder, v5: boolean, seen: Seen[], ended: boolean, capped: boolean) {
+function tour(b: Uint8Array, B: Builder, v5: boolean, seen: Seen[], ended: boolean, capped: boolean, old: boolean) {
   const { t } = B;
   const len = b.length;
   const r = reader(b, true);
@@ -419,8 +464,7 @@ function tour(b: Uint8Array, B: Builder, v5: boolean, seen: Seen[], ended: boole
     const ff = f.ff?.v ?? 0;
     const comp = f.comp?.v ?? 0;
     const method = (comp >> 7) & 7;
-    // bits 10-14 give 128 KB × 2^N; algorithm version 1 adds bits 15-19 thirty-seconds of that (rarlab technote)
-    const dict = 128 * 2 ** ((comp >> 10) & 31) * ((comp & 63) === 1 ? 1 + ((comp >> 15) & 31) / 32 : 1);
+    const dict = dictKB(comp);
     if (type === 1 && f.af) S.push([f.af.o, f.af.n, t(`Archive flags ${fl(MAIN5(t), f.af.v)}.`, `Arşiv bayrakları ${fl(MAIN5(t), f.af.v)}.`)]);
     else if ((type === 2 || type === 3) && f.ff && f.attr && f.comp && f.host && f.name) {
       const tail = f.dcrc ?? f.mtime ?? f.attr;
@@ -510,7 +554,7 @@ function tour(b: Uint8Array, B: Builder, v5: boolean, seen: Seen[], ended: boole
       const nl = r.u16(p + 26);
       const no = p + 32 + (high ? 8 : 0);
       const n = Math.min(nl, p + hs - no);
-      const name = `“${cut((blk as { file?: ArchiveEntry }).file?.path ?? '')}”`;
+      const name = `“${cut(blk.file?.path ?? '')}”`;
       S.push([p + 26, no + n - (p + 26), t(`NAME_SIZE ${num(nl)}, ATTR ${hx(r.u32(p + 28))}; the name at ${hx(no)} is ${name}.`, `NAME_SIZE ${num(nl)}, ATTR ${hx(r.u32(p + 28))}; ${hx(no)} konumundaki ad ${name}.`)
         + (n < nl ? t(` NAME_SIZE asks for ${size(t, nl)}, but the header ends after ${size(t, Math.max(n, 0))}.`, ` NAME_SIZE ${size(t, nl)} istiyor, ama başlık ${size(t, Math.max(n, 0))} sonra bitiyor.`) : '')]);
       what = flags & 4 ? t('file data, encrypted', 'dosya verisi, şifreli') : m === 0x30 ? t('file data, stored as is', 'dosya verisi, olduğu gibi saklanmış') : t('file data, packed', 'dosya verisi, paketlenmiş');
@@ -553,6 +597,10 @@ function tour(b: Uint8Array, B: Builder, v5: boolean, seen: Seen[], ended: boole
     : t(`${size(t, len - p)} follow the end of the archive at ${hx(p)}. They are not part of it, and this site does not read them.`, `${hx(p)} konumundaki arşiv sonundan sonra ${size(t, len - p)} geliyor. Arşivin parçası değiller; bu site onları okumaz.`));
   else if (enc) return;
   else if (capped && p < len) B.step(p, len - p, t(`This site reads at most ${num(MAX_BLOCKS)} blocks and stops at ${hx(p)}.`, `Bu site en çok ${num(MAX_BLOCKS)} blok okur ve ${hx(p)} konumunda durur.`));
+  else if (!stopped && old) B.step(L.p, len - L.p, t(
+    `The file ends at ${hx(len)} right after this block, with no end of archive block. Archives made before RAR 3.0 have none, and every file here needs a version below 2.9, so the archive can be whole. A cut exactly between two blocks looks the same.`,
+    `Dosya ${hx(len)} konumunda, bu bloğun hemen ardından, arşiv sonu bloğu olmadan bitiyor. RAR 3.0’dan önce yapılan arşivlerde bu blok yoktur ve buradaki her dosya 2.9’dan düşük bir sürüm ister; yani arşiv tam olabilir. Tam iki blok arasından kesilmiş bir arşiv de böyle görünür.`,
+  ));
   else if (!stopped) B.step(L.p, len - L.p, t(
     `The file ends at ${hx(len)} after this block, with no end of archive block: the archive was probably cut.`,
     `Dosya bu bloktan sonra ${hx(len)} konumunda, arşiv sonu bloğu olmadan bitiyor: arşiv büyük olasılıkla kesilmiş.`,

@@ -26,8 +26,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('What does the compression field in a RAR 5 file header mean?', 'RAR 5 dosya başlığındaki sıkıştırma alanı ne anlama gelir?'),
     a: t(
-      'Bits 0-5 are the algorithm version, bit 6 marks a solid file that continues the previous file’s dictionary, bits 7-9 the method from 0 (store) to 5 (best), and bits 10-13 the dictionary size as 128 KB shifted left by that value.',
-      '0-5. bitler algoritma sürümü, 6. bit önceki dosyanın sözlüğüyle devam eden katı (solid) dosyayı işaretler, 7-9. bitler 0 (saklama) ile 5 (en iyi) arası yöntem, 10-13. bitler de bu değer kadar sola kaydırılmış 128 KB olarak sözlük boyutudur.',
+      'Bits 0-5 are the algorithm version, bit 6 marks a solid file that continues the previous file’s dictionary, bits 7-9 the method from 0 (store) to 5 (best), and the bits from 10 on the dictionary size. In version 0, bits 10-13 give N and the size is 128 KB × 2^N, up to 4 GB. Version 1, which RAR 7 added, uses bits 10-14 for N and adds bits 15-19 as thirty-seconds of that size, for dictionaries up to 1 TB.',
+      '0-5. bitler algoritma sürümü, 6. bit önceki dosyanın sözlüğüyle devam eden katı (solid) dosyayı işaretler, 7-9. bitler 0 (saklama) ile 5 (en iyi) arası yöntem, 10. bitten sonrası da sözlük boyutudur. Sürüm 0’da 10-13. bitler N’yi verir ve boyut 128 KB × 2^N olur; en çok 4 GB. RAR 7 ile gelen sürüm 1’de N 10-14. bitlerdedir; 15-19. bitler bu boyutun otuz ikide biri kadar ekler ve sözlük 1 TB’a kadar çıkar.',
     ),
   },
 ];

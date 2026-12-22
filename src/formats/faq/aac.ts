@@ -5,8 +5,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('How do I recognise an .aac file from its bytes?', 'Bir .aac dosyasını byte’larından nasıl tanırım?'),
     a: t(
-      'A raw .aac file is a chain of ADTS frames. Each starts with the 12-bit sync word FFF, so the first two bytes are FF F1 (MPEG-4, no CRC) or FF F9 (MPEG-2, no CRC); FF F0 and FF F8 mean a CRC follows. Some files start with an ID3v2 tag ("ID3") before the first frame.',
-      'Ham bir .aac dosyası ADTS çerçevelerinden oluşan bir zincirdir. Her biri 12 bitlik FFF eşzamanlama sözcüğüyle başlar; bu yüzden ilk iki byte FF F1 (MPEG-4, CRC yok) ya da FF F9’dur (MPEG-2, CRC yok); FF F0 ve FF F8 bir CRC geleceğini gösterir. Bazı dosyalar ilk çerçeveden önce bir ID3v2 etiketiyle ("ID3") başlar.',
+      'A raw .aac file is a chain of ADTS frames. Each starts with the 12-bit sync word FFF, so the first two bytes are FF F1 (MPEG-4, no CRC) or FF F9 (MPEG-2, no CRC); FF F0 and FF F8 mean a CRC follows. Some files start with an ID3v2 tag ("ID3") before the first frame, and recorded streams can hold more such tags between frames.',
+      'Ham bir .aac dosyası ADTS çerçevelerinden oluşan bir zincirdir. Her biri 12 bitlik FFF eşzamanlama sözcüğüyle başlar; bu yüzden ilk iki byte FF F1 (MPEG-4, CRC yok) ya da FF F9’dur (MPEG-2, CRC yok); FF F0 ve FF F8 bir CRC geleceğini gösterir. Bazı dosyalar ilk çerçeveden önce bir ID3v2 etiketiyle ("ID3") başlar; kaydedilmiş akışlarda çerçeve aralarında da böyle etiketler olabilir.',
     ),
   },
   {

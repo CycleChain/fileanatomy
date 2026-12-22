@@ -24,8 +24,23 @@ const typeName = (t: T, x: number) =>
     11: t('greyscale, RLE', 'gri tonlamalı, RLE'),
   })[x] ?? t('unknown', 'bilinmiyor');
 
-// 16-bit pixels keep alpha in the top bit and 32-bit ones in the top byte only when the descriptor counts alpha bits
-const masks = (bits: number, desc: number): Masks => (bits === 32 ? (desc & 15 ? BGRA : BGR) : bits === 24 ? BGR : bits === 16 && desc & 15 ? [0x7c00, 0x3e0, 0x1f, 0x8000] : RGB555);
+// 16-bit pixels keep alpha in the top bit and 32-bit ones in the top byte
+const masks = (bits: number, alpha: boolean): Masks => (bits === 32 ? (alpha ? BGRA : BGR) : bits === 24 ? BGR : bits === 16 && alpha ? [0x7c00, 0x3e0, 0x1f, 0x8000] : RGB555);
+/** Alpha of a pixel and of a colour map entry. The descriptor counts the alpha bits of pixels, not of 32-bit map entries; an attributes type below 3 says there is no usable alpha at all. */
+const alphaOf = (desc: number, attr: number, cmBits: number) => {
+  const none = attr >= 0 && attr !== 3 && attr !== 4;
+  return { none, px: !none && (desc & 15) > 0, map: !none && (cmBits === 32 || (desc & 15) > 0) };
+};
+/** Grey in the low byte of 16 bits, without the high byte as alpha. */
+const GREY: Masks = [0xff, 0xff, 0xff, 0];
+
+/** The attributes type, the last byte of a whole extension area before the footer; -1 without one. */
+const attrOf = (b: Uint8Array) => {
+  if (!hasFooter(b)) return -1;
+  const r = reader(b, true);
+  const ext = r.u32(b.length - FOOTER);
+  return ext >= HDR && ext + EXT <= b.length - FOOTER && r.u16(ext) >= EXT ? b[ext + EXT - 1]! : -1;
+};
 
 const hasFooter = (b: Uint8Array) => b.length >= HDR + FOOTER && at(b, b.length - SIG.length, SIG);
 
@@ -123,22 +138,40 @@ export function tga(b: Uint8Array, B: Builder) {
         over ||= p + size > limit;
         p = Math.min(p + size, limit);
       }
-      // pixels still owed, or the last packet cut, with no footer to bound the data: the file was cut
-      if ((over || px < total) && limit === b.length) B.short(b.length);
+      // pixels still owed, or the last packet runs into what follows: the image is not complete
+      if (over || px < total) B.short(limit);
       if (rest >= 0) B.add(rest, p - rest, 'dat', t('More RLE packets', 'Diğer RLE paketleri'), by(p - rest), t(`Only the first ${MAX_PACKETS} packets are mapped one by one.`, `Yalnızca ilk ${MAX_PACKETS} paket tek tek gösterilir.`));
     } else {
       const desc = Number(h.desc);
+      const alpha = alphaOf(desc, attrOf(b), cmBits!);
       const base = { w: w!, h: ht!, o: p, stride: w! * bpp, bpp: depth!, top: !!(desc & 0x20), ...(desc & 0x10 ? { rtl: true } : {}) };
-      if (type === 2) B.raster?.({ ...base, enc: 'masks', m: masks(depth!, desc) });
-      else if (type === 3) B.raster?.({ ...base, enc: 'grey' });
-      else if (type === 1 && h.cm === 1 && cmLen) B.raster?.({ ...base, enc: 'pal', pal: { o: cmAt, es: Math.ceil(cmBits! / 8), n: cmLen, m: masks(cmBits!, desc), first: Number(h.cmFirst) } });
-      if (total * bpp > limit - p && limit === b.length) B.short(b.length);
+      if (type === 2) B.raster?.({ ...base, enc: 'masks', m: masks(depth!, alpha.px) });
+      else if (type === 3) B.raster?.(alpha.none && depth === 16 ? { ...base, enc: 'masks', m: GREY } : { ...base, enc: 'grey' });
+      else if (type === 1 && h.cm === 1 && cmLen) B.raster?.({ ...base, enc: 'pal', pal: { o: cmAt, es: Math.ceil(cmBits! / 8), n: cmLen, m: masks(cmBits!, alpha.map), first: Number(h.cmFirst) } });
+      if (total * bpp > limit - p) B.short(limit);
       p = B.add(p, Math.min(total * bpp, limit - p), 'dat', t('Pixels', 'Pikseller'), t(`${w} × ${ht} × ${bpp} byte`, `${w} × ${ht} × ${bpp} byte`), t('Uncompressed pixels, row by row in the order the descriptor gives.', 'Tanımlayıcının verdiği sırayla satır satır sıkıştırmasız pikseller.'));
     }
   }
+  else if (type && w && ht) B.short(limit);
   // a TGA 2.0 extension area (size 495) right after the pixels with no footer: the end of the file is missing
   if (footer === b.length && p + 2 <= b.length && r.u16(p) === EXT) B.short(b.length);
-  if (p < limit) B.add(p, limit - p, 'dat', t('Developer area', 'Geliştirici alanı'), by(limit - p), t('Bytes between the pixels and the extension area; TGA 2.0 keeps application data here.', 'Pikseller ile uzantı alanı arasındaki byte’lar; TGA 2.0 uygulama verisini burada tutar.'));
+  const stamp = limit < footer ? r.u32(limit + 486) : 0;
+  const dev = footer < b.length ? r.u32(footer + 4) : 0;
+  /** Bytes [o, z) that are neither pixels nor the extension area: the postage stamp its offset names, and what lies around it. */
+  const loose = (o: number, z: number) => {
+    const rest = (q: number, e: number) => {
+      if (q >= e) return;
+      if (dev) B.add(q, e - q, 'dat', t('Developer area', 'Geliştirici alanı'), by(e - q), t('TGA 2.0 keeps application data here; the footer gives the offset of its directory.', 'TGA 2.0 uygulama verisini burada tutar; dizininin konumunu alt bilgi verir.'));
+      else B.add(q, e - q, 'dat', t('Other data', 'Diğer veri'), by(e - q), t('Bytes outside the pixels, the extension area and the footer, such as a scan line or colour correction table. There is no developer directory.', 'Piksellerin, uzantı alanının ve alt bilginin dışındaki byte’lar; örneğin satır ya da renk düzeltme tablosu. Geliştirici dizini yok.'));
+    };
+    if (stamp < o || stamp + 2 > z) return rest(o, z);
+    const [sw, sh] = [b[stamp]!, b[stamp + 1]!];
+    const e = Math.min(z, stamp + 2 + sw * sh * Math.ceil(depth! / 8));
+    rest(o, stamp);
+    B.add(stamp, e - stamp, 'dat', t('Postage stamp', 'Küçük resim'), `${sw} × ${sh} px`, t('A small copy of the image: one byte each for its width and height, then uncompressed pixels in the format of the image.', 'Görüntünün küçük bir kopyası: genişlik ve yükseklik için birer byte, ardından görüntüyle aynı biçimde sıkıştırmasız pikseller.'));
+    rest(e, z);
+  };
+  loose(p, limit);
 
   if (limit < footer) {
     B.group(t('Extension area', 'Uzantı alanı'));
@@ -152,15 +185,15 @@ export function tga(b: Uint8Array, B: Builder) {
     q = B.add(q, 41, 'str', t('Job name', 'İş adı'), s(q, 41));
     q = B.add(q, 6, 'hdr', t('Job time', 'İş süresi'), [0, 1, 2].map((i) => r.u16(q + i * 2)).join(':'), t('Hours, minutes and seconds spent on the image.', 'Görüntüye harcanan saat, dakika ve saniye.'));
     q = B.add(q, 41, 'str', t('Software ID', 'Yazılım kimliği'), s(q, 41));
-    q = B.add(q, 3, 'hdr', t('Software version', 'Yazılım sürümü'), (r.u16(q) / 100).toFixed(2) + r.str(q + 2, 1).trim());
+    q = B.add(q, 3, 'hdr', t('Software version', 'Yazılım sürümü'), (r.u16(q) / 100).toFixed(2) + s(q + 2, 1), t('Version number times 100, then a letter; a zero byte or a space means no letter.', 'Sürüm numarasının 100 katı, ardından bir harf; sıfır byte’ı ya da boşluk harf olmadığını belirtir.'));
     q = B.add(q, 4, 'hdr', t('Key colour', 'Anahtar renk'), hx(r.u32(q)), t('Background colour as A, R, G, B.', 'A, R, G, B olarak arka plan rengi.'));
     q = B.add(q, 4, 'hdr', t('Pixel aspect ratio', 'Piksel en boy oranı'), `${r.u16(q)}:${r.u16(q + 2)}`);
     q = B.add(q, 4, 'hdr', t('Gamma', 'Gama'), `${r.u16(q)}/${r.u16(q + 2)}`);
     q = B.add(q, 4, 'hdr', t('Colour correction offset', 'Renk düzeltme konumu'), hx(r.u32(q)));
     q = B.add(q, 4, 'hdr', t('Postage stamp offset', 'Küçük resim konumu'), hx(r.u32(q)));
     q = B.add(q, 4, 'hdr', t('Scan line table offset', 'Satır tablosu konumu'), hx(r.u32(q)));
-    q = B.add(q, 1, 'hdr', t('Attributes type', 'Öznitelik türü'), String(b[q]), t('3 means the alpha channel holds real alpha; 4 means premultiplied alpha.', '3 alfa kanalının gerçek alfa tuttuğunu, 4 önceden çarpılmış alfa olduğunu belirtir.'));
-    if (q < footer) B.add(q, footer - q, 'dat', t('Developer area', 'Geliştirici alanı'), by(footer - q));
+    q = B.add(q, 1, 'hdr', t('Attributes type', 'Öznitelik türü'), String(b[q]), t('3 means the alpha channel holds real alpha; 4 means premultiplied alpha. With 0, 1 or 2 there is no usable alpha, so the image is opaque.', '3 alfa kanalının gerçek alfa tuttuğunu, 4 önceden çarpılmış alfa olduğunu belirtir. 0, 1 ya da 2 ise kullanılabilir alfa yoktur; görüntü opaktır.'));
+    loose(q, footer);
   }
 
   if (footer < b.length) {
@@ -259,10 +292,13 @@ function tour(b: Uint8Array, B: Builder) {
       + (HDR + idLen > len ? t(` The file ends at ${hx(len)}, inside it.`, ` Dosya onun içinde, ${hx(len)} konumunda bitiyor.`) : ''));
   }
   const cmAt = HDR + idLen;
+  const attr = attrOf(b);
+  const alpha = alphaOf(desc, attr, cmBits);
+  const why = alpha.none ? t(`the attributes type is ${attr}`, `öznitelik türü ${attr}`) : t('the descriptor counts 0 alpha bits', 'tanımlayıcı 0 alfa biti sayar');
   const hasMap = cmType === 1 && cmLen > 0;
   const mapLen = hasMap ? cmLen * es : 0;
   if (hasMap) {
-    const layout = cmBits === 24 ? t(' (blue, green, red)', ' (mavi, yeşil, kırmızı)') : cmBits === 32 ? t(' (blue, green, red, alpha)', ' (mavi, yeşil, kırmızı, alfa)') : cmBits === 15 || cmBits === 16 ? t(' (5 bits each of red, green, blue)', ' (kırmızı, yeşil, mavi için 5’er bit)') : '';
+    const layout = cmBits === 24 ? t(' (blue, green, red)', ' (mavi, yeşil, kırmızı)') : cmBits === 32 ? (alpha.map ? t(' (blue, green, red, alpha)', ' (mavi, yeşil, kırmızı, alfa)') : t(' (blue, green, red and a byte that is not alpha)', ' (mavi, yeşil, kırmızı ve alfa olmayan bir byte)')) : cmBits === 15 || cmBits === 16 ? t(' (5 bits each of red, green, blue)', ' (kırmızı, yeşil, mavi için 5’er bit)') : '';
     B.step(cmAt, mapLen, t(`The colour map at ${hx(cmAt)} holds ${num(cmLen)} entries of ceil(${cmBits} / 8) = ${size(t, es)}${layout} and ends at ${hx(cmAt)} + ${num(cmLen)} × ${es} = ${hx(cmAt + mapLen)}.`, `${hx(cmAt)} konumundaki palet ceil(${cmBits} / 8) = ${es} byte’lık ${num(cmLen)} girdi tutar${layout} ve ${hx(cmAt)} + ${num(cmLen)} × ${es} = ${hx(cmAt + mapLen)} konumunda biter.`)
       + (![15, 16, 24, 32].includes(cmBits) ? t(` Entries of ${cmBits} bits are not one of the usual sizes (15, 16, 24 or 32).`, ` ${cmBits} bitlik girdiler alışılmış boyutlardan (15, 16, 24 ya da 32) biri değil.`) : '')
       + (cmAt >= len ? t(` The file ends at ${hx(len)}, before it.`, ` Dosya ondan önce, ${hx(len)} konumunda bitiyor.`)
@@ -283,7 +319,7 @@ function tour(b: Uint8Array, B: Builder) {
   if (start >= limit) return B.step(0, HDR, arith + t(` But ${bound}: there are none to read.`, ` Ama ${bound}: okunacak piksel yok.`));
   if (!depthOk) return B.step(start, bpp || 1, arith + t(` This walk does not decode ${depth}-bit pixels of this type.`, ` Bu okuma bu türün ${depth} bitlik piksellerini çözmez.`));
 
-  const pal = hasMap ? { o: cmAt, es, n: cmLen, m: masks(cmBits, desc), first } : undefined;
+  const pal = hasMap ? { o: cmAt, es, n: cmLen, m: masks(cmBits, alpha.map), first } : undefined;
   /** What the pixel at `o` holds; for a colour-mapped one, also the map entry it names. */
   const pixel = (o: number): [string, [number, number] | null] => {
     if (o + bpp > limit) return [t(`${bound}, before its ${size(t, bpp)} are complete.`, `${bound}, pikselin ${size(t, bpp)} tamamlanmadan.`), null];
@@ -296,14 +332,13 @@ function tour(b: Uint8Array, B: Builder) {
       if (!pal || k < 0 || k >= cmLen) return [t(`${px}, index ${v}${shift}. The colour map has ${pal ? `only ${num(cmLen)} entries` : 'no entries'}, so it has no colour.`, `${px}, indeks ${v}${shift}. Palette ${pal ? `yalnızca ${num(cmLen)} girdi var` : 'girdi yok'}; bu pikselin rengi yok.`), null];
       return [t(`${px}, index ${v}${shift}.`, `${px}, indeks ${v}${shift}.`), [cmAt + k * es, k]];
     }
-    const ras: Raster = { w: 1, h: 1, o, stride: bpp, bpp: depth, top: true, enc: grey ? 'grey' : 'masks', m: masks(depth, desc) };
+    const ras: Raster = { w: 1, h: 1, o, stride: bpp, bpp: depth, top: true, enc: grey ? 'grey' : 'masks', m: masks(depth, alpha.px) };
     const c = colourAt(b, ras, 0, 0)!;
-    if (grey) return [depth === 8 ? t(`${px}, grey level ${v}: ${rgb(c)}.`, `${px}, gri düzeyi ${v}: ${rgb(c)}.`) : t(`${px}: grey ${v & 255} in the low byte, alpha ${v >>> 8} in the high byte. The TGA 2.0 text does not lay out 16-bit grey; this is how GIMP, Pillow and stb_image read it.`, `${px}: alt byte’ta gri ${v & 255}, üst byte’ta alfa ${v >>> 8}. TGA 2.0 metni 16 bitlik gri pikselin düzenini vermez; GIMP, Pillow ve stb_image böyle okur.`), null];
-    const alpha = !!(desc & 15);
+    if (grey) return [depth === 8 ? t(`${px}, grey level ${v}: ${rgb(c)}.`, `${px}, gri düzeyi ${v}: ${rgb(c)}.`) : t(`${px}: grey ${v & 255} in the low byte, alpha ${v >>> 8} in the high byte. The TGA 2.0 text does not lay out 16-bit grey; this is how GIMP, Pillow and stb_image read it.`, `${px}: alt byte’ta gri ${v & 255}, üst byte’ta alfa ${v >>> 8}. TGA 2.0 metni 16 bitlik gri pikselin düzenini vermez; GIMP, Pillow ve stb_image böyle okur.`) + (alpha.none ? t(` The high byte is not alpha, as ${why}.`, ` Üst byte alfa değil, çünkü ${why}.`) : ''), null];
     if (depth === 24) return [t(`${px}: blue, green, red, so ${rgb(c)}.`, `${px}: mavi, yeşil, kırmızı; yani ${rgb(c)}.`), null];
-    if (depth === 32) return [alpha ? t(`${px}: blue, green, red, alpha, so ${rgb(c)}, alpha ${c[3]}.`, `${px}: mavi, yeşil, kırmızı, alfa; yani ${rgb(c)}, alfa ${c[3]}.`)
-      : t(`${px}: blue, green, red and a byte that is not alpha, as the descriptor counts 0 alpha bits; so ${rgb(c)}.`, `${px}: mavi, yeşil, kırmızı ve alfa olmayan bir byte, çünkü tanımlayıcı 0 alfa biti sayar; yani ${rgb(c)}.`), null];
-    const top5 = depth === 16 ? (alpha ? t(`, and the top bit, ${v >> 15}, is alpha`, `; en üst bit (${v >> 15}) alfadır`) : t(', and a top bit that is not alpha, as the descriptor counts 0 alpha bits', '; en üst bit alfa değil, çünkü tanımlayıcı 0 alfa biti sayar')) : '';
+    if (depth === 32) return [alpha.px ? t(`${px}: blue, green, red, alpha, so ${rgb(c)}, alpha ${c[3]}.`, `${px}: mavi, yeşil, kırmızı, alfa; yani ${rgb(c)}, alfa ${c[3]}.`)
+      : t(`${px}: blue, green, red and a byte that is not alpha, as ${why}; so ${rgb(c)}.`, `${px}: mavi, yeşil, kırmızı ve alfa olmayan bir byte, çünkü ${why}; yani ${rgb(c)}.`), null];
+    const top5 = depth === 16 ? (alpha.px ? t(`, and the top bit, ${v >> 15}, is alpha`, `; en üst bit (${v >> 15}) alfadır`) : t(`, and a top bit that is not alpha, as ${why}`, `; en üst bit alfa değil, çünkü ${why}`)) : '';
     return [t(`${px}, ${hx(v)} read little-endian: red ${(v >> 10) & 31}, green ${(v >> 5) & 31}, blue ${v & 31} of 31${top5}; so ${rgb(c)}.`, `${px}, little-endian okunursa ${hx(v)}: 31 üzerinden kırmızı ${(v >> 10) & 31}, yeşil ${(v >> 5) & 31}, mavi ${v & 31}${top5}; yani ${rgb(c)}.`), null];
   };
   const entry = (e: [number, number] | null) => {

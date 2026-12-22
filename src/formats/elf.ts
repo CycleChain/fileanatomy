@@ -1,7 +1,7 @@
 import { by, hx, reader } from '../core/bytes';
 import type { Int, Reader } from '../core/bytes';
 import type { T } from '../core/i18n';
-import { seq, size } from '../core/model';
+import { MAX_FIELDS, seq, size } from '../core/model';
 import type { Bit, Builder, Spec, Trait } from '../core/model';
 import { find, goBuildInfo, markers, rustLibrary, toolchain } from './toolchain';
 
@@ -32,9 +32,12 @@ const rwx = (x: Int) => {
   const f = Number(x);
   return (f & 4 ? 'R' : '-') + (f & 2 ? 'W' : '-') + (f & 1 ? 'X' : '-');
 };
+/** readelf's letters for the bits secBits names; any other bit is shown as hex, so no set bit is lost. */
+const SHF: [number, string][] = [[1, 'W'], [2, 'A'], [4, 'X'], [0x10, 'M'], [0x20, 'S'], [0x40, 'I'], [0x80, 'L'], [0x100, 'O'], [0x200, 'G'], [0x400, 'T'], [0x800, 'C']];
 const shFlags = (x: Int) => {
-  const f = Number(x);
-  return (f & 1 ? 'W' : '') + (f & 2 ? 'A' : '') + (f & 4 ? 'X' : '') || '0';
+  const f = BigInt(x);
+  const rest = f & ~0xff7n;
+  return [SHF.filter(([m]) => f & BigInt(m)).map(([, c]) => c).join(''), rest ? hx(rest) : ''].filter(Boolean).join(' + ') || '0';
 };
 
 const segBits = (t: T): Bit[] => [
@@ -57,11 +60,33 @@ const secBits = (t: T): Bit[] => [
 ];
 
 const MAX_PROGRAM_HEADERS = 256;
+/** Section headers read; the field cap of a file is reached long before. */
+const MAX_SECTIONS = 0x10000;
 const MAX_NAME = 256;
 /** Sections read note by note; the notes of any more are one field per section. */
 const MAX_NOTE_SECTIONS = 512;
 /** LOAD, INTERP and DYNAMIC entries the read-order tour describes; the rest are read the same way. */
 const TOUR_SEGS = 4;
+
+/** Entry counts of both tables and the index of the section name table. A number too big for its 16-bit header field is in
+ *  section header 0, otherwise all zeros up to there: sh_size when e_shnum is 0, sh_info when e_phnum is 0xFFFF (PN_XNUM),
+ *  sh_link when e_shstrndx is 0xFFFF (SHN_XINDEX). */
+export function elfCounts(b: Uint8Array) {
+  const c64 = b[4] === 2;
+  const z = c64 ? 64 : 52;
+  if (b.length < z) return { phnum: 0, shnum: 0, sx: 0 };
+  const r = reader(b, b[5] !== 2);
+  const raw = { phnum: r.u16(z - 8), shnum: r.u16(z - 4), sx: r.u16(z - 2) };
+  const q = c64 ? Number(r.big(40)) : r.u32(32);
+  const se = c64 ? 64 : 40;
+  const at = q + (c64 ? 32 : 20);
+  if (!q || r.u16(z - 6) !== se || q + se > b.length || b.subarray(q, at).some((x) => x)) return raw;
+  return {
+    phnum: raw.phnum === 0xffff ? r.u32(q + (c64 ? 44 : 28)) || raw.phnum : raw.phnum,
+    shnum: raw.shnum || (c64 ? Number(r.big(at)) : r.u32(at)),
+    sx: raw.sx === 0xffff ? r.u32(q + (c64 ? 40 : 24)) : raw.sx,
+  };
+}
 
 export function elf(b: Uint8Array, B: Builder) {
   const { t } = B;
@@ -69,7 +94,8 @@ export function elf(b: Uint8Array, B: Builder) {
   const c64 = b[4] === 2;
   const A = c64 ? 8 : 4;
   const r = reader(b, b[5] !== 2);
-  const entries = (x: Int) => x + t(' entries', ' kayıt');
+  const n = elfCounts(b);
+  const entries = (x: Int, real: number, name: string) => (Number(x) === real ? '' : `${x}${name}: `) + real + t(' entries', ' kayıt') + (Number(x) === real ? '' : t(', from section header 0', ', 0. bölüm başlığından'));
 
   B.group(t('ELF identification (e_ident)', 'ELF kimliği (e_ident)'));
   B.add(0, 4, 'sig', 'Magic', '7F 45 4C 46', t('0x7F followed by ASCII “ELF”. Every ELF file starts this way.', '0x7F ardından ASCII “ELF”. Her ELF dosyası böyle başlar.'));
@@ -85,23 +111,23 @@ export function elf(b: Uint8Array, B: Builder) {
     ['type', 2, 'hdr', 'e_type', named(et(t))],
     ['mach', 2, 'hdr', 'e_machine', named(EM), t('Target processor architecture.', 'Hedef işlemci mimarisi.')],
     ['ver', 4, 'hdr', 'e_version'],
-    ['entry', A, 'len', 'e_entry', hx, t('Virtual address where execution starts.', 'Çalışmanın başladığı sanal adres.')],
+    ['entry', A, 'len', 'e_entry', hx, t('Virtual address where execution starts. With PowerPC64 ELFv1 it is the address of a function descriptor, which holds the address of the code; on ARM and MIPS an odd address selects the Thumb or compressed instruction set.', 'Çalışmanın başladığı sanal adres. PowerPC64 ELFv1’de bu, kodun adresini tutan bir fonksiyon tanımlayıcısının adresidir; ARM ve MIPS’te tek sayılı bir adres Thumb ya da sıkıştırılmış komut kümesini seçer.')],
     ['phoff', A, 'len', 'e_phoff', hx, t('File offset of the program header table.', 'Program başlık tablosunun dosya ofseti.')],
     ['shoff', A, 'len', 'e_shoff', hx, t('File offset of the section header table.', 'Bölüm başlık tablosunun dosya ofseti.')],
     ['flags', 4, 'hdr', 'e_flags', hx, t('Architecture-specific flags.', 'Mimariye özgü bayraklar.')],
     ['ehsize', 2, 'len', 'e_ehsize', by],
     ['phentsize', 2, 'len', 'e_phentsize', by],
-    ['phnum', 2, 'len', 'e_phnum', entries],
+    ['phnum', 2, 'len', 'e_phnum', (x) => entries(x, n.phnum, ' · PN_XNUM')],
     ['shentsize', 2, 'len', 'e_shentsize', by],
-    ['shnum', 2, 'len', 'e_shnum', entries],
-    ['shstrndx', 2, 'hdr', 'e_shstrndx', undefined, t('Index of the string table that holds section names.', 'Bölüm adlarını tutan string tablosunun indeksi.')],
+    ['shnum', 2, 'len', 'e_shnum', (x) => entries(x, n.shnum, '')],
+    ['shstrndx', 2, 'hdr', 'e_shstrndx', (x) => (Number(x) === n.sx ? String(x) : `${x} · SHN_XINDEX: ${n.sx}` + t(', from section header 0', ', 0. bölüm başlığından')), t('Index of the string table that holds section names.', 'Bölüm adlarını tutan string tablosunun indeksi.')],
   ]);
 
   // the header, either table or a section's data running past the end of the file: it was cut
-  const tables = h._end - 16 < (c64 ? 48 : 36) ? [b.length + 1] : [Number(h.phoff) + Number(h.phnum) * Number(h.phentsize), Number(h.shoff) ? Number(h.shoff) + Number(h.shnum) * Number(h.shentsize) : 0];
+  const tables = h._end - 16 < (c64 ? 48 : 36) ? [b.length + 1] : [Number(h.phoff) + n.phnum * Number(h.phentsize), Number(h.shoff) ? Number(h.shoff) + n.shnum * Number(h.shentsize) : 0];
   const phoff = Number(h.phoff);
   const pe = Number(h.phentsize);
-  const phnum = Math.min(Number(h.phnum), MAX_PROGRAM_HEADERS);
+  const phnum = Math.min(n.phnum, MAX_PROGRAM_HEADERS);
   const segs: { q: number; type: number; f: number; o: number; va: Int; fs: number; ms: number; al: number }[] = [];
   for (let i = 0; i < phnum && pe; i++) {
     const q = phoff + i * pe;
@@ -125,15 +151,27 @@ export function elf(b: Uint8Array, B: Builder) {
     segs.push({ q, type, f: Number(v.f ?? 0), o: Number(v.o ?? 0), va: v.va ?? 0, fs: Number(v.fs ?? 0), ms: Number(v.ms ?? 0), al: Number(v.al ?? 0) });
   }
 
+  // the LOAD segments past the cap are read without fields of their own: a core dump of a big process has thousands
+  const loads = segs.flatMap((g, i) => (g.type === 1 ? [{ i, o: g.o, fs: g.fs }] : []));
+  const total = segs.length < phnum || !(pe >= (c64 ? 56 : 32)) ? segs.length : Math.min(n.phnum, Math.floor((b.length - phoff) / pe));
+  for (let i = segs.length; i < Math.min(total, MAX_FIELDS); i++) {
+    const q = phoff + i * pe;
+    if (r.u32(q) === 1) loads.push({ i, o: c64 ? Number(r.big(q + 8)) : r.u32(q + 4), fs: c64 ? Number(r.big(q + 32)) : r.u32(q + 16) });
+  }
+  if (total > segs.length) {
+    B.group(t('More program headers', 'Diğer program başlıkları'));
+    B.add(phoff + segs.length * pe, (total - segs.length) * pe, 'hdr', t('More program headers', 'Diğer program başlıkları'), `${total - segs.length} × ${pe} byte`, t(`Program headers past the first ${MAX_PROGRAM_HEADERS} are not split into fields.`, `İlk ${MAX_PROGRAM_HEADERS} program başlığından sonrakiler alanlara ayrılmaz.`));
+  }
+
   const shoff = Number(h.shoff);
   const se = Number(h.shentsize);
-  const shnum = Number(h.shnum);
+  const shnum = Math.min(n.shnum, MAX_SECTIONS);
   const sections: { o: number; n: number; name: string; type: number; al: number }[] = [];
   const shdrs: { q: number; name: string; type: number; o: number; sz: number; es: number; lk: number }[] = [];
   if (shoff && se) {
     const at = (i: number) => shoff + i * se;
     let strtab = 0;
-    const sq = at(Number(h.shstrndx));
+    const sq = at(n.sx);
     if (sq + (c64 ? 32 : 20) <= b.length) strtab = Number(c64 ? r.big(sq + 24) : r.u32(sq + 16));
     const nameAt = (o: number) => {
       if (!strtab) return '';
@@ -145,12 +183,12 @@ export function elf(b: Uint8Array, B: Builder) {
     for (let i = 0; i < shnum; i++) {
       const q = at(i);
       if (q + se > b.length) break;
-      const n = nameAt(r.u32(q));
-      B.group(t(`Section header #${i}`, `Bölüm başlığı #${i}`) + (n ? ' · ' + n : ''));
+      const nm = nameAt(r.u32(q));
+      B.group(t(`Section header #${i}`, `Bölüm başlığı #${i}`) + (nm ? ' · ' + nm : ''));
       const head = seq(r, B, q, [
-        ['nm', 4, 'str', 'sh_name', (x) => x + (n ? ' → ' + n : ''), t('Offset of the section name inside .shstrtab.', 'Bölüm adının .shstrtab içindeki ofseti.')],
+        ['nm', 4, 'str', 'sh_name', (x) => x + (nm ? ' → ' + nm : ''), t('Offset of the section name inside .shstrtab.', 'Bölüm adının .shstrtab içindeki ofseti.')],
         ['t', 4, 'hdr', 'sh_type', (x) => SHT[Number(x)] ?? hx(x)],
-        ['f', A, 'hdr', 'sh_flags', shFlags, t('W writable, A occupies memory, X executable.', 'W yazılabilir, A bellekte yer kaplar, X çalıştırılabilir.')],
+        ['f', A, 'hdr', 'sh_flags', shFlags, t('W writable, A occupies memory, X executable, M mergeable, S strings, I sh_info is a section index, L keeps link order, O OS-specific, G in a group, T thread-local, C compressed; other bits as hex.', 'W yazılabilir, A bellekte yer kaplar, X çalıştırılabilir, M birleştirilebilir, S string’ler, I sh_info bir bölüm indeksi, L bağlama sırası korunur, O işletim sistemine özgü, G grup üyesi, T iş parçacığına özel, C sıkıştırılmış; diğer bitler hex.')],
       ]);
       if ('f' in head) B.bits(secBits(t), b[5] !== 2);
       const v = { ...head, ...seq(r, B, head._end, [
@@ -163,12 +201,14 @@ export function elf(b: Uint8Array, B: Builder) {
         ['es', A, 'len', 'sh_entsize', by],
       ]) };
       const type = Number(v.t);
-      shdrs.push({ q, name: n, type, o: Number(v.o ?? 0), sz: Number(v.sz ?? 0), es: Number(v.es ?? 0), lk: Number(v.lk ?? 0) });
-      if (type !== 8 && type !== 0 && Number(v.sz) > 0) sections.push({ o: Number(v.o), n: Number(v.sz), name: n || '#' + i, type, al: Number(v.al) });
+      shdrs.push({ q, name: nm, type, o: Number(v.o ?? 0), sz: Number(v.sz ?? 0), es: Number(v.es ?? 0), lk: Number(v.lk ?? 0) });
+      if (type !== 8 && type !== 0 && Number(v.sz) > 0) sections.push({ o: Number(v.o), n: Number(v.sz), name: nm || '#' + i, type, al: Number(v.al) });
     }
   }
-  if (Math.max(...tables) > b.length || sections.some((x) => x.o + x.n > b.length)) B.short(b.length);
-  if (h._end - 16 >= (c64 ? 48 : 36)) tour(b, B, h, c64, segs, shdrs);
+  // without section headers the LOAD segments tell a cut file; with them they do not: a separate debug file keeps program
+  // headers for data it leaves out
+  if (Math.max(...tables) > b.length || sections.some((x) => x.o + x.n > b.length) || (!shoff && loads.some((g) => g.fs && g.o + g.fs > b.length))) B.short(b.length);
+  if (h._end - 16 >= (c64 ? 48 : 36)) tour(b, B, h, c64, segs, shdrs, total, loads.length);
 
   // one finding per kind and name, from the most telling place first
   const seen = new Set<string>();
@@ -231,16 +271,16 @@ export function elf(b: Uint8Array, B: Builder) {
     const names = dwarf.map((y) => y.name).join(', ');
     trait({ kind: 'debug', name: 'DWARF', detail: dwarf.length + t(' sections', ' bölüm'), o: x.o, n: x.n, why: t(`Sections named .debug_* hold DWARF debugging data (${names}): source lines, types and variables for a debugger.`, `.debug_* adlı bölümler DWARF hata ayıklama verisi taşır (${names}): hata ayıklayıcı için kaynak satırları, türler ve değişkenler.`) });
   }
-  if (shoff && se && shnum && sections.length) {
+  if (shoff && se && sections.length) {
     const st = sections.find((x) => x.type === 2);
     if (st) trait({ kind: 'debug', name: t('Symbol table', 'Sembol tablosu'), detail: t('not stripped', 'ayıklanmamış'), o: st.o, n: st.n, why: t('A SHT_SYMTAB section is present: function and variable names were kept, so the symbols were not stripped.', 'SHT_SYMTAB bölümü var: fonksiyon ve değişken adları korunmuş, yani semboller ayıklanmamış (strip edilmemiş).') });
-    else if (Number(h.type) !== 1) trait({ kind: 'debug', name: t('Stripped', 'Ayıklanmış'), detail: t('no SHT_SYMTAB', 'SHT_SYMTAB yok'), o: shoff, n: shnum * se, why: t('No section header in this table is a SHT_SYMTAB symbol table: it was removed (stripped) or never written. Any dynamic symbols needed to load the file are kept separately, in SHT_DYNSYM.', 'Bu tablodaki hiçbir bölüm başlığı SHT_SYMTAB sembol tablosu değil: tablo kaldırılmış (strip) ya da hiç yazılmamış. Dosyayı yüklemek için gereken dinamik semboller varsa ayrı olarak, SHT_DYNSYM bölümünde tutulur.') });
+    else if (Number(h.type) !== 1) trait({ kind: 'debug', name: t('Stripped', 'Ayıklanmış'), detail: t('no SHT_SYMTAB', 'SHT_SYMTAB yok'), o: shoff, n: shdrs.length * se, why: t('No section header in this table is a SHT_SYMTAB symbol table: it was removed (stripped) or never written. Any dynamic symbols needed to load the file are kept separately, in SHT_DYNSYM.', 'Bu tablodaki hiçbir bölüm başlığı SHT_SYMTAB sembol tablosu değil: tablo kaldırılmış (strip) ya da hiç yazılmamış. Dosyayı yüklemek için gereken dinamik semboller varsa ayrı olarak, SHT_DYNSYM bölümünde tutulur.') });
   }
 
   // UPX writes l_info (l_checksum, then l_magic "UPX!") right after the program headers, and its PackHeader ("UPX!") at the end
   const upx = new Uint8Array([0x55, 0x50, 0x58, 0x21]);
-  const li = phoff + Number(h.phnum) * pe + 4;
-  const l = Number(h.phnum) && pe ? find(b, upx, li, li + 4) : -1;
+  const li = phoff + n.phnum * pe + 4;
+  const l = n.phnum && pe ? find(b, upx, li, li + 4) : -1;
   // the PackHeader is the last "UPX!" of the file; the compressed data before it may end with one too
   let ph = -1;
   for (let i = b.length - 4; ph < 0 && i >= Math.max(0, b.length - 64); i--) if (b[i] === 0x55 && b[i + 1] === 0x50 && b[i + 2] === 0x58 && b[i + 3] === 0x21) ph = i;
@@ -252,7 +292,7 @@ export function elf(b: Uint8Array, B: Builder) {
     if (loose < 0) loose = find(b, upx, Math.max(0, b.length - 0x1000), b.length);
   }
   // UPX's own headers: l_info is l_checksum, l_magic, l_lsize, l_version, l_format; the PackHeader runs to the end of the file
-  const taken: [number, number][] = [[0, Math.max(h._end, phoff + phnum * pe)]];
+  const taken: [number, number][] = [[0, Math.max(h._end, phoff + total * pe)]];
   for (const g of segs) if ((g.type === 3 || g.type === 4) && g.fs) taken.push([g.o, g.o + g.fs]);
   B.group(t('Packer header', 'Paketleyici başlığı'));
   if (l >= 0 && l + 8 <= b.length) {
@@ -267,8 +307,8 @@ export function elf(b: Uint8Array, B: Builder) {
   if (!sections.length) {
     taken.sort((x, y) => x[0] - y[0]);
     let done = 0;
-    for (const [i, g] of segs.entries()) {
-      if (g.type !== 1) continue;
+    for (const g of loads) {
+      const { i } = g;
       let a = Math.max(g.o, done);
       const z = Math.min(b.length, g.o + g.fs);
       done = Math.max(done, z);
@@ -301,10 +341,11 @@ type Seg = { q: number; type: number; f: number; o: number; va: Int; fs: number;
 type Shdr = { q: number; name: string; type: number; o: number; sz: number; es: number; lk: number };
 
 /** The read-order tour: e_ident, the header, the program headers a loader maps, the entry point, then the section view readelf adds. */
-function tour(b: Uint8Array, B: Builder, h: Record<string, Int>, c64: boolean, segs: Seg[], shdrs: Shdr[]) {
+function tour(b: Uint8Array, B: Builder, h: Record<string, Int>, c64: boolean, segs: Seg[], shdrs: Shdr[], total: number, loads: number) {
   const { t } = B;
   const A = c64 ? 8 : 4;
-  const [phoff, phnum, pe, shoff, shnum, se, sx] = ['phoff', 'phnum', 'phentsize', 'shoff', 'shnum', 'shentsize', 'shstrndx'].map((k) => Number(h[k] ?? 0)) as number[];
+  const [phoff, pe, shoff, se] = ['phoff', 'phentsize', 'shoff', 'shentsize'].map((k) => Number(h[k] ?? 0)) as [number, number, number, number];
+  const { phnum, shnum, sx } = elfCounts(b);
   const entry = h.entry ?? 0;
   const le = b[5] !== 2;
   const ty = Number(h.type);
@@ -324,11 +365,16 @@ function tour(b: Uint8Array, B: Builder, h: Record<string, Int>, c64: boolean, s
     `${hn + 16} byte’lık ELF başlığının kalanını oku: tür ${kind}, makine ${mach}, ${ent}; ${ph}; ${sh}.`,
   ));
 
+  if (phnum !== Number(h.phnum) || shnum !== Number(h.shnum) || sx !== Number(h.shstrndx)) B.step(shoff, se, t(
+    `The 16-bit count fields of the header are too small for this file, so the real numbers come from section header 0, at ${hx(shoff)}: ${phnum} program headers, ${shnum} section headers, names in section ${sx}.`,
+    `Başlıktaki 16 bitlik sayı alanları bu dosyaya yetmez; gerçek sayılar ${hx(shoff)} konumundaki 0. bölüm başlığından gelir: ${phnum} program başlığı, ${shnum} bölüm başlığı, adlar ${sx}. bölümde.`,
+  ));
+
   if (segs.length) {
     const types = segs.slice(0, 8).map((g) => PT[g.type] ?? hx(g.type)).join(', ') + (segs.length > 8 ? ', …' : '');
-    B.step(phoff, segs.length * pe, t(
-      `Jump to e_phoff ${hx(phoff)}: the program header table, ${segs.length} × ${size(t, pe)} (${types}). This is all a loader reads to run the file; sections play no part.`,
-      `e_phoff’taki ${hx(phoff)} konumuna atla: program başlık tablosu, ${segs.length} × ${size(t, pe)} (${types}). Yükleyicinin dosyayı çalıştırmak için okuduğu yalnızca budur; bölümlerin rolü yoktur.`,
+    B.step(phoff, total * pe, t(
+      `Jump to e_phoff ${hx(phoff)}: the program header table, ${total} × ${size(t, pe)} (${types}). This is all a loader reads to run the file; sections play no part.`,
+      `e_phoff’taki ${hx(phoff)} konumuna atla: program başlık tablosu, ${total} × ${size(t, pe)} (${types}). Yükleyicinin dosyayı çalıştırmak için okuduğu yalnızca budur; bölümlerin rolü yoktur.`,
     ));
     const key = segs.filter((g) => g.type === 1 || g.type === 2 || g.type === 3);
     // a single leftover entry is told in full rather than as "the other 1"
@@ -355,16 +401,41 @@ function tour(b: Uint8Array, B: Builder, h: Record<string, Int>, c64: boolean, s
     }
     if (key.length > cap) {
       const rest = key.slice(cap);
-      const last = rest.at(-1)!;
-      B.step(rest[0]!.q, last.q + pe - rest[0]!.q, t(`The other ${rest.length} LOAD, INTERP and DYNAMIC entries are read the same way.`, `Kalan ${rest.length} LOAD, INTERP ve DYNAMIC kaydı da aynı şekilde okunur.`));
+      const more = loads - segs.filter((g) => g.type === 1).length;
+      const end = more ? phoff + total * pe : rest.at(-1)!.q + pe;
+      B.step(rest[0]!.q, end - rest[0]!.q, t(`The other ${rest.length + more} LOAD, INTERP and DYNAMIC entries are read the same way.`, `Kalan ${rest.length + more} LOAD, INTERP ve DYNAMIC kaydı da aynı şekilde okunur.`));
     }
-    const home = entry ? segs.find((g) => g.type === 1 && entry >= g.va && BigInt(entry) - BigInt(g.va) < g.fs) : undefined;
-    if (home) {
-      const eo = Number(BigInt(entry) - BigInt(home.va)) + home.o;
-      // up to 16 bytes of code, never past the segment's file bytes
-      B.step(eo, Math.min(16, home.o + home.fs - eo, b.length - eo), t(
-        `With the segments mapped, the loader jumps to the entry point ${hx(entry)}. It falls in LOAD #${segs.indexOf(home)} (p_vaddr ${hx(home.va)}, p_offset ${hx(home.o)}), so the first instruction is at file offset ${hx(entry)} − ${hx(home.va)} + ${hx(home.o)} = ${hx(eo)}.`,
-        `Segmentler eşlenince yükleyici ${hx(entry)} giriş noktasına atlar. Bu adres LOAD #${segs.indexOf(home)} içine düşer (p_vaddr ${hx(home.va)}, p_offset ${hx(home.o)}); ilk komut ${hx(entry)} − ${hx(home.va)} + ${hx(home.o)} = ${hx(eo)} dosya ofsetindedir.`,
+    const homeOf = (x: Int) => (x ? segs.find((g) => g.type === 1 && x >= g.va && BigInt(x) - BigInt(g.va) < g.fs) : undefined);
+    const offIn = (g: Seg, x: Int) => Number(BigInt(x) - BigInt(g.va)) + g.o;
+    // up to 16 bytes of code, never past the segment's file bytes
+    const room = (g: Seg, o: number) => Math.min(16, g.o + g.fs - o, b.length - o);
+    const home = homeOf(entry);
+    const m = Number(h.mach);
+    // e_flags bits 0-1 give the PowerPC64 ABI version; 0 (not given) is ELFv1 on a big-endian file whose entry is in data
+    const abi = Number(h.flags) & 3;
+    if (home && m === 21 && c64 && (abi === 1 || (abi === 0 && !le && !(home.f & 1)))) {
+      const eo = offIn(home, entry);
+      const code = eo + 8 <= Math.min(home.o + home.fs, b.length) ? reader(b, le).big(eo) : 0n;
+      const there = homeOf(code);
+      B.step(eo, Math.min(8, room(home, eo)), t(
+        `With the segments mapped, the entry point is ${hx(entry)}, in LOAD #${segs.indexOf(home)}, at file offset ${hx(eo)}. In the PowerPC64 ELFv1 ABI this is a function descriptor, not code: its first 8 bytes hold the address of the code, ${hx(code)}${there ? '' : ', which no LOAD segment of the file holds as stored'}.`,
+        `Segmentler eşlenince giriş noktası ${hx(entry)} olur; LOAD #${segs.indexOf(home)} içinde, ${hx(eo)} dosya ofsetinde. PowerPC64 ELFv1 ABI’sinde bu kod değil, bir fonksiyon tanımlayıcısıdır: ilk 8 byte’ı kodun adresini tutar, ${hx(code)}${there ? '' : '; saklandığı haliyle dosyanın hiçbir LOAD segmentinde değil'}.`,
+      ));
+      if (there) {
+        const co = offIn(there, code);
+        B.step(co, room(there, co), t(
+          `The loader jumps to that code address. It falls in LOAD #${segs.indexOf(there)} (p_vaddr ${hx(there.va)}, p_offset ${hx(there.o)}), so the first instruction is at file offset ${hx(code)} − ${hx(there.va)} + ${hx(there.o)} = ${hx(co)}.`,
+          `Yükleyici bu kod adresine atlar. Adres LOAD #${segs.indexOf(there)} içine düşer (p_vaddr ${hx(there.va)}, p_offset ${hx(there.o)}); ilk komut ${hx(code)} − ${hx(there.va)} + ${hx(there.o)} = ${hx(co)} dosya ofsetindedir.`,
+        ));
+      }
+    } else if (home) {
+      const odd = (m === 40 || m === 8) && BigInt(entry) & 1n;
+      const pc = odd ? BigInt(entry) - 1n : entry;
+      const eo = offIn(home, pc);
+      const set = m === 40 ? 'Thumb' : 'MIPS16/microMIPS';
+      B.step(eo, room(home, eo), t(
+        `With the segments mapped, the loader jumps to the entry point ${hx(entry)}.${odd ? ` Its lowest bit is not part of the address: it selects ${set} code, so the code is at ${hx(pc)}.` : ''} It falls in LOAD #${segs.indexOf(home)} (p_vaddr ${hx(home.va)}, p_offset ${hx(home.o)}), so the first instruction is at file offset ${hx(pc)} − ${hx(home.va)} + ${hx(home.o)} = ${hx(eo)}.`,
+        `Segmentler eşlenince yükleyici ${hx(entry)} giriş noktasına atlar.${odd ? ` En düşük biti adresin parçası değildir: ${set} kodunu seçer, yani kod ${hx(pc)} adresindedir.` : ''} Bu adres LOAD #${segs.indexOf(home)} içine düşer (p_vaddr ${hx(home.va)}, p_offset ${hx(home.o)}); ilk komut ${hx(pc)} − ${hx(home.va)} + ${hx(home.o)} = ${hx(eo)} dosya ofsetindedir.`,
       ));
     }
   }
@@ -416,7 +487,13 @@ const MAX_NOTES = 256;
 function notes(r: Reader, B: Builder, o: number, z: number, al: number, trait: (x: Trait) => void) {
   const { t } = B;
   const pad = (x: number) => Math.ceil(x / al) * al;
-  for (let p = o, i = 0; p + 12 <= z && i < MAX_NOTES; i++) {
+  let p = o;
+  for (let i = 0; p + 12 <= z; i++) {
+    if (i >= MAX_NOTES) {
+      B.group(t('More notes', 'Diğer notlar'));
+      B.add(p, z - p, 'dat', t('More notes', 'Diğer notlar'), by(z - p), t(`Notes past the first ${MAX_NOTES} of a section or segment are not read one by one.`, `Bir bölümün ya da segmentin ilk ${MAX_NOTES} notundan sonrakiler tek tek okunmaz.`));
+      break;
+    }
     const ns = r.u32(p);
     const ds = r.u32(p + 4);
     const type = r.u32(p + 8);

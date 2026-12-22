@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { pif, pifMatch } from '../../src/formats/pif';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
+import { parse } from '../../src/formats';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
 const P = 'pif/presets/';
@@ -117,4 +120,40 @@ describe('pif', () => {
     expect(tr.fields.map((f) => [f.o, f.n])).toEqual(en.fields.map((f) => [f.o, f.n]));
     expect(tr.groups.map((g) => g.name)).toEqual(['Dosya başlığı', 'Bilgi başlığı', 'Renk tablosu', 'Piksel verisi']);
   });
+});
+
+test('too few pixels, raw or RLE, are reported', () => {
+  const make = (bpp: number, w: number, h: number, comp: number, data: number[], extra = 0) => {
+    const b = new Uint8Array(28 + data.length + extra);
+    const v = new DataView(b.buffer);
+    b.set([0x50, 0x49, 0x46, 0]);
+    v.setUint32(4, b.length, true);
+    v.setUint32(8, 28, true);
+    [bpp === 1 ? 0x7daa : 0x1e53, bpp, w, h].forEach((x, i) => v.setUint16(12 + i * 2, x, true));
+    v.setUint32(20, data.length, true);
+    v.setUint16(26, comp, true);
+    b.set(data, 28);
+    return b;
+  };
+  const d = (b: Uint8Array) => {
+    const m = run(pif, b);
+    expectCoverage(m, b.length);
+    return diagnose(m, b, translator('en')).status;
+  };
+  const RLE = 0x7dde;
+  expect(d(make(8, 16, 16, RLE, [0x10, 1, 0x10, 2]))).toBe('broken');
+  expect(d(make(8, 16, 2, RLE, [0x10, 1, 0x10, 2]))).toBe('healthy');
+  expect(d(make(8, 16, 2, RLE, [0x10, 1, 0x10]))).toBe('broken'); // the last run has no pixel
+  const few = make(8, 16, 16, 0, [1, 2, 3, 4]);
+  expect(d(few)).toBe('broken');
+  expect(field(run(pif, few), 'Pixels')?.val).toBe('16 × 16 × 8 bit · 4 of 256 byte');
+  const more = parse(make(8, 16, 16, 0, [1, 2, 3, 4], 300)).tour!.at(-1)!;
+  expect(more.say).toContain('the pixel data ends at 0x20: 252 bytes are missing');
+  expect(d(make(8, 2, 2, 0, [1, 2, 3, 4]))).toBe('healthy');
+  expect(d(make(8, 2, 2, 0, []))).toBe('broken');
+  // 3 × 3 one-bit pixels: 2 bytes packed on, 3 with whole-byte rows; both are complete
+  for (const [data, want] of [[[1], 'broken'], [[1, 2], 'healthy'], [[1, 2, 3], 'healthy']] as const) {
+    expect(d(make(1, 3, 3, 0, [...data]))).toBe(want);
+    expect(d(make(1, 3, 3, RLE, [256 - data.length, ...data]))).toBe(want);
+  }
 });

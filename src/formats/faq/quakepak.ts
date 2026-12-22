@@ -33,8 +33,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('How do I tell a Quake PAK from a Git pack file?', 'Quake PAK’ı bir Git pack dosyasından nasıl ayırırım?'),
     a: t(
-      'Both start with PACK. A Git pack continues with a big-endian version 2 or 3 and an object count, which read as a little-endian directory offset of 0x02000000 or more, far past the end of most files. A Quake PAK has a directory length that is a multiple of 64 and a directory that ends inside the file.',
-      'İkisi de PACK ile başlar. Git pack ardından big-endian 2 ya da 3 sürümünü ve nesne sayısını taşır; bunlar little-endian dizin ofseti olarak 0x02000000 ya da daha büyük okunur, çoğu dosyanın sonundan çok ötededir. Quake PAK’ta dizin uzunluğu 64’ün katıdır ve dizin dosyanın içinde biter.',
+      'Both start with PACK. A Git pack continues with a big-endian version 2 or 3 and an object count, which read as a little-endian directory offset of 0x02000000 or more, far past the end of most files. A Quake PAK has a directory length that is a multiple of 64, and in a complete PAK the directory ends inside the file; when it does not, the PAK was cut short.',
+      'İkisi de PACK ile başlar. Git pack ardından big-endian 2 ya da 3 sürümünü ve nesne sayısını taşır; bunlar little-endian dizin ofseti olarak 0x02000000 ya da daha büyük okunur, çoğu dosyanın sonundan çok ötededir. Quake PAK’ta dizin uzunluğu 64’ün katıdır ve eksiksiz bir PAK’ta dizin dosyanın içinde biter; bitmiyorsa PAK yarıda kesilmiştir.',
     ),
   },
   {

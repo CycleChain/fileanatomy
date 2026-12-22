@@ -5,9 +5,11 @@
 
 // 27-byte header, then node records: end offset, property count, property list length, name,
 // properties, child records closed by a null record. 7500+ uses 64-bit leading fields.
+// Byte 22 gives the byte order of every number after it (1 = big-endian); the pragma is only the default.
 // Reference: https://code.blender.org/2013/08/fbx-binary-file-format-specification/
 
 import std.mem;
+import std.core;
 
 struct Node {
     u32 end_offset;
@@ -24,7 +26,10 @@ struct Node {
 
 struct Header {
     char magic[21];
-    u8 unknown[2];
+    u8 unknown;
+    u8 byte_order;
+    if (byte_order == 1)
+        std::core::set_endian(std::mem::Endian::Big);
     u32 version;
 };
 

@@ -5,8 +5,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('How do I recognise a FLAC file from its bytes?', 'Bir FLAC dosyasını byte’larından nasıl tanırım?'),
     a: t(
-      'A native FLAC file starts with the 4-byte signature fLaC (66 4C 61 43) at offset 0, immediately followed by the mandatory STREAMINFO metadata block.',
-      'Yerel bir FLAC dosyası 0. ofsette 4 byte’lık fLaC imzasıyla (66 4C 61 43) başlar ve hemen ardından zorunlu STREAMINFO meta veri bloğu gelir.',
+      'A native FLAC file starts with the 4-byte signature fLaC (66 4C 61 43) at offset 0, immediately followed by the mandatory STREAMINFO metadata block. Some tagging programs put an ID3v2 tag ("ID3") in front; the signature then follows the tag. The FLAC format does not define that tag, but common players skip it.',
+      'Yerel bir FLAC dosyası 0. ofsette 4 byte’lık fLaC imzasıyla (66 4C 61 43) başlar ve hemen ardından zorunlu STREAMINFO meta veri bloğu gelir. Bazı etiketleme programları öne bir ID3v2 etiketi ("ID3") koyar; imza o zaman etiketten sonra gelir. FLAC biçimi bu etiketi tanımlamaz, ama yaygın oynatıcılar onu atlar.',
     ),
   },
   {

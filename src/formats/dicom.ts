@@ -9,6 +9,8 @@ const MAX_ELEMENTS = 5_000;
 /** Sequences nested deeper than this are one field. */
 const MAX_DEPTH = 64;
 const UNDEF = 0xffffffff;
+/** Flags of a container in skim(): undefined length, a sequence, encapsulated pixel data, implicit VR inside UN; none of SEQ and FRAG is a data set. */
+const [OPEN, SEQ, FRAG, IMP] = [1, 2, 4, 8];
 const PIXEL = 0x7fe00010;
 
 /** VRs with 2 reserved bytes and a 32-bit length in explicit VR encoding. */
@@ -122,6 +124,17 @@ const UIDS: Record<string, string> = {
   '1.2.840.10008.5.1.4.1.1.128': 'PET Image Storage',
 };
 
+/** Decoder labels for the single-byte and UTF-8 or GB values of Specific Character Set (PS3.3 C.12.1.1.2); Latin-1 is how every other string is read. */
+const CHARSETS = new Map([
+  ['ISO_IR 192', 'utf-8'], ['GB18030', 'gb18030'], ['GBK', 'gbk'], ['ISO_IR 101', 'iso-8859-2'], ['ISO_IR 109', 'iso-8859-3'], ['ISO_IR 110', 'iso-8859-4'],
+  ['ISO_IR 144', 'iso-8859-5'], ['ISO_IR 127', 'iso-8859-6'], ['ISO_IR 126', 'iso-8859-7'], ['ISO_IR 138', 'iso-8859-8'], ['ISO_IR 148', 'windows-1254'],
+  ['ISO_IR 203', 'iso-8859-15'], ['ISO_IR 166', 'windows-874'], ['ISO_IR 13', 'shift_jis'],
+]);
+/** The VRs whose text follows it; codes, dates, numbers and UIDs keep the default repertoire. */
+const TEXT = new Set(['LO', 'LT', 'PN', 'SH', 'ST', 'UC', 'UT']);
+const IMPLICIT = '1.2.840.10008.1.2';
+const DEFLATED = '1.2.840.10008.1.2.1.99';
+
 const h4 = (x: number) => x.toString(16).toUpperCase().padStart(4, '0');
 const tagText = (g: number, e: number) => `(${h4(g)},${h4(e)})`;
 
@@ -139,7 +152,13 @@ export function dicom(b: Uint8Array, B: Builder) {
   let explicit = true;
   let count = 0;
   let ts = '';
-  const img = { rows: 0, cols: 0, bits: 0 };
+  // the size and the text decoder of the data set being read; an item has its own size and inherits the decoder
+  let img = { rows: 0, cols: 0, bits: 0 };
+  let text: string | undefined;
+  /** Said at the next tag: the item or sequence before it was not closed. */
+  let open = '';
+  const noItemEnd = t('no item delimiter (FFFE,E00D) before it', 'öncesinde öğe sınırlayıcı (FFFE,E00D) yok');
+  const noSeqEnd = t('no sequence delimiter (FFFE,E0DD) before it', 'öncesinde dizi sınırlayıcı (FFFE,E0DD) yok');
   const cut = () => B.short(b.length);
   const vrLabel = (vr: string) => (VRS[vr] ? `${vr} · ${t(...VRS[vr])}` : JSON.stringify(vr));
   const label = (tag: number) => {
@@ -340,7 +359,10 @@ export function dicom(b: Uint8Array, B: Builder) {
   function show(vr: string, o: number, n: number, tag: number, unit?: string) {
     if (!n) return t('(empty)', '(boş)');
     if (STRS.has(vr)) {
-      const s = r.str(o, Math.min(n, 200)).replace(/[\0 ]+$/, '');
+      const k = Math.min(n, 200);
+      // stream: a character that the 200-byte excerpt cuts in half is left out
+      const raw = text && TEXT.has(vr) ? new TextDecoder(text).decode(b.subarray(o, o + k), { stream: n > k }) : r.str(o, k);
+      const s = raw.replace(/[\0 ]+$/, '');
       if (vr === 'UI' && UIDS[s]) return `${s} (${UIDS[s]})`;
       if (vr === 'DA' && /^\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6)}`;
       return s + (unit && s ? ' ' + unit : '');
@@ -372,17 +394,75 @@ export function dicom(b: Uint8Array, B: Builder) {
     return by(n);
   }
 
+  const unclosed = () => (open ? ` · ${open}` : '');
+
   /** Item and delimiter headers: a (FFFE,xxxx) tag and a 32-bit length, never a VR. */
   function marker(p: number, name: string, len: string) {
-    B.add(p, 4, 'hdr', t('Item tag', 'Öğe etiketi'), tagText(0xfffe, r.u16(p + 2)), name);
+    B.add(p, 4, 'hdr', t('Item tag', 'Öğe etiketi'), tagText(0xfffe, r.u16(p + 2)) + unclosed(), name);
+    if (open) B.bad('warn');
+    open = '';
     B.add(p + 4, 4, 'len', t('Item length', 'Öğe uzunluğu'), len);
   }
 
-  function more(p: number, end: number) {
+  /** The elements, items or fragments past the cap, up to `z`, as one field. */
+  function more(p: number, z: number) {
     if (moreAt < 0) moreAt = p;
     B.group(t('More elements', 'Diğer öğeler'));
-    B.add(p, end - p, 'dat', t('More elements', 'Diğer öğeler'), by(end - p), t(`Only the first ${MAX_ELEMENTS} elements are mapped one by one.`, `Yalnızca ilk ${MAX_ELEMENTS} öğe tek tek gösterilir.`));
-    return end;
+    B.add(p, z - p, 'dat', t('More elements', 'Diğer öğeler'), by(z - p), t(`Only the first ${MAX_ELEMENTS} elements are mapped one by one.`, `Yalnızca ilk ${MAX_ELEMENTS} öğe tek tek gösterilir.`));
+    return z;
+  }
+
+  /**
+   * Walks what is not mapped one by one, so its end and a cut are still found: from p to where the container that p is in
+   * ends, before its delimiter. Containers wait on a list, not on the call stack, and every turn moves on or closes one.
+   */
+  function skim(p: number, end: number, base: number): number {
+    // two numbers per container: its end, and its flags
+    const st = [end, base];
+    while (st.length) {
+      const f = st[st.length - 1]!;
+      const z = st[st.length - 2]!;
+      const inner = st.length > 2;
+      /** Leaves the container; one of defined length ends where its length says. */
+      const close = (at: number) => {
+        st.length -= 2;
+        return f & OPEN || !inner ? at : z;
+      };
+      if (p + 8 > z) {
+        if (f & OPEN && z === b.length) return cut(), p;
+        p = close(p);
+        continue;
+      }
+      const rd = f & IMP ? LE : r;
+      const g = rd.u16(p);
+      const e = rd.u16(p + 2);
+      if (f & (SEQ | FRAG)) {
+        if (g !== 0xfffe || (e !== 0xe000 && (e !== 0xe0dd || !inner))) p = close(p);
+        else if (e === 0xe0dd) p = close(p + 8);
+        else {
+          const L = rd.u32(p + 4);
+          p += 8;
+          if (L !== UNDEF && L > z - p && z === b.length) return cut(), z;
+          if (f & FRAG) p = Math.min(p + L, z);
+          else st.push(L === UNDEF ? z : Math.min(p + L, z), (f & IMP) | (L === UNDEF ? OPEN : 0));
+        }
+      } else if (g === 0xfffe) p = close(inner && f & OPEN && e === 0xe00d ? p + 8 : p);
+      else {
+        const vr = f & IMP || !explicit ? '' : rd.str(p + 4, 2);
+        const long = LONG.has(vr);
+        const q = p + (long ? 12 : 8);
+        if (q > z) {
+          if (z === b.length) return cut(), z;
+          p = z;
+          continue;
+        }
+        const L = long ? rd.u32(p + 8) : vr ? rd.u16(p + 6) : rd.u32(p + 4);
+        if (L === UNDEF) st.push(z, OPEN | (g === 0x7fe0 && e === 0x10 ? FRAG : SEQ) | (f & IMP) | (vr === 'UN' ? IMP : 0));
+        else if (L > z - q && z === b.length) return cut(), z;
+        p = L === UNDEF ? q : Math.min(q + L, z);
+      }
+    }
+    return p;
   }
 
   /** Data elements from p up to end; stops at a group change in the meta group and at any (FFFE,xxxx) marker. */
@@ -390,7 +470,11 @@ export function dicom(b: Uint8Array, B: Builder) {
     while (p + 8 <= end) {
       const g = r.u16(p);
       if ((meta && g !== 2) || g === 0xfffe) return p;
-      if (count++ >= MAX_ELEMENTS) return more(p, end);
+      if (count++ >= MAX_ELEMENTS) {
+        if (meta) return more(p, end);
+        p = more(p, skim(p, end, 0));
+        continue;
+      }
       const s = p;
       const k = sqItems;
       p = element(p, end, depth);
@@ -405,8 +489,14 @@ export function dicom(b: Uint8Array, B: Builder) {
     return p;
   }
 
-  /** Items of a sequence; returns after the sequence delimiter or the last item that fits. */
-  function items(p: number, end: number, depth: number): number {
+  /** An undefined-length item or sequence ran out at p with no delimiter: the file is cut there, or the next tag closes it wrongly. */
+  function ranOut(p: number, end: number, why: string) {
+    if (end === b.length && p + 8 > end) cut();
+    else open = why;
+  }
+
+  /** Items of a sequence; returns after the sequence delimiter or the last item that fits. `undef`: only that delimiter ends it. */
+  function items(p: number, end: number, depth: number, undef: boolean): number {
     const pre = '> '.repeat(depth + 1);
     let i = 0;
     while (p + 8 <= end) {
@@ -419,28 +509,41 @@ export function dicom(b: Uint8Array, B: Builder) {
         return p + 8;
       }
       if (e !== 0xe000) break;
-      if (count++ >= MAX_ELEMENTS) return more(p, end);
+      if (count++ >= MAX_ELEMENTS) {
+        p = more(p, skim(p, end, SEQ | (undef ? OPEN : 0)));
+        continue;
+      }
       const len = r.u32(p + 4);
       if (!depth) sqItems++;
       B.group(pre + t(`Item ${++i}`, `Öğe ${i}`));
       marker(p, t('Item: a nested data set inside a sequence.', 'Öğe: dizinin içindeki iç içe veri kümesi.'), len === UNDEF ? t('undefined (until an item delimiter)', 'tanımsız (öğe sınırlayıcıya kadar)') : by(len));
       p += 8;
       if (len === UNDEF) {
-        p = dataset(p, end, depth + 1);
+        p = nested(p, end, depth + 1);
         if (p + 8 <= end && r.u16(p) === 0xfffe && r.u16(p + 2) === 0xe00d) {
           B.group(pre + t('Item delimiter', 'Öğe sınırlayıcı'));
           marker(p, t('Item delimitation item: ends an item of undefined length.', 'Öğe sınırlama öğesi: uzunluğu tanımsız öğeyi bitirir.'), by(r.u32(p + 4)));
           p += 8;
-        }
+        } else ranOut(p, end, noItemEnd);
       } else {
         if (len > end - p) {
           B.bad(end === b.length);
           if (end === b.length) cut();
         }
         const z = p + Math.min(len, end - p);
-        p = rest(dataset(p, z, depth + 1), z);
+        p = rest(nested(p, z, depth + 1), z);
       }
     }
+    if (undef) ranOut(p, end, noSeqEnd);
+    return p;
+  }
+
+  /** The data set of one item: its image size is its own, its character set the outer one until it names another. */
+  function nested(p: number, end: number, depth: number): number {
+    const outer = [img, text] as const;
+    img = { rows: 0, cols: 0, bits: 0 };
+    p = dataset(p, end, depth);
+    [img, text] = outer;
     return p;
   }
 
@@ -457,7 +560,10 @@ export function dicom(b: Uint8Array, B: Builder) {
         return p + 8;
       }
       if (e !== 0xe000) break;
-      if (count++ >= MAX_ELEMENTS) return more(p, end);
+      if (count++ >= MAX_ELEMENTS) {
+        p = more(p, skim(p, end, FRAG | OPEN));
+        continue;
+      }
       const len = r.u32(p + 4);
       const first = i++ === 0;
       B.group(pre + (first ? t('Basic Offset Table', 'Temel ofset tablosu') : t(`Fragment ${i - 1}`, `Parça ${i - 1}`)));
@@ -468,6 +574,7 @@ export function dicom(b: Uint8Array, B: Builder) {
       if (n) B.add(p, n, 'dat', first ? t('Frame offsets', 'Kare ofsetleri') : t('Compressed frame data', 'Sıkıştırılmış kare verisi'), by(n));
       p += n;
     }
+    ranOut(p, end, noSeqEnd);
     return p;
   }
 
@@ -484,7 +591,9 @@ export function dicom(b: Uint8Array, B: Builder) {
     const info = TAGS.get(tag);
     const name = label(tag);
     B.group(`${'> '.repeat(depth)}${tagText(g, e)} ${name}`);
-    B.add(p, 4, 'hdr', t('Tag', 'Etiket'), tagText(g, e), t('Group and element number, two 16-bit values; odd groups are private.', 'Grup ve öğe numarası, iki 16 bitlik değer; tek numaralı gruplar özeldir.'));
+    B.add(p, 4, 'hdr', t('Tag', 'Etiket'), tagText(g, e) + unclosed(), t('Group and element number, two 16-bit values; odd groups are private.', 'Grup ve öğe numarası, iki 16 bitlik değer; tek numaralı gruplar özeldir.'));
+    if (open) B.bad('warn');
+    open = '';
     let vr: string;
     let len: number;
     let q = p + 4;
@@ -515,15 +624,16 @@ export function dicom(b: Uint8Array, B: Builder) {
       q += 4;
     }
     const lenDesc = explicit ? t('Value length in bytes; always even.', 'Değerin byte cinsinden uzunluğu; her zaman çifttir.') : t('Value length in bytes. Implicit VR files carry no VR: the reader takes it from the data dictionary.', 'Değerin byte cinsinden uzunluğu. Örtük VR dosyalarında VR yoktur: okuyucu onu veri sözlüğünden alır.');
-    B.add(lo, q - lo, 'len', t('Length', 'Uzunluk'), len === UNDEF ? t('undefined (until a sequence delimiter)', 'tanımsız (dizi sınırlayıcıya kadar)') : by(len), lenDesc);
+    B.add(lo, q - lo, 'len', t('Length', 'Uzunluk'), (len === UNDEF ? t('undefined (until a sequence delimiter)', 'tanımsız (dizi sınırlayıcıya kadar)') : by(len)) + (noTs ? t(' · implicit VR, but no Transfer Syntax UID says so', ' · örtük VR, ama bunu söyleyen bir aktarım sözdizimi UID’si yok') : ''), lenDesc);
+    if (noTs) B.bad('warn');
+    noTs = false;
 
     if (len === UNDEF) {
       if (tag === PIXEL) return fragments(q, end, depth);
-      if (depth >= MAX_DEPTH) return deep(q, end);
       // an UN element of undefined length holds an implicit VR little-endian sequence (PS3.5 6.2.2)
       const saved = [r, le, explicit] as const;
       if (vr === 'UN') [r, le, explicit] = [LE, true, false];
-      const z = items(q, end, depth);
+      const z = items(depth >= MAX_DEPTH ? deep(q, skim(q, end, SEQ | OPEN)) : q, end, depth, true);
       [r, le, explicit] = saved;
       return z;
     }
@@ -534,25 +644,49 @@ export function dicom(b: Uint8Array, B: Builder) {
     const n = Math.min(len, end - q);
     if (vr === 'SQ') {
       if (depth >= MAX_DEPTH) return deep(q, q + n);
-      return rest(items(q, q + n, depth), q + n);
+      return rest(items(q, q + n, depth, false), q + n);
     }
     if (n) {
       const k = STRS.has(vr) ? 'str' : (tag & 0xffff) === 0 && vr === 'UL' ? 'len' : NUMS[vr] ? 'hdr' : 'dat';
-      B.add(q, n, k, tag === PIXEL ? t('Pixel data', 'Piksel verisi') : t('Value', 'Değer'), show(vr, q, n, tag, info?.[4]), tag === PIXEL ? t('Uncompressed pixels, row by row; Bits Allocated bits per sample.', 'Satır satır sıkıştırmasız pikseller; örnek başına Bits Allocated kadar bit.') : '');
+      const odd = mixed && tag === 0x00020010 && ![IMPLICIT, DEFLATED].includes(LE.str(q, Math.min(n, 200)).replace(/[\0 ]+$/, ''));
+      B.add(q, n, k, tag === PIXEL ? t('Pixel data', 'Piksel verisi') : t('Value', 'Değer'), show(vr, q, n, tag, info?.[4]) + (odd ? t(' · but the data set is implicit VR', ' · ama veri kümesi örtük VR') : ''), tag === PIXEL ? t('Uncompressed pixels, row by row; Bits Allocated bits per sample.', 'Satır satır sıkıştırmasız pikseller; örnek başına Bits Allocated kadar bit.') : '');
+      if (odd) B.bad('warn');
     }
-    if (depth === 0 && vr === 'US' && n >= 2) {
+    if (vr === 'US' && n >= 2) {
       const v = dv.getUint16(q, le);
       if (tag === 0x00280010) img.rows = v;
       if (tag === 0x00280011) img.cols = v;
       if (tag === 0x00280100) img.bits = v;
     }
-    if (tag === 0x00020010) ts = r.str(q, n).replace(/[\0 ]+$/, '');
+    // several values mean ISO 2022 escape sequences, which this page does not follow
+    if (tag === 0x00080005) text = CHARSETS.get(r.str(q, Math.min(n, 32)).trim());
+    if (tag === 0x00020010) ts = r.str(q, Math.min(n, 200)).replace(/[\0 ]+$/, '');
     return q + n;
   }
 
   function deep(p: number, z: number) {
     if (p < z) B.add(p, z - p, 'dat', t('Nested sequence', 'İç içe dizi'), by(z - p), t(`Sequences deeper than ${MAX_DEPTH} levels are one field.`, `${MAX_DEPTH} düzeyden derin diziler tek alandır.`));
     return z;
+  }
+
+  /** Where the group number stops being 0002: the start of the data set. */
+  function metaStop() {
+    let p = 132;
+    while (p + 12 <= b.length && LE.u16(p) === 2) p += LONG.has(LE.str(p + 4, 2)) ? 12 + LE.u32(p + 8) : 8 + LE.u16(p + 6);
+    return p;
+  }
+
+  /** The element at p has no VR letters, its 32-bit length right after the tag fits the file, and what follows it is an item or a higher tag with a length that fits; one damaged VR in explicit data does not pass. */
+  function implicitAt(p: number) {
+    if (p + 8 > b.length || /^[A-Z]{2}$/.test(LE.str(p + 4, 2))) return false;
+    const L = LE.u32(p + 4);
+    const tag = (o: number) => LE.u16(o) * 0x10000 + LE.u16(o + 2);
+    const q = p + 8 + (L === UNDEF ? 0 : L);
+    if (LE.u16(p) === 0xfffe || q > b.length) return false;
+    if (q + 8 > b.length) return true;
+    if (L === UNDEF) return LE.u16(q) === 0xfffe;
+    const next = LE.u32(q + 4);
+    return LE.u16(q) !== 0xfffe && tag(q) > tag(p) && (next === UNDEF || next <= b.length - q - 8);
   }
 
   B.group(t('Preamble', 'Önsöz (preamble)'));
@@ -572,11 +706,18 @@ export function dicom(b: Uint8Array, B: Builder) {
   }
   if (b.length < 132) return cut();
 
+  // some writers store the data set in implicit VR whatever the UID says: see it before the UID is mapped
+  const mixed = implicitAt(metaStop());
+  let noTs = false;
+
   // the File Meta Information is always explicit VR little endian
   let p = dataset(132, b.length, 0, true);
-  if (ts === '1.2.840.10008.1.2') explicit = false;
-  if (ts === '1.2.840.10008.1.2.2') [r, le] = [reader(b, false), false];
-  const deflated = ts === '1.2.840.10008.1.2.1.99';
+  if (p >= b.length && metaEnd > b.length) cut();
+  const deflated = ts === DEFLATED;
+  const wrongTs = mixed && !deflated && ts !== IMPLICIT;
+  noTs = wrongTs && !ts;
+  if (ts === IMPLICIT || wrongTs) explicit = false;
+  else if (ts === '1.2.840.10008.1.2.2') [r, le] = [reader(b, false), false];
   if (on && moreAt >= 0) {
     step(moreAt, b.length - moreAt, capSay(moreAt, 'the rest of the meta group', 'meta grubunun geri kalanı') + t(' The data set is never reached.', ' Veri kümesine hiç varılmaz.'));
     on = false;
@@ -592,7 +733,10 @@ export function dicom(b: Uint8Array, B: Builder) {
       : metaEnd === p
         ? t(`The group number changes at ${hx(p)}, where the group length said the meta group ends.`, `Grup numarası, grup uzunluğunun meta grubunun bittiğini söylediği ${hx(p)} konumunda değişir.`)
         : t(`The group number changes at ${hx(p)}, but the group length said ${hx(metaEnd)}; this page goes by the group change.`, `Grup numarası ${hx(p)} konumunda değişiyor, ama grup uzunluğu ${hx(metaEnd)} demişti; bu sayfa grup değişimine göre okur.`));
-    const how = !ts
+    const how = wrongTs
+      ? (ts ? t(` The Transfer Syntax UID ${ts} does not say implicit VR`, ` Aktarım sözdizimi UID’si ${ts} örtük VR demiyor`) : t(' There is no Transfer Syntax UID', ' Aktarım sözdizimi UID’si yok'))
+        + t(', but the 2 bytes after the first tag are not the two capital letters of a VR, and read as implicit VR its length fits: from here, read implicit VR little endian, a tag and a 32-bit length.', '; ama ilk etiketten sonraki 2 byte bir VR’nin iki büyük harfi değil ve örtük VR olarak okununca uzunluğu sığıyor: buradan sonrasını örtük VR little endian olarak oku, bir etiket ve 32 bitlik bir uzunluk.')
+      : !ts
       ? t(' There is no Transfer Syntax UID, so this page reads the data set as explicit VR little endian.', ' Aktarım sözdizimi UID’si yok; bu sayfa veri kümesini açık VR little endian olarak okur.')
       : deflated
         ? t(' The rest is one raw DEFLATE stream of the data set; this page does not inflate it, so the walk ends here.', ' Geri kalan, veri kümesinin tek bir ham DEFLATE akışı; bu sayfa onu açmaz, okuma burada biter.')
@@ -604,7 +748,7 @@ export function dicom(b: Uint8Array, B: Builder) {
     step(p, deflated ? b.length - p : Math.min(8, b.length - p), where + how);
     if (deflated) on = false;
   }
-  if (ts === '1.2.840.10008.1.2.1.99' && p < b.length) {
+  if (deflated && p < b.length) {
     // shortcut: the deflated data set is one field, not inflated and walked; upgrade if such files turn up
     B.group(t('Deflated data set', 'Deflate ile sıkıştırılmış veri kümesi'));
     B.add(p, b.length - p, 'dat', t('Deflated data set', 'Deflate ile sıkıştırılmış veri kümesi'), by(b.length - p), t('Raw DEFLATE stream of the explicit VR little-endian data set.', 'Açık VR little-endian veri kümesinin ham DEFLATE akışı.'));

@@ -177,10 +177,10 @@ describe('FLAC read-order tour', () => {
     expect(at(junk)[6]).toEqual([0x2a, 3]);
     expect(say(junk, 6)).toContain('Scan forward for the next one: it is at 0x2D, 3 bytes later.');
     same(junk);
-    // maximum frame size 8: the search for the next frame gives up after 72 bytes
+    // maximum frame size 8: the search goes on past 72 bytes, up to the end of the file
     const lost = flac(SI(true, 8), frame([0x10, 0x08, 0x00]).slice(0, -2), new Array(200).fill(0));
     expect(at(lost).at(-1)).toEqual([0x2a, lost.length - 0x2a]);
-    expect(say(lost, -1)).toContain('no next frame turns up within 72 bytes');
+    expect(say(lost, -1)).toContain('no next frame turns up in the rest of the file');
     same(lost);
   });
 

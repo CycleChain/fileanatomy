@@ -19,7 +19,7 @@ A binary [FBX file](/fbx/) starts with a fixed 27-byte header:
 00000010: 7279 2020 001a 00e8 1c00 00a2 0700 0000  ry  ............
 ```
 
-The first 21 bytes are `Kaydara FBX Binary`, two spaces and a zero byte. The [magic number](/magic/4b-61-79-64/) keeps the name of Kaydara, which made the format before Autodesk. Then come two bytes that are always `1A 00` and a 4-byte version: `E8 1C 00 00` is 7400, FBX 7.4. All numbers are little-endian.
+The first 21 bytes are `Kaydara FBX Binary`, two spaces and a zero byte. The [magic number](/magic/4b-61-79-64/) keeps the name of Kaydara, which made the format before Autodesk. Then come the byte `1A`, a byte-order flag (`00` for little-endian, `01` for big-endian) and a 4-byte version: `E8 1C 00 00` is 7400, FBX 7.4. This sample, like most files, is little-endian.
 
 At offset 27 the first node record begins. Below version 7500 its header is 13 bytes plus the name:
 

@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { aac, aacMatch } from '../../src/formats/aac';
-import { FORMATS } from '../../src/formats';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
+import { FORMATS, parse } from '../../src/formats';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
 /** One ADTS frame of n bytes: MPEG-4 LC, 44.1 kHz stereo, optional CRC. */
@@ -96,5 +98,53 @@ describe('aac', () => {
     const b = await load('aac/sample.aac');
     for (let n = 0; n <= b.length; n++) expectCoverage(run(aac, b.subarray(0, n)), n);
     for (const c of mutations(b, 300)) expectCoverage(run(aac, c), c.length);
+  });
+
+  test('an ID3v2 tag between frames: still AAC, the tag is mapped and sync is not lost', () => {
+    const tag = new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0]);
+    const long = new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 3, 7, 7, 7]);
+    const b = cat(tag, frame(20), long, frame(30), frame(30));
+    expect(aacMatch(b)).toBe(true);
+    const m = parse(b);
+    expect(m.fmt).toBe('AAC');
+    expectCoverage(m, b.length);
+    expect(m.fields.filter((f) => f.name === 'ID3v2 header').map((f) => f.o)).toEqual([0, 30]);
+    expect(field(m, 'ID3v2 frames')).toMatchObject({ o: 40, n: 3 });
+    expect(m.fields.filter((f) => f.name === 'Sync word')).toHaveLength(3);
+    expect(field(m, 'Non-audio data')).toBeUndefined();
+    expect(diagnose(m, b, translator('en'))).toMatchObject({ status: 'healthy', findings: [] });
+    const say = m.tour!.map((x) => x.say).join(' ');
+    expect(say).toContain('ID3v2 tag between frames');
+    expect(say).toContain('Whole frames: 3');
+    expect(say).not.toContain('sync is lost');
+    expect(parse(b, 'tr').tour).toHaveLength(m.tour!.length);
+    // “TAG” of an ID3v1 tag, then a title that starts with “ID3v1”: no ID3v2 tag there
+    const v1 = new Uint8Array(128);
+    v1.set(new TextEncoder().encode('TAGID3v1 title'));
+    const old = parse(cat(frame(20), frame(20), v1));
+    expect(old.fmt).toBe('AAC');
+    expect(field(old, 'ID3v2 header')).toBeUndefined();
+    // two tags in front, as in a stream that was cut into pieces
+    expect(parse(cat(tag, long, frame(20), frame(20))).fmt).toBe('AAC');
+  });
+
+  test('a long run of tags and frame headers stays fast', () => {
+    const tag = new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0]);
+    const b = new Uint8Array(20 << 20);
+    for (let p = 0; p + 10 <= b.length; p += 10) b.set(tag, p);
+    b.set(frame(8000), 0);
+    const t0 = performance.now();
+    expectCoverage(parse(b), b.length);
+    expect(performance.now() - t0).toBeLessThan(3000);
+  });
+
+  test('a file cut after the frames that are mapped one by one is still cut', () => {
+    const f = frame(9);
+    const b = new Uint8Array(5010 * 9);
+    for (let p = 0; p < b.length; p += 9) b.set(f, p);
+    const status = (x: Uint8Array) => diagnose(parse(x), x, translator('en')).status;
+    expect(status(b)).toBe('healthy');
+    expect(status(b.subarray(0, b.length - 1))).toBe('broken');
+    expect(status(b.subarray(0, b.length - 5))).toBe('broken');
   });
 });

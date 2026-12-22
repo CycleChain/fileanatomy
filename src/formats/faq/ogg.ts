@@ -40,8 +40,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('How do Ogg files get damaged, and how do players recover?', 'Ogg dosyaları nasıl bozulur, oynatıcılar nasıl toparlar?'),
     a: t(
-      'Common faults are truncated last pages, a missing EOS flag, pages whose CRC no longer matches, and gaps in the page sequence number after lost data. Because every page starts with "OggS", a reader can skip damaged bytes by scanning for the next capture pattern and checking its CRC.',
-      'Sık görülen sorunlar kesilmiş son sayfalar, eksik EOS bayrağı, CRC’si artık tutmayan sayfalar ve veri kaybından sonra sayfa sıra numarasındaki boşluklardır. Her sayfa "OggS" ile başladığından okuyucu, bir sonraki yakalama desenini arayıp CRC’sini doğrulayarak bozuk byte’ları atlayabilir.'
+      'Common faults are truncated last pages, a missing EOS flag, pages whose CRC no longer matches, and gaps in the page sequence number after lost data. Because every page starts with "OggS", a reader can skip damaged bytes by scanning for the next capture pattern and checking its CRC. Some encoders never set the EOS flag, so a file whose pages are all whole gets a warning here, not an error.',
+      'Sık görülen sorunlar kesilmiş son sayfalar, eksik EOS bayrağı, CRC’si artık tutmayan sayfalar ve veri kaybından sonra sayfa sıra numarasındaki boşluklardır. Her sayfa "OggS" ile başladığından okuyucu, bir sonraki yakalama desenini arayıp CRC’sini doğrulayarak bozuk byte’ları atlayabilir. Bazı kodlayıcılar EOS bayrağını hiç koymaz; bu yüzden tüm sayfaları tam olan bir dosya burada hata değil, uyarı alır.'
     ),
   },
   {

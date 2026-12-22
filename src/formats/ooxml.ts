@@ -1,4 +1,4 @@
-import { at, by, hx, reader } from '../core/bytes';
+import { at, by, hx, inflate, reader } from '../core/bytes';
 import { listing } from '../core/listing';
 import type { T } from '../core/i18n';
 import type { Builder } from '../core/model';
@@ -15,9 +15,21 @@ const ooxml = (b: Uint8Array, dir: string) => {
 export const docxMatch = (b: Uint8Array) => ooxml(b, 'word/');
 export const xlsxMatch = (b: Uint8Array) => ooxml(b, 'xl/');
 export const pptxMatch = (b: Uint8Array) => ooxml(b, 'ppt/');
+/** Whether the entry whose local header is at `o` starts with 03 00 08 00, the header of Android binary XML; the manifest of a library (.aar) is plain text. */
+const binaryXml = (b: Uint8Array, o: number) => {
+  if (o + 30 > b.length || !at(b, o, 'PK\x03\x04')) return false;
+  const p = o + 30 + (b[o + 26]! | (b[o + 27]! << 8)) + (b[o + 28]! | (b[o + 29]! << 8));
+  const method = b[o + 8]! | (b[o + 9]! << 8);
+  // 1 KB of DEFLATE data holds the code tables and the first bytes
+  const x = method === 8 ? inflate(b, p, Math.min(b.length, p + 1024), 'deflate', 4096)?.out : method ? undefined : b.subarray(p, p + 4);
+  return !!x && at(x, 0, '\x03\x00\x08\x00');
+};
+/** An app has classes.dex or resources.arsc; a split package may hold only native libraries or nothing but its manifest. */
 export const apkMatch = (b: Uint8Array) => {
-  const n = names(b);
-  return n.includes('AndroidManifest.xml') && n.some((x) => x === 'classes.dex' || x === 'resources.arsc');
+  if (!at(b, 0, 'PK\x03\x04')) return false;
+  const list = listing('ZIP', b) ?? [];
+  const manifest = list.find((e) => e.path === 'AndroidManifest.xml');
+  return !!manifest && (list.some((e) => e.path === 'classes.dex' || e.path === 'resources.arsc' || /^lib\/[^/]+\/[^/]+\.so$/.test(e.path)) || binaryXml(b, manifest.o));
 };
 
 type Parts = [RegExp, string][];

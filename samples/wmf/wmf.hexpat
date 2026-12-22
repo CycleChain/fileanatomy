@@ -31,7 +31,7 @@ struct MetaHeader {
     u16 type;
     u16 header_size_words;
     u16 version;
-    u32 size_words;
+    u32 size_words; // without the placeable header; some writers count it too
     u16 num_objects;
     u32 max_record_words;
     u16 num_members;

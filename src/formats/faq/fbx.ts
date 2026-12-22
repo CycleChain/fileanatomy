@@ -5,8 +5,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('How do I recognise a binary FBX file?', 'İkili bir FBX dosyasını nasıl tanırım?'),
     a: t(
-      'It starts with the text "Kaydara FBX Binary", two spaces, a zero byte, 1A 00 and a 32-bit version such as 7400 (FBX 7.4). An ASCII FBX usually starts with a "; FBX" comment instead.',
-      '"Kaydara FBX Binary" metni, iki boşluk, bir sıfır byte, 1A 00 ve 7400 (FBX 7.4) gibi 32 bit bir sürümle başlar. ASCII FBX ise bunun yerine genellikle bir "; FBX" yorumuyla başlar.',
+      'It starts with the text "Kaydara FBX Binary", two spaces, a zero byte, 1A 00 (1A 01 in a big-endian file) and a 32-bit version such as 7400 (FBX 7.4). An ASCII FBX usually starts with a "; FBX" comment instead.',
+      '"Kaydara FBX Binary" metni, iki boşluk, bir sıfır byte, 1A 00 (big-endian dosyada 1A 01) ve 7400 (FBX 7.4) gibi 32 bit bir sürümle başlar. ASCII FBX ise bunun yerine genellikle bir "; FBX" yorumuyla başlar.',
     ),
   },
   {
@@ -19,8 +19,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('What are the property type codes in FBX?', 'FBX’teki özellik tür kodları nelerdir?'),
     a: t(
-      'One letter per value: Y int16, C bool, I int32, F float, D double, L int64, S string, R raw bytes; lowercase f, d, l, i and b are arrays, which can be zlib-compressed. Vertex positions are usually a d array named Vertices.',
-      'Her değer için bir harf: Y int16, C bool, I int32, F float, D double, L int64, S dize, R ham byte; küçük harfli f, d, l, i ve b zlib ile sıkıştırılabilen dizilerdir. Köşe konumları genellikle Vertices adlı bir d dizisidir.',
+      'One letter per value: Y int16, C one byte (a bool, or a letter such as T), Z int8, I int32, F float, D double, L int64, S string, R raw bytes; lowercase f, d, l, i and b are arrays, which can be zlib-compressed. Vertex positions are usually a d array named Vertices.',
+      'Her değer için bir harf: Y int16, C tek byte (bir bool ya da T gibi bir harf), Z int8, I int32, F float, D double, L int64, S dize, R ham byte; küçük harfli f, d, l, i ve b zlib ile sıkıştırılabilen dizilerdir. Köşe konumları genellikle Vertices adlı bir d dizisidir.',
     ),
   },
   {
@@ -40,8 +40,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('What is in the 27-byte binary FBX header?', '27 byte’lık ikili FBX başlığında ne var?'),
     a: t(
-      'Bytes 0 to 20 are "Kaydara FBX Binary", two spaces and a zero byte. Bytes 21 and 22 are 1A 00. Bytes 23 to 26 are the version as a little-endian uint32: 7400 (E8 1C 00 00) means FBX 7.4, and 7500 means FBX 7.5. The first node record starts at offset 27.',
-      'Byte 0 ile 20 arası "Kaydara FBX Binary", iki boşluk ve bir sıfır byte’ıdır. Byte 21 ve 22 1A 00’dır. Byte 23 ile 26 arası little-endian uint32 olarak sürümdür: 7400 (E8 1C 00 00) FBX 7.4, 7500 ise FBX 7.5 demektir. İlk düğüm kaydı 27. konumda başlar.',
+      'Bytes 0 to 20 are "Kaydara FBX Binary", two spaces and a zero byte. Byte 21 is 1A, and byte 22 gives the byte order of every number after it: 0 for little-endian, which is the usual case, and 1 for big-endian. Bytes 23 to 26 are the version as a uint32: 7400 (E8 1C 00 00 in little-endian) means FBX 7.4, and 7500 means FBX 7.5. The first node record starts at offset 27.',
+      'Byte 0 ile 20 arası "Kaydara FBX Binary", iki boşluk ve bir sıfır byte’ıdır. Byte 21 1A’dır; byte 22 ise ardından gelen her sayının byte sırasını verir: olağan durum olan little-endian için 0, big-endian için 1. Byte 23 ile 26 arası uint32 olarak sürümdür: 7400 (little-endian’da E8 1C 00 00) FBX 7.4, 7500 ise FBX 7.5 demektir. İlk düğüm kaydı 27. konumda başlar.',
     ),
   },
   {

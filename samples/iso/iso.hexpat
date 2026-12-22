@@ -6,6 +6,7 @@
 
 // 2048-byte sectors: system area (0-15), volume descriptors from sector 16, path tables,
 // directory records and file data. Numbers are stored both-endian.
+// Reads the first descriptor set; a disc with several sessions has more.
 // Spec: ECMA-119
 
 import std.mem;

@@ -89,6 +89,10 @@ export function pif(b: Uint8Array, B: Builder) {
 
   const end = Math.min(start + img!, b.length);
   if (start + img! > b.length) B.short(b.length);
+  // bytes the raw pixels need; below 8 bit they run on from row to row, the smallest of the packings writers use
+  const total = Number(h.w) * Number(h.h);
+  const need = bpp! < 8 ? Math.ceil(total / Math.floor(8 / Math.max(1, bpp!))) : total * (bpp! > 16 ? 3 : bpp! > 8 ? 2 : 1);
+  if (end <= start && need) B.short(start);
   if (end > start) {
     B.group(t('Pixel data', 'Piksel verisi'));
     if (comp === RLE) {
@@ -100,6 +104,7 @@ export function pif(b: Uint8Array, B: Builder) {
       // pixels (bytes below 8 bit) the header allows; small pixels counted with each row rounded up to a byte
       const max = bpp! < 8 ? Number(h.h) * Math.ceil(Number(h.w) / Math.floor(8 / Math.max(1, bpp!))) : Number(h.w) * Number(h.h);
       let got = 0;
+      let lost = false;
       while (p < end) {
         const c = (b[p]! << 24) >> 24;
         const n = c > 0 ? 1 + unit : c < 0 ? 1 - c * unit : 1;
@@ -110,11 +115,15 @@ export function pif(b: Uint8Array, B: Builder) {
           B.add(p, Math.min(n, end - p), 'dat', t('RLE packet', 'RLE paketi'), v, t('A signed count byte: positive means the next pixel repeats that many times, negative means that many raw pixels follow. Zero is not allowed, and the packets may not yield more pixels than width × height.', 'İşaretli sayaç byte’ı: pozitifse sonraki piksel o kadar tekrarlanır, negatifse o kadar ham piksel gelir. Sıfıra izin verilmez; paketler genişlik × yükseklikten fazla piksel çıkaramaz.'));
           if (!c || got > max) B.bad();
         }
+        lost = p + n > end;
         p = Math.min(p + n, end);
       }
+      if (lost || got < (bpp! < 8 ? need : total)) B.short(end);
       if (rest >= 0) B.add(rest, end - rest, 'dat', t('More RLE packets', 'Diğer RLE paketleri'), by(end - rest), t(`Only the first ${MAX_PACKETS} packets are mapped one by one.`, `Yalnızca ilk ${MAX_PACKETS} paket tek tek gösterilir.`));
     } else {
-      B.add(start, end - start, 'dat', t('Pixels', 'Pikseller'), t(`${h.w} × ${h.h} × ${bpp} bit`, `${h.w} × ${h.h} × ${bpp} bit`), t('Raw pixels row by row from the top-left corner, little-endian; small pixels are packed from the least significant bit.', 'Sol üst köşeden başlayarak satır satır ham pikseller, little-endian; küçük pikseller en düşük bitten paketlenir.'));
+      const few = comp === 0 && end - start < need;
+      if (few) B.short(end);
+      B.add(start, end - start, 'dat', t('Pixels', 'Pikseller'), `${h.w} × ${h.h} × ${bpp} bit` + (few ? t(` · ${end - start} of ${need} byte`, ` · ${need} byte’ın ${end - start} byte’ı`) : ''), t('Raw pixels row by row from the top-left corner, little-endian; small pixels are packed from the least significant bit.', 'Sol üst köşeden başlayarak satır satır ham pikseller, little-endian; küçük pikseller en düşük bitten paketlenir.'));
     }
   }
 
@@ -235,10 +244,11 @@ function tour(b: Uint8Array, B: Builder) {
     const lo = bpp < 8 && w % per ? start + Math.floor(px / per) : start + (h - 1) * row;
     const slot = bpp === 3 ? 4 : bpp; // the format's own decoders pack 3-bit pixels as 4-bit ones
     const to = start + raw;
+    if (to > end) return B.step(start, end - start, t(`The rows need ${size(t, raw)}, up to ${hx(to)}, but the pixel data ends at ${hx(end)}: ${size(t, to - end)} ${to - end === 1 ? 'is' : 'are'} missing.`, `Satırlar ${hx(to)} konumuna kadar ${size(t, raw)} ister, ama piksel verisi ${hx(end)} konumunda bitiyor: ${size(t, to - end)} eksik.`));
     B.step(lo, to - lo, (lo === start + (h - 1) * row
       ? t(`The last row starts at ${hx(start)} + (${h} − 1) × ${row} = ${hx(lo)}`, `Son satır ${hx(start)} + (${h} − 1) × ${row} = ${hx(lo)} konumunda başlar`)
       : t(`The last row starts with pixel (${h} − 1) × ${w} = ${px}, in byte ${hx(start)} + ⌊${px} / ${per}⌋ = ${hx(lo)} at bit ${(px % per) * slot},`, `Son satır (${h} − 1) × ${w} = ${px} numaralı pikselle, ${hx(start)} + ⌊${px} / ${per}⌋ = ${hx(lo)} konumundaki byte’ın ${(px % per) * slot}. bitinde başlar`))
-      + (to <= len ? t(` and ends the pixels at ${hx(to)}.`, ` ve pikseller ${hx(to)} konumunda biter.`) : t(`${lo === start + (h - 1) * row ? ',' : ''} but the file ends at ${hx(len)} before it is complete.`, `, ama dosya satır tamamlanmadan ${hx(len)} konumunda bitiyor.`)));
+      + t(` and ends the pixels at ${hx(to)}.`, ` ve pikseller ${hx(to)} konumunda biter.`));
     return;
   }
 

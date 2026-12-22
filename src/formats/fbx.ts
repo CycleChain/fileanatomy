@@ -18,13 +18,17 @@ const ARRAY: Record<string, [string, number]> = { f: ['float32', 4], d: ['float6
 /** Binary FBX: a header, then a tree of node records, each with typed properties and nested nodes. */
 export function fbx(b: Uint8Array, B: Builder) {
   const { t } = B;
-  const r = reader(b, true);
+  // byte 22 gives the byte order of every number after it
+  const le = b[22] !== 1;
+  const order = le ? 'little-endian' : 'big-endian';
+  const r = reader(b, le);
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   B.group(t('Header', 'Başlık'));
   const tooShort = () => B.step(0, b.length, t(`The file is only ${size(t, b.length)} long: the 23-byte magic and the 4-byte version need 27, so there is no record to read.`, `Dosya yalnızca ${size(t, b.length)}; 23 byte’lık sihirli değer ve 4 byte’lık sürüm için 27 byte gerekir, okunacak kayıt yok.`));
   if (b.length < 23) return tooShort();
   B.add(0, 21, 'sig', t('Magic', 'Sihirli değer'), 'Kaydara FBX Binary', t('"Kaydara FBX Binary", two spaces and a zero byte; Kaydara made the format before Autodesk.', '"Kaydara FBX Binary", iki boşluk ve bir sıfır byte; formatı Autodesk’ten önce Kaydara yaptı.'));
-  B.add(21, 2, 'hdr', t('Unknown', 'Bilinmeyen'), '1A 00', t('Always 1A 00.', 'Her zaman 1A 00.'));
+  B.add(21, 1, 'hdr', t('Unknown', 'Bilinmeyen'), hx(b[21]!), t('Normally 1A.', 'Normalde 1A.'));
+  B.add(22, 1, 'hdr', t('Byte order', 'Byte sırası'), `${b[22]} · ${b[22]! > 1 ? '?' : order}`, t('0 = little-endian, 1 = big-endian: the order of every number after this byte.', '0 = little-endian, 1 = big-endian: bu byte’tan sonraki her sayının byte sırası.'));
   if (b.length < 27) return tooShort();
   const version = r.u32(23);
   B.add(23, 4, 'hdr', t('Version', 'Sürüm'), `${version} · FBX ${(version / 1000).toFixed(1)}`, t('7500 and later widen the node record offsets and lengths to 64 bits.', '7500 ve sonrası düğüm kaydı konum ve uzunluklarını 64 bite genişletir.'));
@@ -36,16 +40,19 @@ export function fbx(b: Uint8Array, B: Builder) {
   let stopped = -1;
   let closed = false;
 
+  /** A C value: a bool, or in many nodes a letter with a meaning of its own (Shading 'T', key flags 'U', 's', 'n'). */
+  const char = (x: number) => (x === 0 ? 'false' : x === 1 ? 'true' : x > 0x20 && x < 0x7f ? `'${String.fromCharCode(x)}'` : String(x));
+
   /** One property at o, inside z: its type code, length and value, or null when the code is unknown or the value does not fit. */
   const prop = (o: number, z: number) => {
     if (o >= z) return null;
     const c = String.fromCharCode(b[o]!);
     let val: string;
     let len: number;
-    if ('YCIFDL'.includes(c)) {
-      len = 1 + { Y: 2, C: 1, I: 4, F: 4, D: 8, L: 8 }[c as 'Y']!;
+    if ('YCZIFDL'.includes(c)) {
+      len = 1 + { Y: 2, C: 1, Z: 1, I: 4, F: 4, D: 8, L: 8 }[c as 'Y']!;
       if (o + len > z) return null;
-      val = c === 'Y' ? String((r.u16(o + 1) << 16) >> 16) : c === 'C' ? (b[o + 1] ? 'true' : 'false') : c === 'I' ? String(r.u32(o + 1) | 0) : c === 'F' ? String(dv.getFloat32(o + 1, true)) : c === 'D' ? String(dv.getFloat64(o + 1, true)) : String(BigInt.asIntN(64, r.big(o + 1)));
+      val = c === 'Y' ? String((r.u16(o + 1) << 16) >> 16) : c === 'C' ? char(b[o + 1]!) : c === 'Z' ? String((b[o + 1]! << 24) >> 24) : c === 'I' ? String(r.u32(o + 1) | 0) : c === 'F' ? String(dv.getFloat32(o + 1, le)) : c === 'D' ? String(dv.getFloat64(o + 1, le)) : String(BigInt.asIntN(64, r.big(o + 1)));
       val = `${c} · ${val}`;
     } else if (c === 'S' || c === 'R') {
       if (o + 5 > z) return null;
@@ -72,7 +79,7 @@ export function fbx(b: Uint8Array, B: Builder) {
     for (let i = 0; i < Math.min(n, MAX_PROPS) && p < z; i++) {
       const x = prop(p, z);
       if (!x) break;
-      B.add(p, x.len, x.c === 'S' ? 'str' : 'dat', t(`Property ${i}`, `Özellik ${i}`), x.val, i ? '' : t('A type code, then the value: Y int16, C bool, I int32, F float, D double, L int64, S string, R raw, and arrays f d l i b with a count, an encoding (1 = zlib) and a byte length.', 'Bir tür kodu, ardından değer: Y int16, C bool, I int32, F float, D double, L int64, S dize, R ham ve sayı, kodlama (1 = zlib) ve byte uzunluğu taşıyan f d l i b dizileri.'));
+      B.add(p, x.len, x.c === 'S' ? 'str' : 'dat', t(`Property ${i}`, `Özellik ${i}`), x.val, i ? '' : t('A type code, then the value: Y int16, C one byte (0 or 1 for false or true, or a letter), Z int8, I int32, F float, D double, L int64, S string, R raw, and arrays f d l i b with a count, an encoding (1 = zlib) and a byte length.', 'Bir tür kodu, ardından değer: Y int16, C tek byte (yanlış ya da doğru için 0 ya da 1, ya da bir harf), Z int8, I int32, F float, D double, L int64, S dize, R ham ve sayı, kodlama (1 = zlib) ve byte uzunluğu taşıyan f d l i b dizileri.'));
       p += x.len;
     }
     return p;
@@ -151,7 +158,7 @@ export function fbx(b: Uint8Array, B: Builder) {
       for (let i = 0; i < Math.min(n, 3); i++) {
         const x = prop(o, z);
         if (!x) {
-          a.push(o >= z ? t('the property list ends there', 'özellik listesi orada bitiyor') : !'YCIFDLSR'.includes(String.fromCharCode(b[o]!)) && !ARRAY[String.fromCharCode(b[o]!)] ? t(`type code ${hx(b[o]!)} is not one the format defines`, `${hx(b[o]!)} tür kodu formatın tanımladıklarından biri değil`) : t('its value runs past the property list', 'değeri özellik listesinin dışına taşıyor'));
+          a.push(o >= z ? t('the property list ends there', 'özellik listesi orada bitiyor') : !'YCZIFDLSR'.includes(String.fromCharCode(b[o]!)) && !ARRAY[String.fromCharCode(b[o]!)] ? t(`type code ${hx(b[o]!)} is not one the format defines`, `${hx(b[o]!)} tür kodu formatın tanımladıklarından biri değil`) : t('its value runs past the property list', 'değeri özellik listesinin dışına taşıyor'));
           return a.join(', ');
         }
         a.push(x.c === 'R' ? `R · ${size(t, x.len - 5)}` : flat(x.val));
@@ -173,10 +180,10 @@ export function fbx(b: Uint8Array, B: Builder) {
       return { n, nul: -1, bad: -1 };
     };
 
-    B.step(0, 23, b[21] === 0x1a && b[22] === 0
-      ? t('Check the first 23 bytes: “Kaydara FBX Binary”, two spaces, then 00 1A 00. They mark a binary FBX file.', 'İlk 23 byte’ı denetle: “Kaydara FBX Binary”, iki boşluk, ardından 00 1A 00. Bunlar ikili bir FBX dosyasını işaretler.')
-      : t(`Check the first 23 bytes: “Kaydara FBX Binary”, two spaces and 00 match, but bytes 0x15 and 0x16 are ${hx(b[21]!)} ${hx(b[22]!)}, not 1A 00.`, `İlk 23 byte’ı denetle: “Kaydara FBX Binary”, iki boşluk ve 00 tutuyor, ama 0x15 ve 0x16 byte’ları 1A 00 değil, ${hx(b[21]!)} ${hx(b[22]!)}.`));
-    B.step(23, 4, t(`Read the version at 0x17, a little-endian uint32: ${version}, FBX ${(version / 1000).toFixed(1)}. `, `0x17 konumundaki sürümü little-endian uint32 olarak oku: ${version}, yani FBX ${(version / 1000).toFixed(1)}. `) + (wide
+    B.step(0, 23, b[21] === 0x1a && b[22]! < 2
+      ? t(`Check the first 23 bytes: “Kaydara FBX Binary”, two spaces, then 00 1A 0${b[22]}. They mark a binary FBX file. The last byte is the byte order: ${b[22]}, ${order}.`, `İlk 23 byte’ı denetle: “Kaydara FBX Binary”, iki boşluk, ardından 00 1A 0${b[22]}. Bunlar ikili bir FBX dosyasını işaretler. Son byte, byte sırasıdır: ${b[22]}, ${order}.`)
+      : t(`Check the first 23 bytes: “Kaydara FBX Binary”, two spaces and 00 match, but bytes 0x15 and 0x16 are ${hx(b[21]!)} ${hx(b[22]!)}, not 1A 00 or 1A 01.`, `İlk 23 byte’ı denetle: “Kaydara FBX Binary”, iki boşluk ve 00 tutuyor, ama 0x15 ve 0x16 byte’ları 1A 00 ya da 1A 01 değil, ${hx(b[21]!)} ${hx(b[22]!)}.`));
+    B.step(23, 4, t(`Read the version at 0x17, a ${order} uint32: ${version}, FBX ${(version / 1000).toFixed(1)}. `, `0x17 konumundaki sürümü ${order} uint32 olarak oku: ${version}, yani FBX ${(version / 1000).toFixed(1)}. `) + (wide
       ? t('From 7500 on, EndOffset, NumProperties and PropertyListLen are uint64, so a record header is 3 × 8 + 1 = 25 bytes and a null record is 25 zero bytes.', '7500 ve sonrasında EndOffset, NumProperties ve PropertyListLen uint64’tür; kayıt başlığı 3 × 8 + 1 = 25 byte, boş kayıt da 25 sıfır byte olur.')
       : t('Below 7500, EndOffset, NumProperties and PropertyListLen are uint32, so a record header is 3 × 4 + 1 = 13 bytes and a null record is 13 zero bytes.', '7500’ün altında EndOffset, NumProperties ve PropertyListLen uint32’dir; kayıt başlığı 3 × 4 + 1 = 13 byte, boş kayıt da 13 sıfır byte olur.')));
 

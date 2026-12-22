@@ -42,6 +42,11 @@ describe('toolchain markers', () => {
     ]);
   });
 
+  test('GCC: the version follows the parenthesis that closes the vendor text', () => {
+    for (const [vendor, tail] of [['ACME Toolchain 1 (rel-2)', ''], ['A (b) 2 c', ' 20190101'], ['GNU', ' 20150623 (Red Hat 4.8.5-28)'], ['a (b (c))', '']])
+      expect(brief(bytes(`GCC: (${vendor}) 8.3.0${tail}\0`))[0]!.slice(0, 3)).toEqual(['compiler', 'GCC', '8.3.0']);
+  });
+
   test('near misses are not findings', () => {
     expect(brief(bytes('GCC: 13\0clang version\0Linker: GNU ld\0/rustc/1234/library/\0/rustc/' + 'g'.repeat(40) + '/library/'))).toEqual([]);
   });

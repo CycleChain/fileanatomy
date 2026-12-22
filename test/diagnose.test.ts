@@ -147,10 +147,30 @@ describe('diagnose', () => {
     expect(diagnose(c, b, t)).toMatchObject({ status: 'suspicious', findings: [{ why: 'chk', level: 'warn' }] });
   });
 
+  test('flagged data is a checksum failure only when its value says so; an error mark breaks any kind', () => {
+    const b = new Uint8Array(10);
+    const one = (k: 'dat' | 'str', val: string, how?: 'error') => diagnose(run((_, B) => (B.add(0, 10, k, 'Body', val), B.bad(how)), b), b, t);
+    expect(one('dat', '10 byte · CRC MISMATCH')).toMatchObject({ status: 'broken', findings: [{ why: 'chk', title: 'Checksum does not match: Body' }] });
+    expect(one('dat', 'index 9')).toMatchObject({ status: 'broken', findings: [{ why: 'value', title: 'Unexpected value: Body' }] });
+    expect(one('str', 'x').status).toBe('suspicious');
+    expect(one('str', 'x', 'error').status).toBe('broken');
+  });
+
   test('a clipped field keeps the size it declared', () => {
     const b = new Uint8Array(10);
     const m = run((_, B) => void B.add(4, 20, 'dat', 'Body'), b);
     expect(m.fields.at(-1)).toMatchObject({ o: 4, n: 6, cut: 20 });
     expect(diagnose(m, b, t).findings[0]!.detail).toBe('20 bytes declared, 6 present');
+  });
+
+  test('a certain cut replaces a possible one, whichever comes first', () => {
+    const b = new Uint8Array(100).fill(1);
+    const at = (...calls: [number, boolean?][]) => diagnose(run((_, B) => {
+      B.add(0, 100, 'dat', 'Body');
+      for (const [o, maybe] of calls) B.short(o, maybe);
+    }, b), b, t);
+    expect(at([100, true], [100]).status).toBe('broken');
+    expect(at([100], [100, true]).status).toBe('broken');
+    expect(at([100, true]).status).toBe('suspicious');
   });
 });

@@ -43,7 +43,7 @@ types:
         type: u1
       - id: year
         type: u1
-        doc: Years since 1900.
+        doc: The year minus 1900, or only its last two digits; a value below 80 means 20xx.
       - id: month
         type: u1
       - id: day
@@ -66,6 +66,7 @@ types:
         type: u1
       - id: language_driver
         type: u1
+        doc: Code page of the text, such as 0x03 for Windows 1252 or 0xc9 for Windows 1251; 0 when not set.
       - id: reserved2
         size: 2
     instances:
@@ -76,7 +77,8 @@ types:
       - id: name
         type: strz
         size: 11
-        encoding: ASCII
+        encoding: ISO-8859-1
+        doc: In the code page that language_driver names; names are ASCII in most tables.
       - id: type
         type: str
         size: 1

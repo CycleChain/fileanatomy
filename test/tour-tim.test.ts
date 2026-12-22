@@ -182,11 +182,11 @@ describe('TIM read-order tour', () => {
     same(two);
   });
 
-  test('an image length shorter than its rows: the rows still run on, the bytes after the block are only outside the block', () => {
+  test('an image length shorter than its rows: the rows are taken, since the file holds them all', () => {
     const b = load('sample.tim');
     put32(b, 0x34, 12 + 32);
-    expect(at(b).slice(-2)).toEqual([[0x78, 8], [0x60, 32]]);
-    expect(last(b)).toBe('By its length the image block ends at 0x60, before its rows end at 0x80; the 32 bytes after 0x60 lie outside the block.');
+    expect(at(b).at(-1)).toEqual([0x78, 8]);
+    expect(say(b)[8]).toContain('The block length leaves only 44 − 12 = 32, too few for these rows; the file holds them all, so the length is wrong and the rows are taken.');
     same(b);
   });
 });

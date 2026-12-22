@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { obj, objMatch } from '../../src/formats/obj';
-import { FORMATS } from '../../src/formats';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
+import { FORMATS, parse } from '../../src/formats';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
+
+const verdict = (b: Uint8Array) => diagnose(parse(b), b, translator('en'));
+const text = (s: string) => new TextEncoder().encode(s);
 
 describe('obj', () => {
   test('sample: comments, object, vertices, normals, UVs, faces', async () => {
@@ -64,5 +69,28 @@ describe('obj', () => {
     const t0 = performance.now();
     expectCoverage(run(obj, b), b.length);
     expect(performance.now() - t0).toBeLessThan(3000);
+  });
+
+  test('a comment at the end of a statement is not part of it', () => {
+    const b = text('v 0 0 0 # a b\nv 1 0 0\nv 0 1 0\nv 1.#IND 0 0\nusemtl red # x\nf 1 2 3 # tri\nf 1 2 3\n');
+    const m = parse(b);
+    expectCoverage(m, b.length);
+    expect(field(m, 'Vertex 1')).toMatchObject({ val: '0 0 0', desc: 'Geometric vertex: x y z and an optional w (default 1). Comment on the line: a b' });
+    expect(field(m, 'Vertex 4')?.val).toBe('1.#IND 0 0');
+    expect(field(m, 'Use material')?.val).toBe('red');
+    expect(field(m, 'Face 1')?.val).toBe('1 2 3');
+    const say = m.tour!.map((s) => s.say).join('\n');
+    expect(say).toContain('3 corners, a triangle.');
+    expect(say).toContain('“red”');
+    expect(say).toContain('2 triangles)');
+    expect(say).not.toContain('more number');
+    expect(say).not.toContain('# a b');
+  });
+
+  test('matcher: skin weights (vw) and OpenSubdiv tags (t) are allowed, other words are not', () => {
+    const v = 'v 0 0 0\nv 1 0 0\nv 0 1 0\n';
+    for (const x of ['vw 0 0 1', 't crease 2/1/0 0 1 2.0']) expect(parse(text(`${v}${x}\nf 1 2 3\n`)).fmt).toBe('OBJ');
+    expect(objMatch(text(`${v}hello 1\nf 1 2 3\n`))).toBe(false);
+    expect(objMatch(text('t 1\nvw 0 0 1\n'))).toBe(false);
   });
 });
