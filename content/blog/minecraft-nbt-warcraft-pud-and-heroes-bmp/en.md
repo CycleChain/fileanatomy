@@ -2,6 +2,7 @@
 title: Game data: Minecraft NBT, Warcraft II PUD, Heroes BMP
 description: Minecraft's named binary tags, a Warcraft II map built from tagged sections and a Heroes II image with a 6-byte header, compared with Windows BMP and RIFF.
 date: 2026-12-11
+updated: 2026-12-22
 tags: nbt, minecraft, pud, warcraft ii, heroes of might and magic, bmp, riff, game files
 formats: nbt, pud, homm2bmp, bmp, wav
 ---
@@ -12,7 +13,7 @@ A Minecraft [NBT](/nbt/) file names every value and states its type. A Warcraft 
 
 ## NBT: every value has a type and a name
 
-An NBT tag is a type byte, a 16-bit name length, the name, then the payload. Java edition stores every number [big-endian](/glossary/endianness/). The file is one root tag, always a compound (type 10).
+An NBT tag is a type byte, a 16-bit name length, the name, then the payload. Java edition stores every number [big-endian](/glossary/endianness/), as in this sample; Bedrock edition stores the same tags little-endian. The file is one root tag, always a compound (type 10).
 
 ```
 00000000: 0a00 000a 0004 4461 7461 0800 094c 6576  ......Data...Lev
@@ -51,7 +52,7 @@ A compound has no count. It holds tags until a `TAG_End`, a single zero byte. Th
 00000130: 6f6e 6500 0000                           one...
 ```
 
-`one` closes the string `example:stone`. The zeros at offsets 307, 308 and 309 close the three compounds. Nothing states a compound's size, so skipping one means walking all its children. Real `level.dat` files are [gzip](/gzip/) compressed and start `1F 8B`, not `0A`.
+`one` closes the string `example:stone`. The zeros at offsets 307, 308 and 309 close the three compounds. Nothing states a compound's size, so skipping one means walking all its children. The `level.dat` of a Java edition world is [gzip](/gzip/) compressed and starts `1F 8B`, not `0A`. In Bedrock edition it is not compressed, but 8 bytes with a version and a length come before the `0A`. Chunks are NBT too: [inside a region file](/blog/inside-a-minecraft-region-file/).
 
 ## PUD: a chain of named sections
 
@@ -127,7 +128,7 @@ Same name and length layout, but RIFF adds an outer chunk: [`RIFF`](/magic/52-49
 
 | | NBT | PUD | Heroes II BMP | Windows BMP | RIFF |
 |---|---|---|---|---|---|
-| Byte order | big-endian | little-endian | little-endian | little-endian | little-endian |
+| Byte order | big-endian (Java), little-endian (Bedrock) | little-endian | little-endian | little-endian | little-endian |
 | Structure | tree of named tags | flat chain of sections | 6-byte header, pixels | fixed headers, palette, pixels | nested chunks |
 | Size of a part | implied by type, or walk | length field | width × height | header fields | length field |
 

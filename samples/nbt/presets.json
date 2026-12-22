@@ -5,5 +5,11 @@
     "note_tr": "nest adlı bir kök; üç seviye aşağı inen, int listelerinden oluşan listelerin listelerinin listesi ve öğe türü TAG_End olan boş bir liste. Liste öğelerinin tür byte’ı ya da adı yoktur; her seviye yalnızca bir öğe türü ve sayıdır." },
   { "id": "empty", "file": "presets/empty.nbt", "en": "Empty root compound", "tr": "Boş kök compound",
     "note_en": "The smallest NBT file, 4 bytes: 0A for TAG_Compound, a zero name length and the TAG_End byte that closes it.",
-    "note_tr": "En küçük NBT dosyası, 4 byte: TAG_Compound için 0A, sıfır ad uzunluğu ve onu kapatan TAG_End byte’ı." }
+    "note_tr": "En küçük NBT dosyası, 4 byte: TAG_Compound için 0A, sıfır ad uzunluğu ve onu kapatan TAG_End byte’ı." },
+  { "id": "bedrock", "file": "presets/bedrock.mcstructure", "en": "Bedrock edition structure (.mcstructure)", "tr": "Bedrock sürümü yapı dosyası (.mcstructure)",
+    "note_en": "Little-endian NBT: the name length 14 of format_version is stored 0E 00, where Java edition writes 00 0E. The structure is 2×1×2 blocks; block_indices has two layers, and -1 in the second means no block there.",
+    "note_tr": "Little-endian NBT: format_version adının uzunluğu olan 14, 0E 00 olarak saklanır; Java sürümü 00 0E yazar. Yapı 2×1×2 bloktur; block_indices iki katman tutar, ikincideki -1 orada blok olmadığını gösterir." },
+  { "id": "bedrock-level", "file": "presets/bedrock-level.dat", "en": "Bedrock edition level.dat", "tr": "Bedrock sürümü level.dat",
+    "note_en": "Eight bytes stand before the NBT data: version 10 and the length 177, both 32-bit little-endian. The tree after them is uncompressed, unlike Java edition’s gzip-compressed level.dat.",
+    "note_tr": "NBT verisinden önce sekiz byte vardır: sürüm 10 ve uzunluk 177, ikisi de 32 bit little-endian. Ardından gelen ağaç, Java sürümünün gzip ile sıkıştırılmış level.dat dosyasından farklı olarak sıkıştırılmamıştır." }
 ]

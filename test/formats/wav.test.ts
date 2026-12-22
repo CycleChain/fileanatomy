@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { diagnose } from '../../src/core/diagnose';
 import { translator } from '../../src/core/i18n';
+import { parse } from '../../src/formats';
 import { wav } from '../../src/formats/wav';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
@@ -44,6 +45,7 @@ describe('WAV', () => {
     expect(field(m, 'Remaining list data')?.val).toBe('8 byte');
   });
 
+  const chars = (s: string) => Array.from(s, (c) => c.charCodeAt(0));
   const u32 = (x: number) => [x & 255, (x >>> 8) & 255, (x >>> 16) & 255, x >>> 24];
   const chunk = (id: string, data: number[], size = data.length) => [...Buffer.from(id), ...u32(size), ...data];
   const fmt = (tag: number, byteRate: number, align: number, ext: number[] = []) => chunk('fmt ', [tag & 255, tag >> 8, 1, 0, ...u32(8000), ...u32(byteRate), align & 255, align >> 8, 8, 0, ...ext]);
@@ -95,6 +97,44 @@ describe('WAV', () => {
     expect(field(run(wav, b), 'List type')?.val).toBe('INFO');
     // audio that runs past the end is a cut file whatever the RIFF size says
     expect(status(file([fmt(1, 8000, 1), chunk('data', [1, 2], 100)], 28))).toBe('broken');
+  });
+
+  test('a WAV appended to a WAV is embedded, not a chunk; an AVI, WebP or AIFF appended to its own kind too', async () => {
+    const rf64 = await load('rf64/sample.wav');
+    const inner = await load('tone.wav');
+    const odd = file([fmt(1, 8000, 1), chunk('data', [1, 2, 3])]);
+    const found = (b: Uint8Array) => parse(b).traits?.filter((x) => x.kind === 'embedded').map((x) => [x.name, x.o, x.n]);
+    for (const first of [inner, rf64, odd, new Uint8Array([...odd, 0])]) for (const [name, next] of [['WAV', inner], ['RF64 / BW64', rf64]] as const) {
+      const b = new Uint8Array([...first, ...next]);
+      const m = run(wav, b);
+      expectCoverage(m, b.length);
+      expect(m.fields.filter((f) => f.tail)).toMatchObject([{ o: first.length, n: next.length }]);
+      expect(m.fields.some((f) => f.val === 'RIFF' && f.o > 0)).toBe(false);
+      expect(found(b)).toEqual([[name, first.length, next.length]]);
+      expect(status(b)).toBe('suspicious');
+      const [en, tr] = (['en', 'tr'] as const).map((l) => parse(b, l).tour!);
+      expect(en!.map((s) => [s.o, s.n])).toEqual(tr!.map((s) => [s.o, s.n]));
+      expect(en!.find((s) => s.o === first.length)?.say).toContain('another WAVE file begins');
+    }
+    for (const [path, name] of [['avi/sample.avi', 'AVI'], ['webp/sample.webp', 'WebP'], ['aiff/sample.aiff', 'AIFF']] as const) {
+      const one = await load(path);
+      expect(found(new Uint8Array([...one, ...one]))).toEqual([[name, one.length, one.length]]);
+    }
+  });
+
+  test('a RIFF size that is too small does not end the chunk walk', () => {
+    const b = file([fmt(1, 8000, 1), chunk('data', [1, 2, 3, 4]), chunk('LIST', chars('INFO')), chunk('Zz01', [1, 2])], 28);
+    const m = run(wav, b);
+    expect(m.fields.filter((f) => f.name === 'Chunk ID').map((f) => f.val)).toEqual(['fmt ', 'data', 'LIST', 'Zz01']);
+    expect(m.fields.some((f) => f.tail)).toBe(false);
+  });
+
+  test('a float sample that is not a number is said in words', () => {
+    const b = file([fmt(3, 32000, 4), chunk('data', [0, 0, 0xc0, 0x7f, 0, 0, 0x80, 0x7f])]);
+    b[34] = 32; // bits per sample
+    const say = parse(b).tour!.map((s) => s.say).join('\n');
+    expect(say).toContain('00 00 C0 7F = not a usable number');
+    expect(say).not.toMatch(/NaN|Infinity|∞/);
   });
 
   test('sample data counts frames, blocks or neither, by codec', () => {

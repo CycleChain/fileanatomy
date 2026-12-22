@@ -2,6 +2,7 @@
 title: Binary 3D modeller sahneyi nasıl saklar: FBX, 3DS ve GR2
 description: FBX sahneyi düğüm kayıtları ağacı, 3DS 2 byte kimlikli ve 4 byte uzunluklu bloklar, Granny GR2 ise yeniden konumlamalarla düzeltilen bölümler olarak saklar.
 date: 2026-12-11
+updated: 2026-12-22
 tags: 3d modeller, fbx, 3ds, granny 3d, gr2, mesh, oyun varlıkları
 formats: fbx, max3ds, gr2, obj, gltf
 ---
@@ -141,13 +142,13 @@ Yeniden konumlama kaydı, 0. bölümün 0. ofsetindeki işaretçiyi 0. bölüm +
 
 [OBJ](/tr/obj/) aynı küpü metin satırları olarak yazar: köşe için `v -1 -1 -1`, 1'den başlayan dizinlerle yüz için `f 1 2 4`. Başlığı ve uzunluk alanı yoktur.
 
-[glTF](/tr/gltf/) sahneyi JSON'da, köşe verisini binary tamponlarda tutar. Tek dosyalık `.glb` biçimi [`glTF`](/tr/magic/67-6c-54-46/) ile başlar; ardından sürüm, toplam uzunluk, bir JSON bloğu ve isteğe bağlı bir binary blok gelir. Bu kalıp hakkında daha fazlası: [bloklar, kutular ve atomlar](/tr/blog/container-formats-chunks-boxes-atoms/).
+[glTF](/tr/gltf/) sahneyi JSON'da, köşe verisini binary tamponlarda tutar. Tek dosyalık `.glb` biçimi [`glTF`](/tr/magic/67-6c-54-46/) ile başlar; ardından sürüm ve toplam uzunluk gelir; sürüm 2'de bunları bir JSON bloğu ve isteğe bağlı bir binary blok izler. Daha eski glTF 1.0 kabının 20 byte'lık bir başlığı vardır, blokları yoktur. Bu kalıp hakkında daha fazlası: [bloklar, kutular ve atomlar](/tr/blog/container-formats-chunks-boxes-atoms/).
 
 ## Sık sorulan sorular
 
 ### Binary FBX ile ASCII FBX nasıl ayırt edilir?
 
-Binary FBX, `Kaydara FBX Binary`, iki boşluk ve bir sıfır byte ile başlar. ASCII FBX ise genellikle noktalı virgülle başlayan bir yorum satırıyla açılır. Binary dosyada 23. ofsetteki sürüm, düğüm kaydı alanlarının genişliğini belirler.
+Binary FBX, `Kaydara FBX Binary`, iki boşluk ve bir sıfır byte ile başlar. ASCII FBX ise metindir: genellikle `; FBX 7.4.0 project file` gibi bir yorum satırıyla başlar, ardından `FBXHeaderExtension: {` bloğu açılır. İkisi aynı ağacı tutar. Binary dosyada 23. ofsetteki sürüm, düğüm kaydı alanlarının genişliğini belirler.
 
 ### Her 3DS dosyası neden MM ile başlar?
 

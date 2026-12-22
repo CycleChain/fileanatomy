@@ -5,8 +5,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('How do I recognise an ISO image from its bytes?', 'Bir ISO kalıbını byte’larından nasıl tanırım?'),
     a: t(
-      'Not at the start: the first 32 KiB is the system area and is often all zeros. At offset 32769 (0x8001), inside sector 16, the text "CD001" marks the first volume descriptor.',
-      'Başta değil: ilk 32 KiB sistem alanıdır ve çoğunlukla tamamen sıfırdır. 16. sektörün içinde, 32769 (0x8001) konumunda, "CD001" metni ilk birim tanımlayıcısını işaretler.',
+      'Not at the start: the first 32 KiB is the system area and is often all zeros. At offset 32769 (0x8001), inside sector 16, the text "CD001" marks the first volume descriptor. If "BEA01" stands there instead, the image holds UDF without ISO 9660.',
+      'Başta değil: ilk 32 KiB sistem alanıdır ve çoğunlukla tamamen sıfırdır. 16. sektörün içinde, 32769 (0x8001) konumunda, "CD001" metni ilk birim tanımlayıcısını işaretler. Orada "BEA01" varsa kalıp ISO 9660 olmadan UDF taşır.',
     ),
   },
   {
@@ -40,8 +40,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('What is the ISO 9660 format?', 'ISO 9660 formatı nedir?'),
     a: t(
-      'ISO 9660 is the file system standard for CD-ROMs, published in 1988 and technically equivalent to ECMA-119, and it is the layout inside almost every .iso file. The disc is split into 2048-byte logical sectors. Sectors 0 to 15 (the first 32 KiB) are a system area the standard leaves free. Volume descriptors start at sector 16 and run until a terminator descriptor of type 255. In the sample, sector 16 is the primary descriptor, sector 17 a Joliet supplementary descriptor and sector 18 the terminator.',
-      'ISO 9660, CD-ROM’lar için 1988’de yayımlanan ve teknik olarak ECMA-119’un eşdeğeri olan dosya sistemi standardıdır; neredeyse her .iso dosyasının içindeki düzen budur. Disk 2048 byte’lık mantıksal sektörlere bölünür. 0 ile 15 arasındaki sektörler (ilk 32 KiB), standardın boş bıraktığı sistem alanıdır. Birim tanımlayıcıları 16. sektörde başlar ve 255 türündeki bir sonlandırıcı tanımlayıcıya kadar sürer. Örnekte 16. sektör birincil tanımlayıcı, 17. sektör Joliet ek tanımlayıcısı, 18. sektör de sonlandırıcıdır.',
+      'ISO 9660 is the file system standard for CD-ROMs, published in 1988 and technically equivalent to ECMA-119, and it is the layout inside most .iso files. The disc is split into 2048-byte logical sectors. Sectors 0 to 15 (the first 32 KiB) are a system area the standard leaves free. Volume descriptors start at sector 16 and run until a terminator descriptor of type 255. In the sample, sector 16 is the primary descriptor, sector 17 a Joliet supplementary descriptor and sector 18 the terminator.',
+      'ISO 9660, CD-ROM’lar için 1988’de yayımlanan ve teknik olarak ECMA-119’un eşdeğeri olan dosya sistemi standardıdır; çoğu .iso dosyasının içindeki düzen budur. Disk 2048 byte’lık mantıksal sektörlere bölünür. 0 ile 15 arasındaki sektörler (ilk 32 KiB), standardın boş bıraktığı sistem alanıdır. Birim tanımlayıcıları 16. sektörde başlar ve 255 türündeki bir sonlandırıcı tanımlayıcıya kadar sürer. Örnekte 16. sektör birincil tanımlayıcı, 17. sektör Joliet ek tanımlayıcısı, 18. sektör de sonlandırıcıdır.',
     ),
   },
   {
@@ -56,6 +56,13 @@ export const faq = (t: T): Faq[] => [
     a: t(
       'They limit file names and file layout so that any system can read the disc. Level 1 allows 8.3 names of upper-case letters, digits and underscores, and each file must be one contiguous extent. Level 2 allows file names of up to 30 characters for the name and extension together. Level 3 lets a file be split into several extents. On every level the directory tree may be at most 8 levels deep, and one extent has a 32-bit length, so it stays under 4 GiB.',
       'Diski her sistem okuyabilsin diye dosya adlarını ve dosya düzenini sınırlarlar. Seviye 1, büyük harf, rakam ve alt çizgiden oluşan 8.3 adlara izin verir; her dosya tek bir bitişik kapsam olmalıdır. Seviye 2, ad ve uzantı toplamı 30 karaktere kadar olan dosya adlarına izin verir. Seviye 3, bir dosyanın birkaç kapsama bölünmesine izin verir. Her seviyede dizin ağacı en çok 8 seviye derin olabilir; bir kapsamın uzunluğu 32 bittir, bu yüzden 4 GiB’ın altında kalır.',
+    ),
+  },
+  {
+    q: t('Can an .iso file contain UDF instead of ISO 9660?', 'Bir .iso dosyası ISO 9660 yerine UDF içerebilir mi?'),
+    a: t(
+      'Yes. The extension only says disc image. Images of Blu-ray discs, for example, usually hold only UDF, and this site opens them on the UDF page. A UDF bridge disc has both: ISO 9660 descriptors from sector 16, then BEA01, NSR02 or NSR03 and TEA01, and a second set of structures that lead to the same files. This site shows such a disc as ISO 9660 and names the UDF structures without reading them.',
+      'Evet. Uzantı yalnızca disk kalıbı demektir. Örneğin Blu-ray disklerin kalıpları genellikle yalnızca UDF taşır; bu site onları UDF sayfasında açar. UDF köprü diskinde (bridge) ikisi birden vardır: 16. sektörden başlayan ISO 9660 tanımlayıcıları, sonra BEA01, NSR02 ya da NSR03 ve TEA01, bir de aynı dosyalara götüren ikinci bir yapı kümesi. Bu site böyle bir diski ISO 9660 olarak gösterir, UDF yapılarını da okumadan adlandırır.',
     ),
   },
 ];

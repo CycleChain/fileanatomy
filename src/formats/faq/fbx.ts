@@ -3,10 +3,10 @@ import type { Faq } from './types';
 
 export const faq = (t: T): Faq[] => [
   {
-    q: t('How do I recognise a binary FBX file?', 'İkili bir FBX dosyasını nasıl tanırım?'),
+    q: t('How do I recognise a binary or an ASCII FBX file?', 'İkili ve ASCII FBX dosyalarını nasıl tanırım?'),
     a: t(
-      'It starts with the text "Kaydara FBX Binary", two spaces, a zero byte, 1A 00 (1A 01 in a big-endian file) and a 32-bit version such as 7400 (FBX 7.4). An ASCII FBX usually starts with a "; FBX" comment instead.',
-      '"Kaydara FBX Binary" metni, iki boşluk, bir sıfır byte, 1A 00 (big-endian dosyada 1A 01) ve 7400 (FBX 7.4) gibi 32 bit bir sürümle başlar. ASCII FBX ise bunun yerine genellikle bir "; FBX" yorumuyla başlar.',
+      'A binary FBX starts with the text "Kaydara FBX Binary", two spaces, a zero byte, 1A 00 (1A 01 in a big-endian file) and a 32-bit version such as 7400 (FBX 7.4). An ASCII FBX is plain text. It usually starts with a comment such as "; FBX 7.4.0 project file", and its first statement is FBXHeaderExtension: {. This page reads both forms.',
+      'İkili FBX, "Kaydara FBX Binary" metni, iki boşluk, bir sıfır byte, 1A 00 (big-endian dosyada 1A 01) ve 7400 (FBX 7.4) gibi 32 bit bir sürümle başlar. ASCII FBX ise düz metindir. Genellikle "; FBX 7.4.0 project file" gibi bir yorumla başlar ve ilk ifadesi FBXHeaderExtension: { olur. Bu sayfa iki biçimi de okur.',
     ),
   },
   {
@@ -49,6 +49,20 @@ export const faq = (t: T): Faq[] => [
     a: t(
       'Before version 7500, a record starts with a 13-byte header: a uint32 end offset, a uint32 property count, a uint32 property list length in bytes and a uint8 name length. The end offset is the absolute file position where the record ends. The name follows, then the properties, then any child records. A null record of 13 zero bytes ends each child list and the top-level list. From version 7500 the three counts are uint64, so the header and the null record are 25 bytes.',
       '7500 sürümünden önce bir kayıt 13 byte’lık bir başlıkla başlar: uint32 bitiş konumu, uint32 özellik sayısı, byte cinsinden uint32 özellik listesi uzunluğu ve uint8 ad uzunluğu. Bitiş konumu, kaydın bittiği mutlak dosya konumudur. Ardından ad, sonra özellikler, sonra varsa alt kayıtlar gelir. 13 sıfır byte’lık bir boş kayıt, her alt listeyi ve üst düzey listeyi bitirir. 7500 sürümünden itibaren üç sayı alanı uint64 olur; bu yüzden başlık ve boş kayıt 25 byte’tır.',
+    ),
+  },
+  {
+    q: t('What is the difference between binary and ASCII FBX?', 'İkili FBX ile ASCII FBX arasındaki fark nedir?'),
+    a: t(
+      'They hold the same tree in two notations. A binary file stores each node as a record with an end offset, typed properties and arrays that can be zlib-compressed. A text file writes the node as a name, a colon, its values and its children in braces, for example FBXVersion: 7400. The text form has no lengths or checksums and no closing record, so a file that was cut exactly between two blocks looks complete. The extension is .fbx for both.',
+      'İkisi aynı ağacı iki ayrı yazımla tutar. İkili dosya her düğümü bitiş konumu, türlü özellikler ve zlib ile sıkıştırılabilen dizilerden oluşan bir kayıt olarak saklar. Metin dosyası düğümü ad, iki nokta, değerler ve süslü ayraç içindeki alt düğümler olarak yazar; örneğin FBXVersion: 7400. Metin biçiminde uzunluk alanı, sağlama ve kapanış kaydı yoktur; bu yüzden tam iki blok arasında kesilmiş bir dosya eksiksiz görünür. Uzantı ikisinde de .fbx’tir.',
+    ),
+  },
+  {
+    q: t('Why does an FBX polygon list hold negative numbers?', 'FBX çokgen listesinde neden eksi sayılar var?'),
+    a: t(
+      'A negative number ends a polygon. PolygonVertexIndex lists the corners of all polygons in a row, and the last corner of each is stored as -(index) - 1. In the text sample on this page the first polygon is 0, 2, 3, -2, so its corners are the vertices 0, 2, 3 and 1. The minus 1 is there because vertex 0 could not be marked otherwise. The binary form uses the same numbers.',
+      'Eksi sayı bir çokgeni bitirir. PolygonVertexIndex bütün çokgenlerin köşelerini art arda sıralar; her birinin son köşesi -(numara) - 1 olarak saklanır. Bu sayfadaki metin örneğinde ilk çokgen 0, 2, 3, -2’dir; köşeleri 0, 2, 3 ve 1 numaralı köşelerdir. Bir çıkarılmasının nedeni, 0 numaralı köşenin başka türlü işaretlenememesidir. İkili biçim de aynı sayıları kullanır.',
     ),
   },
 ];

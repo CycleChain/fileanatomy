@@ -27,6 +27,7 @@ Her satır bir örnek dosyadan `xxd` ile okundu. Hex sözlük sayfasına, format
 | [RAR 5](/tr/rar/) | [`52 61 72 21 1A 07 01 00`](/tr/magic/52-61-72-21/) | `Rar!....` | 0 |
 | [tar](/tr/tar/) | [`75 73 74 61 72`](/tr/magic/75-73-74-61/) | `ustar` | 257 |
 | [ISO 9660](/tr/iso/) | [`43 44 30 30 31`](/tr/magic/43-44-30-30/) | `CD001` | 32769 |
+| [UDF](/tr/udf/) | [`42 45 41 30 31`](/tr/magic/42-45-41-30/) | `BEA01` | 32769 |
 | [ELF](/tr/elf/) | [`7F 45 4C 46`](/tr/magic/7f-45-4c-46/) | `.ELF` | 0 |
 | [PE / EXE / DLL](/tr/pe/) | [`4D 5A`](/tr/magic/4d-5a/) | `MZ` | 0 |
 | [Mach-O, 64 bit](/tr/macho/) | [`CF FA ED FE`](/tr/magic/cf-fa-ed-fe/) | | 0 |
@@ -110,7 +111,7 @@ Bazı formatlar, başta bir imza beklenmeyen bir dönemde tasarlandı ya da dosy
 00000100: 0075 7374 6172 0030 3061 6e61 746f 6d79  .ustar.00anatomy
 ```
 
-**ISO 9660.** Bir disk görüntüsünün ilk 32.768 byte'ı içeriğini standardın tanımlamadığı sistem alanıdır. Birincil cilt tanımlayıcısı 0x8000'de `01` tür byte'ıyla başlar ve `CD001` 32769. ofsette gelir:
+**ISO 9660.** Bir disk görüntüsünün ilk 32.768 byte'ı içeriğini standardın tanımlamadığı sistem alanıdır. Birincil cilt tanımlayıcısı 0x8000'de `01` tür byte'ıyla başlar ve `CD001` 32769. ofsette gelir (orada `BEA01` varsa UDF'dir):
 
 ```
 00008000: 0143 4430 3031 0100 4150 504c 4520 494e  .CD001..APPLE IN

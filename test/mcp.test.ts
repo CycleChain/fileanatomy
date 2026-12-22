@@ -18,6 +18,8 @@ test('initialize negotiates a known protocol version and lists tools', () => {
 
 test('search finds formats by extension and get_format returns the FAQ in the asked language', () => {
   expect(call('search_formats', { query: '.dll' }).result.content[0]!.text).toStartWith('- pe:');
+  // a disc image with either extension may hold either file system
+  for (const query of ['.iso', '.img']) expect(call('search_formats', { query }).result.content[0]!.text).toMatch(/^- iso:.*\n- udf:/);
   const tr = call('get_format', { format: 'png', lang: 'tr' }).result.content[0]!.text;
   expect(tr).toContain('Sık sorulan sorular');
   expect(tr).toContain('IHDR');

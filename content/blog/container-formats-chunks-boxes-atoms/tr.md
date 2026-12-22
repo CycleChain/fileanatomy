@@ -150,7 +150,7 @@ FLAC `fLaC` ve bir meta veri blokları zinciriyle başlar. Her blok başlığı 
 
 ## GLB blokları: bir JSON bloğu ve bir binary blok
 
-Binary glTF bir 3B sahneyi tek dosyaya sarar: 12 byte'lık bir başlık (`glTF`, sürüm 2, toplam uzunluk), ardından 4 byte'lık little-endian uzunluk, 4 byte'lık tür ve veriden oluşan bloklar. Bloklar 4 byte'a hizalanır: JSON boşlukla, binary veri sıfırla doldurulur.
+Binary glTF 2.0 bir 3B sahneyi tek dosyaya sarar: 12 byte'lık bir başlık (`glTF`, sürüm 2, toplam uzunluk), ardından 4 byte'lık little-endian uzunluk, 4 byte'lık tür ve veriden oluşan bloklar. Bloklar 4 byte'a hizalanır: JSON boşlukla, binary veri sıfırla doldurulur.
 
 ```
 00000000: 676c 5446 0200 0000 9807 0000 3404 0000  glTF........4...

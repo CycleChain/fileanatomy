@@ -28,5 +28,21 @@
     "tr": "FBX 7.5, 64 bit kayıtlar",
     "note_en": "Version 7500: every node record starts with 8-byte end offset, property count and list length, and null records grow to 25 bytes.",
     "note_tr": "7500 sürümü: her düğüm kaydı 8 byte’lık bitiş konumu, özellik sayısı ve liste uzunluğuyla başlar; boş kayıtlar 25 byte’a çıkar."
+  },
+  {
+    "id": "ascii",
+    "file": "presets/ascii-v7400.fbx",
+    "en": "Text FBX (7.4)",
+    "tr": "Metin FBX (7.4)",
+    "note_en": "The text form of the same node tree: a cube with a material. Arrays are written as “*24 { a: … }”, and connections name objects by ID.",
+    "note_tr": "Aynı düğüm ağacının metin biçimi: malzemeli bir küp. Diziler “*24 { a: … }” olarak yazılır, bağlantılar nesneleri kimlikleriyle gösterir."
+  },
+  {
+    "id": "ascii6",
+    "file": "presets/ascii-v6100.fbx",
+    "en": "Text FBX (6.1) with a take",
+    "tr": "Çekimli metin FBX (6.1)",
+    "note_en": "Version 6: the mesh is inside its Model, properties are in Properties60, Connect names objects by name, and the animation keys are inside Takes.",
+    "note_tr": "Sürüm 6: ağ, Model’in içindedir; özellikler Properties60’tadır, Connect nesneleri adlarıyla bağlar ve animasyon anahtarları Takes içindedir."
   }
 ]

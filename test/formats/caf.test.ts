@@ -192,6 +192,26 @@ describe('CAF', () => {
     }
   });
 
+  test('a float that is not a number is said in words, in fields, steps and findings', () => {
+    const nan4 = [0x7f, 0xc0, 0, 0];
+    const chan = chunk('chan', [...be(0, 4), ...be(0, 4), ...be(1, 4), ...be(1, 4), ...be(1, 4), ...nan4, ...be(0x7f800000, 4), ...be(0xff800000, 4)]);
+    const inst = chunk('inst', [...nan4, 0, 127, 0, 127, ...nan4, ...be(0, 16)]);
+    const mark = chunk('mark', [...be(0, 4), ...be(1, 4), ...be(0, 4), ...f64(NaN), ...be(0, 16)]);
+    const peak = chunk('peak', [...be(0, 4), ...nan4, ...be(0, 8)]);
+    const ldsc = chunk('ldsc', [...desc('lpcm', 2, 1, 16, 1, 0, Infinity).slice(12), ...be(0x640001, 4)]);
+    // the smallest float there is, which makes every duration infinite
+    for (const rate of [NaN, Infinity, -Infinity, 0, Number.MIN_VALUE]) for (const [lang, words] of [['en', 'not a usable number'], ['tr', 'kullanılabilir bir sayı değil']] as const) {
+      const b = file(desc('lpcm', 4, 1, 32, 1, 1, rate), chan, inst, mark, peak, ldsc, pakt(0, 2, []), chunk('data', [0, 0, 0, 0, ...nan4, 0x7f, 0x80, 0, 0]));
+      const m = run(caf, b, lang);
+      expectCoverage(m, b.length);
+      const d = diagnose(m, b, translator(lang));
+      const said = JSON.stringify([m.fields.map((f) => f.val), parse(b, lang).tour, d]);
+      expect(said).not.toMatch(/NaN|Infinity|∞/);
+      expect(m.fields.filter((f) => f.val.includes(words))).toHaveLength(Number.isFinite(rate) ? 8 : 9);
+      expect(d.status).toBe('suspicious');
+    }
+  });
+
   test('only a file that starts with “caff” and a small version is CAF', () => {
     expect(parse(new Uint8Array(chars('caffeine is a word')), 'en').fmt).not.toBe('CAF');
   });

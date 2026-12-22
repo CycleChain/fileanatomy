@@ -137,7 +137,7 @@ Formats with fixed-size units (SQLite pages, tar blocks) pay for a whole unit ev
 
 ## Formats we left out
 
-We did not build files for formats whose smallest valid form needs encoded payload we could not check independently, or a large required structure: JPEG (Huffman-coded scan data), WebP (a VP8 or VP8L bitstream), Ogg and Opus, AAC, X.509 certificates (a signature that must verify), DOCX, XLSX, PPTX and APK (required parts and, for APK, a signing block), and the disc, installer and 3D formats with large fixed headers (ISO, DMG, MSI, AVI, Matroska, WebM, FBX, Blender, 3DS, Granny). A missing row means we did not measure it, not that it cannot be small.
+We did not build files for formats whose smallest valid form needs encoded payload we could not check independently, or a large required structure: JPEG (Huffman-coded scan data), WebP (a VP8 or VP8L bitstream), Ogg and Opus, AAC, X.509 certificates (a signature that must verify), DOCX, XLSX, PPTX and APK (required parts and, for APK, a signing block), and the disc, installer and 3D formats with large fixed headers (ISO, DMG, MSI, AVI, Matroska, WebM, binary FBX, Blender, 3DS, Granny). A missing row means we did not measure it, not that it cannot be small.
 
 ## How to cite this
 

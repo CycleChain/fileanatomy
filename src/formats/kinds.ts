@@ -19,6 +19,7 @@ import { rarMatch } from './rar';
 import { isoMatch } from './iso';
 import { apkMatch, docxMatch, pptxMatch, xlsxMatch } from './ooxml';
 import { dmgMatch } from './dmg';
+import { udfMatch } from './udf';
 import { msiMatch } from './msi';
 import { objMatch } from './obj';
 import { gltfMatch } from './gltf';
@@ -50,6 +51,7 @@ import { md2Match } from './md2';
 import { mdlMatch } from './mdl';
 import { pudMatch } from './pud';
 import { nbtMatch } from './nbt';
+import { mcaMatch } from './mca';
 import { homm2bmpMatch } from './homm2bmp';
 import { dune2pakMatch } from './dune2pak';
 import { aggMatch } from './agg';
@@ -122,6 +124,8 @@ export const KINDS = [
   kind('rar', 'RAR', 'archives', rarMatch),
   kind('iso', 'ISO 9660', 'archives', isoMatch),
   kind('dmg', 'DMG', 'executables', dmgMatch),
+  // After ISO: a bridge disc carries both and is read as ISO 9660; after DMG: a raw disk image may hold a UDF volume.
+  kind('udf', 'UDF', 'archives', udfMatch),
   kind('msi', 'MSI', 'executables', msiMatch),
   kind('obj', 'OBJ', 'models', objMatch),
   kind('gltf', 'glTF', 'models', gltfMatch),
@@ -142,6 +146,7 @@ export const KINDS = [
   kind('homm2bmp', 'Heroes of Might and Magic BMP', 'games', homm2bmpMatch),
   // Last: DBF has no magic, only a version byte and header lengths, so every magic-based format goes first.
   kind('dbf', 'dBASE DBF', 'databases', dbfMatch),
+  kind('mca', 'Minecraft region', 'games', mcaMatch),
   // No magic either: these game archives are told only by their table arithmetic, so they come after every magic-based format.
   kind('dune2pak', 'Dune II PAK', 'games', dune2pakMatch),
   kind('agg', 'Heroes of Might and Magic AGG', 'games', aggMatch),

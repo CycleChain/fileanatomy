@@ -12,7 +12,8 @@ doc: |
   the absolute offset of its end, a property count, the property list length, a name, typed
   properties and, if it ends after them, child records closed by a null record. From version
   7500 the three leading fields are 64-bit; this definition reads the 32-bit layout of 7400
-  and earlier.
+  and earlier. Text FBX, which starts with a comment such as "; FBX 7.4.0 project file", is not
+  a binary layout and is not covered.
 doc-ref: https://code.blender.org/2013/08/fbx-binary-file-format-specification/
 seq:
   - id: magic

@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma author CycleChain
-#pragma description Minecraft NBT (Named Binary Tag, Java edition, uncompressed)
+#pragma description Minecraft NBT (Named Binary Tag, uncompressed)
 
-// One named root tag, normally TAG_Compound; big-endian. Decompress gzip files first.
+// One named root tag, normally TAG_Compound: big-endian in Java edition, little-endian in Bedrock edition,
+// whose level.dat also has a version and a length before it. Decompress gzip files first.
 // Spec: https://minecraft.wiki/w/NBT_format
 
 import std.mem;
 import std.core;
 
-std::core::set_endian(std::mem::Endian::Big);
+u32 dataSize = std::mem::size();
+bool isLevel = dataSize >= 12 && std::mem::read_unsigned(0, 1) != 0 && std::mem::read_unsigned(1, 3) == 0 && std::mem::read_unsigned(8, 1) == 10;
+// nothing names the byte order: the first name length that is not zero has a zero high byte
+bool isLittle = isLevel || (dataSize > 5 && (std::mem::read_unsigned(1, 1) != 0 || (std::mem::read_unsigned(2, 1) == 0 && std::mem::read_unsigned(4, 1) != 0)));
+
+if (isLittle)
+    std::core::set_endian(std::mem::Endian::Little);
+else
+    std::core::set_endian(std::mem::Endian::Big);
 
 enum TagType : u8 {
     End, Byte, Short, Int, Long, Float, Double,
@@ -67,4 +76,12 @@ struct NamedTag {
     }
 };
 
-NamedTag root @ 0x00;
+struct LevelHeader {
+    u32 version;
+    u32 length;
+};
+
+if (isLevel)
+    LevelHeader header @ 0x00;
+
+NamedTag root @ (isLevel ? 8 : 0);

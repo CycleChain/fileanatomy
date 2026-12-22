@@ -1,0 +1,203 @@
+{
+ "asset": {
+  "version": "1.0",
+  "generator": "File Anatomy sample script",
+  "profile": {
+   "api": "WebGL",
+   "version": "1.0.2"
+  }
+ },
+ "scene": "defaultScene",
+ "scenes": {
+  "defaultScene": {
+   "nodes": [
+    "node_triangle"
+   ]
+  }
+ },
+ "nodes": {
+  "node_triangle": {
+   "name": "Triangle",
+   "children": [],
+   "matrix": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ],
+   "meshes": [
+    "mesh_triangle"
+   ]
+  }
+ },
+ "meshes": {
+  "mesh_triangle": {
+   "name": "Triangle",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": "accessor_position",
+      "NORMAL": "accessor_normal"
+     },
+     "indices": "accessor_indices",
+     "material": "material_red",
+     "mode": 4
+    }
+   ]
+  }
+ },
+ "accessors": {
+  "accessor_indices": {
+   "bufferView": "view_indices",
+   "byteOffset": 0,
+   "byteStride": 0,
+   "componentType": 5123,
+   "count": 3,
+   "type": "SCALAR"
+  },
+  "accessor_position": {
+   "bufferView": "view_vertices",
+   "byteOffset": 0,
+   "byteStride": 12,
+   "componentType": 5126,
+   "count": 3,
+   "type": "VEC3",
+   "min": [
+    0,
+    0,
+    0
+   ],
+   "max": [
+    1,
+    1,
+    0
+   ]
+  },
+  "accessor_normal": {
+   "bufferView": "view_vertices",
+   "byteOffset": 36,
+   "byteStride": 12,
+   "componentType": 5126,
+   "count": 3,
+   "type": "VEC3",
+   "min": [
+    0,
+    0,
+    1
+   ],
+   "max": [
+    0,
+    0,
+    1
+   ]
+  }
+ },
+ "materials": {
+  "material_red": {
+   "name": "Red",
+   "technique": "technique_diffuse",
+   "values": {
+    "diffuse": [
+     0.8,
+     0.1,
+     0.1,
+     1
+    ]
+   }
+  }
+ },
+ "techniques": {
+  "technique_diffuse": {
+   "attributes": {
+    "a_position": "position",
+    "a_normal": "normal"
+   },
+   "parameters": {
+    "position": {
+     "semantic": "POSITION",
+     "type": 35665
+    },
+    "normal": {
+     "semantic": "NORMAL",
+     "type": 35665
+    },
+    "modelViewMatrix": {
+     "semantic": "MODELVIEW",
+     "type": 35676
+    },
+    "projectionMatrix": {
+     "semantic": "PROJECTION",
+     "type": 35676
+    },
+    "diffuse": {
+     "type": 35666
+    }
+   },
+   "program": "program_diffuse",
+   "states": {
+    "enable": [
+     2929,
+     2884
+    ]
+   },
+   "uniforms": {
+    "u_modelViewMatrix": "modelViewMatrix",
+    "u_projectionMatrix": "projectionMatrix",
+    "u_diffuse": "diffuse"
+   }
+  }
+ },
+ "programs": {
+  "program_diffuse": {
+   "attributes": [
+    "a_position",
+    "a_normal"
+   ],
+   "vertexShader": "shader_vertex",
+   "fragmentShader": "shader_fragment"
+  }
+ },
+ "shaders": {
+  "shader_vertex": {
+   "type": 35633,
+   "uri": "data:text/plain;base64,cHJlY2lzaW9uIGhpZ2hwIGZsb2F0OwphdHRyaWJ1dGUgdmVjMyBhX3Bvc2l0aW9uOwphdHRyaWJ1dGUgdmVjMyBhX25vcm1hbDsKdW5pZm9ybSBtYXQ0IHVfbW9kZWxWaWV3TWF0cml4Owp1bmlmb3JtIG1hdDQgdV9wcm9qZWN0aW9uTWF0cml4Owp2YXJ5aW5nIHZlYzMgdl9ub3JtYWw7CnZvaWQgbWFpbih2b2lkKSB7CiAgdl9ub3JtYWwgPSBhX25vcm1hbDsKICBnbF9Qb3NpdGlvbiA9IHVfcHJvamVjdGlvbk1hdHJpeCAqIHVfbW9kZWxWaWV3TWF0cml4ICogdmVjNChhX3Bvc2l0aW9uLCAxLjApOwp9Cg=="
+  },
+  "shader_fragment": {
+   "type": 35632,
+   "uri": "data:text/plain;base64,cHJlY2lzaW9uIGhpZ2hwIGZsb2F0Owp1bmlmb3JtIHZlYzQgdV9kaWZmdXNlOwp2YXJ5aW5nIHZlYzMgdl9ub3JtYWw7CnZvaWQgbWFpbih2b2lkKSB7CiAgZ2xfRnJhZ0NvbG9yID0gdmVjNCh1X2RpZmZ1c2UucmdiICogbWF4KG5vcm1hbGl6ZSh2X25vcm1hbCkueiwgMC4yKSwgMS4wKTsKfQo="
+  }
+ },
+ "buffers": {
+  "triangle": {
+   "type": "arraybuffer",
+   "byteLength": 80,
+   "uri": "data:application/octet-stream;base64,AAABAAIAAAAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8="
+  }
+ },
+ "bufferViews": {
+  "view_indices": {
+   "buffer": "triangle",
+   "byteOffset": 0,
+   "byteLength": 6,
+   "target": 34963
+  },
+  "view_vertices": {
+   "buffer": "triangle",
+   "byteOffset": 8,
+   "byteLength": 72,
+   "target": 34962
+  }
+ }
+}

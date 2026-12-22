@@ -15,8 +15,13 @@ const ROWS = 256;
 /** Tour steps spent on single tags; the rest of the 40 go to the skip summary, the root’s TAG_End and trailing data. */
 const DETAIL = 36;
 
+/** Entries of a Bedrock tree the matcher reads before it trusts it. */
+const PROBE = 32;
+
+export const nbtMatch = (b: Uint8Array) => javaMatch(b) || bedrock(b) >= 0;
+
 /** A root TAG_Compound: type 10, a big-endian name length whose printable name fits, then a valid first child type; an empty root must end the file. Bedrock's little-endian trees are told by the first child name. */
-export function nbtMatch(b: Uint8Array) {
+function javaMatch(b: Uint8Array) {
   if (b.length < 4 || b[0] !== 10) return false;
   const n = (b[1]! << 8) | b[2]!;
   if (3 + n >= b.length) return false;
@@ -35,6 +40,62 @@ function littleEndian(b: Uint8Array, o: number) {
   const le = (b[o + 2]! << 8) | b[o + 1]!;
   const fits = (n: number) => o + 3 + n <= b.length && !b.subarray(o + 3, o + 3 + n).some((x) => x < 0x20 || x === 0x7f);
   return !fits(be) && (fits(le) || le < be);
+}
+
+/** Where Bedrock's little-endian tree starts: 8 after level.dat's version and length, 0 without them, -1 for anything else. The varint form of the network has no mark that tells it from chance bytes, so it is left out. */
+function bedrock(b: Uint8Array) {
+  if (b.length > 8 && b[0] && !b[1] && !b[2] && !b[3] && leEnd(b, 8, PROBE) >= 0) return 8;
+  return leEnd(b, 0, PROBE) >= 0 ? 0 : -1;
+}
+
+/**
+ * Follows the little-endian root compound at `o` for at most `max` tags and list elements: where it ends, the file's
+ * length when the bytes or `max` run out first, -1 when a type, a name or a count is wrong or no named tag is whole.
+ */
+function leEnd(b: Uint8Array, o: number, max: number) {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let p = o;
+  let named = 0;
+  const need = (n: number) => {
+    if (p + n > b.length || max-- <= 0) throw STOP;
+    return (p += n) - n;
+  };
+  const skip = (x: number, depth: number): boolean => {
+    if (depth > MAX_DEPTH) return false;
+    if (x <= 6) need(WIDTH[x]!);
+    else if (x === 8) need(v.getUint16(need(2), true));
+    else if (x === 10) {
+      for (;;) {
+        const y = b[need(1)]!;
+        if (y === 0) return true;
+        if (y > 12) return false;
+        const n = v.getUint16(need(2), true);
+        const q = need(n);
+        for (let i = q; i < p; i++) if (b[i]! < 0x20 || b[i] === 0x7f) return false;
+        if (!skip(y, depth + 1)) return false;
+        if (n) named++;
+      }
+    } else {
+      const e = x === 9 ? b[need(1)]! : 0;
+      const n = v.getInt32(need(4), true);
+      if (e > 12 || n < 0) return false;
+      if (ARRAY[x]) need(n * ARRAY[x]!);
+      else if (e >= 1 && e <= 6) need(n * WIDTH[e]!);
+      else if (e) for (let i = 0; i < n; i++) if (!skip(e, depth + 1)) return false;
+    }
+    return true;
+  };
+  try {
+    if (b[need(1)] !== 10) return -1;
+    const n = v.getUint16(need(2), true);
+    const q = need(n);
+    for (let i = q; i < p; i++) if (b[i]! < 0x20 || b[i] === 0x7f) return -1;
+    if (!skip(10, 0)) return -1;
+  } catch (e) {
+    if (e !== STOP) throw e;
+    p = b.length;
+  }
+  return named ? p : -1;
 }
 
 const plain = new TextDecoder('utf-8', { ignoreBOM: true });
@@ -61,13 +122,16 @@ function mutf8(s: Uint8Array) {
 
 const typeName = (x: number) => `${x} · ${TYPES[x] ?? '?'}`;
 
-/** Thrown inside the walk to stop it; the parser catches it. */
+/** Thrown inside a walk to stop it; the parser and leEnd catch it. */
 const STOP = Symbol('stop');
 
 export function nbt(b: Uint8Array, B: Builder) {
   const { t } = B;
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  let p = 0;
+  const start = javaMatch(b) ? -1 : bedrock(b);
+  /** Bedrock edition's byte order. */
+  const le = start >= 0;
+  let p = Math.max(0, start);
   const len = b.length;
   // tour state: steps shown, list elements past [0] muted, where the budget ran out, the innermost part being read, compounds open, totals, lists explained
   let shown = 0;
@@ -79,6 +143,8 @@ export function nbt(b: Uint8Array, B: Builder) {
   let tags = 0;
   let elems = 0;
   let told = 0;
+  const order = le ? 'little-endian' : 'big-endian';
+  const utf8 = le ? 'UTF-8' : t('modified UTF-8', 'değiştirilmiş UTF-8');
   const pl = (x: number, w: string) => `${x} ${w}${x === 1 ? '' : 's'}`;
   const clip = (x: string) => (x.length > 40 ? x.slice(0, 40) + '…' : x);
   /** A detail step, unless muted or over budget; `say` is only built when the step is kept. */
@@ -134,26 +200,26 @@ export function nbt(b: Uint8Array, B: Builder) {
   const scalar = (x: number, o: number): string => {
     switch (x) {
       case 1: return String(v.getInt8(o));
-      case 2: return String(v.getInt16(o));
-      case 3: return String(v.getInt32(o));
-      case 4: return String(v.getBigInt64(o));
-      case 5: return String(v.getFloat32(o));
-      default: return String(v.getFloat64(o));
+      case 2: return String(v.getInt16(o, le));
+      case 3: return String(v.getInt32(o, le));
+      case 4: return String(v.getBigInt64(o, le));
+      case 5: return String(v.getFloat32(o, le));
+      default: return String(v.getFloat64(o, le));
     }
   };
   const SCALAR_DESC = [
     '',
     t('Signed 8-bit integer; booleans are stored as a byte, 0 or 1.', 'İşaretli 8 bit tamsayı; mantıksal değerler 0 ya da 1 olarak byte ile saklanır.'),
-    t('Signed 16-bit integer, big-endian.', 'İşaretli 16 bit tamsayı, big-endian.'),
-    t('Signed 32-bit integer, big-endian.', 'İşaretli 32 bit tamsayı, big-endian.'),
-    t('Signed 64-bit integer, big-endian; Java edition stores game time and seeds here.', 'İşaretli 64 bit tamsayı, big-endian; Java sürümü oyun zamanını ve tohumları burada saklar.'),
-    t('32-bit IEEE 754 float, big-endian.', '32 bit IEEE 754 kayan noktalı sayı, big-endian.'),
-    t('64-bit IEEE 754 double, big-endian; positions are stored as doubles.', '64 bit IEEE 754 çift duyarlıklı sayı, big-endian; konumlar double olarak saklanır.'),
+    t(`Signed 16-bit integer, ${order}.`, `İşaretli 16 bit tamsayı, ${order}.`),
+    t(`Signed 32-bit integer, ${order}.`, `İşaretli 32 bit tamsayı, ${order}.`),
+    t(`Signed 64-bit integer, ${order}${le ? '' : '; Java edition stores game time and seeds here'}.`, `İşaretli 64 bit tamsayı, ${order}${le ? '' : '; Java sürümü oyun zamanını ve tohumları burada saklar'}.`),
+    t(`32-bit IEEE 754 float, ${order}.`, `32 bit IEEE 754 kayan noktalı sayı, ${order}.`),
+    t(`64-bit IEEE 754 double, ${order}${le ? '' : '; positions are stored as doubles'}.`, `64 bit IEEE 754 çift duyarlıklı sayı, ${order}${le ? '' : '; konumlar double olarak saklanır'}.`),
   ];
   /** A string payload: u16 length, then that many bytes of modified UTF-8. */
   const str = (lenName: string, name: string) => {
-    const n = p + 2 <= b.length ? v.getUint16(p) : 0;
-    take(2, 'len', lenName, () => by(n), t('Byte length of the string that follows, unsigned 16-bit big-endian; the text is modified UTF-8 with no terminator.', 'Ardından gelen dizginin byte uzunluğu, işaretsiz 16 bit big-endian; metin sonlandırıcısız değiştirilmiş UTF-8’dir.'));
+    const n = p + 2 <= b.length ? v.getUint16(p, le) : 0;
+    take(2, 'len', lenName, () => by(n), t(`Byte length of the string that follows, unsigned 16-bit ${order}; the text is ${utf8} with no terminator.`, `Ardından gelen dizginin byte uzunluğu, işaretsiz 16 bit ${order}; metin sonlandırıcısız ${utf8}’dir.`));
     if (n) take(n, 'str', name, (q) => JSON.stringify(mutf8(b.subarray(q, q + n))));
     return n;
   };
@@ -173,20 +239,20 @@ export function nbt(b: Uint8Array, B: Builder) {
       say(s, p - s, () => `${lead()}; ${text(p - n, n)}.`);
     } else if (ARRAY[x]) {
       const w = ARRAY[x]!;
-      const n = p + 4 <= b.length ? v.getInt32(p) : 0;
-      take(4, 'len', t('Count', 'Sayı'), () => String(n), t('Number of elements, signed 32-bit big-endian.', 'Öğe sayısı, işaretli 32 bit big-endian.'));
+      const n = p + 4 <= b.length ? v.getInt32(p, le) : 0;
+      take(4, 'len', t('Count', 'Sayı'), () => String(n), t(`Number of elements, signed 32-bit ${order}.`, `Öğe sayısı, işaretli 32 bit ${order}.`));
       if (n < 0) B.bad();
       if (n > 0) {
         const all = n * w;
         take(all, 'dat', t('Values', 'Değerler'), (o) => {
           const s: string[] = [];
-          for (let i = 0; i < Math.min(n, SHOW); i++) s.push(w === 1 ? String(v.getInt8(o + i)) : w === 4 ? String(v.getInt32(o + i * 4)) : String(v.getBigInt64(o + i * 8)));
+          for (let i = 0; i < Math.min(n, SHOW); i++) s.push(w === 1 ? String(v.getInt8(o + i)) : w === 4 ? String(v.getInt32(o + i * 4, le)) : String(v.getBigInt64(o + i * 8, le)));
           return s.join(', ') + (n > SHOW ? ', …' : '');
-        }, t(`${n} signed ${w * 8}-bit big-endian values (${all} bytes).`, `${n} adet işaretli ${w * 8} bit big-endian değer (${all} byte).`));
+        }, t(`${n} signed ${w * 8}-bit ${order} values (${all} bytes).`, `${n} adet işaretli ${w * 8} bit ${order} değer (${all} byte).`));
       }
       say(s, p - s, () => {
         const q = p - n * w;
-        const first = n > 0 ? (w === 1 ? String(v.getInt8(q)) : w === 4 ? String(v.getInt32(q)) : String(v.getBigInt64(q))) : '';
+        const first = n > 0 ? (w === 1 ? String(v.getInt8(q)) : w === 4 ? String(v.getInt32(q, le)) : String(v.getBigInt64(q, le))) : '';
         return lead() + (n < 0
           ? t(`; count ${n} is negative, so there are no values to read.`, `; sayı ${n} negatif, bu yüzden okunacak değer yok.`)
           : n === 0
@@ -197,8 +263,8 @@ export function nbt(b: Uint8Array, B: Builder) {
       const e = b[p] ?? 0;
       take(1, 'hdr', t('Element type', 'Öğe türü'), () => typeName(e), t('Type of every element; elements carry no type byte or name of their own.', 'Her öğenin türü; öğelerin kendi tür byte’ı ya da adı yoktur.'));
       if (e > 12) B.bad();
-      const n = p + 4 <= b.length ? v.getInt32(p) : 0;
-      take(4, 'len', t('Count', 'Sayı'), () => String(n), t('Number of elements, signed 32-bit big-endian; an empty list may say TAG_End as its type.', 'Öğe sayısı, işaretli 32 bit big-endian; boş bir liste türü olarak TAG_End yazabilir.'));
+      const n = p + 4 <= b.length ? v.getInt32(p, le) : 0;
+      take(4, 'len', t('Count', 'Sayı'), () => String(n), t(`Number of elements, signed 32-bit ${order}; an empty list may say TAG_End as its type.`, `Öğe sayısı, işaretli 32 bit ${order}; boş bir liste türü olarak TAG_End yazabilir.`));
       if (n < 0) B.bad();
       const head = () => lead() + t(`; element type ${e}${TYPES[e] ? `, ${TYPES[e]}` : ''}, and count ${n}`, `; öğe türü ${e}${TYPES[e] ? `, ${TYPES[e]}` : ''}, sayı ${n}`);
       if (n <= 0) {
@@ -285,18 +351,18 @@ export function nbt(b: Uint8Array, B: Builder) {
       take(1, 'hdr', t('End tag', 'Bitiş etiketi'), () => typeName(0), t('TAG_End: a single zero byte that closes the compound.', 'TAG_End: compound’u kapatan tek bir sıfır byte.'));
       return false;
     }
-    const nl = b.length - p >= 3 ? v.getUint16(p + 1) : 0;
+    const nl = b.length - p >= 3 ? v.getUint16(p + 1, le) : 0;
     const name = mutf8(b.subarray(p + 3, Math.min(p + 3 + nl, b.length)));
     const path = parent === null ? name || t('Root', 'Kök') : parent ? `${parent}.${name}` : name;
     B.group(path);
-    take(1, parent === null ? 'sig' : 'hdr', t('Tag type', 'Etiket türü'), () => typeName(x), parent === null ? t('The root tag; Java edition files always start with TAG_Compound (10).', 'Kök etiket; Java sürümü dosyaları her zaman TAG_Compound (10) ile başlar.') : t('One byte naming the payload type, 1 to 12.', 'Yükün türünü bildiren tek byte, 1 ile 12 arası.'));
+    take(1, parent === null ? 'sig' : 'hdr', t('Tag type', 'Etiket türü'), () => typeName(x), parent === null ? le ? t('The root tag, a TAG_Compound (10) that holds every other tag; Bedrock edition files are little-endian.', 'Kök etiket: öbür bütün etiketleri tutan bir TAG_Compound (10); Bedrock sürümü dosyaları little-endian’dır.') : t('The root tag; Java edition files always start with TAG_Compound (10).', 'Kök etiket; Java sürümü dosyaları her zaman TAG_Compound (10) ile başlar.') : t('One byte naming the payload type, 1 to 12.', 'Yükün türünü bildiren tek byte, 1 ile 12 arası.'));
     if (x > 12) {
       last(s, 1, t(`Read the tag at ${hx(s)}: type ${x} is not a tag type (0 to 12), so the tag cannot be sized; the walk stops here.`, `${hx(s)} konumundaki etiketi oku: tür ${x} bir etiket türü değil (0 ile 12 arası); etiketin boyutu bulunamaz, okuma burada durur.`));
       B.bad();
       rest(t('Unknown tag type; the rest of the file cannot be sized.', 'Bilinmeyen etiket türü; dosyanın geri kalanının boyutu bulunamaz.'));
     }
-    take(2, 'len', t('Name length', 'Ad uzunluğu'), () => by(nl), t('Byte length of the name, unsigned 16-bit big-endian.', 'Adın byte uzunluğu, işaretsiz 16 bit big-endian.'));
-    if (nl) take(nl, 'str', t('Name', 'Ad'), () => name, t('The tag’s name in modified UTF-8; names are unique within a compound.', 'Etiketin değiştirilmiş UTF-8 adı; adlar bir compound içinde benzersizdir.'));
+    take(2, 'len', t('Name length', 'Ad uzunluğu'), () => by(nl), t(`Byte length of the name, unsigned 16-bit ${order}.`, `Adın byte uzunluğu, işaretsiz 16 bit ${order}.`));
+    if (nl) take(nl, 'str', t('Name', 'Ad'), () => name, t(`The tag’s name in ${utf8}; names are unique within a compound.`, `Etiketin ${utf8} adı; adlar bir compound içinde benzersizdir.`));
     if (parent !== null) tags++;
     const root = parent === null;
     payload(x, root ? name : path, depth, s, () => t(
@@ -306,6 +372,16 @@ export function nbt(b: Uint8Array, B: Builder) {
     return true;
   };
 
+  if (start === 8) {
+    const n = v.getUint32(4, true);
+    const end = leEnd(b, 8, Infinity);
+    B.group(t('level.dat header', 'level.dat başlığı'));
+    B.add(0, 4, 'hdr', t('Version', 'Sürüm'), v.getUint32(0, true), t('File format version of a Bedrock edition level.dat, unsigned 32-bit little-endian.', 'Bedrock sürümü level.dat dosyasının format sürümü, işaretsiz 32 bit little-endian.'));
+    B.add(4, 4, 'len', t('Length', 'Uzunluk'), by(n), t('Size of the NBT data after this 8-byte header, unsigned 32-bit little-endian.', 'Bu 8 byte’lık başlıktan sonra gelen NBT verisinin boyutu, işaretsiz 32 bit little-endian.'));
+    if (8 + n > len) B.bad(true);
+    else if (end >= 0 && end !== 8 + n) B.bad('warn');
+    say(0, 8, () => t(`Read the 8-byte header of a Bedrock edition level.dat: version ${v.getUint32(0, true)}, then the size of the NBT data, ${size(t, n)}, so it runs from 0x8 to 0x8 + ${n} = ${hx(8 + n)}. Both numbers are little-endian, like the rest of the file.`, `Bedrock sürümü level.dat dosyasının 8 byte’lık başlığını oku: sürüm ${v.getUint32(0, true)}, ardından NBT verisinin boyutu, ${size(t, n)}; veri 0x8 ile 0x8 + ${n} = ${hx(8 + n)} arasındadır. İki sayı da dosyanın geri kalanı gibi little-endian’dır.`));
+  }
   try {
     if (b.length) named(null, 0);
   } catch (e) {

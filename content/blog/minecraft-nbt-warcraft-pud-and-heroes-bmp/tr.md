@@ -2,6 +2,7 @@
 title: Oyun verisi: Minecraft NBT, Warcraft II PUD, Heroes BMP
 description: Minecraft'ın adlı ikili etiketleri, bölümlerden kurulu bir Warcraft II haritası ve 6 byte'lık başlıklı Heroes II görüntüsü; Windows BMP ve RIFF ile.
 date: 2026-12-11
+updated: 2026-12-22
 tags: nbt, minecraft, pud, warcraft ii, heroes of might and magic, bmp, riff, oyun dosyaları
 formats: nbt, pud, homm2bmp, bmp, wav
 ---
@@ -12,7 +13,7 @@ Minecraft'ın [NBT](/tr/nbt/) dosyası her değere bir ad verir ve türünü bel
 
 ## NBT: her değerin bir türü ve bir adı var
 
-Bir NBT etiketi bir tür byte'ı, 16 bitlik ad uzunluğu, ad ve ardından yükten oluşur. Java sürümü her sayıyı [big-endian](/tr/glossary/endianness/) saklar. Dosya tek bir kök etikettir ve bu etiket her zaman bir compound'dur (tür 10).
+Bir NBT etiketi bir tür byte'ı, 16 bitlik ad uzunluğu, ad ve ardından yükten oluşur. Java sürümü bu örnekteki gibi her sayıyı [big-endian](/tr/glossary/endianness/) saklar; Bedrock sürümü aynı etiketleri little-endian yazar. Dosya tek bir kök etikettir ve bu etiket her zaman bir compound'dur (tür 10).
 
 ```
 00000000: 0a00 000a 0004 4461 7461 0800 094c 6576  ......Data...Lev
@@ -51,7 +52,7 @@ Compound'un sayısı yoktur. Bir `TAG_End`'e, yani tek bir sıfır byte'a kadar 
 00000130: 6f6e 6500 0000                           one...
 ```
 
-`one`, `example:stone` dizgisini kapatır. 307, 308 ve 309. ofsetlerdeki sıfırlar üç compound'u kapatır. Compound'un boyutu hiçbir yerde yazmaz; onu atlamak için tüm alt etiketlerini dolaşmak gerekir. Gerçek `level.dat` dosyaları [gzip](/tr/gzip/) ile sıkıştırılmıştır; bu yüzden `0A` ile değil `1F 8B` ile başlar.
+`one`, `example:stone` dizgisini kapatır. 307, 308 ve 309. ofsetlerdeki sıfırlar üç compound'u kapatır. Compound'un boyutu hiçbir yerde yazmaz; onu atlamak için tüm alt etiketlerini dolaşmak gerekir. Java sürümü dünyasının `level.dat` dosyası [gzip](/tr/gzip/) ile sıkıştırılmıştır; bu yüzden `0A` ile değil `1F 8B` ile başlar. Bedrock sürümünde sıkıştırılmamıştır, ama `0A`'dan önce sürüm ve uzunluk tutan 8 byte gelir. Chunk'lar da NBT'dir: [bölge dosyasının içi](/tr/blog/inside-a-minecraft-region-file/).
 
 ## PUD: adlı bölümlerden bir zincir
 
@@ -127,7 +128,7 @@ Ad ve uzunluk düzeni aynıdır, ama RIFF bir dış chunk ekler: [`RIFF`](/tr/ma
 
 | | NBT | PUD | Heroes II BMP | Windows BMP | RIFF |
 |---|---|---|---|---|---|
-| Byte sırası | big-endian | little-endian | little-endian | little-endian | little-endian |
+| Byte sırası | big-endian (Java), little-endian (Bedrock) | little-endian | little-endian | little-endian | little-endian |
 | Yapı | adlı etiketlerden ağaç | düz bölüm zinciri | 6 byte'lık başlık, pikseller | sabit başlıklar, palet, pikseller | iç içe chunk'lar |
 | Bir parçanın boyutu | türden çıkar ya da dolaşılır | uzunluk alanı | genişlik × yükseklik | başlık alanları | uzunluk alanı |
 

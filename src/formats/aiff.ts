@@ -201,7 +201,7 @@ function tour(b: Uint8Array, B: Builder, { chunks, stop, form, end }: Walk, comm
   const num = (x: number) => t(x.toLocaleString('en'), x.toLocaleString('tr')).replace('-', '−');
   const real = (x: number) => { const s = String(Number(x.toPrecision(4))).replace(/^-/, '−'); return t(s, s.replace('.', ',')); };
   /** “= x”, or “≈ x” when four digits do not hold it. */
-  const eq = (x: number) => `${Number(x.toPrecision(4)) === x || Number.isNaN(x) ? '=' : '≈'} ${real(x)}`;
+  const eq = (x: number) => `${Number(x.toPrecision(4)) === x || !Number.isFinite(x) ? '=' : '≈'} ${Number.isFinite(x) ? real(x) : t('not a usable number', 'kullanılabilir bir sayı değil')}`;
   const bytes = (o: number, n: number) => Array.from(b.subarray(o, o + n), (x) => x.toString(16).toUpperCase().padStart(2, '0')).join(' ');
   const chs = (n: number) => t(`${num(n)} channel${n === 1 ? '' : 's'}`, `${num(n)} kanal`);
   const label = (p: number) => { const id = r.str(p, 4); return /^[ -~]{4}$/.test(id) && id.trim() ? id.trim() : bytes(p, 4); };

@@ -414,13 +414,13 @@ const EXT_KIND: [FileKind, string][] = [
   ['img', 'png jpg jpeg gif webp bmp svg ico tga dds tif tiff exif avif heic heif heics hif psd dcm dicom gbr icc icm ntf nitf nsf pcx pcc dcx pif tim wmf xwd'],
   ['aud', 'mp3 wav wave rf64 bw64 aif aiff aifc caf caff flac ogg opus aac m4a wma'],
   ['vid', 'mp4 mkv webm avi mov m4v wmv'],
-  ['arc', 'zip gz tgz tar xz bz2 zst 7z rar iso dmg deb rpm jar apk'],
+  ['arc', 'zip gz tgz tar xz bz2 zst 7z rar iso udf img dmg deb rpm jar apk'],
   ['code', 'js ts jsx tsx c h cpp hpp cs java kt py rb go rs php sh swift css scss sql dex class wasm'],
   ['exe', 'exe dll so dylib msi bin elf o a sys'],
   ['model', 'obj fbx gltf glb 3ds blend gr2 stl ply dae'],
   ['db', 'sqlite sqlite3 db dbf mo gmo tsm'],
   // .dat and .bmp stay generic and image: most files with them are not game data
-  ['game', 'wad pak agg pud vol vpp_pc md2 mdl dff txd rws nbt schematic'],
+  ['game', 'wad pak agg pud vol vpp_pc md2 mdl dff txd rws nbt schematic mcstructure mca mcr'],
 ];
 const KIND_OF = new Map(EXT_KIND.flatMap(([k, exts]) => exts.split(' ').map((e) => [e, k] as const)));
 const kindOfFile = (name: string): FileKind => KIND_OF.get(name.toLowerCase().split('.').pop() ?? '') ?? 'file';

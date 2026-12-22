@@ -1,0 +1,15 @@
+[
+  { "id": "sample", "file": "sample.udf", "en": "UDF 2.01, one partition", "tr": "UDF 2.01, tek bölüm" },
+  { "id": "v102", "file": "presets/v102.iso", "en": "UDF 1.02, file cases", "tr": "UDF 1.02, dosya durumları",
+    "note_en": "Revision 1.02 with NSR02 and plain file entries. report.txt lies in two parts, holes.bin has a hole of two blocks that were never recorded, latest is a symbolic link to report.txt, and old.txt is deleted: its directory entry stays, with the deleted bit set.",
+    "note_tr": "NSR02 ve düz dosya kayıtlarıyla 1.02 sürümü. report.txt iki parça hâlindedir, holes.bin içinde hiç yazılmamış iki blokluk bir boşluk vardır, latest report.txt dosyasına giden bir sembolik bağdır, old.txt ise silinmiştir: dizin kaydı, silindi biti dolu olarak durur." },
+  { "id": "metadata", "file": "presets/metadata.udf", "en": "UDF 2.50, metadata partition", "tr": "UDF 2.50, meta veri bölümü",
+    "note_en": "The second partition map is a metadata partition: file entries and directories lie together in the blocks of one file. A mirror file holds a second copy of them, and a bitmap file says which blocks of the metadata file are free.",
+    "note_tr": "İkinci bölüm eşlemesi bir meta veri bölümüdür: dosya kayıtları ve dizinler tek bir dosyanın bloklarında bir arada durur. Ayna dosyası onların ikinci kopyasını, bit eşlemi dosyası da meta veri dosyasının hangi bloklarının boş olduğunu tutar." },
+  { "id": "virtual", "file": "presets/virtual.udf", "en": "UDF 1.50, virtual partition", "tr": "UDF 1.50, sanal bölüm",
+    "note_en": "The layout for discs that are written once: block numbers go through the virtual allocation table, whose file entry is the last block of the image. The integrity descriptor says open, and the only anchor is in sector 256.",
+    "note_tr": "Bir kez yazılan disklerin düzeni: blok numaraları, dosya kaydı kalıbın son bloğu olan sanal ayırma tablosundan geçer. Bütünlük tanımlayıcısı açık der ve tek çapa 256. sektördedir." },
+  { "id": "sparable", "file": "presets/sparable.udf", "en": "UDF 2.01, sparable partition", "tr": "UDF 2.01, yedeklenebilir bölüm",
+    "note_en": "The layout for rewritable discs that wear out: two copies of a sparing table say that the first packet of 16 blocks was moved to sector 240, so the file system starts there. The bytes 0xEE left in the old place are never read.",
+    "note_tr": "Yıpranan yeniden yazılabilir disklerin düzeni: yedekleme tablosunun iki kopyası, 16 blokluk ilk paketin 240. sektöre taşındığını söyler; dosya sistemi oradan başlar. Eski yerde kalan 0xEE byte’ları hiç okunmaz." }
+]

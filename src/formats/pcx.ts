@@ -28,6 +28,8 @@ const versionName = (t: T, x: number) =>
  */
 export function pcxMatch(b: Uint8Array) {
   if (b.length < HDR || b[0] !== 0x0a || ![0, 2, 3, 4, 5].includes(b[1]!) || b[2]! > 1) return false;
+  // a Minecraft NBT root without a name starts 0A 00 00 too; its first tag's name is where a picture has a small Ymin
+  if (!b[1] && !b[2] && b[6]! >= 0x20 && b[7]! >= 0x20) return false;
   const r = reader(b, true);
   const [bpp, planes, bpl] = [b[3]!, b[65]!, r.u16(66)];
   if (![1, 2, 4, 8].includes(bpp) || planes < 1 || planes > 4 || !bpl) return false;

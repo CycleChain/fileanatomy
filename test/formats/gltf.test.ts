@@ -3,6 +3,7 @@ import { gltf, gltfMatch } from '../../src/formats/gltf';
 import { diagnose } from '../../src/core/diagnose';
 import { translator } from '../../src/core/i18n';
 import { FORMATS, parse } from '../../src/formats';
+import { load as compile, parseWith } from '../../scripts/check-ksy';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
 const verdict = (b: Uint8Array) => diagnose(parse(b), b, translator('en'));
@@ -104,5 +105,93 @@ describe('gltf', () => {
     const t0 = performance.now();
     parse(glb([[JSON_ID, `{"asset":{"version":"2.0"},"a":"${' '.repeat(400_000)}"}`]]));
     expect(performance.now() - t0).toBeLessThan(1500);
+  });
+});
+
+describe('glTF 1.0', () => {
+  const enc = (s: string) => new TextEncoder().encode(s);
+  /** A version 1 container; `cl` and `fmt` replace the content length and format. */
+  const v1 = (json: string, body = '', { cl = json.length, fmt = 0, len = 20 + json.length + body.length } = {}) => Uint8Array.from([0x67, 0x6c, 0x54, 0x46, ...le(1, len, cl, fmt), ...enc(json + body)]);
+  const V1 = '{"asset":{"version":"1.0"}} ';
+
+  test('container version 1: 20-byte header, JSON content, body views named by what reads them', async () => {
+    const b = await load('gltf/presets/binary-v1.glb');
+    const m = parse(b);
+    expect(m.fmt).toBe('glTF');
+    expectCoverage(m, b.length);
+    expect(verdict(b)).toMatchObject({ status: 'healthy', findings: [] });
+    expect(m.groups.map((g) => g.name)).toEqual(['GLB header', 'JSON content', 'Binary body']);
+    const cl = new DataView(b.buffer).getUint32(12, true);
+    expect(m.fields.slice(0, 5).map((f) => [f.o, f.n, f.name, f.val])).toEqual([[0, 4, 'Magic', 'glTF'], [4, 4, 'Version', '1'], [8, 4, 'Length', `${b.length} byte`], [12, 4, 'Content length', `${cl} byte`], [16, 4, 'Content format', '0 · JSON']]);
+    // each view is where the JSON says, counted from the start of the body
+    const doc = JSON.parse(new TextDecoder().decode(b.subarray(20, 20 + cl)));
+    for (const [id, v] of Object.entries<{ byteOffset: number; byteLength: number }>(doc.bufferViews)) expect([id, field(m, `Buffer view ${id}`)?.o, field(m, `Buffer view ${id}`)?.n]).toEqual([id, 20 + cl + v.byteOffset, v.byteLength]);
+    expect(field(m, 'Buffer view view_vertices')?.val).toBe('Triangle · POSITION (3 × VEC3 float), Triangle · NORMAL (3 × VEC3 float)');
+    expect(field(m, 'Buffer view view_vertex_shader')?.val).toBe('shader_vertex · vertex shader');
+    expect(field(m, 'Buffer view view_fragment_shader')?.val).toBe('shader_fragment · fragment shader');
+    const s = field(m, 'Buffer view view_vertex_shader')!;
+    expect(new TextDecoder().decode(b.subarray(s.o, s.o + s.n))).toContain('gl_Position');
+    const root = parseWith(await compile(await Bun.file('samples/gltf/gltf.ksy').text()), b) as { v1: { contentLength: number; body: Uint8Array }; chunks?: unknown };
+    expect([root.v1.contentLength, root.v1.body.length, root.chunks]).toEqual([cl, b.length - 20 - cl, undefined]);
+  });
+
+  test('a buffer view with an offset or length that is no whole number from 0 up is not mapped', () => {
+    for (const [o, n] of [[1.5, 3.2], [-4, 8], ['"4"', '"8"'], [0, -8], ['null', 1e300]]) {
+      const b = v1(`{"asset":{"version":"1.0"},"bufferViews":{"v":{"buffer":"binary_glTF","byteOffset":${o},"byteLength":${n}}}}`, 'x'.repeat(32));
+      const m = parse(b);
+      expectCoverage(m, b.length);
+      expect(m.fields.at(-1)).toMatchObject({ o: b.length - 32, n: 32, name: 'Buffer data' });
+    }
+  });
+
+  test('dictionaries show their count and IDs, in a JSON .gltf too; 2.0 arrays are unchanged', async () => {
+    const m = parse(await load('gltf/presets/json-v1.gltf'));
+    expect(field(m, 'accessors')?.val).toBe('3 items: accessor_indices, accessor_position, accessor_normal');
+    expect(field(m, 'shaders')?.val).toBe('2 items: shader_vertex, shader_fragment');
+    expect(field(m, 'programs')?.desc).toContain('fragment shader');
+    expect(field(m, 'scene')?.desc).toBe('ID of the scene to show by default.');
+    expect(field(parse(await load('gltf/sample.glb')), 'scene')?.desc).toBe('Index of the scene to show by default.');
+  });
+
+  test('the tour follows IDs from the scene to the first vertex and the shaders', async () => {
+    const b = await load('gltf/presets/binary-v1.glb');
+    const [en, tr] = [parse(b, 'en').tour!, parse(b, 'tr').tour!];
+    expect(tr.map((s) => [s.o, s.n])).toEqual(en.map((s) => [s.o, s.n]));
+    const body = 20 + new DataView(b.buffer).getUint32(12, true);
+    expect(en.at(-1)).toMatchObject({ o: body + 8, n: 12 });
+    expect(en.at(-1)!.say).toContain('x 0, y 0, z 0.');
+    expect(en.map((s) => s.say).join(' ')).toContain('Program “program_diffuse” joins vertex shader “shader_vertex” and fragment shader “shader_fragment”.');
+    expect(parse(await load('gltf/presets/json-v1.gltf')).tour!.at(-1)!.say).toContain('is a data: URI');
+  });
+
+  test('header faults: length, content length and content format; asset may be left out', () => {
+    expect(verdict(v1(V1))).toMatchObject({ status: 'healthy', findings: [] });
+    expect(verdict(v1('{} ', ' '))).toMatchObject({ status: 'suspicious', findings: [{ title: 'Unexpected value: Content length (GLB header)' }] });
+    expect(verdict(v1('{}  ', 'abcd')).status).toBe('healthy');
+    expect(parse(Uint8Array.from([...v1(V1), 1, 2, 3])).fields.at(-1)).toMatchObject({ name: 'Trailing data', n: 3, tail: true });
+    const broken: Record<string, Uint8Array> = {
+      'cut header': v1(V1).subarray(0, 18),
+      cut: v1(V1).subarray(0, 40),
+      'length 0': v1(V1, '', { len: 0 }),
+      'content 0': v1(V1, '', { cl: 0 }),
+      'content past the end': v1(V1, '', { cl: 400 }),
+      'content past the length': v1(V1, 'abcd', { len: 30 }),
+      format: v1(V1, '', { fmt: 1 }),
+      json: v1('{]  '),
+      'asset without version': v1('{"asset":{}}'),
+    };
+    for (const [k, b] of Object.entries(broken)) {
+      expect([k, parse(b).fmt, verdict(b).status]).toEqual([k, 'glTF', 'broken']);
+      expectCoverage(run(gltf, b), b.length);
+      expect(run(gltf, b, 'tr').fields.length).toBe(run(gltf, b).fields.length);
+    }
+  });
+
+  test('truncation, mutations and odd JSON types keep coverage', async () => {
+    const b = await load('gltf/presets/binary-v1.glb');
+    for (let n = 0; n <= b.length; n += 23) expectCoverage(run(gltf, b.subarray(0, n)), n);
+    for (const c of mutations(b, 200)) expectCoverage(run(gltf, c), c.length);
+    for (const s of ['{"meshes":[null],"nodes":{"a":null},"scene":3,"scenes":null}', '{"scene":"__proto__","scenes":{"constructor":1}}', '{"scene":"s","scenes":{"s":{"nodes":["a"]}},"nodes":{"a":{"children":["a","b"]},"b":{"children":["a"]}}}', '{"bufferViews":{"a":null,"b":{"buffer":"binary_glTF","byteOffset":-9,"byteLength":4}}}'])
+      expectCoverage(run(gltf, v1(s, 'abcdefgh')), 28 + s.length);
   });
 });

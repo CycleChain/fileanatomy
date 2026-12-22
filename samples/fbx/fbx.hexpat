@@ -6,6 +6,7 @@
 // 27-byte header, then node records: end offset, property count, property list length, name,
 // properties, child records closed by a null record. 7500+ uses 64-bit leading fields.
 // Byte 22 gives the byte order of every number after it (1 = big-endian); the pragma is only the default.
+// Text FBX, which starts with a comment such as "; FBX 7.4.0 project file", is not covered.
 // Reference: https://code.blender.org/2013/08/fbx-binary-file-format-specification/
 
 import std.mem;

@@ -42,6 +42,7 @@ import { rar } from './rar';
 import { iso } from './iso';
 import { apk, docx, pptx, xlsx } from './ooxml';
 import { dmg } from './dmg';
+import { udf } from './udf';
 import { msi } from './msi';
 import { obj } from './obj';
 import { gltf } from './gltf';
@@ -73,6 +74,7 @@ import { md2 } from './md2';
 import { mdl } from './mdl';
 import { pud } from './pud';
 import { nbt } from './nbt';
+import { mca } from './mca';
 import { homm2bmp } from './homm2bmp';
 import { dune2pak } from './dune2pak';
 import { agg } from './agg';
@@ -399,7 +401,7 @@ const ABOUT: Record<FormatKey, About> = {
     sampleNote: (t) => t('Sample: a folder with notes.md and hello.txt, stored uncompressed in RAR 5 (164 bytes), built byte by byte for this project and checked with 7-Zip.', 'Örnek: notes.md içeren bir klasör ve hello.txt; RAR 5 içinde sıkıştırılmadan saklandı (164 byte); bu proje için byte byte oluşturuldu ve 7-Zip ile denetlendi.'),
   },
   iso: {
-    parser: iso, sample: 'iso/sample.iso', exts: ['iso'], mime: 'application/x-iso9660-image',
+    parser: iso, sample: 'iso/sample.iso', exts: ['iso', 'img'], mime: 'application/x-iso9660-image',
     summary: (t) => t('ISO 9660 disc image: 2048-byte sectors. A 32 KiB system area, volume descriptors from sector 16 (primary, Joliet, El Torito boot record, terminator), L and M path tables, directory records with Rock Ridge entries, and file data on sector boundaries.', 'ISO 9660 disk kalıbı: 2048 byte’lık sektörler. 32 KiB sistem alanı, 16. sektörden itibaren birim tanımlayıcıları (birincil, Joliet, El Torito önyükleme kaydı, sonlandırıcı), L ve M yol tabloları, Rock Ridge kayıtlı dizin kayıtları ve sektör sınırlarında dosya verisi.'),
     sampleNote: (t) => t('Sample: a DOCS folder with NOTES.MD and HELLO.TXT, with Joliet and Rock Ridge (29 sectors, 59 392 bytes), made with hdiutil makehybrid for this project.', 'Örnek: NOTES.MD içeren bir DOCS klasörü ve HELLO.TXT; Joliet ve Rock Ridge ile (29 sektör, 59 392 byte); bu proje için hdiutil makehybrid ile yapıldı.'),
   },
@@ -407,6 +409,11 @@ const ABOUT: Record<FormatKey, About> = {
     parser: dmg, sample: 'dmg/sample.dmg', exts: ['dmg'], mime: 'application/x-apple-diskimage',
     summary: (t) => t('Apple disk image (UDIF): the data fork of compressed chunks (zlib, bzip2, LZFSE, LZMA, raw), each mapped to the partition and sectors it expands to, the XML property list with the blkx chunk tables, and the 512-byte koly trailer with offsets, checksums and the sector count.', 'Apple disk kalıbı (UDIF): her biri açıldığı bölüme ve sektörlere eşlenen sıkıştırılmış parçalardan (zlib, bzip2, LZFSE, LZMA, ham) oluşan veri çatalı, blkx parça tablolarını taşıyan XML özellik listesi ve konumları, sağlamaları ve sektör sayısını taşıyan 512 byte’lık koly kapanışı.'),
     sampleNote: (t) => t('Sample: a 10 MB FAT12 volume with hello.txt, compressed as UDZO (4 377 bytes), made with hdiutil for this project.', 'Örnek: hello.txt içeren 10 MB’lık FAT12 birimi, UDZO olarak sıkıştırıldı (4 377 byte); bu proje için hdiutil ile yapıldı.'),
+  },
+  udf: {
+    parser: udf, sample: 'udf/sample.udf', exts: ['udf', 'iso', 'img'], mime: 'application/octet-stream',
+    summary: (t) => t('UDF disc image with no ISO 9660 part: the volume recognition sequence (BEA01, NSR02 or NSR03, TEA01), the anchor in sector 256, and the main and reserve volume descriptors with their checksums. From there the partition, the file set, the file entries, directories and file data are mapped by name. Metadata, virtual and sparable partitions are followed through their tables, for sectors of 512 to 4096 bytes.', 'ISO 9660 bölümü olmayan UDF disk kalıbı: birim tanıma dizisi (BEA01, NSR02 ya da NSR03, TEA01), 256. sektördeki çapa ve sağlamalarıyla ana ve yedek birim tanımlayıcıları. Buradan bölüm, dosya kümesi, dosya kayıtları, dizinler ve dosya verisi adlarıyla eşlenir. Meta veri, sanal ve yedeklenebilir bölümler tabloları üzerinden izlenir; 512-4096 byte’lık sektörler okunur.'),
+    sampleNote: (t) => t('Sample written byte by byte for this project: a UDF 2.01 volume with 512-byte sectors, a docs folder with notes.md and güneş.txt, and hello.txt (258 sectors, most of them zeros, 132 096 bytes).', 'Bu proje için byte byte yazılmış örnek: 512 byte’lık sektörlü bir UDF 2.01 birimi; notes.md ve güneş.txt içeren bir docs klasörü ve hello.txt (çoğu sıfır olan 258 sektör, 132 096 byte).'),
   },
   msi: {
     parser: msi, sample: 'msi/sample.msi', exts: ['msi', 'msp', 'msm'], mime: 'application/x-msi',
@@ -420,12 +427,12 @@ const ABOUT: Record<FormatKey, About> = {
   },
   gltf: {
     parser: gltf, sample: 'gltf/sample.glb', exts: ['glb', 'gltf'], mime: 'model/gltf-binary',
-    summary: (t) => t('glTF 2.0: in a GLB, the 12-byte header, the JSON chunk with one field per top-level member (asset, scenes, nodes, meshes, materials, accessors, bufferViews, buffers) and the BIN chunk, where every buffer view is named by the mesh attributes that read it. A JSON .gltf maps its members the same way.', 'glTF 2.0: GLB’de 12 byte’lık başlık, her üst düzey üye (asset, scenes, nodes, meshes, materials, accessors, bufferViews, buffers) için bir alan içeren JSON bloğu ve her arabellek görünümünün onu okuyan ağ öznitelikleriyle adlandırıldığı BIN bloğu. JSON .gltf üyelerini aynı biçimde eşler.'),
+    summary: (t) => t('glTF 2.0: in a GLB, the 12-byte header, the JSON chunk with one field per top-level member (asset, scenes, nodes, meshes, materials, accessors, bufferViews, buffers) and the BIN chunk, where every buffer view is named by the mesh attributes that read it. A JSON .gltf maps its members the same way. glTF 1.0 is read too, as JSON and in its older 20-byte container, with its techniques, programs and GLSL shaders.', 'glTF 2.0: GLB’de 12 byte’lık başlık, her üst düzey üye (asset, scenes, nodes, meshes, materials, accessors, bufferViews, buffers) için bir alan içeren JSON bloğu ve her arabellek görünümünün onu okuyan ağ öznitelikleriyle adlandırıldığı BIN bloğu. JSON .gltf üyelerini aynı biçimde eşler. glTF 1.0 da JSON olarak ve 20 byte başlıklı eski kabında okunur; teknikleri, programları ve GLSL gölgelendiricileriyle birlikte.'),
     sampleNote: (t) => t('Sample: a cube with normals, UVs and one material as GLB (1 944 bytes), exported from Blender for this project.', 'Örnek: normalleri, UV’leri ve bir malzemesiyle GLB olarak bir küp (1 944 byte); bu proje için Blender’dan dışa aktarıldı.'),
   },
   fbx: {
     parser: fbx, sample: 'fbx/sample.fbx', exts: ['fbx'], mime: 'application/vnd.autodesk.fbx',
-    summary: (t) => t('Binary FBX: the Kaydara header with its byte order and version, then the node tree. Every node record maps its end offset, property count, property list length and name, each typed property (int, float, double, string, raw, and arrays with their zlib sizes) and its child records with the null record that closes them. Versions 7500 and later use 64-bit record fields.', 'İkili FBX: byte sırası ve sürümüyle Kaydara başlığı, ardından düğüm ağacı. Her düğüm kaydı bitiş konumunu, özellik sayısını, özellik listesi uzunluğunu ve adını, her türlü özelliği (int, float, double, dize, ham ve zlib boyutlarıyla diziler) ve alt kayıtlarını onları kapatan boş kayıtla eşler. 7500 ve sonraki sürümler 64 bit kayıt alanları kullanır.'),
+    summary: (t) => t('Binary FBX: the Kaydara header with its byte order and version, then the node tree. Every node record maps its end offset, property count, property list length and name, each typed property (int, float, double, string, raw, and arrays with their zlib sizes) and its child records with the null record that closes them. Versions 7500 and later use 64-bit record fields. Text (ASCII) FBX is mapped statement by statement, with object, connection, vertex and polygon counts.', 'İkili FBX: byte sırası ve sürümüyle Kaydara başlığı, ardından düğüm ağacı. Her düğüm kaydı bitiş konumunu, özellik sayısını, özellik listesi uzunluğunu ve adını, her türlü özelliği (int, float, double, dize, ham ve zlib boyutlarıyla diziler) ve alt kayıtlarını onları kapatan boş kayıtla eşler. 7500 ve sonraki sürümler 64 bit kayıt alanları kullanır. Metin (ASCII) FBX ifade ifade; nesne, bağlantı, köşe ve çokgen sayılarıyla eşlenir.'),
     sampleNote: (t) => t('Sample: a cube with one material as FBX 7.4 (15 180 bytes), exported from Blender for this project.', 'Örnek: bir malzemeli küp, FBX 7.4 (15 180 byte); bu proje için Blender’dan dışa aktarıldı.'),
   },
   blend: {
@@ -489,9 +496,14 @@ const ABOUT: Record<FormatKey, About> = {
     sampleNote: (t) => t('Sample written byte by byte for this project: a synthetic 32x32 forest map with made-up tile numbers, a human and a computer player, a human start location and a gold mine holding 10000 gold (7 512 bytes).', 'Bu proje için byte byte yazılmış örnek: uydurma karo numaralı yapay 32x32 orman haritası, bir insan ve bir bilgisayar oyuncusu, bir insan başlangıç noktası ve 10000 altınlık bir altın madeni (7 512 byte).'),
   },
   nbt: {
-    parser: nbt, sample: 'nbt/sample.nbt', exts: ['nbt', 'dat', 'schematic'], mime: 'application/octet-stream',
-    summary: (t) => t('Minecraft Named Binary Tag (NBT), Java edition: a big-endian tree of typed, named tags under a root TAG_Compound, used by level.dat, player data and structure files. Each tag is a type byte, a 16-bit name length, the name and its payload, mapped as one group per tag named by its path.', 'Minecraft Named Binary Tag (NBT), Java sürümü: level.dat, oyuncu verisi ve yapı dosyalarının kullandığı, kök TAG_Compound altında türlü ve adlı etiketlerden oluşan big-endian bir ağaç. Her etiket bir tür byte’ı, 16 bit ad uzunluğu, ad ve yükten oluşur; her etiket yoluyla adlandırılmış ayrı bir grup olarak gösterilir.'),
+    parser: nbt, sample: 'nbt/sample.nbt', exts: ['nbt', 'dat', 'schematic', 'mcstructure'], mime: 'application/octet-stream',
+    summary: (t) => t('Minecraft Named Binary Tag (NBT): a tree of typed, named tags under a root TAG_Compound, used by level.dat, player data and structure files, big-endian in Java edition and little-endian in Bedrock edition. Each tag is a type byte, a 16-bit name length, the name and its payload, mapped as one group per tag named by its path. Bedrock’s .mcstructure files and its level.dat, with the 8-byte version and length header, are read too.', 'Minecraft Named Binary Tag (NBT): level.dat, oyuncu verisi ve yapı dosyalarının kullandığı, kök TAG_Compound altında türlü ve adlı etiketlerden oluşan bir ağaç; Java sürümünde big-endian, Bedrock sürümünde little-endian’dır. Her etiket bir tür byte’ı, 16 bit ad uzunluğu, ad ve yükten oluşur; her etiket yoluyla adlandırılmış ayrı bir grup olarak gösterilir. Bedrock’un .mcstructure dosyaları ve 8 byte’lık sürüm ve uzunluk başlığı taşıyan level.dat dosyası da okunur.'),
     sampleNote: (t) => t('Sample written byte by byte for this project: an uncompressed level.dat-like tree, a Data compound holding one tag of every type, from LevelName "hello world" to a list of compounds (310 bytes).', 'Bu proje için byte byte yazılmış örnek: sıkıştırılmamış, level.dat benzeri bir ağaç; LevelName "hello world" değerinden compound listesine kadar her türden bir etiket tutan bir Data compound’u (310 byte).'),
+  },
+  mca: {
+    parser: mca, sample: 'mca/sample.mca', exts: ['mca', 'mcr'], mime: 'application/octet-stream',
+    summary: (t) => t('Minecraft region file (.mca Anvil, .mcr McRegion): up to 32×32 chunks in 4096-byte sectors, with no magic number. The first sector is a table of 1024 chunk locations, each a 3-byte sector offset and a sector count, the second a table of timestamps. Each chunk is a length, a compression byte and NBT data, most often zlib, padded to the end of its last sector.', 'Minecraft bölge dosyası (.mca Anvil, .mcr McRegion): 4096 byte’lık sektörlerde en çok 32×32 chunk; sihirli sayısı yoktur. İlk sektör, her biri 3 byte’lık sektör ofseti ve sektör sayısından oluşan 1024 chunk konumunun tablosu, ikincisi zaman damgalarının tablosudur. Her chunk bir uzunluk, bir sıkıştırma byte’ı ve çoğunlukla zlib ile sıkıştırılmış NBT verisidir; son sektörünün sonuna kadar doldurulur.'),
+    sampleNote: (t) => t('Sample written by a script for this project: two small zlib chunks of invented blocks, chunk 1, 0 in sector 2 and chunk 3, 2 in sector 4, with one free sector between them (20 480 bytes).', 'Bu proje için bir betikle yazılmış örnek: uydurma bloklardan oluşan iki küçük zlib chunk’ı, sektör 2’de chunk 1, 0 ve sektör 4’te chunk 3, 2; aralarında bir boş sektör var (20 480 byte).'),
   },
   homm2bmp: {
     parser: homm2bmp, sample: 'homm2bmp/sample.bmp', exts: ['bmp'], mime: 'application/octet-stream',

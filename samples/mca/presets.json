@@ -1,0 +1,12 @@
+[
+  { "id": "sample", "file": "sample.mca", "en": "Two zlib chunks and a free sector", "tr": "İki zlib chunk’ı ve boş bir sektör" },
+  { "id": "compression", "file": "presets/compression.mca", "en": "Every compression type", "tr": "Tüm sıkıştırma türleri",
+    "note_en": "Six chunks in a row, one for each way to store the NBT: gzip (1), zlib (2), uncompressed (3), LZ4 (4), a custom algorithm with its name (127), and 130, which is 128 + 2: a zlib chunk whose data is in a .mcc file of its own.",
+    "note_tr": "Art arda altı chunk; her biri NBT’yi ayrı bir yolla saklar: gzip (1), zlib (2), sıkıştırılmamış (3), LZ4 (4), adı yazılı özel bir algoritma (127) ve 130, yani 128 + 2: verisi ayrı bir .mcc dosyasında duran zlib chunk’ı." },
+  { "id": "mcregion", "file": "presets/mcregion.mcr", "en": "McRegion file, chunks of two sectors", "tr": "McRegion dosyası, iki sektörlük chunk’lar",
+    "note_en": "The older .mcr layout, with the same two tables. The chunks stand in reverse order, 31, 31 before 30, 31, and take two sectors each. Their NBT gives xPos -1 and -2: a negative chunk number, and the low 5 bits of it are the place in the table.",
+    "note_tr": "Aynı iki tabloyu kullanan eski .mcr düzeni. Chunk’lar ters sırada durur, 31, 31 önce, 30, 31 sonra, ve her biri iki sektör kaplar. NBT verileri xPos değerini -1 ve -2 verir: chunk numarası eksidir ve alt 5 biti tablodaki yeri gösterir." },
+  { "id": "damaged", "file": "presets/damaged.mca", "en": "An entry past the end, a deleted chunk", "tr": "Dosya sonunu aşan girdi, silinmiş chunk",
+    "note_en": "The entry of chunk 31, 0 points at sector 99, but the file has 6 sectors. Sectors 3 and 4 belong to no entry: sector 3 still holds an old chunk, and only the timestamp of chunk 9, 9 is left of it in the tables.",
+    "note_tr": "Chunk 31, 0 girdisi sektör 99’u gösterir, oysa dosyada 6 sektör vardır. Sektör 3 ve 4 hiçbir girdiye ait değildir: sektör 3 hâlâ eski bir chunk tutar ve tablolarda ondan yalnızca chunk 9, 9’un zaman damgası kalmıştır." }
+]

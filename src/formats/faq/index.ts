@@ -44,6 +44,7 @@ import { faq as xlsx } from './xlsx';
 import { faq as pptx } from './pptx';
 import { faq as apk } from './apk';
 import { faq as dmg } from './dmg';
+import { faq as udf } from './udf';
 import { faq as msi } from './msi';
 import { faq as obj } from './obj';
 import { faq as gltf } from './gltf';
@@ -75,6 +76,7 @@ import { faq as md2 } from './md2';
 import { faq as mdl } from './mdl';
 import { faq as pud } from './pud';
 import { faq as nbt } from './nbt';
+import { faq as mca } from './mca';
 import { faq as homm2bmp } from './homm2bmp';
 import { faq as dune2pak } from './dune2pak';
 import { faq as agg } from './agg';
@@ -86,7 +88,7 @@ import { faq as rws } from './rws';
 export type { Faq };
 
 const ALL: Record<string, (t: T) => Faq[]> = {
-  bmp, class: cls, elf, flac, gif, gzip, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, rf64, aiff, caf, webp, x509, zip, deb, svg, tga, dds, aac, avi, mkv, webm, avif, heic, mov, sevenzip, rar, iso, docx, xlsx, pptx, apk, dmg, msi, obj, gltf, fbx, blend, max3ds, gr2, dicom, tiff, gbr, icc, nitf, pcx, dcx, pif, tim, wmf, xwd, dbf, mo, tsm, wad, quakepak, heapspak, gtvol, vpp, allegro, md2, mdl, pud, nbt, homm2bmp, dune2pak, agg, fallout1dat, fallout2dat, ftldat, rws,
+  bmp, class: cls, elf, flac, gif, gzip, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, rf64, aiff, caf, webp, x509, zip, deb, svg, tga, dds, aac, avi, mkv, webm, avif, heic, mov, sevenzip, rar, iso, docx, xlsx, pptx, apk, dmg, udf, msi, obj, gltf, fbx, blend, max3ds, gr2, dicom, tiff, gbr, icc, nitf, pcx, dcx, pif, tim, wmf, xwd, dbf, mo, tsm, wad, quakepak, heapspak, gtvol, vpp, allegro, md2, mdl, pud, nbt, mca, homm2bmp, dune2pak, agg, fallout1dat, fallout2dat, ftldat, rws,
 };
 
 /** The FAQ of a format in the translator's language; empty when it has none. */

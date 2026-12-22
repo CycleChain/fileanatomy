@@ -8,9 +8,9 @@ const JSON_CHUNK = 0x4e4f534a;
 /** JSON bytes searched for the asset member, which may stand anywhere in the object. */
 const MAX_ASSET_SCAN = 16 << 20;
 
-/** GLB (binary glTF) magic, or a JSON .gltf whose top-level object has asset.version. */
+/** GLB (binary glTF) magic with container version 2 or 1, or a JSON .gltf whose top-level object has asset.version. */
 export function gltfMatch(b: Uint8Array) {
-  if (at(b, 0, 'glTF')) return b.length >= 12 && b[4] === 2;
+  if (at(b, 0, 'glTF')) return b.length >= 12 && (b[4] === 2 || (b[4] === 1 && !b[5] && !b[6] && !b[7]));
   const text = (o: number, e: number) => new TextDecoder().decode(b.subarray(o, e));
   if (!/^\s*\{/.test(text(0, 256))) return false;
   const z = Math.min(b.length, MAX_ASSET_SCAN);
@@ -81,12 +81,26 @@ const TOP = (t: T): Record<string, string> => ({
   cameras: t('Cameras: perspective or orthographic projection.', 'Kameralar: perspektif ya da ortografik izdüşüm.'),
   extensionsUsed: t('Extensions this file uses.', 'Bu dosyanın kullandığı uzantılar.'),
 });
+/** glTF 1.0: what differs from 2.0, where members refer to each other by index. */
+const TOP1 = (t: T): Record<string, string> => ({
+  ...TOP(t),
+  scene: t('ID of the scene to show by default.', 'Varsayılan olarak gösterilecek sahnenin kimliği.'),
+  scenes: t('Scenes: lists of root node IDs. In glTF 1.0 the top-level collections are dictionaries, and objects refer to each other by ID, not by index.', 'Sahneler: kök düğüm kimliklerinin listeleri. glTF 1.0’da üst düzey koleksiyonlar sözlüktür; nesneler birbirini dizinle değil, kimlikle gösterir.'),
+  nodes: t('Nodes: the hierarchy, with transforms and the meshes, camera or skin each one carries.', 'Düğümler: dönüşümleri ve her birinin taşıdığı ağlar, kamera ya da deriyle hiyerarşi.'),
+  materials: t('Materials: the technique each one uses and the values for its parameters.', 'Malzemeler: her birinin kullandığı teknik ve parametrelerine verdiği değerler.'),
+  techniques: t('Techniques: how a material is drawn, with a shader program, its parameters, attributes and uniforms, and the GL states.', 'Teknikler: bir malzemenin nasıl çizildiği; gölgelendirici programı, parametreleri, öznitelikleri ve uniform’ları, GL durumlarıyla.'),
+  programs: t('Programs: a vertex shader and a fragment shader used together.', 'Programlar: birlikte kullanılan bir köşe ve bir parça gölgelendiricisi.'),
+  shaders: t('Shaders: GLSL source, by URI or, in a binary file, by buffer view.', 'Gölgelendiriciler: URI ile ya da ikili dosyada arabellek görünümüyle verilen GLSL kaynağı.'),
+  images: t('Images: by URI or, in a binary file, by buffer view.', 'Görseller: URI ile ya da ikili dosyada arabellek görünümüyle.'),
+  buffers: t('Buffers: binary data. In a binary file, the buffer with the ID binary_glTF is the body after the JSON.', 'Arabellekler: ikili veri. İkili dosyada kimliği binary_glTF olan arabellek, JSON’dan sonraki gövdedir.'),
+});
+/** Top-level members of glTF 1.0 that are dictionaries of ID to object. */
+const DICT = ['accessors', 'animations', 'buffers', 'bufferViews', 'cameras', 'images', 'materials', 'meshes', 'nodes', 'programs', 'samplers', 'scenes', 'shaders', 'skins', 'techniques', 'textures'];
 const COMPONENT: Record<number, string> = { 5120: 'byte', 5121: 'ubyte', 5122: 'short', 5123: 'ushort', 5125: 'uint', 5126: 'float' };
 
-/** The JSON object in [p, z), one field per top-level member; returns the parsed JSON when it is valid. A faulty text is marked unless it is only `cut` short. */
-function json(b: Uint8Array, p: number, z: number, B: Builder, cut: boolean) {
+/** The JSON object in [p, z), one field per top-level member; returns the parsed JSON when it is valid. A faulty text is marked unless it is only `cut` short. In a `v1` container asset is optional. */
+function json(b: Uint8Array, p: number, z: number, B: Builder, cut: boolean, v1 = false) {
   const { t } = B;
-  const D = TOP(t);
   const m = members(b, p, z);
   let doc: Record<string, unknown> | null = null;
   let q = z;
@@ -96,7 +110,7 @@ function json(b: Uint8Array, p: number, z: number, B: Builder, cut: boolean) {
   } catch {
     // invalid or cut JSON: members are still mapped, without summaries
   }
-  const wrong = cut ? '' : !m || !doc ? t(' · not a valid JSON object', ' · geçerli bir JSON nesnesi değil') : typeof obj(doc.asset).version !== 'string' ? t(' · no asset.version', ' · asset.version yok') : '';
+  const wrong = cut ? '' : !m || !doc ? t(' · not a valid JSON object', ' · geçerli bir JSON nesnesi değil') : typeof obj(doc.asset).version !== 'string' && !(v1 && doc.asset === undefined) ? t(' · no asset.version', ' · asset.version yok') : '';
   if (!m) {
     B.add(p, z - p, 'str', 'JSON', by(z - p) + wrong);
     if (wrong) B.bad('error');
@@ -105,9 +119,12 @@ function json(b: Uint8Array, p: number, z: number, B: Builder, cut: boolean) {
   if (m.open > p) B.add(p, m.open - p, 'str', t('Whitespace', 'Boşluk'), by(m.open - p));
   B.add(m.open, (m.list[0]?.o ?? m.close) - m.open, 'str', t('Object start', 'Nesne başlangıcı'), '{' + wrong);
   if (wrong) B.bad('error');
+  const one = v1 || isV1(doc);
+  const D = one ? TOP1(t) : TOP(t);
   for (const x of m.list) {
     const v = doc?.[x.key];
-    const val = Array.isArray(v) ? t(`${v.length} item${v.length === 1 ? '' : 's'}`, `${v.length} öğe`) : v && typeof v === 'object' ? Object.entries(v).map(([k, w]) => `${k}: ${typeof w === 'object' ? '…' : w}`).join(', ') : v === undefined ? '' : String(v);
+    const ids = one && DICT.includes(x.key) && !Array.isArray(v) ? Object.keys(obj(v)) : null;
+    const val = ids ? t(`${ids.length} item${ids.length === 1 ? '' : 's'}`, `${ids.length} öğe`) + (ids.length ? `: ${ids.slice(0, 20).join(', ')}` : '') : Array.isArray(v) ? t(`${v.length} item${v.length === 1 ? '' : 's'}`, `${v.length} öğe`) : v && typeof v === 'object' ? Object.entries(v).map(([k, w]) => `${k}: ${typeof w === 'object' ? '…' : w}`).join(', ') : v === undefined ? '' : String(v);
     B.add(x.o, x.e - x.o, 'str', x.key, val, Object.hasOwn(D, x.key) ? D[x.key] : '');
   }
   if (m.close < z) B.add(m.close, z - m.close, 'str', t('Object end', 'Nesne sonu'), '}' + (z - m.close > 1 ? t(' and padding', ' ve dolgu') : ''));
@@ -120,7 +137,7 @@ export function gltf(b: Uint8Array, B: Builder) {
     B.group('JSON');
     // the top-level object never closes: the text was cut
     const cut = members(b, 0, b.length)?.close === b.length;
-    walk(b, 0, b.length, json(b, 0, b.length, B, cut), null, false, B);
+    walk(b, 0, b.length, json(b, 0, b.length, B, cut), null, 0, B);
     if (cut) B.short(b.length);
     return;
   }
@@ -128,6 +145,7 @@ export function gltf(b: Uint8Array, B: Builder) {
   B.group(t('GLB header', 'GLB başlığı'));
   B.add(0, 4, 'sig', t('Magic', 'Sihirli değer'), 'glTF');
   if (b.length < 12) return;
+  if (r.u32(4) === 1) return glb1(b, B);
   B.add(4, 4, 'hdr', t('Version', 'Sürüm'), r.u32(4));
   const len = r.u32(8);
   B.add(8, 4, 'len', t('Length', 'Uzunluk'), by(len) + (len !== b.length ? t(' · file is ' + b.length, ' · dosya ' + b.length) : ''), t('Total length of the file, header and chunks included.', 'Başlık ve bloklar dahil dosyanın toplam uzunluğu.'));
@@ -167,39 +185,91 @@ export function gltf(b: Uint8Array, B: Builder) {
   glbTour(b, doc0, B);
 }
 
-/** The BIN chunk: each buffer view of buffer 0 named by the mesh attributes that read it. */
-function bin(b: Uint8Array, d: number, e: number, doc: Record<string, unknown> | null, B: Builder) {
+/** glTF 1.0 in its container of the KHR_binary_glTF extension: a 20-byte header, the JSON, then the body that buffer “binary_glTF” stands for. */
+function glb1(b: Uint8Array, B: Builder) {
   const { t } = B;
-  const views = (Array.isArray(doc?.bufferViews) ? doc!.bufferViews : []) as { buffer?: number; byteOffset?: number; byteLength?: number }[];
-  const accessors = (Array.isArray(doc?.accessors) ? doc!.accessors : []) as { bufferView?: number; count?: number; type?: string; componentType?: number }[];
-  const label = new Map<number, string[]>();
-  const meshes = (Array.isArray(doc?.meshes) ? doc!.meshes : []) as { name?: string; primitives?: { attributes?: Record<string, number>; indices?: number }[] }[];
-  const use = (acc: number | undefined, what: string) => {
-    const a = acc === undefined ? undefined : accessors[acc];
-    if (a?.bufferView === undefined) return;
-    const l = label.get(a.bufferView) ?? [];
-    l.push(`${what} (${a.count ?? '?'} × ${a.type ?? '?'} ${COMPONENT[a.componentType ?? 0] ?? '?'})`);
-    label.set(a.bufferView, l);
+  const r = reader(b, true);
+  const len = r.u32(8);
+  B.add(4, 4, 'hdr', t('Version', 'Sürüm'), 1, t('Version 1 of the container: the KHR_binary_glTF extension of glTF 1.0. It has no chunks.', 'Kabın 1. sürümü: glTF 1.0’ın KHR_binary_glTF uzantısı. Blokları yoktur.'));
+  B.add(8, 4, 'len', t('Length', 'Uzunluk'), by(len) + (len !== b.length ? t(' · file is ' + b.length, ' · dosya ' + b.length) : ''), t('Total length of the file: header, JSON content and binary body.', 'Dosyanın toplam uzunluğu: başlık, JSON içeriği ve ikili gövde.'));
+  if (len > b.length) B.bad(true);
+  else if (len < 20) B.bad('error');
+  if (b.length < 20) {
+    B.short(b.length);
+    glb1Tour(b, null, B);
+    return;
+  }
+  const stop = len >= 20 && len < b.length ? len : b.length;
+  const cl = r.u32(12);
+  const de = 20 + cl;
+  const e = Math.min(de, stop);
+  B.add(12, 4, 'len', t('Content length', 'İçerik uzunluğu'), by(cl), t('Length of the JSON that follows the header, more than 0. Spaces at its end bring the body to a multiple of 4.', 'Başlıktan sonraki JSON’un uzunluğu, 0’dan büyük. Sonundaki boşluklar gövdeyi 4’ün katına getirir.'));
+  if (de > b.length) B.bad(true);
+  else if (!cl || de > stop) B.bad('error');
+  else if (de < stop && cl % 4) B.bad('warn');
+  const fmt = r.u32(16);
+  B.add(16, 4, 'hdr', t('Content format', 'İçerik biçimi'), fmt === 0 ? '0 · JSON' : fmt, t('0 = JSON, the only one defined.', '0 = JSON, tanımlı tek değer.'));
+  if (fmt) B.bad('error');
+  let doc: Obj | null = null;
+  if (e > 20) {
+    B.group(t('JSON content', 'JSON içeriği'));
+    if (fmt) B.add(20, e - 20, 'dat', t('Content', 'İçerik'), by(e - 20));
+    else doc = json(b, 20, e, B, e < de, true);
+  }
+  if (e < stop) {
+    B.group(t('Binary body', 'İkili gövde'));
+    bin(b, e, stop, doc, B, true);
+  }
+  if (stop < b.length) {
+    B.group(t('Trailing data', 'Sondaki veri'));
+    B.add(stop, b.length - stop, 'dat', t('Trailing data', 'Sondaki veri'), by(b.length - stop));
+    B.trailing?.();
+  }
+  glb1Tour(b, doc, B);
+}
+
+/** The binary buffer, a BIN chunk or a `v1` body: each buffer view in it named by what reads it. Collections are arrays in 2.0 and dictionaries in 1.0; both are read by key. */
+function bin(b: Uint8Array, d: number, e: number, doc: Obj | null, B: Builder, v1 = false) {
+  const { t } = B;
+  const col = (v: unknown): [string, Obj][] => (v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => [k, obj(x)]) : []);
+  const views = col(doc?.bufferViews).filter(([, v]) => (v1 ? v.buffer === 'binary_glTF' : (v.buffer ?? 0) === 0) && uint(v.byteOffset) >= 0 && uint(v.byteLength) > 0) as [string, { byteOffset?: number; byteLength: number }][];
+  const accessors = new Map(col(doc?.accessors));
+  const label = new Map<string, string[]>();
+  const tag = (view: unknown, what: string) => {
+    const l = label.get(String(view)) ?? [];
+    l.push(what);
+    label.set(String(view), l);
   };
-  meshes.forEach((m, mi) =>
-    (m.primitives ?? []).forEach((pr) => {
-      for (const [k, v] of Object.entries(pr.attributes ?? {})) use(v, `${m.name ?? 'mesh ' + mi} · ${k}`);
-      use(pr.indices, `${m.name ?? 'mesh ' + mi} · ${t('indices', 'dizinler')}`);
-    }),
-  );
+  const use = (acc: unknown, what: string) => {
+    const a = acc === undefined ? undefined : accessors.get(String(acc));
+    if (a?.bufferView !== undefined) tag(a.bufferView, `${what} (${a.count ?? '?'} × ${a.type ?? '?'} ${COMPONENT[a.componentType as number] ?? '?'})`);
+  };
+  for (const [id, m] of col(doc?.meshes))
+    for (const pr of list(m.primitives).map(obj)) {
+      for (const [k, v] of Object.entries(obj(pr.attributes))) use(v, `${m.name ?? 'mesh ' + id} · ${k}`);
+      use(pr.indices, `${m.name ?? 'mesh ' + id} · ${t('indices', 'dizinler')}`);
+    }
+  const code = new Set<string>();
+  if (v1) {
+    for (const [id, x] of col(doc?.animations)) for (const [k, v] of Object.entries(obj(x.parameters))) use(v, `${id} · ${k}`);
+    for (const [id, x] of col(doc?.skins)) use(x.inverseBindMatrices, `${id} · inverseBindMatrices`);
+    const ext = (x: Obj) => obj(obj(x.extensions).KHR_binary_glTF);
+    for (const [id, x] of col(doc?.shaders)) {
+      if (ext(x).bufferView === undefined) continue;
+      tag(ext(x).bufferView, `${id} · ${stage(x.type, t)}`);
+      code.add(String(ext(x).bufferView));
+    }
+    for (const [id, x] of col(doc?.images)) if (ext(x).bufferView !== undefined) tag(ext(x).bufferView, `${id} · ${ext(x).mimeType ?? t('image', 'görsel')}`);
+  }
   let first = true;
-  views.slice(0, MAX_VIEWS).forEach((v, i) => {
-    if ((v.buffer ?? 0) !== 0 || !v.byteLength) return;
+  for (const [id, v] of views.slice(0, MAX_VIEWS)) {
     const o = d + (v.byteOffset ?? 0);
-    if (o < d || o >= e) return;
-    B.add(o, Math.min(v.byteLength, e - o), 'dat', t(`Buffer view ${i}`, `Arabellek görünümü ${i}`), (label.get(i) ?? [by(v.byteLength)]).join(', '), first ? t('Bytes one buffer view covers, named by the accessors and mesh attributes that read them.', 'Bir arabellek görünümünün kapsadığı byte’lar; onları okuyan erişimciler ve ağ öznitelikleriyle adlandırılır.') : '');
+    if (o < d || o >= e) continue;
+    B.add(o, Math.min(v.byteLength, e - o), code.has(id) ? 'str' : 'dat', t(`Buffer view ${id}`, `Arabellek görünümü ${id}`), (label.get(id) ?? [by(v.byteLength)]).join(', '), !first ? '' : v1 ? t('Bytes one buffer view covers, named by the meshes, animations, skins, shaders and images that read them.', 'Bir arabellek görünümünün kapsadığı byte’lar; onları okuyan ağlar, animasyonlar, deriler, gölgelendiriciler ve görsellerle adlandırılır.') : t('Bytes one buffer view covers, named by the accessors and mesh attributes that read them.', 'Bir arabellek görünümünün kapsadığı byte’lar; onları okuyan erişimciler ve ağ öznitelikleriyle adlandırılır.'));
     first = false;
-  });
+  }
   // the builder fills what no view covers (padding, unused bytes) only as gaps, so map them here
-  const cover = views
-    .filter((v) => (v.buffer ?? 0) === 0 && v.byteLength)
-    .map((v) => [d + (v.byteOffset ?? 0), d + (v.byteOffset ?? 0) + v.byteLength!] as const)
-    .sort((x, y) => x[0] - y[0]);
+  const cover = views.map(([, v]) => [d + (v.byteOffset ?? 0), d + (v.byteOffset ?? 0) + v.byteLength] as const).sort((x, y) => x[0] - y[0]);
   let p = d;
   for (const [o, z] of cover) {
     if (o > p) B.add(p, Math.min(o, e) - p, 'dat', t('Buffer data', 'Arabellek verisi'), by(Math.min(o, e) - p));
@@ -207,10 +277,13 @@ function bin(b: Uint8Array, d: number, e: number, doc: Record<string, unknown> |
   }
   if (p < e) B.add(p, e - p, 'dat', t('Buffer data', 'Arabellek verisi'), by(e - p));
 }
+/** The two shader stages glTF 1.0 allows, by their GL constants. */
+const stage = (type: unknown, t: T) => (type === 35633 ? t('vertex shader', 'köşe gölgelendiricisi') : type === 35632 ? t('fragment shader', 'parça gölgelendiricisi') : t('shader', 'gölgelendirici'));
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {});
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const isV1 = (doc: Obj | null) => /^1\./.test(String(obj(doc?.asset).version));
 const isIdx = (v: unknown, n: number): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < n;
 /** A byte offset from the JSON: absent is 0, anything but a whole number from 0 up is -1. */
 const uint = (v: unknown) => (v === undefined ? 0 : Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : -1);
@@ -274,11 +347,31 @@ function glbTour(b: Uint8Array, doc: Obj | null, B: Builder) {
     B.step(12, 8, t('No byte of chunk 0’s JSON text is in the file, so a reader has nothing to parse and stops.', '0. bloğun JSON metninden dosyada tek byte yok; okuyucunun ayrıştıracağı bir şey kalmaz, durur.'));
     return;
   }
-  walk(b, 20, Math.min(de, stop), doc, bin, true, B);
+  walk(b, 20, Math.min(de, stop), doc, bin, 2, B);
+}
+
+/** The read order of the 1.0 container: the 20-byte header, then the JSON and what it points to in the body. */
+function glb1Tour(b: Uint8Array, doc: Obj | null, B: Builder) {
+  const { t } = B;
+  const num = nums(t);
+  const r = reader(b, true);
+  const len = b.length;
+  const total = r.u32(8);
+  B.step(0, 8, t('Check the magic “glTF” and the container version: 1, the KHR_binary_glTF extension of glTF 1.0. glTF 2.0 replaced it with a chunked container, version 2.', '“glTF” sihirli değerini ve kap sürümünü denetle: 1, glTF 1.0’ın KHR_binary_glTF uzantısı. glTF 2.0 onun yerine bloklu bir kap, 2. sürümü getirdi.'));
+  B.step(8, 4, t(`Read the total length: ${size(t, total)}; the file has ${size(t, len)}.`, `Toplam uzunluğu oku: ${size(t, total)}; dosya ${size(t, len)}.`) + (total > len ? t(' The file was cut.', ' Dosya kesilmiş.') : total < 20 ? t(' That is less than the 20-byte header, so the value is wrong.', ' Bu, 20 byte’lık başlıktan bile kısa; değer yanlış.') : total < len ? t(` The bytes from ${hx(total)} on are not part of the asset.`, ` ${hx(total)} konumundan sonrası varlığa ait değil.`) : ''));
+  if (len < 20) return;
+  const cl = r.u32(12);
+  const fmt = r.u32(16);
+  const stop = total >= 20 && total < len ? total : len;
+  const de = 20 + cl;
+  B.step(12, 8, t(`Read the content length, ${num(cl)}, and the content format, ${num(fmt)}${fmt ? '. Only 0, JSON, is defined, so a reader stops.' : `: JSON. It runs from 0x14 to 0x14 + ${num(cl)} = ${hx(de)}`}`, `İçerik uzunluğunu, ${num(cl)}, ve içerik biçimini, ${num(fmt)}, oku${fmt ? '. Yalnızca 0, yani JSON tanımlı; okuyucu durur.' : `: JSON. 0x14 konumundan başlar, 0x14 + ${num(cl)} = ${hx(de)} konumunda biter`}`)
+    + (fmt ? '' : de > stop ? t(`, but the asset ends at ${hx(stop)}.`, `; ama varlık ${hx(stop)} konumunda bitiyor.`) : de < stop ? t(`; the binary body takes the ${size(t, stop - de)} after it.`, `; sonraki ${size(t, stop - de)} ikili gövdedir.`) : t('; there is no binary body.', '; ikili gövde yok.')));
+  if (fmt || Math.min(de, stop) <= 20) return;
+  walk(b, 20, Math.min(de, stop), doc, de < stop ? { d: de, cl: stop - de, stop } : null, 1, B);
 }
 
 /** The JSON a reader parses, then the lookups from the default scene to the first POSITION vertex, which it reads from `bin` when the buffer is there. */
-function walk(b: Uint8Array, p: number, z: number, doc: Obj | null, bin: Bin | null, glb: boolean, B: Builder) {
+function walk(b: Uint8Array, p: number, z: number, doc: Obj | null, bin: Bin | null, glb: 0 | 1 | 2, B: Builder) {
   const { t } = B;
   const num = nums(t);
   const m = members(b, p, z);
@@ -286,7 +379,7 @@ function walk(b: Uint8Array, p: number, z: number, doc: Obj | null, bin: Bin | n
   let pad = 0;
   while (z - pad > p && b[z - pad - 1] === 0x20) pad++;
   B.step(p, z - p, (glb
-    ? t(`Parse the JSON chunk: ${size(t, z - p)} of UTF-8 text`, `JSON bloğunu ayrıştır: ${size(t, z - p)} UTF-8 metin`) + (pad && pad < 4 && (z - p) % 4 === 0
+    ? t(`Parse the JSON ${glb === 1 ? 'content' : 'chunk'}: ${size(t, z - p)} of UTF-8 text`, `JSON ${glb === 1 ? 'içeriğini' : 'bloğunu'} ayrıştır: ${size(t, z - p)} UTF-8 metin`) + (pad && pad < 4 && (z - p) % 4 === 0
       ? t(`, ending in ${num(pad)} space${pad === 1 ? ' that pads' : 's that pad'} it to a multiple of 4.`, `; sonundaki ${num(pad)} boşluk onu 4’ün katına tamamlar.`)
       : pad ? t(`, ending in ${num(pad)} spaces.`, `; sonunda ${num(pad)} boşluk var.`) : '.')
     : t(`Parse the whole file as JSON: ${size(t, z - p)} of text, with no GLB header or chunks.`, `Dosyanın tamamını JSON olarak ayrıştır: ${size(t, z - p)} metin; GLB başlığı ya da blok yok.`))
@@ -303,6 +396,7 @@ function walk(b: Uint8Array, p: number, z: number, doc: Obj | null, bin: Bin | n
 
   const asset = obj(top.asset);
   const ver = asset.version;
+  if (glb === 1 || (!glb && isV1(top))) return walk1(b, top, bin, step, B);
   if (typeof ver !== 'string') return step('asset', 'asset.version is missing or not a string, and the format requires it, so a reader stops.', 'asset.version yok ya da metin değil; biçim bunu zorunlu tutar, okuyucu durur.');
   const gen = typeof asset.generator === 'string' ? clip(asset.generator) : '';
   const v2 = /^2\./.test(ver);
@@ -417,4 +511,85 @@ function walk(b: Uint8Array, p: number, z: number, doc: Obj | null, bin: Bin | n
       + (end <= Math.min(ce, bin.stop) ? '.' : ce <= bin.stop
         ? t(`, past the chunk’s end at ${hx(ce)}.`, `; bu, bloğun ${hx(ce)} konumundaki sonunu aşar.`)
         : t(`, but the GLB ends at ${hx(bin.stop)}: the rest is cut.`, `; ama GLB ${hx(bin.stop)} konumunda bitiyor: gerisi kesilmiş.`)) : ''));
+}
+
+/** glTF 1.0 from the asset to the first POSITION vertex and the shaders of its material; every lookup is by ID in a dictionary. */
+function walk1(b: Uint8Array, top: Obj, bin: Bin | null, step: (key: string, en: string, tr?: string) => void, B: Builder) {
+  const { t } = B;
+  const num = nums(t);
+  const q = (v: unknown) => (v === undefined ? t('missing', 'yok') : `“${clip(typeof v === 'string' ? v : (JSON.stringify(v) ?? String(v)))}”`);
+  /** The object with this ID in a top-level dictionary, or null. */
+  const get = (key: string, id: unknown): Obj | null => (typeof id === 'string' && Object.hasOwn(obj(top[key]), id) ? obj(obj(top[key])[id]) : null);
+  const none = (key: string, id: unknown) => step(key, `${key} has no object with the ID ${q(id)}, so the lookup ends here.`, `${key} içinde kimliği ${q(id)} olan bir nesne yok; arama burada biter.`);
+
+  const { version, generator, profile } = obj(top.asset);
+  const api = obj(profile).api;
+  step('asset', t(version === undefined ? 'There is no asset.version; glTF 1.0 lets asset out.' : `Read asset.version: ${q(version)}${typeof generator === 'string' ? `, written by ${q(generator)}` : ''}${typeof api === 'string' ? `, for ${q(api)}` : ''}.`, version === undefined ? 'asset.version yok; glTF 1.0’da asset zorunlu değildir.' : `asset.version’ı oku: ${q(version)}${typeof generator === 'string' ? `; yazan: ${q(generator)}` : ''}${typeof api === 'string' ? `; hedef: ${q(api)}` : ''}.`)
+    + t(' In glTF 1.0 objects refer to each other by ID, a key in a top-level dictionary, not by index.', ' glTF 1.0’da nesneler birbirini dizinle değil, üst düzey bir sözlükteki anahtar olan kimlikle gösterir.'));
+
+  const si = top.scene ?? Object.keys(obj(top.scenes))[0];
+  const scene = get('scenes', si);
+  if (!scene) return step('scenes', 'There is no scene to show, so the tour ends here.', 'Gösterilecek bir sahne yok; tur burada biter.');
+  const roots = list(scene.nodes);
+  step('scenes', `Take scene ${q(si)}: ${num(roots.length)} root node${roots.length === 1 ? '' : 's'}${roots.length ? `, ${roots.slice(0, 4).map(q).join(', ')}${roots.length > 4 ? ', …' : ''}` : ''}.`, `${q(si)} sahnesini al: ${num(roots.length)} kök düğüm${roots.length ? `, ${roots.slice(0, 4).map(q).join(', ')}${roots.length > 4 ? ', …' : ''}` : ''}.`);
+  // depth first, as a reader draws the scene, to the first node with a mesh
+  const todo = [...roots].reverse();
+  const seen = new Set<unknown>();
+  let mesh: Obj | null = null;
+  let mi: unknown;
+  while (todo.length && !mesh) {
+    const id = todo.pop();
+    const n = seen.has(id) ? null : get('nodes', id);
+    seen.add(id);
+    if (!n) continue;
+    mi = list(n.meshes)[0];
+    mesh = get('meshes', mi);
+    if (mesh) step('nodes', `Node ${q(id)}, ${seen.size === 1 ? 'the first root' : 'reached through the child nodes'}, carries mesh ${q(mi)}.`, `${seen.size === 1 ? 'İlk kök olan' : 'Alt düğümlerden ulaşılan'} ${q(id)} düğümü ${q(mi)} ağını taşır.`);
+    else for (const c of [...list(n.children)].reverse()) todo.push(c);
+  }
+  if (!mesh) return step('nodes', 'No node of the scene carries a mesh, so there is no geometry to follow.', 'Sahnenin hiçbir düğümü ağ taşımıyor; izlenecek geometri yok.');
+  const prim = obj(list(mesh.primitives)[0]);
+  const pos = obj(prim.attributes).POSITION;
+  step('meshes', `The first primitive of mesh ${q(mi)} reads POSITION from accessor ${q(pos)} and uses material ${q(prim.material)}.`, `${q(mi)} ağının ilk ilkeli POSITION’ı ${q(pos)} erişimcisinden okur ve ${q(prim.material)} malzemesini kullanır.`);
+
+  const mat = get('materials', prim.material);
+  const tech = mat && get('techniques', mat.technique);
+  const prog = tech && get('programs', tech.program);
+  if (tech) step('techniques', `Material ${q(prim.material)} uses technique ${q(mat.technique)}: ${num(Object.keys(obj(tech.parameters)).length)} parameters and the program ${q(tech.program)}.`, `${q(prim.material)} malzemesi ${q(mat.technique)} tekniğini kullanır: ${num(Object.keys(obj(tech.parameters)).length)} parametre ve ${q(tech.program)} programı.`);
+  if (prog) {
+    step('programs', `Program ${q(tech.program)} joins vertex shader ${q(prog.vertexShader)} and fragment shader ${q(prog.fragmentShader)}.`, `${q(tech.program)} programı ${q(prog.vertexShader)} köşe ve ${q(prog.fragmentShader)} parça gölgelendiricisini birleştirir.`);
+    for (const id of [prog.vertexShader, prog.fragmentShader]) {
+      const view = get('bufferViews', obj(obj(get('shaders', id)?.extensions).KHR_binary_glTF).bufferView);
+      const o = bin && view?.buffer === 'binary_glTF' ? bin.d + uint(view.byteOffset) : -1;
+      const n = Number(view?.byteLength);
+      if (!bin || o < bin.d || !(n > 0) || o + n > bin.stop) continue;
+      B.step(o, n, t(`The GLSL source of ${q(id)} is in the body at ${hx(o)}: ${size(t, n)} of text.`, `${q(id)} gölgelendiricisinin GLSL kaynağı gövdede, ${hx(o)} konumunda: ${size(t, n)} metin.`));
+    }
+  }
+
+  const a = get('accessors', pos);
+  if (!a) return none('accessors', pos);
+  const n = a.count as number;
+  const ao = uint(a.byteOffset);
+  if (a.componentType !== 5126 || a.type !== 'VEC3' || !Number.isSafeInteger(n) || n < 1 || ao < 0) return step('accessors', `Accessor ${q(pos)} is not a list of FLOAT (5126) VEC3 values, so this tour does not decode it.`, `${q(pos)} erişimcisi FLOAT (5126) VEC3 değerlerinden oluşan bir liste değil; bu tur onu çözmez.`);
+  // byteStride 0 means the values are packed
+  const stride = uint(a.byteStride) > 0 ? uint(a.byteStride) : 12;
+  step('accessors', `Accessor ${q(pos)}: ${num(n)} × VEC3 float in buffer view ${q(a.bufferView)}, from byteOffset ${num(ao)}, ${num(stride)} bytes apart.`, `${q(pos)} erişimcisi: ${q(a.bufferView)} arabellek görünümünde, byteOffset ${num(ao)} konumundan başlayan ve ${num(stride)} byte arayla duran ${num(n)} × VEC3 float.`);
+  const v = get('bufferViews', a.bufferView);
+  if (!v) return none('bufferViews', a.bufferView);
+  const vo = uint(v.byteOffset);
+  step('bufferViews', `Buffer view ${q(a.bufferView)}: buffer ${q(v.buffer)}, byteOffset ${num(Math.max(vo, 0))}, byteLength ${num(uint(v.byteLength))}.`, `${q(a.bufferView)} arabellek görünümü: ${q(v.buffer)} arabelleği, byteOffset ${num(Math.max(vo, 0))}, byteLength ${num(uint(v.byteLength))}.`);
+  if (!bin || v.buffer !== 'binary_glTF') {
+    const uri = get('buffers', v.buffer)?.uri;
+    return typeof uri !== 'string' ? none('buffers', v.buffer) : step('buffers', uri.startsWith('data:')
+      ? `Buffer ${q(v.buffer)} is a data: URI: base64 text inside the JSON that a reader decodes. The vertex has no offset of its own in this file, so the tour ends here.`
+      : `Buffer ${q(v.buffer)} is the separate file ${q(uri)}: the vertex bytes are not in this one, so the tour ends here.`, uri.startsWith('data:')
+      ? `${q(v.buffer)} arabelleği bir data: URI’si: JSON’un içinde, okuyucunun çözdüğü base64 metin. Köşenin bu dosyada kendi konumu yok; tur burada biter.`
+      : `${q(v.buffer)} arabelleği ayrı bir dosya: ${q(uri)}. Köşe byte’ları bu dosyada değil; tur burada biter.`);
+  }
+  const o = bin.d + vo + ao;
+  if (vo < 0 || o + 12 > bin.stop) return step('buffers', `Buffer “binary_glTF” is the body, but the first vertex would end past ${hx(bin.stop)}, where the body ends.`, `“binary_glTF” arabelleği gövdedir, ama ilk köşe gövdenin bittiği ${hx(bin.stop)} konumunu aşardı.`);
+  const dv = new DataView(b.buffer, b.byteOffset);
+  const [x, y, w] = [0, 4, 8].map((k) => t(F_EN.format(dv.getFloat32(o + k, true)), F_TR.format(dv.getFloat32(o + k, true))).replace('-', '−'));
+  B.step(o, 12, t(`Buffer “binary_glTF” is the body, so jump to its start plus both offsets: ${hx(bin.d)} + ${num(vo)} + ${num(ao)} = ${hx(o)}. Read the first vertex as three float32 LE: x ${x}, y ${y}, z ${w}.`, `“binary_glTF” arabelleği gövdedir; başlangıcına iki konumu da ekleyip atla: ${hx(bin.d)} + ${num(vo)} + ${num(ao)} = ${hx(o)}. İlk köşeyi üç float32 LE olarak oku: x ${x}, y ${y}, z ${w}.`));
 }

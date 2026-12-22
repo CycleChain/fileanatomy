@@ -43,6 +43,14 @@ describe('AIFF read-order tour', () => {
     expect(tour(b).at(-2)!.say).toContain('channel 1 FE FF = −257, channel 2 00 01 = 1');
   });
 
+  test('a float sample that is not a number is said in words', () => {
+    const b = load('presets/float32.aifc');
+    b.set([0x7f, 0xc0, 0, 0], 84); // the first sample; afinfo puts the audio at 84
+    const say = tour(b).map((s) => s.say).join('\n');
+    expect(say).toContain('7F C0 00 00 = not a usable number');
+    expect(say).not.toContain('NaN');
+  });
+
   test('24-bit block-aligned, float and ima4', () => {
     let b = load('presets/pcm24-aligned.aiff');
     b.set([0x80, 0, 0], 512);

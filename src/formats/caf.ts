@@ -19,6 +19,8 @@ const TOUR_CH = 6;
 const scratch = new DataView(new ArrayBuffer(8));
 const f32 = (x: Int) => (scratch.setUint32(0, Number(x)), scratch.getFloat32(0));
 const f64 = (x: Int) => (scratch.setBigUint64(0, BigInt(x)), scratch.getFloat64(0));
+/** A stored float for showing; one that is infinite or not a number is said in words. */
+const float = (t: T, x: number, unit = '', show: (x: number) => string = String) => (Number.isFinite(x) ? show(x) + unit : t('not a usable number', 'kullanılabilir bir sayı değil'));
 const i64 = (x: Int) => Number(BigInt.asIntN(64, BigInt(x)));
 const i32 = (x: Int) => Number(x) | 0;
 /** The same number in full, for showing: a JS number rounds from 2^53 on. */
@@ -121,8 +123,8 @@ const readDesc = (r: Reader, c: Chunk | undefined): Desc | undefined =>
 
 /** Bytes one PCM frame needs; samples may stand in wider, high-aligned slots. */
 const pcmMin = (f: Desc) => f.ch * Math.ceil(f.bits / 8);
-/** Whether a duration can be worked out from the sample rate. */
-const timed = (f: Desc | undefined): f is Desc => !!f && f.rate > 0 && f.rate < Infinity;
+/** Whether a duration can be worked out from the sample rate, even for the largest frame count. */
+const timed = (f: Desc | undefined): f is Desc => !!f && f.rate > 0 && f.rate < Infinity && 2 ** 64 / f.rate < Infinity;
 
 /** One variable-length integer at `q`: 7 bits a byte, high bits first, the top bit set on all but the last. None when it is larger than any file. */
 function varint(b: Uint8Array, q: number, end: number) {
@@ -224,7 +226,7 @@ function tour(b: Uint8Array, B: Builder, r: Reader, w: ReturnType<typeof walk>, 
   const CD = chunkDesc(t);
   const num = (x: number) => t(x.toLocaleString('en'), x.toLocaleString('tr')).replace('-', '−');
   const real = (x: number) => { const s = String(Number(x.toPrecision(4))).replace(/^-/, '−'); return t(s, s.replace('.', ',')); };
-  const eq = (x: number) => `${Number(x.toPrecision(4)) === x || Number.isNaN(x) ? '=' : '≈'} ${real(x)}`;
+  const eq = (x: number) => `${Number(x.toPrecision(4)) === x || !Number.isFinite(x) ? '=' : '≈'} ${float(t, x, '', real)}`;
   const secs = (n: number, rate: number) => `${num(n)} / ${num(rate)} ${eq(n / rate)} ${t('s', 'saniye')}`;
   const bytes = (o: number, n: number) => Array.from(b.subarray(o, o + n), (x) => x.toString(16).toUpperCase().padStart(2, '0')).join(' ');
   const plural = (n: number, w: string) => `${num(n)} ${w}${n === 1 ? '' : 's'}`;
@@ -255,8 +257,8 @@ function tour(b: Uint8Array, B: Builder, r: Reader, w: ReturnType<typeof walk>, 
       return;
     }
     B.step(c.p, 44, t(
-      `${at(c)}${first ? '' : ', though it must be the first chunk'}: ${codec(f)}, ${num(f.rate)} Hz, ${plural(f.ch, 'channel')}${f.bits ? `, ${plural(f.bits, 'bit')} per sample` : ''}. Next: ${next(c)}.`,
-      `${at(c)}${first ? '' : '; oysa ilk blok olmalıydı'}: ${codec(f)}, ${num(f.rate)} Hz, ${num(f.ch)} kanal${f.bits ? `, örnek başına ${f.bits} bit` : ''}. Devamı: ${next(c)}.`,
+      `${at(c)}${first ? '' : ', though it must be the first chunk'}: ${codec(f)}, ${float(t, f.rate, ' Hz', num)}, ${plural(f.ch, 'channel')}${f.bits ? `, ${plural(f.bits, 'bit')} per sample` : ''}. Next: ${next(c)}.`,
+      `${at(c)}${first ? '' : '; oysa ilk blok olmalıydı'}: ${codec(f)}, ${float(t, f.rate, ' Hz', num)}, ${num(f.ch)} kanal${f.bits ? `, örnek başına ${f.bits} bit` : ''}. Devamı: ${next(c)}.`,
     ));
     const o = c.d + 16;
     if (f.id === 'lpcm') {
@@ -479,7 +481,7 @@ export function caf(b: Uint8Array, B: Builder) {
     for (let i = 0; i < n && q + 28 <= end; i++, q += 28) {
       const type = r.str(q, 4);
       B.add(q, 4, 'hdr', t(`Marker ${i + 1} type`, `İşaret ${i + 1} türü`), type === '\0\0\0\0' ? `0 · ${MARK[type]}` : `${type} · ${MARK[type] ?? unknown}`);
-      B.add(q + 4, 8, 'hdr', t('Frame position', 'Çerçeve konumu'), f64(r.big(q + 4)), t('Frame of the audio, counted from 0; a 64-bit float, so it can point between two frames.', 'Sesin 0’dan sayılan çerçevesi; 64 bitlik kayan noktalı olduğu için iki çerçevenin arasını da gösterebilir.'));
+      B.add(q + 4, 8, 'hdr', t('Frame position', 'Çerçeve konumu'), float(t, f64(r.big(q + 4))), t('Frame of the audio, counted from 0; a 64-bit float, so it can point between two frames.', 'Sesin 0’dan sayılan çerçevesi; 64 bitlik kayan noktalı olduğu için iki çerçevenin arasını da gösterebilir.'));
       B.add(q + 12, 4, 'hdr', t('Marker ID', 'İşaret kimliği'), named(r.u32(q + 12)), t('ID of a string in the strg chunk that describes the marker.', 'strg bloğunda işareti anlatan metnin kimliği.'));
       const none = r.u32(q + 16) === 0xffffffff;
       B.add(q + 16, 8, 'hdr', t('SMPTE time', 'SMPTE zamanı'), none ? t('not set', 'verilmemiş') : Array.from(b.subarray(q + 16, q + 20), (x) => String(x).padStart(2, '0')).join(':') + ` + ${r.u32(q + 20)}`, t('Hours, minutes, seconds and video frames, then an offset in audio samples. All FF means not set.', 'Saat, dakika, saniye ve video karesi, ardından ses örneği olarak bir ek. Hepsi FF ise zaman verilmemiştir.'));
@@ -506,7 +508,7 @@ export function caf(b: Uint8Array, B: Builder) {
         if (how) B.bad(how);
         q += n;
       };
-      one(8, t('Sample rate', 'Örnekleme hızı'), (x) => f64(x) + ' Hz', t('Frames per second, as a 64-bit float.', 'Saniyedeki çerçeve sayısı, 64 bitlik kayan noktalı.'), () => !timed(f) && 'warn');
+      one(8, t('Sample rate', 'Örnekleme hızı'), (x) => float(t, f64(x), ' Hz'), t('Frames per second, as a 64-bit float.', 'Saniyedeki çerçeve sayısı, 64 bitlik kayan noktalı.'), () => !timed(f) && 'warn');
       one(4, t('Format ID', 'Biçim kimliği'), id, t('Codec of the data chunk, as a four-character code.', 'data bloğunun codec’i, dört karakterlik kod olarak.'), (x) => !x && 'error');
       one(4, t('Format flags', 'Biçim bayrakları'), (x) => {
         const n = Number(x);
@@ -581,9 +583,9 @@ export function caf(b: Uint8Array, B: Builder) {
         q = seq(r, B, q, [
           ['l', 4, 'hdr', t(`Channel ${i + 1} label`, `Kanal ${i + 1} etiketi`), (x) => `${x} · ${label(t, Number(x))}`],
           ['f', 4, 'hdr', t('Channel flags', 'Kanal bayrakları'), hx, t('How to read the coordinates: bit 0 rectangular, bit 1 spherical, bit 2 in metres. 0 when there are none.', 'Koordinatların nasıl okunacağı: bit 0 dik, bit 1 küresel, bit 2 metre cinsinden. Koordinat yoksa 0.')],
-          ['x', 4, 'hdr', t('Coordinate 1', 'Koordinat 1'), (x) => String(f32(x))],
-          ['y', 4, 'hdr', t('Coordinate 2', 'Koordinat 2'), (x) => String(f32(x))],
-          ['z', 4, 'hdr', t('Coordinate 3', 'Koordinat 3'), (x) => String(f32(x))],
+          ['x', 4, 'hdr', t('Coordinate 1', 'Koordinat 1'), (x) => float(t, f32(x))],
+          ['y', 4, 'hdr', t('Coordinate 2', 'Koordinat 2'), (x) => float(t, f32(x))],
+          ['z', 4, 'hdr', t('Coordinate 3', 'Koordinat 3'), (x) => float(t, f32(x))],
         ])._end;
       }
       return q;
@@ -705,10 +707,10 @@ export function caf(b: Uint8Array, B: Builder) {
       const note = (x: Int) => String(x);
       const region = t('ID of a region in the regn chunk; 0 usually means none.', 'regn bloğundaki bir bölgenin kimliği; 0 çoğu zaman yok demektir.');
       return seq(r, B, d, [
-        ['bn', 4, 'hdr', t('Base note', 'Temel nota'), (x) => String(f32(x)), t('MIDI note of the recorded pitch, 60 is middle C; the fraction is part of a semitone.', 'Kaydedilen sesin MIDI notası, 60 orta do’dur; kesir kısmı yarım tonun parçasıdır.')],
+        ['bn', 4, 'hdr', t('Base note', 'Temel nota'), (x) => float(t, f32(x)), t('MIDI note of the recorded pitch, 60 is middle C; the fraction is part of a semitone.', 'Kaydedilen sesin MIDI notası, 60 orta do’dur; kesir kısmı yarım tonun parçasıdır.')],
         ['ln', 1, 'hdr', t('Lowest note', 'En düşük nota'), note], ['hn', 1, 'hdr', t('Highest note', 'En yüksek nota'), note],
         ['lv', 1, 'hdr', t('Lowest velocity', 'En düşük vuruş hızı'), note], ['hv', 1, 'hdr', t('Highest velocity', 'En yüksek vuruş hızı'), note],
-        ['db', 4, 'hdr', t('Gain', 'Kazanç'), (x) => f32(x) + ' dB'],
+        ['db', 4, 'hdr', t('Gain', 'Kazanç'), (x) => float(t, f32(x), ' dB')],
         ['sr', 4, 'hdr', t('Start region', 'Başlangıç bölgesi'), note, region], ['su', 4, 'hdr', t('Sustain region', 'Sürdürme bölgesi'), note, region], ['re', 4, 'hdr', t('Release region', 'Bırakma bölgesi'), note, region],
         ['id', 4, 'hdr', t('Instrument name', 'Çalgı adı'), named, t('ID of a string in the strg chunk.', 'strg bloğundaki bir metnin kimliği.')],
       ])._end;
@@ -733,7 +735,7 @@ export function caf(b: Uint8Array, B: Builder) {
       B.add(d, 4, 'hdr', t('Edit count', 'Düzenleme sayacı'), edit(r.u32(d)), t('Edit count of the audio these peaks were measured in.', 'Bu tepelerin ölçüldüğü sesin düzenleme sayacı.'));
       let q = d + 4;
       for (let i = 0; i < MAX_ITEMS && q + 12 <= e; i++, q += 12) {
-        B.add(q, 4, 'hdr', t(`Peak of channel ${i + 1}`, `Kanal ${i + 1} tepesi`), f32(r.u32(q)), t('Largest amplitude, where 1 is full scale.', 'En büyük genlik; 1 tam ölçektir.'));
+        B.add(q, 4, 'hdr', t(`Peak of channel ${i + 1}`, `Kanal ${i + 1} tepesi`), float(t, f32(r.u32(q))), t('Largest amplitude, where 1 is full scale.', 'En büyük genlik; 1 tam ölçektir.'));
         B.add(q + 4, 8, 'hdr', t('Peak frame', 'Tepe çerçevesi'), r.big(q + 4), t('Frame it occurs at, counted from 0.', 'Tepenin bulunduğu, 0’dan sayılan çerçeve.'));
       }
       return q;
@@ -757,7 +759,7 @@ export function caf(b: Uint8Array, B: Builder) {
       let q = d;
       for (let i = 0; i < MAX_ITEMS && q + 36 <= e; i++) {
         const id = r.str(q + 8, 4);
-        q = B.add(q, 36, 'hdr', t(`Format ${i + 1}`, `Biçim ${i + 1}`), `${id} · ${CODECS[id] ?? unknown} · ${f64(r.big(q))} Hz · ${t(`${r.u32(q + 24)} channels`, `${r.u32(q + 24)} kanal`)}`, t('The same fields as the desc chunk, then a channel layout tag.', 'desc bloğuyla aynı alanlar, ardından bir kanal düzeni etiketi.'));
+        q = B.add(q, 36, 'hdr', t(`Format ${i + 1}`, `Biçim ${i + 1}`), `${id} · ${CODECS[id] ?? unknown} · ${float(t, f64(r.big(q)), ' Hz')} · ${t(`${r.u32(q + 24)} channels`, `${r.u32(q + 24)} kanal`)}`, t('The same fields as the desc chunk, then a channel layout tag.', 'desc bloğuyla aynı alanlar, ardından bir kanal düzeni etiketi.'));
       }
       return q;
     },

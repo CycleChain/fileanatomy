@@ -2,6 +2,7 @@
 title: How binary 3D model files store a scene: FBX, 3DS and GR2
 description: FBX stores a scene as a tree of node records, 3DS as nested chunks with a 2-byte ID and 4-byte length, and Granny GR2 as sections fixed up by relocations.
 date: 2026-12-11
+updated: 2026-12-22
 tags: 3d models, fbx, 3ds, granny 3d, gr2, mesh, game assets
 formats: fbx, max3ds, gr2, obj, gltf
 ---
@@ -141,13 +142,13 @@ The relocation makes the pointer at offset 0 of section 0 point to section 0 + 8
 
 [OBJ](/obj/) writes the same cube as text lines: `v -1 -1 -1` for a vertex, `f 1 2 4` for a face with 1-based indexes. It has no header and no lengths.
 
-[glTF](/gltf/) keeps the scene in JSON and the vertex data in binary buffers. Its `.glb` form starts with [`glTF`](/magic/67-6c-54-46/), a version and a total length, then a JSON chunk and an optional binary chunk. More on this pattern: [chunks, boxes and atoms](/blog/container-formats-chunks-boxes-atoms/).
+[glTF](/gltf/) keeps the scene in JSON and the vertex data in binary buffers. Its `.glb` form starts with [`glTF`](/magic/67-6c-54-46/), a version and a total length; in version 2 a JSON chunk and an optional binary chunk follow. The older glTF 1.0 container has a 20-byte header and no chunks. More on this pattern: [chunks, boxes and atoms](/blog/container-formats-chunks-boxes-atoms/).
 
 ## Frequently asked questions
 
 ### How can I tell a binary FBX from an ASCII FBX?
 
-A binary FBX starts with `Kaydara FBX Binary`, two spaces and a zero byte. An ASCII FBX usually starts with a comment line that begins with a semicolon. In a binary file, the version at offset 23 sets the width of the node record fields.
+A binary FBX starts with `Kaydara FBX Binary`, two spaces and a zero byte. An ASCII FBX is text: it usually starts with a comment line such as `; FBX 7.4.0 project file`, then opens the block `FBXHeaderExtension: {`. Both hold the same tree. In a binary file, the version at offset 23 sets the width of the node record fields.
 
 ### Why does every 3DS file start with MM?
 

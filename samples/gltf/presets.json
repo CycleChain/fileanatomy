@@ -28,5 +28,21 @@
     "tr": "Animasyonlu (GLB)",
     "note_en": "Adds an animations member whose sampler reads keyframe times and translations from two more buffer views.",
     "note_tr": "Örnekleyicisi anahtar kare zamanlarını ve ötelemeleri iki ek arabellek görünümünden okuyan bir animations üyesi ekler."
+  },
+  {
+    "id": "binary1",
+    "file": "presets/binary-v1.glb",
+    "en": "Binary glTF 1.0 with shaders",
+    "tr": "Gölgelendiricili ikili glTF 1.0",
+    "note_en": "Container version 1: a 20-byte header, the JSON and the body with no chunks. Objects have IDs, and the body also holds the GLSL source of two shaders.",
+    "note_tr": "Kap sürümü 1: 20 byte’lık başlık, JSON ve gövde; blok yok. Nesnelerin kimlikleri vardır ve gövde iki gölgelendiricinin GLSL kaynağını da taşır."
+  },
+  {
+    "id": "json1",
+    "file": "presets/json-v1.gltf",
+    "en": "JSON .gltf 1.0",
+    "tr": "JSON .gltf 1.0",
+    "note_en": "The same triangle as JSON alone: scenes, nodes, meshes, techniques, programs and shaders are dictionaries, and the data are base64 data URIs.",
+    "note_tr": "Aynı üçgen yalnızca JSON olarak: scenes, nodes, meshes, techniques, programs ve shaders birer sözlüktür; veriler base64 data URI’lerdir."
   }
 ]

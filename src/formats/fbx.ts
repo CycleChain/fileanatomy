@@ -1,7 +1,9 @@
 import { at, by, hx, reader } from '../core/bytes';
 import type { Int } from '../core/bytes';
+import type { T } from '../core/i18n';
 import { size } from '../core/model';
 import type { Builder } from '../core/model';
+import { nums } from './bmp';
 
 const MAGIC = 'Kaydara FBX Binary  \0';
 const MAX_NODES = 50_000;
@@ -11,12 +13,27 @@ const MAX_PROPS = 10_000;
 const TOUR_DETAIL = 30;
 const FOOTER_MAGIC = '\xf8\x5a\x8c\x6a\xde\xf5\xd9\x7e\xec\xe9\x0c\xe3\x75\x8f\x29\x0b';
 
-export const fbxMatch = (b: Uint8Array) => at(b, 0, MAGIC) && b.length >= 27;
+const ASCII_COMMENT = /^\s*;\s*FBX (\d+)\.(\d+)\.(\d+) project file/;
+/** Comments and blank lines before the first statement that the matcher reads. */
+const MAX_LEAD = 1 << 16;
+const isWs = (c: number) => c === 32 || (c >= 9 && c <= 13);
+
+/** The text form: the usual “; FBX 7.4.0 project file” comment, or FBXHeaderExtension as the first statement. */
+function asciiMatch(b: Uint8Array) {
+  let p = 0;
+  while (p < 256 && isWs(b[p]!)) p++;
+  if (b[p] !== 0x3b && !at(b, p, 'FBXHeaderExtension')) return false;
+  const head = new TextDecoder().decode(b.subarray(0, MAX_LEAD));
+  return ASCII_COMMENT.test(head) || /^(?:\s|;[^\n]*\n)*FBXHeaderExtension\s*:\s*\{/.test(head);
+}
+
+export const fbxMatch = (b: Uint8Array) => (at(b, 0, MAGIC) && b.length >= 27) || asciiMatch(b);
 
 const ARRAY: Record<string, [string, number]> = { f: ['float32', 4], d: ['float64', 8], l: ['int64', 8], i: ['int32', 4], b: ['bool', 1] };
 
-/** Binary FBX: a header, then a tree of node records, each with typed properties and nested nodes. */
+/** FBX in either form. Binary: a header, then a tree of node records, each with typed properties and nested nodes. */
 export function fbx(b: Uint8Array, B: Builder) {
+  if (asciiMatch(b)) return ascii(b, B);
   const { t } = B;
   // byte 22 gives the byte order of every number after it
   const le = b[22] !== 1;
@@ -289,5 +306,346 @@ export function fbx(b: Uint8Array, B: Builder) {
       p = end;
     }
     sumUp();
+  }
+}
+
+/** One statement, comment, closing brace or run of blank lines of the text form; [o, e) runs to the start of the next one. */
+interface Item {
+  kind: 'node' | 'end' | 'comment' | 'blank' | 'stray' | 'tail';
+  o: number;
+  e: number;
+  name: string;
+  /** The block it stands in; for a closing brace, the block it closes. */
+  up: Item | null;
+  depth: number;
+  /** Where its values start and end. */
+  v: number;
+  ve: number;
+  /** The first values as written, how many there are, how many start with a minus sign, and their length in bytes. */
+  vals: string[];
+  n: number;
+  neg: number;
+  size: number;
+  /** The count a “*24 { a: … }” array declares, or -1. */
+  dim: number;
+  open: boolean;
+  /** Statements directly inside the block, and the offset of its closing brace. */
+  kids: number;
+  close: number;
+}
+
+const DESC = (t: T): Record<string, string> => ({
+  FBXHeaderExtension: t('File header: the FBX version, the creation time and the program that wrote the file.', 'Dosya başlığı: FBX sürümü, oluşturulma zamanı ve dosyayı yazan program.'),
+  FBXVersion: t('The same number the binary form stores after its magic: 7400 is FBX 7.4.', 'İkili biçimin sihirli değerden sonra sakladığı sayının aynısı: 7400, FBX 7.4 demektir.'),
+  GlobalSettings: t('Settings of the whole scene, such as the axes, the unit scale and the frame rate.', 'Eksenler, birim ölçeği ve kare hızı gibi tüm sahneye ait ayarlar.'),
+  Documents: t('The scenes in the file.', 'Dosyadaki sahneler.'),
+  Definitions: t('How many objects of each type the file has, often with a template of their default properties.', 'Dosyada her türden kaç nesne olduğu; çoğu zaman varsayılan özelliklerinin şablonuyla birlikte.'),
+  ObjectType: t('An object type and, inside, its count.', 'Bir nesne türü ve içinde sayısı.'),
+  Objects: t('The scene data: geometry, models, materials, animation curves and other objects.', 'Sahne verisi: geometri, modeller, malzemeler, animasyon eğrileri ve diğer nesneler.'),
+  Geometry: t('Mesh or shape data. In version 7 files the values are the object’s ID, its name with its class, and its kind.', 'Ağ ya da şekil verisi. Sürüm 7 dosyalarında değerler nesnenin kimliği, sınıfıyla birlikte adı ve türüdür.'),
+  Model: t('An object placed in the scene, such as a mesh, a light, a camera or an empty node.', 'Sahneye yerleştirilmiş bir nesne: ağ, ışık, kamera ya da boş düğüm gibi.'),
+  Material: t('A surface material with its shading model and colours.', 'Gölgeleme modeli ve renkleriyle bir yüzey malzemesi.'),
+  Vertices: t('Vertex positions: x, y, z for each vertex, one after another.', 'Köşe konumları: her köşe için art arda x, y, z.'),
+  PolygonVertexIndex: t('Vertex numbers of each polygon, counted from 0. A negative value ends a polygon: its vertex is minus the value, minus 1.', 'Her çokgenin köşe numaraları, 0’dan başlayarak. Negatif değer çokgeni bitirir: köşesi, değerin eksilisinden 1 çıkarılarak bulunur.'),
+  Connections: t('Links between objects: which material belongs to which model, which model to which parent.', 'Nesneler arasındaki bağlar: hangi malzeme hangi modele, hangi model hangi üst nesneye ait.'),
+  C: t('A connection from a child to its parent. OO joins two objects, OP joins an object to a property of another.', 'Bir alt nesneden üst nesnesine bağ. OO iki nesneyi, OP bir nesneyi başka bir nesnenin özelliğine bağlar.'),
+  Connect: t('A connection from a child to its parent, both given by name. OO joins two objects, OP joins an object to a property of another.', 'Bir alt nesneden üst nesnesine bağ; ikisi de adıyla verilir. OO iki nesneyi, OP bir nesneyi başka bir nesnenin özelliğine bağlar.'),
+  Properties60: t('Property list of version 6 files: each Property has a name, a type, flags and values.', 'Sürüm 6 dosyalarının özellik listesi: her Property bir ad, tür, bayraklar ve değerler taşır.'),
+  Properties70: t('Property list of version 7 files: each P has a name, a type, a second type label, flags and values.', 'Sürüm 7 dosyalarının özellik listesi: her P bir ad, tür, ikinci bir tür etiketi, bayraklar ve değerler taşır.'),
+  Takes: t('Animation takes, and the name of the current one.', 'Animasyon çekimleri ve geçerli olanın adı.'),
+  Content: t('An embedded file, such as an image, as base64 text in quotes.', 'Görsel gibi gömülü bir dosya; tırnak içinde base64 metin olarak.'),
+});
+
+/** Splits text FBX into items: “Name: values” statements, which “{” turns into a block, closing braces, comments and blank lines. */
+function split(b: Uint8Array) {
+  const len = b.length;
+  const dec = new TextDecoder();
+  const text = (o: number, e: number) => dec.decode(b.subarray(o, e));
+  const COMMA = 0x2c, QUOTE = 0x22, SEMI = 0x3b, COLON = 0x3a, OPEN = 0x7b, CLOSE = 0x7d;
+  const items: Item[] = [];
+  let cut = false;
+  const ws = (p: number, z = len) => {
+    while (p < z && isWs(b[p]!)) p++;
+    return p;
+  };
+  const line = (p: number) => {
+    const e = b.indexOf(10, p);
+    return e < 0 ? len : e + 1;
+  };
+  /** The next byte that is neither white space nor part of a comment. */
+  const skip = (p: number, z = len) => {
+    p = ws(p, z);
+    while (p < z && b[p] === SEMI) p = ws(line(p), z);
+    return p;
+  };
+  /** End of a word or a number: everything up to white space or a character with a meaning of its own. */
+  const word = (p: number, z = len) => {
+    while (p < z && !isWs(b[p]!) && b[p] !== COMMA && b[p] !== QUOTE && b[p] !== SEMI && b[p] !== COLON && b[p] !== OPEN && b[p] !== CLOSE) p++;
+    return p;
+  };
+  /** The rest of the line when only white space is left on it. */
+  const eat = (p: number) => {
+    let q = p;
+    while (q < len && b[q] !== 10 && isWs(b[q]!)) q++;
+    return q >= len ? len : b[q] === 10 ? q + 1 : p;
+  };
+  /** The brace that closes an array, not one inside a string or a comment; -1 without one. */
+  const closing = (p: number) => {
+    for (; p < len; p++) {
+      if (b[p] === CLOSE) return p;
+      if (b[p] === SEMI) p = line(p) - 1;
+      else if (b[p] === QUOTE && (p = b.indexOf(QUOTE, p + 1)) < 0) return -1;
+    }
+    return -1;
+  };
+  /** Reads the values of `it` from p, comma separated and across lines; returns the end of the last one. */
+  const values = (it: Item, p: number, z: number, array = false) => {
+    let end = p;
+    let comma = true;
+    let after = false;
+    for (;;) {
+      // a comment may stand between a comma and the next value, and anywhere in an array
+      const q = after || array ? skip(end, z) : ws(end, z);
+      if (q >= z) {
+        if (z === len && comma) cut = true;
+        return end;
+      }
+      const c = b[q]!;
+      if (c === COMMA) {
+        comma = after = true;
+        end = q + 1;
+        continue;
+      }
+      if (!comma) return end;
+      let e: number;
+      if (c === QUOTE) {
+        e = b.indexOf(QUOTE, q + 1) + 1;
+        if (!e || e > z) {
+          if (z === len) cut = true;
+          return z;
+        }
+      } else e = word(q, z);
+      if (e === q) return end;
+      // a word before a colon is the name of the next statement
+      if (!(c >= 0x2b && c <= 0x39) && b[ws(e, z)] === COLON) return end;
+      if (c === 0x2a && !array) {
+        const s = ws(e);
+        if (b[s] === OPEN) {
+          it.dim = Number(text(q + 1, e));
+          const close = closing(s);
+          const w = skip(word(skip(s + 1)));
+          if (close < 0) cut = true;
+          const stop = close < 0 ? len : close;
+          if (w < stop) values(it, b[w] === COLON ? w + 1 : s + 1, stop, true);
+          return close < 0 ? len : close + 1;
+        }
+      }
+      if (it.vals.length < 8) it.vals.push(text(q, Math.min(e, q + 200)));
+      it.n++;
+      it.size += e - q;
+      if (c === 0x2d) it.neg++;
+      comma = after = false;
+      end = e;
+    }
+  };
+
+  let up: Item | null = null;
+  let depth = 0;
+  let p = 0;
+  while (p < len && items.length < MAX_NODES) {
+    const k = ws(p);
+    const add = (kind: Item['kind'], e: number, name = ''): Item => {
+      const it: Item = { kind, o: p, e, name, up, depth, v: e, ve: e, vals: [], n: 0, neg: 0, size: 0, dim: -1, open: false, kids: 0, close: -1 };
+      items.push(it);
+      p = e;
+      return it;
+    };
+    // whole blank lines, so that the indentation stays with the statement it belongs to
+    let nl = k - 1;
+    while (nl >= p && b[nl] !== 10) nl--;
+    if (k >= len || nl >= p) {
+      add('blank', k >= len ? len : nl + 1);
+      continue;
+    }
+    const c = b[k]!;
+    if (c === SEMI) add('comment', line(k), text(k + 1, Math.min(line(k), k + 400)).trim());
+    else if (c === CLOSE && up) {
+      up.close = k;
+      const it = add('end', eat(k + 1), up.name);
+      up = up.up;
+      it.depth = --depth;
+    } else {
+      const quoted = c === QUOTE;
+      const ne = quoted ? b.indexOf(QUOTE, k + 1) + 1 : word(k);
+      const colon = ne > k ? ws(ne) : len;
+      if (ne <= k || b[colon] !== COLON) {
+        if (depth === 0 && (c === 0 || c === 0x1a) && b.subarray(k).every((x) => x === 0 || x === 0x1a)) add('tail', len);
+        // a word or a quoted name that runs into the end of the file was cut before its colon
+        else if ((quoted && !ne) || (ne > k && colon >= len)) {
+          cut = true;
+          add('stray', len);
+        } else add('stray', line(k));
+        continue;
+      }
+      if (up) up.kids++;
+      const it = add('node', colon + 1, quoted ? text(k + 1, Math.min(ne - 1, k + 200)) : text(k, Math.min(ne, k + 200)));
+      it.v = p;
+      it.ve = it.e = values(it, p, len);
+      const q = skip(it.e); // a comment may stand before the brace
+      if (it.dim < 0 && b[q] === OPEN) {
+        it.open = true;
+        it.e = q + 1;
+        up = it;
+        depth++;
+      }
+      p = it.e = eat(it.e);
+    }
+  }
+  return { items, next: p, cut: cut || (!!up && p >= len), text };
+}
+
+/** Text FBX: the same node tree as the binary form, written as “Name: values { … }”. */
+function ascii(b: Uint8Array, B: Builder) {
+  const { t } = B;
+  const D = DESC(t);
+  const { items, next, cut, text } = split(b);
+  const num = nums(t);
+  const flat = (o: number, e: number) => text(o, Math.min(e, o + 400)).replace(/\s+/g, ' ').trim();
+  const unquote = (s = '') => s.replace(/^"|"$/g, '');
+  const nodes = items.filter((x) => x.kind === 'node');
+  const ver = nodes.find((x) => x.name === 'FBXVersion' && x.up?.name === 'FBXHeaderExtension');
+  // from version 7 on connections name objects by ID, so the names are looked up
+  const ids = new Map<string, string>([['0', t('scene root', 'sahne kökü')]]);
+  for (const x of nodes) if (x.up?.name === 'Objects' && /^\d+$/.test(x.vals[0] ?? '') && x.vals[1]) ids.set(x.vals[0]!, unquote(x.vals[1]));
+  const isLink = (x: Item) => x.name === 'C' && x.up?.name === 'Connections';
+  const ends = (x: Item) => [x.vals[1] ?? '?', x.vals[2] ?? '?'].map((v) => ids.get(v) ?? unquote(v)) as [string, string];
+  const count = (n: number, one: string, many: string, tr: string) => t(`${num(n)} ${n === 1 ? one : many}`, `${num(n)} ${tr}`);
+  const inside = (x: Item) => (x.name === 'Objects' ? count(x.kids, 'object', 'objects', 'nesne') : x.name === 'Connections' ? count(x.kids, 'connection', 'connections', 'bağlantı') : count(x.kids, 'statement', 'statements', 'ifade'));
+  const value = (x: Item) => {
+    const raw = flat(x.v, x.ve);
+    const a = x.name === 'Content' && x.size > 160 ? t(`base64 text, ${num(x.size)} characters`, `base64 metin, ${num(x.size)} karakter`)
+      : x === ver && /^\d+$/.test(raw) ? `${raw} · FBX ${(Number(raw) / 1000).toFixed(1)}`
+        : x.dim >= 0 || x.n > 16 ? count(x.n, 'value', 'values', 'değer') + (x.dim >= 0 && x.dim !== x.n ? t(`, ${num(x.dim)} declared`, `, bildirilen ${num(x.dim)}`) : '')
+          : raw;
+    return [a, x.name === 'Vertices' && x.n && x.n % 3 === 0 ? count(x.n / 3, 'vertex', 'vertices', 'köşe') : '', x.name === 'PolygonVertexIndex' && x.neg ? count(x.neg, 'polygon', 'polygons', 'çokgen') : '', isLink(x) ? ends(x).join(' → ') : '', x.open ? inside(x) : ''].filter(Boolean).join(' · ');
+  };
+
+  const lead = items.find((x) => x.kind === 'comment');
+  const banner = lead && ASCII_COMMENT.test(';' + lead.name) ? lead : undefined;
+
+  B.group(t('Header', 'Başlık'));
+  const seen = new Set<string>();
+  /** The top-level statement the current group belongs to, and the object inside Objects. */
+  let top: Item | null = null;
+  let sub: Item | null = null;
+  // a comment above a top-level statement is part of its group
+  let ahead: Item[] = [];
+  const put = (x: Item) => {
+    const n = x.e - x.o;
+    if (x.kind === 'blank') B.add(x.o, n, 'str', t('Blank line', 'Boş satır'), '');
+    else if (x.kind === 'comment') {
+      if (x === banner) B.add(x.o, n, 'sig', t('Version comment', 'Sürüm yorumu'), x.name, t('A comment, since it starts with “;”, but its text marks the file as FBX and names the version.', '“;” ile başladığı için bir yorum; ama metni dosyanın FBX olduğunu gösterir ve sürümü söyler.'));
+      else B.add(x.o, n, 'str', t('Comment', 'Yorum'), x.name);
+    } else if (x.kind === 'tail') {
+      B.add(x.o, n, 'dat', t('Trailing data', 'Sondaki veri'), by(n));
+      B.trailing();
+    } else if (x.kind === 'stray') {
+      B.add(x.o, n, 'str', t('Unexpected text', 'Beklenmeyen metin'), flat(x.o, x.e), t('Text that is neither a statement, a comment nor a closing brace.', 'Ne ifade, ne yorum, ne de kapanış ayracı olan metin.'));
+      if (!(cut && x.e >= b.length)) B.bad('error');
+    } else if (x.kind === 'end') B.add(x.o, n, 'hdr', t('End of block', 'Blok sonu'), x.name);
+    else {
+      const first = !seen.has(x.name) && Object.hasOwn(D, x.name);
+      seen.add(x.name);
+      B.add(x.o, n, x.open || x === ver ? 'hdr' : x.vals[0]?.startsWith('"') ? 'str' : 'dat', x.name, value(x), first ? D[x.name] : '');
+      if (x.dim >= 0 && x.dim !== x.n && !(cut && x.e >= b.length)) B.bad('warn');
+    }
+  };
+  for (const x of items) {
+    if (x.depth === 0 && x.kind !== 'end' && x.kind !== 'node') {
+      ahead.push(x);
+      continue;
+    }
+    // what stands before the first statement stays in the header group
+    if (!top) (ahead.forEach(put), (ahead = []));
+    if (x.kind === 'node' && x.depth === 0) (B.group(x.name), (top = x), (sub = null));
+    else if (top?.name === 'Objects' && x.depth === 1 && x.kind === 'node' && x.open) (B.group(`Objects › ${x.name}`), (sub = x));
+    else if (sub && x.kind === 'end' && x.depth === 0) (B.group('Objects'), (sub = null));
+    ahead.forEach(put);
+    ahead = [];
+    put(x);
+  }
+  ahead.forEach(put);
+  const capped = next < b.length;
+  if (capped) {
+    B.group(t('Rest of the file', 'Dosyanın geri kalanı'));
+    B.add(next, b.length - next, 'dat', t('More nodes', 'Diğer düğümler'), by(b.length - next), t('Lines past the first 50 000 are not mapped one by one.', 'İlk 50 000 satırdan sonrakiler tek tek eşlenmez.'));
+    B.partial(t('Only the first 50,000 lines are mapped; the rest of the file was not read.', 'Yalnızca ilk 50.000 satır eşlendi; dosyanın geri kalanı okunmadı.'));
+  } else if (cut || !nodes.length) B.short(b.length);
+  asciiTour();
+
+  /** Records how a reader walks the text: the version, each top-level block to its closing brace, and inside Objects and Connections the first mesh and the first link. */
+  function asciiTour() {
+    const clip = (s: string) => (s.length > 60 ? s.slice(0, 60) + '…' : s);
+    /** The bytes of an item without the indentation and the blank rest of its line. */
+    const span = (x: Item): [number, number] => {
+      let [o, e] = [x.o, x.e];
+      while (o < e - 1 && isWs(b[o]!)) o++;
+      while (e > o + 1 && isWs(b[e - 1]!)) e--;
+      return [o, e - o];
+    };
+    if (banner) {
+      const m = ASCII_COMMENT.exec(';' + banner.name)!;
+      B.step(...span(banner), t(`Read the first comment: “${clip(banner.name)}”. It marks a text FBX file and names the version, ${m[1]}.${m[2]}. The binary form starts with “Kaydara FBX Binary” instead.`, `İlk yorumu oku: “${clip(banner.name)}”. Metin bir FBX dosyasını işaretler ve sürümü söyler: ${m[1]}.${m[2]}. İkili biçim bunun yerine “Kaydara FBX Binary” ile başlar.`));
+    }
+    else if (nodes[0]) B.step(...span(nodes[0]), t('There is no “; FBX …” comment: the file is known by its first statement, FBXHeaderExtension.', '“; FBX …” yorumu yok: dosya ilk ifadesinden, FBXHeaderExtension’dan tanınır.'));
+    const tops = nodes.filter((x) => x.depth === 0);
+    const kids = (up: Item) => nodes.filter((x) => x.up === up);
+    const told = new Set<string>();
+    /** True once for each part shown in detail. */
+    const once = (k: string) => !told.has(k) && !!told.add(k);
+    let used = 0;
+    for (const [i, x] of tops.entries()) {
+      // before version 6 every object is a top-level block of its own
+      if (tops[i - 1]?.name === x.name) continue;
+      let run = 1;
+      while (tops[i + run]?.name === x.name) run++;
+      const [o, n] = span(x);
+      if (used >= TOUR_DETAIL - 6) {
+        const last = tops.at(-1)!;
+        B.step(...span(last), t(`Read the other ${count(tops.length - i, 'top-level statement', 'top-level statements', '')} the same way, up to “${clip(last.name)}” at ${hx(span(last)[0])}.`, `Kalan ${num(tops.length - i)} üst düzey ifadeyi de aynı biçimde, ${hx(span(last)[0])} konumundaki “${clip(last.name)}” ifadesine kadar oku.`));
+        break;
+      }
+      used++;
+      const vals = x.n ? clip(flat(x.v, x.ve)) : '';
+      B.step(o, n, !x.open ? t(`Read the statement at ${hx(o)}: ${clip(x.name)}, with ${vals ? `the value ${vals}` : 'no value'}.`, `${hx(o)} konumundaki ifadeyi oku: ${clip(x.name)}, ${vals ? `değeri ${vals}` : 'değeri yok'}.`)
+        : t(`Open the block “${clip(x.name)}”${vals ? ` (${vals})` : ''} at ${hx(o)}: it holds ${inside(x)}, `, `${hx(o)} konumundaki “${clip(x.name)}” bloğunu${vals ? ` (${vals})` : ''} aç: içinde ${inside(x)} var, `)
+          + (x.close >= 0 ? t(`and its closing brace is at ${hx(x.close)}.`, `kapanış ayracı ${hx(x.close)} konumunda.`) : capped ? t('and it goes on past the lines this page reads.', 'bu sayfanın okuduğu satırlardan sonra da sürüyor.') : t('but the file ends before its closing brace.', 'ama dosya kapanış ayracından önce bitiyor.'))
+        + (run > 1 ? t(` ${num(run - 1)} more “${clip(x.name)}” ${run === 2 ? 'follows' : 'follow'}.`, ` Ardından ${num(run - 1)} “${clip(x.name)}” daha gelir.`) : ''));
+      if (x === ver?.up) B.step(...span(ver), t(`Inside it, FBXVersion gives the version: ${value(ver)}.`, `İçindeki FBXVersion sürümü verir: ${value(ver)}.`));
+      if (x.name === 'Connections' && x.kids && once('link')) {
+        const c = kids(x)[0]!;
+        const [from, to] = ends(c);
+        if (c.n >= 3) B.step(...span(c), t(`The first connection, ${clip(flat(c.v, c.ve))}, puts “${clip(from)}” under “${clip(to)}”.`, `İlk bağlantı, ${clip(flat(c.v, c.ve))}: “${clip(from)}”, “${clip(to)}” altına bağlanır.`) + (c.name === 'C' ? t(' A reader finds both by the IDs that start the objects.', ' Okuyucu ikisini de nesnelerin başındaki kimliklerle bulur.') : t(' Before version 7 the names themselves are the keys.', ' Sürüm 7’den önce anahtar, adların kendisidir.')));
+      }
+      if ((x.name !== 'Objects' && x.name !== 'Model') || told.has('mesh')) continue;
+      const stop = tops[i + run]?.o ?? next;
+      const vx = nodes.find((y) => y.name === 'Vertices' && y.n >= 3 && y.up && y.o > x.o && y.o < stop);
+      if (!vx) continue;
+      told.add('mesh');
+      const mesh = vx.up!;
+      const name = clip(unquote(mesh.vals.find((v) => v.includes('::')) ?? mesh.name));
+      B.step(...span(vx), t(`The first mesh, “${name}”, starts with Vertices: ${value(vx)}. The first vertex is x ${vx.vals[0]}, y ${vx.vals[1]}, z ${vx.vals[2]}.`, `İlk ağ, “${name}”, Vertices ile başlar: ${value(vx)}. İlk köşe x ${vx.vals[0]}, y ${vx.vals[1]}, z ${vx.vals[2]}.`));
+      const pi = kids(mesh).find((y) => y.name === 'PolygonVertexIndex');
+      const k = pi ? pi.vals.findIndex((v) => /^-\d+$/.test(v)) : -1;
+      if (pi && k >= 0) {
+        const poly = pi.vals.slice(0, k + 1);
+        const lastV = -Number(poly[k]) - 1;
+        B.step(...span(pi), t(`PolygonVertexIndex says how they join: ${value(pi)}. The first polygon is ${poly.join(', ')}; the negative value ends it and stands for vertex ${-Number(poly[k])} − 1 = ${lastV}.`, `PolygonVertexIndex köşelerin nasıl birleştiğini söyler: ${value(pi)}. İlk çokgen ${poly.join(', ')}; negatif değer onu bitirir ve ${-Number(poly[k])} − 1 = ${lastV} numaralı köşeyi gösterir.`));
+      }
+    }
+    const end = Math.max(0, next - 1);
+    if (capped) B.step(next, b.length - next, t(`This page reads only the first ${num(items.length)} lines; the ${size(t, b.length - next)} from ${hx(next)} are not read.`, `Bu sayfa yalnızca ilk ${num(items.length)} satırı okur; ${hx(next)} konumundan başlayan ${size(t, b.length - next)} okunmaz.`));
+    else B.step(end, 1, cut || !nodes.length ? t(`The file ends at ${hx(b.length)} in the middle of a statement or a block: it was cut.`, `Dosya ${hx(b.length)} konumunda, bir ifadenin ya da bloğun ortasında bitiyor: kesilmiş.`)
+      : t(`The file ends at ${hx(b.length)} with every block closed, after ${count(nodes.length, 'statement', 'statements', '')}. The text form has no closing record.`, `Dosya ${hx(b.length)} konumunda, ${num(nodes.length)} ifadeden sonra ve bütün bloklar kapanmış olarak bitiyor. Metin biçiminin bir kapanış kaydı yoktur.`));
   }
 }

@@ -27,6 +27,7 @@ Each row was read from a sample file with `xxd`. The hex links to the dictionary
 | [RAR 5](/rar/) | [`52 61 72 21 1A 07 01 00`](/magic/52-61-72-21/) | `Rar!....` | 0 |
 | [tar](/tar/) | [`75 73 74 61 72`](/magic/75-73-74-61/) | `ustar` | 257 |
 | [ISO 9660](/iso/) | [`43 44 30 30 31`](/magic/43-44-30-30/) | `CD001` | 32769 |
+| [UDF](/udf/) | [`42 45 41 30 31`](/magic/42-45-41-30/) | `BEA01` | 32769 |
 | [ELF](/elf/) | [`7F 45 4C 46`](/magic/7f-45-4c-46/) | `.ELF` | 0 |
 | [PE / EXE / DLL](/pe/) | [`4D 5A`](/magic/4d-5a/) | `MZ` | 0 |
 | [Mach-O, 64-bit](/macho/) | [`CF FA ED FE`](/magic/cf-fa-ed-fe/) | | 0 |
@@ -58,7 +59,7 @@ Three properties make a good signature:
 - **A fixed offset.** Offset 0 is the cheapest place to look. A signature at offset 32769 needs a file at least that long and a seek.
 - **Something checkable after it.** A version number, a header length or a second identifier lets the reader confirm the guess.
 
-Signatures are also called magic numbers or magic bytes. This site's [glossary](/glossary/) collects the other terms that appear below.
+Signatures are also called magic numbers or magic bytes. The [glossary](/glossary/) has the other terms.
 
 ## Try it on your own bytes
 
@@ -96,7 +97,7 @@ wasm   00000000: 0061 736d 0100 0000 010e 0360 027f 7f01  .asm.......`....
 - The WebAssembly module carries version 1 as a 32-bit [little-endian](/glossary/endianness/) number at offset 4.
 - The 7-Zip archive says format version 0.4 in the two bytes at offset 6, then a CRC-32 of the next 20 bytes.
 
-The version field is the cheapest second check there is. A file that starts with `CA FE BA BE` but has a nonsense version is probably not a class file, which matters below.
+The version field is the cheapest second check there is. A file that starts with `CA FE BA BE` but has a nonsense version is probably not a class file.
 
 ## Signatures that are not at offset 0
 
@@ -108,7 +109,7 @@ Some formats were designed before anyone expected a signature at the start, or r
 00000100: 0075 7374 6172 0030 3061 6e61 746f 6d79  .ustar.00anatomy
 ```
 
-**ISO 9660.** The first 32,768 bytes of a disc image are a system area the standard leaves undefined. The primary volume descriptor starts at 0x8000 with type byte `01`, and `CD001` follows at offset 32769:
+**ISO 9660.** The first 32,768 bytes of a disc image are a system area the standard leaves undefined. The primary volume descriptor starts at 0x8000 with type byte `01`, and `CD001` follows at offset 32769 (`BEA01` there means UDF):
 
 ```
 00008000: 0143 4430 3031 0100 4150 504c 4520 494e  .CD001..APPLE IN
@@ -227,7 +228,7 @@ A matching signature says the file claims to be a format. It does not prove the 
 
 ### Is a magic number the same as a file signature?
 
-Yes. "Magic number", "magic bytes" and "file signature" all mean the fixed bytes at a fixed offset that name a format. Some people use "magic number" only for numeric values such as `0xFEEDFACF` and "signature" for text such as `%PDF-`, but tools and specifications mix the terms.
+Yes. "Magic number", "magic bytes" and "file signature" all mean the fixed bytes at a fixed offset that name a format. Some people keep "magic number" for numeric values such as `0xFEEDFACF`, but specifications mix the terms.
 
 ### Why do DOCX and APK files have the same signature as ZIP?
 

@@ -137,7 +137,7 @@ Sabit boyutlu birimleri olan formatlar (SQLite sayfaları, tar blokları) boş o
 
 ## Dışarıda bıraktığımız formatlar
 
-En küçük geçerli hâli, bağımsız olarak kontrol edemediğimiz kodlanmış bir yük ya da büyük bir zorunlu yapı gerektiren formatlar için dosya yapmadık: JPEG (Huffman kodlu tarama verisi), WebP (bir VP8 ya da VP8L bit akışı), Ogg ve Opus, AAC, X.509 sertifikaları (doğrulanması gereken bir imza), DOCX, XLSX, PPTX ve APK (zorunlu parçalar ve APK için bir imza bloğu) ile büyük sabit başlıkları olan disk, kurulum ve 3B formatları (ISO, DMG, MSI, AVI, Matroska, WebM, FBX, Blender, 3DS, Granny). Eksik bir satır, o formatı ölçmediğimiz anlamına gelir; küçük olamayacağı anlamına gelmez.
+En küçük geçerli hâli, bağımsız olarak kontrol edemediğimiz kodlanmış bir yük ya da büyük bir zorunlu yapı gerektiren formatlar için dosya yapmadık: JPEG (Huffman kodlu tarama verisi), WebP (bir VP8 ya da VP8L bit akışı), Ogg ve Opus, AAC, X.509 sertifikaları (doğrulanması gereken bir imza), DOCX, XLSX, PPTX ve APK (zorunlu parçalar ve APK için bir imza bloğu) ile büyük sabit başlıkları olan disk, kurulum ve 3B formatları (ISO, DMG, MSI, AVI, Matroska, WebM, binary FBX, Blender, 3DS, Granny). Eksik bir satır, o formatı ölçmediğimiz anlamına gelir; küçük olamayacağı anlamına gelmez.
 
 ## Nasıl kaynak gösterilir
 

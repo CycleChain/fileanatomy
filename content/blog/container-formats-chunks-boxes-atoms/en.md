@@ -150,7 +150,7 @@ At offset 4, `00` means "not the last block, type 0 (STREAMINFO)", and `00 00 22
 
 ## GLB chunks: a JSON chunk and a binary chunk
 
-Binary glTF wraps a 3D scene into one file: a 12-byte header (`glTF`, version 2, total length) and then chunks of 4-byte little-endian length, 4-byte type and data. Chunks are 4-byte aligned: JSON is padded with spaces, binary data with zeros.
+Binary glTF 2.0 wraps a 3D scene into one file: a 12-byte header (`glTF`, version 2, total length) and then chunks of 4-byte little-endian length, 4-byte type and data. Chunks are 4-byte aligned: JSON is padded with spaces, binary data with zeros.
 
 ```
 00000000: 676c 5446 0200 0000 9807 0000 3404 0000  glTF........4...

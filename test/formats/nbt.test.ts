@@ -7,6 +7,7 @@ import { FORMATS, parse } from '../../src/formats';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
 const SAMPLES = ['nbt/sample.nbt', 'nbt/presets/nested.nbt', 'nbt/presets/empty.nbt'];
+const BEDROCK = ['nbt/presets/bedrock.mcstructure', 'nbt/presets/bedrock-level.dat'];
 const val = (m: ReturnType<typeof run>, group: string, name: string) => m.fields.find((f) => m.groups[f.gi]?.name === group && f.name === name)?.val;
 
 const verdict = (b: Uint8Array) => diagnose(parse(b), b, translator('en'));
@@ -91,7 +92,7 @@ describe('nbt', () => {
     const b = await load('nbt/sample.nbt');
     expect(nbtMatch(b.subarray(0, 3))).toBe(false);
     expect(nbtMatch(new TextEncoder().encode('\n\nhello\n'))).toBe(false);
-    // a Bedrock level.dat: version 10 little-endian, then a length and little-endian NBT
+    // a Bedrock level.dat header with an empty tree names nothing
     expect(nbtMatch(Uint8Array.from([10, 0, 0, 0, 8, 0, 0, 0, 10, 0, 0, 0]))).toBe(false);
     const odd = b.slice();
     odd[3] = 0x0e; // first child type out of range
@@ -111,20 +112,64 @@ describe('nbt', () => {
     }
   });
 
-  test('little-endian (Bedrock) trees are not taken for Java NBT; Java files stay, cut ones too', () => {
+  test('little-endian (Bedrock) trees are read in their own order; Java files stay, cut ones too', () => {
     const is = (b: number[]) => nbtMatch(Uint8Array.from(b));
+    const version = (b: number[], at = 'format_version') => val(run(nbt, Uint8Array.from(b)), at, 'Value');
     const body = [...tag(3, 'format_version', [1, 0, 0, 0], true), ...tag(8, 'n', [2, 0, 0x68, 0x69], true), 0];
-    expect(is(tag(10, '', body, true))).toBe(false);
+    for (const b of [
+      tag(10, '', body, true),
+      // big enough for the byte-swapped name length to fit
+      tag(10, '', [...body, ...new Array(5000).fill(0)], true),
+      // cut after its first tag
+      tag(10, '', body, true).slice(0, 26),
+    ]) expect([is(b), version(b)]).toEqual([true, '1']);
     // the first child is itself an unnamed compound
-    expect(is(tag(10, '', [...tag(10, '', body, true), 0], true))).toBe(false);
-    // big enough for the byte-swapped name length to fit
-    expect(is(tag(10, '', [...body, ...new Array(5000).fill(0)], true))).toBe(false);
-    // cut inside the first name
+    const inner = tag(10, '', [...tag(10, '', body, true), 0], true);
+    expect([is(inner), version(inner)]).toEqual([true, '1']);
+    const demo = tag(10, 'demo', body, true);
+    expect([is(demo), version(demo, 'demo.format_version')]).toEqual([true, '1']);
+    // not told: cut inside the first name, a wrong type after the first tag, a control character in a name
     expect(is(tag(10, '', body, true).slice(0, 12))).toBe(false);
+    expect(is(tag(10, '', [...tag(3, 'ab', [1, 0, 0, 0], true), 0x41, 1, 0, 0x61], true))).toBe(false);
+    expect(is(tag(10, '', [...tag(3, 'a\n', [1, 0, 0, 0], true), 0], true))).toBe(false);
     const java = tag(10, '', [...tag(3, 'format_version', [0, 0, 0, 1]), ...tag(8, 'n', [0, 2, 0x68, 0x69]), 0]);
     for (let n = 5; n <= java.length; n++) expect([n, is(java.slice(0, n))]).toEqual([n, true]);
     for (let n = 5; n < java.length; n++) expect(verdict(Uint8Array.from(java.slice(0, n))).status).toBe('broken');
     expect(verdict(Uint8Array.from(java)).status).toBe('healthy');
+  });
+
+  test('an unnamed root is not taken for a PCX header, which starts 0A 00 00 too', () => {
+    for (const le of [true, false]) {
+      const n = (x: number) => (le ? [x, 0] : [0, x]);
+      const tag = (type: number, name: string, ...v: number[]) => [type, ...n(name.length), ...new TextEncoder().encode(name), ...v];
+      // a TAG_Byte as the first tag is 1 bit per pixel, and the type byte at 65 is 1 plane
+      const b = Uint8Array.from([10, 0, 0, ...tag(1, 'IsBaby', 0), ...tag(8, 'Text', ...n(43), ...new Array(43).fill(97)), ...tag(1, 'aaaaaa', 1), 0]);
+      expect([b[65], parse(b).fmt]).toEqual([1, 'Minecraft NBT']);
+    }
+  });
+
+  test('Bedrock presets: values, the level.dat header, coverage in both languages', async () => {
+    const [st, lv] = [await load(BEDROCK[0]!), await load(BEDROCK[1]!)];
+    const m = parse(st);
+    expect(m.fmt).toBe('Minecraft NBT');
+    expect([val(m, 'format_version', 'Value'), val(m, 'size', '[1]'), val(m, 'structure_world_origin', '[2]')]).toEqual(['1', '1', '-7']);
+    expect(val(m, 'structure.block_indices[1]', '[0]')).toBe('-1');
+    expect(val(m, 'structure.palette.default.block_palette[1].name', 'Value')).toBe('"example:blue_tile"');
+    const l = parse(lv);
+    expect(l.fields.slice(0, 3).map((f) => [f.o, f.n, f.name, f.val])).toEqual([[0, 4, 'Version', '10'], [4, 4, 'Length', '177 byte'], [8, 1, 'Tag type', '10 · TAG_Compound']]);
+    expect([val(l, 'LevelName', 'Value'), val(l, 'Time', 'Value'), val(l, 'SpawnZ', 'Value'), val(l, 'rainLevel', 'Value')]).toEqual(['"hello bedrock"', '24000', '-32', '0.25']);
+    for (const b of [st, lv]) {
+      expect(verdict(b).status).toBe('healthy');
+      expect(parse(b).fields.map((f) => f.desc).join()).not.toContain('big-endian');
+      // a file cut anywhere after its first tag is still NBT, and broken
+      for (let n = 100; n < b.length; n++) expect([n, parse(b.subarray(0, n)).fmt, verdict(b.subarray(0, n)).status]).toEqual([n, 'Minecraft NBT', 'broken']);
+      for (let n = 0; n <= b.length; n++) expectCoverage(run(nbt, b.subarray(0, n)), n);
+      for (const c of mutations(b, 300)) expectCoverage(run(nbt, c), c.length);
+      expect(run(nbt, b, 'tr').fields.map((f) => [f.o, f.n])).toEqual(run(nbt, b).fields.map((f) => [f.o, f.n]));
+    }
+    const off = lv.slice();
+    off[4]! -= 1;
+    expect(verdict(off).findings.map((f) => [f.level, f.title])).toEqual([['warn', 'Unexpected value: Length (level.dat header)']]);
   });
 
   test('strings and names are modified UTF-8: surrogate pairs, the two-byte NUL, a lone surrogate', () => {

@@ -58,7 +58,7 @@ describe('models family: presets, bit fields, truncation', () => {
     expect(parse(pem, 'en').fields.some((x) => x.bits)).toBe(false);
   });
 
-  const cut = ['x509/sample.crt', 'x509/presets/rsa.der', 'fbx/sample.fbx', 'fbx/presets/v7500.fbx', 'max3ds/sample.3ds', 'blend/presets/header-v1.blend', 'gltf/presets/embedded.gltf'];
+  const cut = ['x509/sample.crt', 'x509/presets/rsa.der', 'fbx/sample.fbx', 'fbx/presets/v7500.fbx', 'max3ds/sample.3ds', 'blend/presets/header-v1.blend', 'gltf/presets/embedded.gltf', 'fbx/presets/ascii-v6100.fbx', 'gltf/presets/binary-v1.glb', 'gltf/presets/json-v1.gltf'];
   for (const s of cut)
     test(`${s} cut at 30/60/90% is broken, whole it is healthy`, async () => {
       const b = await load(s);

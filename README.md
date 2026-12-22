@@ -8,10 +8,10 @@ Built by [CycleChain](https://github.com/CycleChain). Site: [fileanatomy.com](ht
 
 ## Status
 
-Early preview, with hand-written parsers for 82 formats.
+Early preview, with hand-written parsers for 84 formats.
 
 <details>
-<summary><b>Supported formats (82)</b></summary>
+<summary><b>Supported formats (84)</b></summary>
 
 | Format | Category | What is mapped |
 |---|---|---|
@@ -56,6 +56,7 @@ Early preview, with hand-written parsers for 82 formats.
 | [7-Zip](SPEC.md#7-zip) | Archives | Signature header with checked CRCs, packed streams, plain header (pack info, coder chains, substreams, names, times, attributes); contents tree. |
 | [RAR](SPEC.md#rar) | Archives | RAR 5 blocks with checked header CRCs, file headers (flags, sizes, times, compression, names), data, end block; RAR 4 blocks; contents tree. |
 | [ISO 9660](SPEC.md#iso-9660) | Archives | System area, volume descriptors (primary, Joliet, El Torito), path tables, directory records with Rock Ridge, file data; contents tree. |
+| [UDF](SPEC.md#udf) | Archives | Volume recognition sequence, anchors, volume descriptors with checksum and CRC, file set, file entries, directories and file data; metadata, virtual and sparable partitions; contents tree. |
 | [ELF](SPEC.md#elf) | Executables | Identification, ELF header, program headers, section headers and contents. |
 | [PE / EXE](SPEC.md#pe--exe-windows) | Executables | Windows executables and DLLs: MS-DOS header and stub, Rich header, COFF and optional headers, data directories, section table, imports and the image checksum. |
 | [Mach-O](SPEC.md#mach-o) | Executables | macOS and iOS binaries, 64- and 32-bit, and universal (fat) files with every slice: Mach-O header, load commands, segments and sections, symbol and string tables, chained fixups and the embedded code signature. |
@@ -75,8 +76,8 @@ Early preview, with hand-written parsers for 82 formats.
 | [InfluxDB TSM](SPEC.md#influxdb-tsm) | Databases | InfluxDB TSM storage file: magic and version, data blocks with a checked CRC-32, block type and the encoding of each timestamp and value section, the key index with time ranges, and the footer. |
 | [X.509 / PEM](SPEC.md#x509--pem) | Certificates & keys | X.509 certificates, CSRs and keys in PEM or DER: every ASN.1 element mapped back to its base64 characters, with the key type and size, curve, signature algorithm and private-key encryption (PBES2 or legacy DEK-Info) named. |
 | [OBJ](SPEC.md#obj) | 3D models | Text model: vertices, texture coordinates, normals and faces numbered line by line, objects, groups and materials. |
-| [glTF](SPEC.md#gltf) | 3D models | GLB header and chunks, JSON members, BIN buffer views named by mesh attribute (POSITION, NORMAL, indices); JSON .gltf too. |
-| [FBX](SPEC.md#fbx) | 3D models | Binary FBX: header, node tree with every record, typed property and array, null records and footer. |
+| [glTF](SPEC.md#gltf) | 3D models | GLB header and chunks, JSON members, BIN buffer views named by mesh attribute (POSITION, NORMAL, indices); JSON .gltf too; glTF 1.0 as JSON and in its older binary container. |
+| [FBX](SPEC.md#fbx) | 3D models | Binary FBX: header, node tree with every record, typed property and array, null records and footer. Text (ASCII) FBX: every statement, with object, connection, vertex and polygon counts. |
 | [Blender](SPEC.md#blender) | 3D models | .blend header and every file block, named by SDNA struct and ID name; DNA1 catalogue decoded. |
 | [3DS](SPEC.md#3ds) | 3D models | Chunk tree: materials and colours, objects with vertices, UVs, faces, material groups and matrix. |
 | [Granny 3D](SPEC.md#granny-3d) | 3D models | GR2 magic and byte order, header with checked CRC-32, section headers, section data, relocation and marshalling tables. |
@@ -89,7 +90,8 @@ Early preview, with hand-written parsers for 82 formats.
 | [Quake II MD2](SPEC.md#quake-ii-md2) | Game data | IDP2 header with counts and offsets, skins, texture coordinates, triangles, frames of byte-packed vertices, GL strips and fans. |
 | [Quake MDL](SPEC.md#quake-mdl) | Game data | 84-byte IDPO header with scale, origin, counts and effect flags, palette-indexed skins and skin groups, texture coordinates, triangles, single frames and frame groups with decoded vertices. |
 | [Warcraft II PUD](SPEC.md#warcraft-ii-pud) | Game data | Warcraft II map: one group per named section, TYPE tag and ID, version, player controllers and races, terrain, map size, tile map and 8-byte unit records. |
-| [Minecraft NBT](SPEC.md#minecraft-nbt) | Game data | Named Binary Tag, Java edition: big-endian tags with type, name length and name, one group per tag named by its path, lists, compounds and arrays with their values; gzip files are named. |
+| [Minecraft NBT](SPEC.md#minecraft-nbt) | Game data | Named Binary Tag, big-endian for Java edition and little-endian for Bedrock edition (.mcstructure, level.dat): tags with type, name length and name, one group per tag named by its path, lists, compounds and arrays with their values; gzip files are named. |
+| [Minecraft region](SPEC.md#minecraft-region) | Game data | Region file, Anvil .mca and McRegion .mcr: the tables of 1024 chunk locations and timestamps, then each chunk with its length, compression byte, data and padding; free sectors; contents tree. |
 | [Heroes of Might and Magic BMP](SPEC.md#heroes-of-might-and-magic-bmp) | Game data | 6-byte header with the 0x0021 magic, width and height, then one palette index byte per pixel, no palette of its own. |
 | [Dune II PAK](SPEC.md#dune-ii-pak) | Game data | Westwood resource archive without magic: offset and 8.3 name table ended by 0 or the archive size, then the stored files. |
 | [Heroes of Might and Magic AGG](SPEC.md#heroes-of-might-and-magic-agg) | Game data | No magic: file count, 12-byte entries with checked name hash, offset and size, uncompressed files, 15-byte 8.3 names at the end. |

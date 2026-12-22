@@ -64,6 +64,7 @@ export const LOAD: Record<FormatKey, () => Promise<Parser>> = {
   rar: () => import('./rar').then((m) => m.rar),
   iso: () => import('./iso').then((m) => m.iso),
   dmg: () => import('./dmg').then((m) => m.dmg),
+  udf: () => import('./udf').then((m) => m.udf),
   msi: () => import('./msi').then((m) => m.msi),
   obj: () => import('./obj').then((m) => m.obj),
   gltf: () => import('./gltf').then((m) => m.gltf),
@@ -89,6 +90,7 @@ export const LOAD: Record<FormatKey, () => Promise<Parser>> = {
   fallout2dat: () => import('./fallout2dat').then((m) => m.fallout2dat),
   ftldat: () => import('./ftldat').then((m) => m.ftldat),
   rws: () => import('./rws').then((m) => m.rws),
+  mca: () => import('./mca').then((m) => m.mca),
 };
 
 /** Archive listings that live with their format's parser, by format name; the others are in core/listing.ts. */
@@ -97,5 +99,7 @@ export const LISTINGS: Record<string, () => Promise<(b: Uint8Array) => ArchiveEn
   '7-Zip': () => import('./sevenzip').then((m) => m.sevenZipEntries),
   RAR: () => import('./rar').then((m) => m.rarEntries),
   'ISO 9660': () => import('./iso').then((m) => m.isoEntries),
+  UDF: () => import('./udf').then((m) => m.udfEntries),
   MSI: () => import('./msi').then((m) => m.msiEntries),
+  'Minecraft region': () => import('./mca').then((m) => m.mcaEntries),
 };

@@ -501,7 +501,7 @@ export function iso(b: Uint8Array, B0: Builder) {
           z = Math.min(Math.ceil(p / S), to) * S;
         } else while (z < to * S && udfTag(b, z) === kind) z += S;
         B.group(t('UDF file system', 'UDF dosya sistemi'));
-        B.add(o, z - o, 'hdr', names[kind]!, `${kind} · ${by(z - o)}`, t('A UDF structure, known by its descriptor tag, whose checksum and CRC match. This site names UDF structures but does not read them.', 'Tanımlayıcı etiketinden tanınan bir UDF yapısı; etiketin sağlaması ve CRC’si tutuyor. Bu site UDF yapılarını adlandırır ama okumaz.'));
+        B.add(o, z - o, 'hdr', names[kind]!, `${kind} · ${by(z - o)}`, t('A UDF structure, known by its descriptor tag, whose checksum and CRC match. On a disc that also has ISO 9660, this site names the UDF structures but does not read them.', 'Tanımlayıcı etiketinden tanınan bir UDF yapısı; etiketin sağlaması ve CRC’si tutuyor. ISO 9660 da taşıyan bir diskte bu site UDF yapılarını adlandırır ama okumaz.'));
         s = z / S - 1;
       }
     }

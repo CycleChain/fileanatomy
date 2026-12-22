@@ -708,8 +708,28 @@ Mapped structures:
 
 Limits:
 - At most 50 000 directory records and 32 directory levels are read; a continuation area is read up to the end of its sector.
-- UDF structures are named, not read, so a file that only UDF lists stays an unmapped region. Boot images are not decoded, and only the first sector of a boot catalog is read.
+- A disc with both ISO 9660 and UDF is read as ISO 9660: its UDF structures are named, not read, so a file that only UDF lists stays an unmapped region. An image with UDF alone has [its own section](#udf). Boot images are not decoded, and only the first sector of a boot catalog is read.
 - At most 16 further descriptor sets are read.
+
+### UDF
+
+Specification: [ECMA-167](https://ecma-international.org/publications-and-standards/standards/ecma-167/), and the OSTA UDF revisions as published in ECMA TR/112, such as [UDF 2.01](https://ecma-international.org/wp-content/uploads/ECMA_TR-112-4_1st_edition_december_2023.pdf)
+
+Mapped structures:
+- Volume recognition sequence from byte 32768: BEA01, NSR02 or NSR03, TEA01
+- Anchor volume descriptor pointers; the sector size (512, 1024, 2048 or 4096 bytes) follows from the one in sector 256
+- Main and reserve volume descriptor sequences: primary, implementation use, partition, logical volume, unallocated space, terminating; the logical volume integrity descriptor
+- Every descriptor tag, with its checksum and CRC-16 checked
+- Partition maps: physical, virtual (virtual allocation table), sparable (sparing tables) and metadata (metadata, mirror and bitmap files)
+- File set descriptor, file entries and extended file entries, directories with every file identifier, extended attributes, named streams, symbolic links, space bitmaps
+- File data by path, in all its extents or embedded in the file entry
+- Verdicts: a wrong checksum or CRC, or data past the end of the file, is an error; a closed volume with only one anchor misses its closing record; a partition longer than the image is normal on a write-once disc
+- Contents tab: the file tree with sizes; deleted entries are left out
+
+Limits:
+- Chains of file entries (strategy 4096), volumes split over several discs and later sessions of a multi-session disc are not followed.
+- A file entry is spelled out until 60 000 fields and is one field after that; no more files are read after 160 000 fields. Directories are followed 64 levels deep, and the contents tab lists 5 000 entries.
+- An image cut before the NSR descriptor at 0x8800 is not recognised.
 
 ## Executables
 
@@ -1038,7 +1058,7 @@ Limits:
 
 ### glTF
 
-Specification: [glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html)
+Specification: [glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html), [glTF 1.0](https://github.com/KhronosGroup/glTF/tree/main/specification/1.0) and its binary container [KHR_binary_glTF](https://github.com/KhronosGroup/glTF/tree/main/extensions/1.0/Khronos/KHR_binary_glTF)
 
 Mapped structures:
 - GLB header: magic, version, length
@@ -1046,13 +1066,15 @@ Mapped structures:
 - JSON: one field per top-level member, with item counts and the asset fields; the same for a JSON .gltf file, told by a version in its top-level asset member within the first 16 MiB
 - BIN: every buffer view of buffer 0, named by the mesh attributes and indices whose accessors read it; uncovered bytes as buffer data
 - Marked as errors: a length too small to hold a chunk, a chunk that runs past the GLB, a first chunk that is not JSON, JSON that does not parse as an object or has no asset.version; as a warning: a chunk length that is not a multiple of 4
+- glTF 1.0: container version 1 with total length, content length, content format 0 (JSON), the JSON content and the binary body; members with their count and IDs, among them techniques, programs and GLSL shaders; buffer views of the buffer `binary_glTF` named by what reads them
+- glTF 1.0 errors: a content length of 0 or past the end, another content format, JSON that does not parse, or an asset without a version; as a warning: a body that does not start at a multiple of 4
 
 Limits:
-- Accessor values are not decoded; external and base64 buffers of a .gltf are not read.
+- Accessor values are not decoded, apart from the first vertex in the read-order tour; external and base64 buffers of a .gltf are not read.
 
 ### FBX
 
-Specification: none published; [Blender's description of the binary format](https://code.blender.org/2013/08/fbx-binary-file-format-specification/)
+Specification: none published; [Blender's description of the binary format](https://code.blender.org/2013/08/fbx-binary-file-format-specification/); for the text form, the reader in [ufbx](https://github.com/ufbx/ufbx)
 
 Mapped structures:
 - Header: magic, a byte that is normally 1A, the byte order flag (0 little-endian, 1 big-endian), version
@@ -1060,9 +1082,13 @@ Mapped structures:
 - Properties: Y, C, Z, I, F, D, L values (a C byte is shown as a bool or as its letter); S strings (name::class joins shown); R raw data; f, d, l, i, b arrays with count, encoding and compressed length
 - Child lists and their null records; top-level nodes and their children as regions
 - Footer
+- Text (ASCII) FBX: every statement (`Name: values`), block and its closing brace, comment and blank run, with arrays (`*N { a: … }`), objects, connections, vertices and polygons counted; versions 6 (Properties60, Connect by name) and 7 (Properties70, C by ID)
+- Text form detection: a first comment `; FBX N.N.N project file`, or `FBXHeaderExtension: {` as the first statement within the first 64 KiB
+- Text form errors: a block, string or array still open at the end of the file, text that is no statement, a stray brace; as a warning: an array whose count differs from its `*N`
 
 Limits:
-- ASCII FBX is not recognised; zlib arrays are not inflated.
+- zlib arrays of the binary form are not inflated.
+- The text form has no closing record, so a file cut exactly between two top-level blocks, or in a comment there, is not reported as cut. A text file that starts with a byte order mark is not recognised, and the first 50 000 statements, comments and blank runs are mapped one by one.
 - At most 50 000 nodes, 10 000 properties per node and 32 levels are mapped.
 
 ### Blender
@@ -1263,18 +1289,39 @@ Limits:
 
 Specification: no official document from Mojang; the format is community-documented: [NBT format on the Minecraft Wiki](https://minecraft.wiki/w/NBT_format) and Markus Persson's original [NBT specification](https://web.archive.org/web/20110723210920/http://www.minecraft.net/docs/NBT.txt) (2011), extended since with TAG_Int_Array (11) and TAG_Long_Array (12)
 
-- Root: one named tag, normally TAG_Compound (10); type byte, unsigned 16-bit big-endian name length and the name in modified UTF-8
+- Root: one named tag, normally TAG_Compound (10); type byte, unsigned 16-bit name length and the name; big-endian and modified UTF-8 in Java edition, little-endian and UTF-8 in Bedrock edition
+- Bedrock edition: `.mcstructure` files, and `level.dat` with its 8-byte header (version, length of the NBT data); a length that differs from the data is a warning, one past the end of the file an error
 - Every tag as its own group, named by its path (`Data.Pos`, `Data.Inventory[0].id`); an unnamed root shows as Root
-- Scalars: Byte, Short, Int, Long, Float and Double shown as signed big-endian values
+- Scalars: Byte, Short, Int, Long, Float and Double shown as signed values
 - Strings: 16-bit length and the quoted text, decoded from modified UTF-8 (C0 80 as NUL, surrogate pairs as one character); arrays (Byte, Int, Long): signed 32-bit count and the first 16 values
 - Lists: element type and count, scalar elements one by one (first 256), string, list and compound elements recursively with `[i]` paths; compounds end with their TAG_End byte
 - Unknown tag types, negative counts and nesting deeper than 512 levels are marked; a file cut inside a tag is marked short; bytes after the root are trailing data
 - A file starting 1F 8B is named as gzip-compressed NBT and not decompressed; the gzip page opens it
 
 Limits:
-- Only uncompressed Java edition (big-endian) NBT is parsed: gzip and zlib files must be decompressed first, and Bedrock edition's little-endian and varint NBT are not read; a file whose first child name reads only in little-endian order is not taken for Java NBT.
-- Region files (.mca, .mcr) are not parsed; their chunks are zlib-compressed NBT.
+- Only uncompressed NBT is parsed: gzip and zlib files must be decompressed first. The varint NBT of the Bedrock network protocol is not read.
+- Little-endian NBT is recognised only with a TAG_Compound root and at least one whole named tag in it. In a file with several roots in a row the first one is mapped and the rest is trailing data.
+- Region files have a section of their own: [Minecraft region](#minecraft-region).
 - A lone surrogate in modified UTF-8 shows as one replacement character.
+
+### Minecraft region
+
+Specification: no official document from Mojang; community-documented: [Region file format](https://minecraft.wiki/w/Region_file_format) and [Anvil file format](https://minecraft.wiki/w/Anvil_file_format) on the Minecraft Wiki
+
+- Location table, the first 4096 bytes: 1024 big-endian entries, each a 3-byte sector offset and a 1-byte sector count, named by chunk x and z; runs of zero entries as one field
+- Timestamp table, the next 4096 bytes: seconds since 1970 per chunk
+- Each chunk: 32-bit length, compression byte (1 gzip, 2 zlib, 3 uncompressed, 4 LZ4, 127 custom with its name, 128 added for data in a .mcc file), the data and the padding up to the end of its last sector
+- zlib chunks: header, deflate stream, Adler-32 checked against the inflated data; xPos and zPos when they agree with the chunk's place in the table
+- Sectors that no entry points to, and the bytes after the last whole sector
+- Detection, as there is no magic: more than 8 KiB, at least one chunk whose length fits its sectors and whose data starts as its compression byte says, and no more wrong or overlapping entries than right ones
+- Verdicts: an entry that points past the end or into the tables, overlapping chunks, a wrong length or a checksum that does not match are errors; missing padding after the last chunk is a cut end; unused sectors are normal
+- Contents tab: the chunks, such as `chunk 3, 2.nbt`
+
+Limits:
+- The NBT inside a chunk is not mapped; decompressed, it opens on the NBT page.
+- At most 8 MiB of zlib data is inflated per file; the Adler-32 of later chunks shows "not checked". gzip and LZ4 chunks are checked by their first bytes only.
+- A region file without any chunk, or cut before its first one, is not recognised.
+- `.mcc` files are not recognised on their own.
 
 ### Heroes of Might and Magic BMP
 

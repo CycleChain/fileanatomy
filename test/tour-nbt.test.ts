@@ -15,7 +15,7 @@ const tour = (b: Uint8Array, lang: 'en' | 'tr' = 'en') => {
 const at = (b: Uint8Array) => tour(b).map((s) => [s.o, s.n]);
 const say = (b: Uint8Array) => tour(b).map((s) => s.say);
 const last = (b: Uint8Array) => tour(b).at(-1)!.say;
-const PRESETS = ['sample.nbt', 'presets/nested.nbt', 'presets/empty.nbt'];
+const PRESETS = ['sample.nbt', 'presets/nested.nbt', 'presets/empty.nbt', 'presets/bedrock.mcstructure', 'presets/bedrock-level.dat'];
 
 const u16 = (x: number) => [(x >> 8) & 255, x & 255];
 const i32 = (x: number) => [(x >>> 24) & 255, (x >>> 16) & 255, (x >>> 8) & 255, x & 255];
@@ -75,6 +75,14 @@ describe('NBT read-order tour', () => {
     expect(s[7]).toBe('Element nest.deep[0][0][1] is read the same way, from 0x2A up to 0x33.');
     expect(s[8]).toContain('element type 0, TAG_End, and count 0: the list is empty');
     expect(s[9]).toContain('2 named tags and 7 list elements');
+    same(b);
+  });
+
+  test('Bedrock level.dat: the 8-byte header, then the tree', () => {
+    const b = load('presets/bedrock-level.dat');
+    expect(at(b).slice(0, 3)).toEqual([[0, 8], [8, 3], [0xb, 27]]);
+    expect(say(b)[0]).toContain('version 10, then the size of the NBT data, 177 bytes, so it runs from 0x8 to 0x8 + 177 = 0xB9');
+    expect(last(b)).toContain('8 named tags and 5 list elements in all, and the file ends here');
     same(b);
   });
 
