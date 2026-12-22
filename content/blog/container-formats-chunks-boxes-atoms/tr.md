@@ -1,10 +1,10 @@
 ---
 title: Chunk, kutu ve atom: kapsayıcı formatlar nasıl çalışır
-description: PNG ve RIFF blokları, MP4 kutuları, Matroska öğeleri, Ogg sayfaları, FLAC ve GLB blokları: tek bir tür-uzunluk-değer fikri, yedi byte düzeninde.
+description: PNG ve RIFF blokları, MP4 kutuları, Matroska öğeleri, Ogg sayfaları, FLAC ve GLB blokları: tek bir tür-uzunluk-değer fikri, dokuz byte düzeninde.
 date: 2026-12-11
 updated: 2026-12-22
 tags: kapsayıcı formatlar, chunk, kutu, atom, riff, ebml, mp4
-formats: png, wav, webp, avi, mp4, mov, avif, heic, mkv, webm, ogg, flac, gltf
+formats: png, wav, rf64, aiff, caf, webp, avi, mp4, mov, avif, heic, mkv, webm, ogg, flac, gltf
 ---
 
 Kapsayıcı format, ses ve video akışları, görüntüler ya da meta veri gibi başka verileri, her biri bir tür ve bir uzunlukla başlayan, kendini tanımlayan bloklar içinde tutan bir dosya formatıdır. Medya ve binary formatların çoğu bu şekilde çalışır. Okuyucu türe bakar, onunla ilgilenip ilgilenmediğine karar verir ve uzunluğu kullanarak bir sonraki bloğa atlar. PNG bu bloklara chunk der, RIFF (WAV, WebP, AVI) de chunk der, MP4 kutu (box) der, QuickTime atom derdi, Matroska öğe (element) der, Ogg veriyi sayfalara, FLAC ise meta veri bloklarına böler. Fikir aynıdır; byte düzenleri birkaç kararda ayrılır: önce hangisi gelir, uzunluk ne kadar geniştir, uzunluk başlığı da sayar mı, hangi [byte sırası](/tr/glossary/endianness/) kullanılır ve bir sağlama var mı. Bu yazı her düzeni bu sitedeki örnek dosyalardan okuyor.
@@ -20,7 +20,7 @@ Tür-uzunluk-değer (TLV), büyümesi gereken formatlar için bilinen en eski nu
 Türevleri üç soru ayırır:
 
 1. **Sıra.** Önce uzunluk mu (PNG, MP4, GLB), önce tür mü (RIFF, Matroska)?
-2. **Genişlik.** Sabit 32 bitlik bir uzunluk mu (PNG, RIFF, GLB), 64 bitlik kaçışı olan 32 bit mi (MP4), 24 bit mi (FLAC), yoksa değişken uzunluklu bir tamsayı mı (Matroska)?
+2. **Genişlik.** Sabit 32 bitlik bir uzunluk mu (PNG, RIFF, GLB), 64 bit mi (CAF), 64 bitlik kaçışı olan 32 bit mi (MP4), 24 bit mi (FLAC), yoksa değişken uzunluklu bir tamsayı mı (Matroska)?
 3. **Uzunluğun saydığı.** Yalnızca yük mü (PNG, RIFF, FLAC, GLB), başlık dahil bütün blok mu (MP4)?
 
 ## PNG blokları: uzunluk, tür, veri, CRC
@@ -79,7 +79,9 @@ Dolgu kuralı aynı WAV dosyasında görünür. 0x24'teki bir `LIST` bloğu iki 
 
 RIFF, bir liste türü ve ardından başka bloklar taşıyan `LIST` bloklarıyla iç içe geçer. Bir AVI dosyası büyük ölçüde iç içe listelerden oluşur: başlıklar için `hdrl`, kareler için `movi` ve sonda bir `idx1` dizini.
 
-32 bitlik boyut, bir RIFF dosyasını 4 GiB ile sınırlar. Uzun AVI kayıtları bunu OpenDML ile aşar: form türü `AVI ` olan ilk `RIFF` bloğundan sonra dosya, türü `AVIX` olan başka `RIFF` bloklarıyla devam eder. Büyük WAV dosyaları ise RF64 kullanır: `RIFF` yerine `RF64` yazar, boyutu `FF FF FF FF` yapar ve 64 bitlik boyutları bir `ds64` bloğunda tutar. RIFX, RIFF'in nadir görülen big-endian türevidir.
+32 bitlik boyut, bir RIFF dosyasını 4 GiB ile sınırlar. Uzun AVI kayıtları bunu OpenDML ile aşar: form türü `AVI ` olan ilk `RIFF` bloğundan sonra dosya, türü `AVIX` olan başka `RIFF` bloklarıyla devam eder. Büyük WAV dosyaları ise [RF64](/tr/rf64/) kullanır: `RIFF` yerine `RF64` ya da `BW64` yazar, boyutu `FF FF FF FF` yapar ve 64 bitlik boyutları bir `ds64` bloğunda tutar. RIFX, RIFF'in nadir görülen big-endian türevidir.
+
+RIFF daha eski bir tasarımı izler: big-endian olan ve bloklarını bir `FORM` içinde toplayan 1985 tarihli IFF. [AIFF](/tr/aiff/) sesi onu bugün de kullanır. [CAF](/tr/caf/) blokları korur ve boyutu 64 bite genişletir. Byte'larını [AIFF, CAF ve RF64 yazısı](/tr/blog/aiff-caf-and-rf64-audio-files/) karşılaştırıyor.
 
 ## ISO BMFF kutuları: MP4, MOV, AVIF, HEIC
 
@@ -164,6 +166,8 @@ Binary glTF bir 3B sahneyi tek dosyaya sarar: 12 byte'lık bir başlık (`glTF`,
 |---|---|---|---|---|---|---|
 | PNG | chunk | uzunluk, tür, veri, CRC | 32 bit | yalnızca veri | big | blok başına CRC-32 |
 | RIFF (WAV, WebP, AVI) | chunk | tür, uzunluk, veri, dolgu | 32 bit | yalnızca veri, dolgu hariç | little | yok |
+| AIFF | chunk | tür, uzunluk, veri, dolgu | 32 bit | yalnızca veri, dolgu hariç | big | yok |
+| CAF | chunk | tür, uzunluk, veri | 64 bit | yalnızca veri | big | yok |
 | ISO BMFF (MP4, MOV, AVIF, HEIC) | kutu / atom | boyut, tür, yük | 32 bit, 64 bit kaçış | bütün kutu | big | yok |
 | Matroska / WebM | öğe | kimlik, boyut, veri | değişken (1–8 byte) | yalnızca veri | big | isteğe bağlı CRC-32 öğesi |
 | Ogg | sayfa | başlık, segment tablosu, segmentler | segment byte'ları | segment başına | little | sayfa başına CRC-32 |

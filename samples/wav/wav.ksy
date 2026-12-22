@@ -17,10 +17,11 @@ doc: |
 
   Written to read real files too: a chunk that runs past the end of the file is
   cut there, a missing pad byte is noticed, and bytes appended after the RIFF
-  chunk end up in `trailing`. RF64/BW64 (ds64 64-bit sizes) is not covered.
+  chunk end up in `trailing`. RF64 and BW64 have a definition of their own.
 doc-ref:
   - https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/WAVE/Docs/riffmci.pdf
   - https://learn.microsoft.com/en-us/windows/win32/api/mmreg/ns-mmreg-waveformatextensible
+  - https://tech.ebu.ch/docs/tech/tech3285.pdf
 seq:
   - id: magic
     contents: RIFF
@@ -77,7 +78,8 @@ types:
         value: |
           is_whole and (id == "fmt " or id == "data" or id == "LIST" or id == "fact"
           or id == "cue " or id == "smpl" or id == "bext" or id == "iXML"
-          or id == "id3 " or id == "JUNK" or id == "PAD ")
+          or id == "id3 " or id == "JUNK" or id == "PAD " or id == "ds64" or id == "chna"
+          or id == "axml" or id == "bxml" or id == "sxml" or id == "r64m")
   chunk:
     params:
       - id: ofs
@@ -108,6 +110,7 @@ types:
             '"fmt "': fmt_chunk
             '"LIST"': list_chunk
             '"fact"': fact_chunk
+            '"bext"': bext_chunk
         doc: Chunk data; `data` and all other chunks stay raw bytes.
       - id: pad
         size: 1
@@ -118,7 +121,7 @@ types:
         value: 'ofs + 8 + len > _io.size ? _io.size - ofs - 8 : len'
         doc: Data size, cut at the end of the file.
       len_min:
-        value: 'id == "fmt " ? 16 : id == "data" ? 0 : 4'
+        value: 'id == "fmt " ? 16 : id == "bext" ? 602 : id == "data" ? 0 : 4'
         doc: Bytes a decoded chunk needs at least; a shorter one stays raw.
       after:
         type: chunk_peek(ofs + 8 + len_body)
@@ -246,6 +249,66 @@ types:
         doc: Number of samples per channel; required for non-PCM data.
       - id: extra
         size-eos: true
+  bext_chunk:
+    doc: Broadcast Wave extension, EBU Tech 3285. Texts end with a NUL when they are shorter than their field.
+    seq:
+      - id: description
+        type: strz
+        size: 256
+        encoding: ISO-8859-1
+      - id: originator
+        type: strz
+        size: 32
+        encoding: ISO-8859-1
+      - id: originator_reference
+        type: strz
+        size: 32
+        encoding: ISO-8859-1
+      - id: origination_date
+        type: strz
+        size: 10
+        encoding: ISO-8859-1
+      - id: origination_time
+        type: strz
+        size: 8
+        encoding: ISO-8859-1
+      - id: time_reference
+        type: u8
+        doc: First sample, counted in samples since midnight.
+      - id: version
+        type: u2
+      - id: umid
+        size: 64
+        if: version >= 1
+        doc: SMPTE Unique Material Identifier; zero when there is none.
+      - id: loudness
+        type: loudness
+        if: version >= 2
+      - id: reserved
+        size: 602 - _io.pos
+      - id: coding_history
+        type: str
+        size-eos: true
+        encoding: ISO-8859-1
+        doc: One line per coding step.
+  loudness:
+    doc: Values times 100; 0x7FFF means not used.
+    seq:
+      - id: integrated
+        type: s2
+        doc: LUFS
+      - id: range
+        type: s2
+        doc: LU
+      - id: max_true_peak
+        type: s2
+        doc: dBTP
+      - id: max_momentary
+        type: s2
+        doc: LUFS
+      - id: max_short_term
+        type: s2
+        doc: LUFS
   list_chunk:
     seq:
       - id: list_type

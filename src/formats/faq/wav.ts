@@ -26,8 +26,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('What is the maximum size of a WAV file?', 'Bir WAV dosyası en fazla ne kadar büyük olabilir?'),
     a: t(
-      'The RIFF and chunk sizes are unsigned 32-bit values, so a WAV file tops out at about 4 GiB: at most 4,294,967,295 bytes after the first 8. Larger recordings use RF64 or BW64, which replace the signature and store 64-bit sizes in a ds64 chunk; this site does not parse those yet.',
-      'RIFF ve blok boyutları işaretsiz 32 bit değerlerdir; bu yüzden bir WAV dosyası yaklaşık 4 GiB ile sınırlıdır: ilk 8 byte’tan sonra en fazla 4.294.967.295 byte. Daha büyük kayıtlar imzayı değiştirip 64 bit boyutları ds64 bloğunda saklayan RF64 veya BW64 kullanır; bu site bunları henüz çözümlemiyor.',
+      'The RIFF and chunk sizes are unsigned 32-bit values, so a WAV file tops out at about 4 GiB: at most 4,294,967,295 bytes after the first 8. Larger recordings use RF64 or BW64, which replace the signature and store 64-bit sizes in a ds64 chunk; they have their own page on this site, RF64 / BW64.',
+      'RIFF ve blok boyutları işaretsiz 32 bit değerlerdir; bu yüzden bir WAV dosyası yaklaşık 4 GiB ile sınırlıdır: ilk 8 byte’tan sonra en fazla 4.294.967.295 byte. Daha büyük kayıtlar imzayı değiştirip 64 bit boyutları ds64 bloğunda saklayan RF64 veya BW64 kullanır; bunların bu sitede kendi sayfası var: RF64 / BW64.',
     ),
   },
   {
@@ -54,8 +54,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('How can I inspect a WAV file on this site?', 'Bir WAV dosyasını bu sitede nasıl incelerim?'),
     a: t(
-      'Open the file on this page and every chunk is mapped to named fields: the RIFF header, fmt parameters, data frame count and duration, and LIST INFO text such as title and artist. Parsing runs in your browser and the file is never uploaded.',
-      'Dosyayı bu sayfada açtığınızda her blok adlandırılmış alanlara ayrılır: RIFF başlığı, fmt parametreleri, data çerçeve sayısı ve süresi, başlık ve sanatçı gibi LIST INFO metinleri. Çözümleme tarayıcınızda çalışır, dosya hiçbir yere yüklenmez.',
+      'Open the file on this page and every chunk is mapped to named fields: the RIFF header, fmt parameters, data frame count and duration, and LIST INFO text such as title and artist, and the broadcast fields of bext. Parsing runs in your browser and the file is never uploaded.',
+      'Dosyayı bu sayfada açtığınızda her blok adlandırılmış alanlara ayrılır: RIFF başlığı, fmt parametreleri, data çerçeve sayısı ve süresi, başlık ve sanatçı gibi LIST INFO metinleri, bext içindeki yayıncılık alanları. Çözümleme tarayıcınızda çalışır, dosya hiçbir yere yüklenmez.',
     ),
   },
 ];

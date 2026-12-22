@@ -11,6 +11,7 @@ import { tgaMatch } from './tga';
 import { ddsMatch } from './dds';
 import { aacMatch } from './aac';
 import { id3End } from './id3';
+import { aiffMatch } from './aiff';
 import { aviMatch } from './avi';
 import { mkvMatch, webmMatch } from './mkv';
 import { sevenZipMatch } from './sevenzip';
@@ -75,6 +76,9 @@ export const KINDS = [
   kind('webp', 'WebP', 'images', (b) => at(b, 0, 'RIFF') && at(b, 8, 'WEBP')),
   kind('bmp', 'BMP', 'images', (b) => at(b, 0, 'BM') && b.length >= 18),
   kind('wav', 'WAV', 'audio', (b) => at(b, 0, 'RIFF') && at(b, 8, 'WAVE')),
+  kind('rf64', 'RF64 / BW64', 'audio', (b) => (at(b, 0, 'RF64') || at(b, 0, 'BW64')) && at(b, 8, 'WAVE')),
+  kind('aiff', 'AIFF', 'audio', aiffMatch),
+  kind('caf', 'CAF', 'audio', (b) => at(b, 0, 'caff\0') && b.length >= 8),
   kind('flac', 'FLAC', 'audio', (b) => at(b, id3End(b), 'fLaC')),
   kind('ogg', 'Ogg', 'audio', (b) => at(b, 0, 'OggS')),
   kind('gzip', 'gzip', 'archives', (b) => at(b, 0, '\x1f\x8b')),

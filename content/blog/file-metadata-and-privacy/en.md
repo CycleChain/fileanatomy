@@ -4,7 +4,7 @@ description: Names, dates, software, devices and deleted data hide next to a fil
 date: 2026-12-11
 updated: 2026-12-22
 tags: metadata, privacy, exif, xmp, document properties, forensics
-formats: jpeg, heic, png, webp, wav, pdf, docx, zip, gzip, tar, sevenzip, iso, gltf, sqlite, pe, macho
+formats: jpeg, heic, png, webp, wav, rf64, aiff, caf, pdf, docx, zip, gzip, tar, sevenzip, iso, gltf, sqlite, pe, macho
 ---
 
 Almost every file format has fields that describe the file rather than hold its content: who made it, when, with which software, on which device, and sometimes where. When you send a file, you send those fields too. A photo can carry the camera model and GPS position in its Exif block, a Word document the author's name in `docProps/core.xml`, a tar archive the user name of whoever packed it, an executable the version of the compiler that built it. None of this shows up when you look at the picture or read the text. This article shows where these fields sit, byte by byte, in the sample files on this site, and how to check a file before you share it.
@@ -22,6 +22,9 @@ Each row is a field in a sample file on this site, with its offset and its value
 | [PNG](/png/) | `tEXt` chunk, keyword `Comment` | 0x29 | `binary atlas sample` |
 | [WebP](/webp/) | `XMP ` chunk | 0x7A | a 114-byte XMP packet |
 | [WAV](/wav/) | `LIST`/`INFO`, `INAM` and `ISFT` | 0x38, 0x52 | `File Anatomy tone`, `mkwav.py` |
+| [RF64](/rf64/) | `bext` originator, date, coding history | 0x138, 0x178, 0x292 | `File Anatomy`, `2026-12-22`, `A=PCM,F=8000,…` (invented) |
+| [AIFF](/aiff/) | `NAME`, time of a `COMT` comment | 0x2E, 0x92 | `File Anatomy tone`, 2026-01-01 00:00:00 |
+| [CAF](/caf/) | `info` strings `title` and `comments` | 0x62, 0x7D | `File Anatomy tone`, `440 Hz sine` |
 | [gzip](/gzip/) | original file name, modification time | 0x14, 0x04 | `anatomy.txt`, 2025-12-10 00:00:00 UTC |
 | [ZIP](/zip/) | DOS date and time per entry | 0x0A | 2026-12-10 12:00:00 |
 | [tar](/tar/) | user name, group name, UID, GID | 0x109, 0x129, 0x6C, 0x74 | `anatomy`, `anatomy`, 1000, 1000 |

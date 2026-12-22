@@ -8,10 +8,10 @@ Built by [CycleChain](https://github.com/CycleChain). Site: [fileanatomy.com](ht
 
 ## Status
 
-Early preview, with hand-written parsers for 79 formats.
+Early preview, with hand-written parsers for 82 formats.
 
 <details>
-<summary><b>Supported formats (79)</b></summary>
+<summary><b>Supported formats (82)</b></summary>
 
 | Format | Category | What is mapped |
 |---|---|---|
@@ -38,6 +38,9 @@ Early preview, with hand-written parsers for 79 formats.
 | [WMF](SPEC.md#wmf) | Images | Windows Metafile: optional Aldus placeable header with a checked checksum, META_HEADER, then GDI records named by function, with pens, brushes, shapes, text and embedded DIBs decoded. |
 | [XWD](SPEC.md#xwd) | Images | Big-endian header, window name, colour map with DoRed/DoGreen/DoBlue flags, scan lines or XYPixmap bit planes, trailing data. |
 | [WAV](SPEC.md#wav) | Audio | Uncompressed audio in a RIFF container: a fmt chunk describing the samples, then a data chunk, plus optional metadata chunks. |
+| [RF64 / BW64](SPEC.md#rf64--bw64) | Audio | WAV for recordings over 4 GiB: a ds64 chunk with the 64-bit sizes, then the chunks of WAV; bext broadcast details, chna track IDs, axml text. |
+| [AIFF](SPEC.md#aiff) | Audio | Big-endian FORM container, AIFF and AIFF-C: COMM with the 80-bit sample rate and compression type, SSND sound data, markers, loops, comments and text. |
+| [CAF](SPEC.md#caf) | Audio | Core Audio Format: chunks with 64-bit sizes, the format description, packet table, magic cookie of AAC and ALAC, channel layout, information strings, markers, regions, audio data. |
 | [FLAC](SPEC.md#flac) | Audio | Lossless audio: metadata blocks (STREAMINFO, tags, seek table) followed by frames, each with a CRC-8 header and a CRC-16 trailer. |
 | [MP3](SPEC.md#mp3) | Audio | MPEG audio: an ID3v2 tag with text frames, then self-contained frames, each starting with a 4-byte sync header, and an optional ID3v1 tag at the end. |
 | [Ogg](SPEC.md#ogg-opus-vorbis) | Audio | Stream of pages, each with a capture pattern, a granule position, a lacing table and a CRC; carries Opus, Vorbis, FLAC or Theora. |

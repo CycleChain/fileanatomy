@@ -7,9 +7,10 @@
 // RIFF WAVE audio. Specs:
 //   https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/WAVE/Docs/riffmci.pdf
 //   https://learn.microsoft.com/en-us/windows/win32/api/mmreg/ns-mmreg-waveformatextensible
+//   https://tech.ebu.ch/docs/tech/tech3285.pdf
 // A chunk that runs past the end of the file is cut there, a missing pad byte is
 // noticed, and bytes appended after the RIFF chunk are shown as trailing.
-// RF64/BW64 (ds64 64-bit sizes) is not covered.
+// RF64 and BW64 have a pattern of their own.
 
 import std.mem;
 
@@ -38,7 +39,8 @@ fn is_known(u128 at) {
     if (!is_whole(at)) return false;
     str id = std::mem::read_string(at, 4);
     return id == "fmt " || id == "data" || id == "LIST" || id == "fact" || id == "cue " || id == "smpl"
-        || id == "bext" || id == "iXML" || id == "id3 " || id == "JUNK" || id == "PAD ";
+        || id == "bext" || id == "iXML" || id == "id3 " || id == "JUNK" || id == "PAD "
+        || id == "ds64" || id == "chna" || id == "axml" || id == "bxml" || id == "sxml" || id == "r64m";
 };
 
 // Past the end of the RIFF chunk only a chunk that fits the file counts;
@@ -94,6 +96,30 @@ struct SubChunk {
         padding[1];
 };
 
+struct Loudness {
+    s16 integrated [[comment("LUFS x 100; 7FFF in any of these: not used")]];
+    s16 range [[comment("LU x 100")]];
+    s16 max_true_peak [[comment("dBTP x 100")]];
+    s16 max_momentary [[comment("LUFS x 100")]];
+    s16 max_short_term [[comment("LUFS x 100")]];
+};
+
+// The first 602 bytes of a Broadcast Wave extension (EBU Tech 3285).
+struct Bext {
+    char description[256];
+    char originator[32];
+    char originator_reference[32];
+    char origination_date[10];
+    char origination_time[8];
+    u64 time_reference [[comment("First sample, counted in samples since midnight")]];
+    u16 version;
+    if (version >= 1)
+        u8 umid[64] [[comment("SMPTE Unique Material Identifier; zero when there is none")]];
+    if (version >= 2)
+        Loudness loudness;
+    u8 reserved[version >= 2 ? 180 : version == 1 ? 190 : 254];
+};
+
 struct Chunk {
     char id[4] [[color("4F9DDE"), comment("fmt codec, data audio, LIST metadata, fact sample count, cue positions, smpl sampler settings, bext Broadcast Wave, iXML metadata, id3 tag, JUNK/PAD filler")]];
     u32 len [[color("E0A040"), comment("Size of the chunk data, excluding header and pad byte; FFFFFFFF in data: not known (stream)")]];
@@ -128,6 +154,10 @@ struct Chunk {
         u32 sample_length [[comment("Samples per channel; required for non-PCM data")]];
         if ($ < end)
             u8 extra[end - $];
+    } else if (id == "bext" && here >= 602) {
+        Bext bext;
+        if ($ < end)
+            char coding_history[end - $] [[comment("One line per coding step")]];
     } else if (here > 0) {
         u8 data[here] [[comment("Raw chunk data: the audio in data; other chunks undecoded")]];
     }

@@ -7,7 +7,7 @@ import { loadPresets } from '../../src/site/presets';
 import { partValue } from '../../src/view/bits';
 import { expectCoverage, load } from '../helpers';
 
-const KEYS = ['wav', 'flac', 'ogg', 'aac', 'mp3', 'mov', 'mp4', 'avi', 'mkv', 'webm'];
+const KEYS = ['wav', 'rf64', 'caf', 'flac', 'ogg', 'aac', 'mp3', 'mov', 'mp4', 'avi', 'mkv', 'webm'];
 const name = (k: string) => FORMATS.find((f) => f.key === k)!.name;
 const check = (b: Uint8Array) => diagnose(parse(b, 'en'), b, translator('en'));
 

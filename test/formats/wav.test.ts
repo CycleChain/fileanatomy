@@ -106,6 +106,24 @@ describe('WAV', () => {
     expect(val(fmt(0xfffe, 8000, 1, guid), chunk('data', [1, 2]))).toBe('2 byte · 2 frames · 0.000 s');
   });
 
+  test('bext fields: version 2 loudness, 7FFF as not used; JUNK that has room for ds64 says so', async () => {
+    const b = await load('wav/presets/broadcast.wav');
+    const m = run(wav, b);
+    expectCoverage(m, b.length);
+    // EBU Tech 3285: signed, × 100; offsets inside bext: loudness at 412, reserved 180 bytes, 602 in all
+    expect(field(m, 'Integrated loudness')).toMatchObject({ o: 56 + 412, n: 2, val: '-23.00 LUFS' });
+    expect(field(m, 'Loudness range')?.val).toBe('6.50 LU');
+    expect(field(m, 'Maximum short-term loudness')?.val).toBe('not used');
+    expect(field(m, 'Reserved')).toMatchObject({ o: 56 + 422, n: 180 });
+    expect(field(m, 'Origination date')?.val).toBe('2026-12-22');
+    expect(field(m, 'Chunk data')?.desc).toContain('ds64');
+    expect(status(b)).toBe('healthy');
+    const tr = run(wav, b, 'tr');
+    expect(tr.fields.map((f) => [f.o, f.n, f.k])).toEqual(m.fields.map((f) => [f.o, f.n, f.k]));
+    // too small for ds64, or after the audio: plain filler
+    for (const c of [[chunk('JUNK', new Array(20).fill(0))], [chunk('data', [1, 2]), chunk('JUNK', new Array(28).fill(0))]]) expect(field(run(wav, file(c)), 'Chunk data')?.desc).not.toContain('ds64');
+  });
+
   test('Turkish: same offsets, Turkish names', async () => {
     const b = await load('tone.wav');
     const en = run(wav, b, 'en');

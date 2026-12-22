@@ -1,10 +1,10 @@
 ---
 title: Chunks, boxes and atoms: how container formats work
-description: PNG and RIFF chunks, MP4 boxes, Matroska elements, Ogg pages, FLAC blocks and GLB chunks: one type-length-value idea in seven byte layouts, with real hex.
+description: PNG and RIFF chunks, MP4 boxes, Matroska elements, Ogg pages, FLAC blocks and GLB chunks: one type-length-value idea in nine byte layouts, with real hex.
 date: 2026-12-11
 updated: 2026-12-22
 tags: container formats, chunks, boxes, atoms, riff, ebml, mp4
-formats: png, wav, webp, avi, mp4, mov, avif, heic, mkv, webm, ogg, flac, gltf
+formats: png, wav, rf64, aiff, caf, webp, avi, mp4, mov, avif, heic, mkv, webm, ogg, flac, gltf
 ---
 
 A container format is a file format that holds other data, such as audio and video streams, images or metadata, in self-describing blocks that each start with a type and a length. Most media and binary formats work this way. A reader looks at the type, decides whether it cares, and uses the length to jump to the next block. PNG calls these blocks chunks, RIFF (WAV, WebP, AVI) calls them chunks too, MP4 calls them boxes, QuickTime called them atoms, Matroska calls them elements, Ogg groups data into pages and FLAC into metadata blocks. The idea is the same, and the byte layouts differ in a few decisions: which comes first, how wide the length is, whether the length counts the header, which [byte order](/glossary/endianness/) is used and whether there is a checksum. This article reads each layout from the sample files on this site.
@@ -20,7 +20,7 @@ Type-length-value, or TLV, is the oldest trick for formats that must grow. A rea
 Three questions separate the variants:
 
 1. **Order.** Length first (PNG, MP4, GLB) or type first (RIFF, Matroska)?
-2. **Width.** A fixed 32-bit length (PNG, RIFF, GLB), 32 bits with a 64-bit escape (MP4), 24 bits (FLAC), or a variable-length integer (Matroska)?
+2. **Width.** A fixed 32-bit length (PNG, RIFF, GLB), 64 bits (CAF), 32 bits with a 64-bit escape (MP4), 24 bits (FLAC), or a variable-length integer (Matroska)?
 3. **What the length counts.** Only the payload (PNG, RIFF, FLAC, GLB) or the whole block including its header (MP4)?
 
 ## PNG chunks: length, type, data, CRC
@@ -79,7 +79,9 @@ The 9 bytes end at 0x5A, so the byte at 0x5B is a pad byte that `ISFT` does not 
 
 RIFF nests with `LIST` chunks, which carry a list type and then more chunks. An AVI file is mostly nested lists: `hdrl` for headers, `movi` for the frames, and an `idx1` index at the end.
 
-The 32-bit size caps a RIFF file at 4 GiB. Long AVI recordings get around it with OpenDML: after the first `RIFF` chunk with form type `AVI `, the file continues with more `RIFF` chunks of type `AVIX`. Large WAV files use RF64 instead, which replaces `RIFF` with `RF64`, sets the size to `FF FF FF FF` and keeps 64-bit sizes in a `ds64` chunk. RIFX is the rare big-endian variant of RIFF.
+The 32-bit size caps a RIFF file at 4 GiB. Long AVI recordings get around it with OpenDML: after the first `RIFF` chunk with form type `AVI `, the file continues with more `RIFF` chunks of type `AVIX`. Large WAV files use [RF64](/rf64/) instead, which replaces `RIFF` with `RF64` or `BW64`, sets the size to `FF FF FF FF` and keeps 64-bit sizes in a `ds64` chunk. RIFX is the rare big-endian variant of RIFF.
+
+RIFF follows an older design, IFF from 1985, which is big-endian and puts its chunks in a `FORM`. [AIFF](/aiff/) audio still uses it. [CAF](/caf/) keeps the chunks and widens the size to 64 bits. The [article on AIFF, CAF and RF64](/blog/aiff-caf-and-rf64-audio-files/) compares their bytes.
 
 ## ISO BMFF boxes: MP4, MOV, AVIF, HEIC
 
@@ -164,6 +166,8 @@ In the [glTF sample](/gltf/) the header says 1,944 bytes (`98 07 00 00`). The JS
 |---|---|---|---|---|---|---|
 | PNG | chunk | length, type, data, CRC | 32 bit | data only | big | CRC-32 per chunk |
 | RIFF (WAV, WebP, AVI) | chunk | type, length, data, pad | 32 bit | data only, pad excluded | little | none |
+| AIFF | chunk | type, length, data, pad | 32 bit | data only, pad excluded | big | none |
+| CAF | chunk | type, length, data | 64 bit | data only | big | none |
 | ISO BMFF (MP4, MOV, AVIF, HEIC) | box / atom | size, type, payload | 32 bit, 64-bit escape | whole box | big | none |
 | Matroska / WebM | element | ID, size, data | variable (1 to 8 bytes) | data only | big | optional CRC-32 element |
 | Ogg | page | header, lacing table, segments | lacing bytes | per segment | little | CRC-32 per page |

@@ -4,7 +4,7 @@ description: Adlar, tarihler, yazılımlar, cihazlar ve silinmiş veri dosyanın
 date: 2026-12-11
 updated: 2026-12-22
 tags: meta veri, gizlilik, exif, xmp, belge özellikleri, adli analiz
-formats: jpeg, heic, png, webp, wav, pdf, docx, zip, gzip, tar, sevenzip, iso, gltf, sqlite, pe, macho
+formats: jpeg, heic, png, webp, wav, rf64, aiff, caf, pdf, docx, zip, gzip, tar, sevenzip, iso, gltf, sqlite, pe, macho
 ---
 
 Neredeyse her dosya formatında içeriği taşımak yerine dosyayı tanımlayan alanlar bulunur: onu kimin yaptığı, ne zaman, hangi yazılımla, hangi cihazda ve bazen nerede. Bir dosya gönderdiğinizde bu alanları da gönderirsiniz. Bir fotoğraf Exif bloğunda kamera modelini ve GPS konumunu, bir Word belgesi `docProps/core.xml` içinde yazarın adını, bir tar arşivi onu paketleyen kişinin kullanıcı adını, bir çalıştırılabilir dosya da onu derleyen derleyicinin sürümünü taşıyabilir. Resme baktığınızda ya da metni okuduğunuzda bunların hiçbiri görünmez. Bu yazı bu alanların bu sitedeki örnek dosyalarda byte byte nerede durduğunu ve bir dosyayı paylaşmadan önce nasıl kontrol edeceğinizi gösteriyor.
@@ -22,6 +22,9 @@ Her satır bu sitedeki bir örnek dosyada bulunan bir alandır; ofseti ve saklan
 | [PNG](/tr/png/) | `tEXt` bloğu, anahtar sözcük `Comment` | 0x29 | `binary atlas sample` |
 | [WebP](/tr/webp/) | `XMP ` bloğu | 0x7A | 114 byte'lık bir XMP paketi |
 | [WAV](/tr/wav/) | `LIST`/`INFO`, `INAM` ve `ISFT` | 0x38, 0x52 | `File Anatomy tone`, `mkwav.py` |
+| [RF64](/tr/rf64/) | `bext` kaynağı, tarihi, kodlama geçmişi | 0x138, 0x178, 0x292 | `File Anatomy`, `2026-12-22`, `A=PCM,F=8000,…` (uydurma) |
+| [AIFF](/tr/aiff/) | `NAME`, bir `COMT` yorumunun zamanı | 0x2E, 0x92 | `File Anatomy tone`, 2026-01-01 00:00:00 |
+| [CAF](/tr/caf/) | `info` metinleri `title` ve `comments` | 0x62, 0x7D | `File Anatomy tone`, `440 Hz sine` |
 | [gzip](/tr/gzip/) | özgün dosya adı, değiştirilme zamanı | 0x14, 0x04 | `anatomy.txt`, 2025-12-10 00:00:00 UTC |
 | [ZIP](/tr/zip/) | kayıt başına DOS tarihi ve saati | 0x0A | 2026-12-10 12:00:00 |
 | [tar](/tr/tar/) | kullanıcı adı, grup adı, UID, GID | 0x109, 0x129, 0x6C, 0x74 | `anatomy`, `anatomy`, 1000, 1000 |

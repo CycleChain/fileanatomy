@@ -2,6 +2,7 @@
 title: File forensics: overlays, polyglots and carving
 description: Data after a format's end, files that are two formats at once, and files carved from raw bytes: how each works and how to detect it, with a 396-byte PNG+ZIP.
 date: 2026-12-11
+updated: 2026-12-22
 tags: forensics, overlay, polyglot, file carving, appended data, entropy
 formats: pe, png, zip, sqlite, jpeg, gif, pdf
 ---
@@ -80,7 +81,7 @@ Carving recovers files when no directory or file system tells you where they are
 2. **Reject chance matches.** Short signatures appear by accident, especially inside compressed data, so each candidate needs a plausibility check.
 3. **Find the end.** The candidate's own structure says how long it is.
 
-This site runs a small carver on every file it opens, but only over the regions its parser did not map, so it never "finds" a file that is really part of the outer format. Its signature table covers 35 formats. The checks against chance matches are specific:
+This site runs a small carver on every file it opens, but only over the regions its parser did not map, so it never "finds" a file that is really part of the outer format. Its signature table covers 41 formats. The checks against chance matches are specific:
 
 | Candidate | Accepted only if |
 |---|---|
@@ -88,6 +89,7 @@ This site runs a small carver on every file it opens, but only over the regions 
 | `FF D8 FF` | the next byte starts a plausible segment: APPn (`E0` to `EF`), DQT, DHT, SOF0 to SOF3 or a comment |
 | `7F 45 4C 46` | the class and data bytes are 1 or 2, and the version byte is 1 |
 | `89 50 4E 47 ...` | the first chunk is `IHDR` with length 13 |
+| `FORM` | `AIFF` or `AIFC` stands at offset 8 |
 | WebAssembly | a known section ID with a non-zero size follows the header |
 
 Formats with short or no signatures, such as BMP, MP3 frames, TGA, OBJ and gzip, are left out of the search entirely, because in compressed data they would turn up by chance. After a candidate passes, the format's full parser must also accept the bytes before the site reports a finding, and the range it reports is the range that parser mapped.

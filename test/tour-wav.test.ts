@@ -47,6 +47,10 @@ describe('WAV read-order tour', () => {
     expect(s[8]).toContain('0x384, the end of the file');
   });
 
+  test('JUNK before the audio is told as room for ds64', () => {
+    expect(tour(load('presets/broadcast.wav'))[2]!.say).toContain('room for a ds64 chunk');
+  });
+
   test('8-bit PCM is unsigned', () => {
     const b = load('presets/u8-mono.wav');
     expect(at(b).slice(-3)).toEqual([[0x24, 8], [0x2c, 1], [0xcb, 1]]);
@@ -248,7 +252,7 @@ describe('WAV read-order tour', () => {
   });
 
   test('every truncation of every sample keeps both languages on the same bytes', () => {
-    for (const p of ['tone.wav', 'presets/u8-mono.wav', 'presets/float-stereo.wav', 'presets/extensible-5.1.wav', 'presets/ima-adpcm.wav']) {
+    for (const p of ['tone.wav', 'presets/u8-mono.wav', 'presets/float-stereo.wav', 'presets/extensible-5.1.wav', 'presets/ima-adpcm.wav', 'presets/broadcast.wav']) {
       const b = load(p);
       same(b);
       for (let n = 12; n < Math.min(b.length, 130); n++) same(b.slice(0, n));

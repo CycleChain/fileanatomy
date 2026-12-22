@@ -2,6 +2,7 @@
 title: Dosya adli analizi: overlay, polyglot ve carving
 description: Formatın sonundan sonraki veri, aynı anda iki format olan dosyalar ve ham byte'lardan kurtarılan dosyalar: nasıl çalışır ve nasıl tespit edilir.
 date: 2026-12-11
+updated: 2026-12-22
 tags: adli analiz, overlay, polyglot, dosya oyma, sona eklenmiş veri, entropi
 formats: pe, png, zip, sqlite, jpeg, gif, pdf
 ---
@@ -80,7 +81,7 @@ Carving, hiçbir dizin ya da dosya sistemi dosyaların nerede olduğunu söyleme
 2. **Tesadüfi eşleşmeleri eler.** Kısa imzalar, özellikle sıkıştırılmış verinin içinde, tesadüfen ortaya çıkar; bu yüzden her aday bir makullük kontrolünden geçmelidir.
 3. **Sonu bulur.** Adayın kendi yapısı ne kadar uzun olduğunu söyler.
 
-Bu site açtığı her dosyada küçük bir oyucu çalıştırır; ama yalnızca ayrıştırıcısının eşlemediği bölgelerde. Böylece aslında dış formatın parçası olan bir dosyayı hiçbir zaman "bulmaz". İmza tablosu 35 formatı kapsar. Tesadüfi eşleşmelere karşı kontroller belirgindir:
+Bu site açtığı her dosyada küçük bir oyucu çalıştırır; ama yalnızca ayrıştırıcısının eşlemediği bölgelerde. Böylece aslında dış formatın parçası olan bir dosyayı hiçbir zaman "bulmaz". İmza tablosu 41 formatı kapsar. Tesadüfi eşleşmelere karşı kontroller belirgindir:
 
 | Aday | Yalnızca şu durumda kabul edilir |
 |---|---|
@@ -88,6 +89,7 @@ Bu site açtığı her dosyada küçük bir oyucu çalıştırır; ama yalnızca
 | `FF D8 FF` | sonraki byte makul bir segment başlatıyorsa: APPn (`E0`–`EF`), DQT, DHT, SOF0–SOF3 ya da yorum |
 | `7F 45 4C 46` | sınıf ve veri byte'ları 1 ya da 2, sürüm byte'ı 1 ise |
 | `89 50 4E 47 ...` | ilk blok 13 uzunluğunda `IHDR` ise |
+| `FORM` | 8. ofsette `AIFF` ya da `AIFC` varsa |
 | WebAssembly | başlığı sıfırdan büyük boyutlu, bilinen bir bölüm kimliği izliyorsa |
 
 BMP, MP3 çerçeveleri, TGA, OBJ ve gzip gibi imzası kısa olan ya da hiç olmayan formatlar aramanın tamamen dışında bırakılır, çünkü sıkıştırılmış verinin içinde tesadüfen ortaya çıkarlar. Bir aday kontrolü geçtikten sonra, sitenin bir bulgu raporlaması için formatın tam ayrıştırıcısının da byte'ları kabul etmesi gerekir; raporlanan aralık da o ayrıştırıcının eşlediği aralıktır.

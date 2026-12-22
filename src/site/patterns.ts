@@ -150,7 +150,7 @@ export const PATTERNS: Pattern[] = [
     where: (t) => t('Rare in files; the leading zero bytes also make it easy to confuse with padding when it is not at offset 0.', 'Dosyalarda nadirdir; baştaki sıfır byte’ları, 0 ofsetinde değilken dolguyla karıştırılmasını kolaylaştırır.'),
   },
   {
-    slug: 'zero-padding', name: (t) => t('00 zero padding', '00 sıfır dolgusu'), hex: ['00'.repeat(16)], prefer: /pad|reserved|unused|system area/i, keys: ['tar', 'iso', 'pe', 'flac', 'dicom', 'vpp', 'gtvol'], terms: ['padding', 'alignment', 'sector'],
+    slug: 'zero-padding', name: (t) => t('00 zero padding', '00 sıfır dolgusu'), hex: ['00'.repeat(16)], prefer: /pad|reserved|unused|system area/i, keys: ['tar', 'iso', 'pe', 'flac', 'dicom', 'vpp', 'gtvol', 'rf64'], terms: ['padding', 'alignment', 'sector'],
     what: (t) => t(
       'A run of 00 bytes (00 00 00 00 …) is padding: filler that moves the next structure to an aligned offset or fills a fixed-size block. tar pads every entry to 512 bytes and a PE file pads each section to its FileAlignment with zeros.',
       'Ardışık 00 byte’ları (00 00 00 00 …) dolgudur: sonraki yapıyı hizalı bir ofsete taşıyan ya da sabit boyutlu bir bloğu dolduran boşluk. tar her kaydı 512 byte’a, PE dosyası her bölümü FileAlignment değerine sıfırlarla tamamlar.'),
@@ -164,8 +164,8 @@ export const PATTERNS: Pattern[] = [
       'A run of FF bytes (FF FF FF FF …) is the other common filler: erased flash memory reads as FF, and some formats use FF to mean “unused” or “none”, for example the free DIFAT slots of a Compound File (MSI) header.',
       'Ardışık FF byte’ları (FF FF FF FF …) diğer yaygın dolgudur: silinmiş flash bellek FF okunur ve bazı formatlar “kullanılmıyor” ya da “yok” demek için FF kullanır; örneğin Compound File (MSI) başlığındaki boş DIFAT yuvaları.'),
     where: (t) => t(
-      'FF FF FF FF read as a 32-bit integer is −1 or 0xFFFFFFFF, a frequent “no value” marker, so a short run is often a field, not padding.',
-      'FF FF FF FF 32 bit tamsayı olarak −1 ya da 0xFFFFFFFF’tir ve sık kullanılan bir “değer yok” işaretidir; bu yüzden kısa bir dizi çoğu zaman dolgu değil bir alandır.'),
+      'FF FF FF FF read as a 32-bit integer is −1 or 0xFFFFFFFF, a frequent “no value” marker, so a short run is often a field, not padding. In an RF64 audio file it means that the real size is in the ds64 chunk.',
+      'FF FF FF FF 32 bit tamsayı olarak −1 ya da 0xFFFFFFFF’tir ve sık kullanılan bir “değer yok” işaretidir; bu yüzden kısa bir dizi çoğu zaman dolgu değil bir alandır. RF64 ses dosyasında gerçek boyutun ds64 bloğunda olduğunu söyler.'),
   },
   {
     slug: 'nop-sled', name: (t) => t('90 NOP sled', '90 NOP kızağı'), hex: ['90'.repeat(8)], keys: ['pe', 'elf'], terms: ['padding'],

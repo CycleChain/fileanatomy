@@ -379,7 +379,7 @@ Limits:
 
 ### WAV
 
-Spec: [Microsoft RIFF / WAVE (Multimedia Programming Interface and Data Specifications 1.0)](https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/WAVE/Docs/riffmci.pdf), [WAVE_FORMAT_EXTENSIBLE](https://learn.microsoft.com/en-us/windows/win32/api/mmreg/ns-mmreg-waveformatextensible)
+Spec: [Microsoft RIFF / WAVE (Multimedia Programming Interface and Data Specifications 1.0)](https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/WAVE/Docs/riffmci.pdf), [WAVE_FORMAT_EXTENSIBLE](https://learn.microsoft.com/en-us/windows/win32/api/mmreg/ns-mmreg-waveformatextensible), [EBU Tech 3285 (Broadcast Wave Format, bext)](https://tech.ebu.ch/docs/tech/tech3285.pdf)
 
 - RIFF header: signature, RIFF size (compared with the file size), WAVE form type
 - Chunk header for every chunk: ID, size, odd-size pad byte (a missing one is noticed when a known chunk starts right after the data)
@@ -389,11 +389,69 @@ Spec: [Microsoft RIFF / WAVE (Multimedia Programming Interface and Data Specific
 - `data`: one field with the frame count (PCM, float, A-law, µ-law) or block count (ADPCM), and the duration when the byte rate is set
 - `LIST`: list type, sub-chunks (INFO decoded as text: title, artist, software…), remaining list bytes
 - `fact`: sample length
-- Other chunks (cue, smpl, bext, iXML, id3, JUNK…): one described data field each
+- `bext`: description, originator, reference, date and time, time reference, version, UMID (version 1), loudness values (version 2), coding history
+- `JUNK` of 28 bytes or more before the audio: named as room for a ds64 chunk
+- Other chunks (cue, smpl, iXML, id3…): one described data field each
 
 Limits:
-- RF64/BW64 (ds64 64-bit sizes) are not parsed; upgrade when files over 4 GB matter
+- Files that start with RF64 or BW64 have a section of their own: [RF64 / BW64](#rf64--bw64)
 - At most 10 000 chunks and 1 000 LIST sub-chunks are mapped (the rest of a LIST is one field)
+
+### RF64 / BW64
+
+Spec: [EBU Tech 3306 (RF64)](https://tech.ebu.ch/docs/tech/tech3306v1_1.pdf), [ITU-R BS.2088 (BW64)](https://www.itu.int/rec/R-REC-BS.2088), [EBU Tech 3285 (Broadcast Wave Format, bext)](https://tech.ebu.ch/docs/tech/tech3285.pdf)
+
+- Header: signature RF64 or BW64, 32-bit size, WAVE form type
+- `ds64`, the first chunk: 64-bit outer size (compared with the file size), data size and sample count (a dummy field in BW64), then a table of chunk IDs with 64-bit sizes
+- A 32-bit size of 0xFFFFFFFF in the header, `data`, `fact` or a chunk in the table means the value in ds64; any other 32-bit size is used as it is
+- `chna`: number of tracks and track UIDs, then track index, UID, track format and pack format per entry; `axml` as text
+- `bext`, `fmt `, `data`, `fact`, `LIST` and the other chunks as in [WAV](#wav), read by the same code
+
+Limits:
+- Files over 512 MB are not opened in the browser, so a recording over 4 GiB cannot be shown
+- A ds64 whose sizes are all 0 is a warning; the audio then runs to the end of the file
+- A ds64 sample count that does not agree with the audio is not reported
+- `bxml`, `sxml`, `r64m` and `iXML` are one described data field each; the ADM XML in `axml` is shown, not interpreted
+- At most 10 000 chunks, 1 000 ds64 table entries and 1 000 chna entries are mapped
+
+### AIFF
+
+Spec: [Audio Interchange File Format 1.3](https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/AIFF/Docs/AIFF-1.3.pdf), [AIFF-C draft, 26 September 1991](https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/AIFF/Docs/AIFF-C.9.26.91.pdf)
+
+- FORM header: signature, FORM size (compared with the chunks), form type AIFF or AIFC
+- Chunk header for every chunk: ID, 32-bit big-endian size, odd-size pad byte
+- `COMM`: channels, sample frames, sample size, 80-bit extended sample rate; in AIFC the compression type and its name
+- `SSND`: offset, block size, alignment bytes, then the sound data as one field with the frame count and the duration
+- `MARK`: markers with ID, position and name; `INST`: notes, velocities, gain and the two loops with the frames of their markers
+- `COMT`: comments with time and marker; `NAME`, `AUTH`, `(c) ` and `ANNO` as text; `FVER` compared with the one defined value
+- `APPL` with its signature (XMP as text), `SAXL`, `CHAN`, `PEAK` and `ID3 `
+- Verdicts: a chunk past the end of the file, a missing COMM, or frames without SSND are errors; more frames than the sound data holds, a loop that names a missing marker or a wrong FORM size are warnings
+- Bytes after the FORM chunk: trailing data
+
+Limits:
+- Compressed sound is named, not decoded
+- The frame count is not checked against the sound data for GSM, G.722, G.726, G.728, DWVW, QDesign, PureVoice, SDX2, CBD2, ADP4 and VAPC
+- `basc` and chunks of single programs without a public specification are one data field each
+- An AIFC file without FVER is not reported
+- At most 10 000 chunks are mapped
+
+### CAF
+
+Spec: [Apple Core Audio Format Specification 1.0](https://developer.apple.com/library/archive/documentation/MusicAudio/Reference/CAFSpec/CAF_spec/CAF_spec.html)
+
+- File header: signature, version, flags; chunk header for every chunk: type and signed 64-bit big-endian size
+- `desc`: 64-bit float sample rate, format ID, format flags (float and byte order of PCM), bytes and frames per packet, channels, bits per channel
+- `data`: edit count and the audio with its frame count and duration; size -1 means the audio runs to the end of the file
+- `pakt`: packet count, valid, priming and remainder frames, then the variable-length packet sizes; their sum is compared with the audio
+- `kuki`: the ES descriptors of AAC and the ALAC setup; `chan`: layout tag, bitmap and channel descriptions
+- `info`, `strg`, `mark`, `regn`, `inst`, `midi`, `peak`, `ovvw`, `edct`, `umid`, `uuid`, `free` and `ldsc`
+- Verdicts: a version other than 1, a chunk past the end, a missing desc or data chunk, packets of varying size without a pakt chunk, or a table larger than the audio are errors; a table smaller than the audio, frame totals that do not add up, or a desc chunk that is not first are warnings
+
+Limits:
+- Compressed audio is named, not decoded
+- The magic cookie of codecs other than AAC and ALAC, and the content of `uuid` chunks, are one data field each
+- The first 64 packet table entries are mapped one by one, the rest as one field
+- At most 10 000 chunks, and 500 entries per list, are mapped
 
 ### FLAC
 

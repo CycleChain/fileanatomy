@@ -19,6 +19,9 @@ import { faq as sqlite } from './sqlite';
 import { faq as tar } from './tar';
 import { faq as wasm } from './wasm';
 import { faq as wav } from './wav';
+import { faq as rf64 } from './rf64';
+import { faq as aiff } from './aiff';
+import { faq as caf } from './caf';
 import { faq as webp } from './webp';
 import { faq as x509 } from './x509';
 import { faq as zip } from './zip';
@@ -83,7 +86,7 @@ import { faq as rws } from './rws';
 export type { Faq };
 
 const ALL: Record<string, (t: T) => Faq[]> = {
-  bmp, class: cls, elf, flac, gif, gzip, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, webp, x509, zip, deb, svg, tga, dds, aac, avi, mkv, webm, avif, heic, mov, sevenzip, rar, iso, docx, xlsx, pptx, apk, dmg, msi, obj, gltf, fbx, blend, max3ds, gr2, dicom, tiff, gbr, icc, nitf, pcx, dcx, pif, tim, wmf, xwd, dbf, mo, tsm, wad, quakepak, heapspak, gtvol, vpp, allegro, md2, mdl, pud, nbt, homm2bmp, dune2pak, agg, fallout1dat, fallout2dat, ftldat, rws,
+  bmp, class: cls, elf, flac, gif, gzip, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, rf64, aiff, caf, webp, x509, zip, deb, svg, tga, dds, aac, avi, mkv, webm, avif, heic, mov, sevenzip, rar, iso, docx, xlsx, pptx, apk, dmg, msi, obj, gltf, fbx, blend, max3ds, gr2, dicom, tiff, gbr, icc, nitf, pcx, dcx, pif, tim, wmf, xwd, dbf, mo, tsm, wad, quakepak, heapspak, gtvol, vpp, allegro, md2, mdl, pud, nbt, homm2bmp, dune2pak, agg, fallout1dat, fallout2dat, ftldat, rws,
 };
 
 /** The FAQ of a format in the translator's language; empty when it has none. */

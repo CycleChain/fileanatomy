@@ -40,6 +40,18 @@ test('wav.ksy: WAVE_FORMAT_EXTENSIBLE and the ADPCM extension', async () => {
   expect(a.samplesPerBlock).toBe(((a.blockAlign - 4 * a.channels) * 8) / (4 * a.channels) + 1);
 });
 
+test('rf64.ksy: sizes from ds64, from its table, and of a stream; wav.ksy: bext', async () => {
+  const sizes = async (p: string) => (await read('rf64', await sampleBytes(`rf64/${p}`))).chunks.map((c: any) => [c.id.trim(), c.lenBody]);
+  expect(await sizes('sample.wav')).toEqual([['bext', 645], ['fmt', 16], ['data', 800]]);
+  expect(await sizes('presets/size-table.wav')).toEqual([['fmt', 16], ['data', 960], ['axml', 447]]);
+  const u64 = (n: number) => u32(n) + u32(0);
+  const stream = latin(`RF64${u32(0xffffffff)}WAVE${chunk('ds64', u64(0) + u64(0) + u64(0) + u32(0))}${FMT}${chunk('data', 'abcd', 0xffffffff)}`);
+  expect((await read('rf64', stream)).chunks.map((c: any) => c.lenBody)).toEqual([16, 4]);
+  expect((await read('rf64', await sampleBytes('rf64/presets/bw64-adm.wav'))).chunks[1].body.entries[1].trackFormat).toBe('AT_00010002_01');
+  const bext = (await read('wav', await sampleBytes('wav/presets/broadcast.wav'))).chunks[1].body;
+  expect([bext.version, bext.loudness.integrated, bext.reserved.length]).toEqual([2, -2300, 180]);
+});
+
 /** A PDF with one object and a table; `eol` ends lines, `end` ends entries. */
 const pdf = (eol: string, end: string, more = '', keys = '') => {
   const head = ['%PDF-1.4', '1 0 obj', '<< /Type /Catalog >>', 'endobj', ''].join(eol);

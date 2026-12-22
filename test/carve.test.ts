@@ -169,6 +169,17 @@ describe('carve', () => {
     }
   });
 
+  test('a WAV or RF64 file with other bytes after it is found, and ends where its own chunks end', async () => {
+    const bmp = await load('bmp/sample.bmp');
+    const gif = await load('gif/sample.gif');
+    for (const [name, p] of [['WAV', 'wav/tone.wav'], ['RF64 / BW64', 'rf64/sample.wav'], ['RF64 / BW64', 'rf64/presets/bw64-adm.wav']] as const) {
+      const a = await load(p);
+      const m = parse(new Uint8Array([...bmp, ...a, ...gif]), 'en');
+      const found = m.traits!.filter((x) => x.kind === 'embedded').map((x) => [x.name, x.o, x.n]);
+      expect(found).toEqual([[name, bmp.length, a.length], ['GIF', bmp.length + a.length, gif.length]]);
+    }
+  });
+
   test('trailing data is found by the field flag, not by its name', () => {
     const fmt = (name: string) => ({ key: 'x', name: 'X', category: 'x', match: () => true, parser: (b: Uint8Array, B: Builder) => {
       B.add(0, 64, 'hdr', 'Header');

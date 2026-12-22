@@ -2,13 +2,14 @@
 title: En küçük geçerli dosyalar: 25 format için ölçüm
 description: 25 format için en küçük dosyaları elle yazıp bu sitenin ayrıştırıcılarından geçirdik: WebAssembly 8 byte, ZIP 22, PNG 67, PDF 298, tar 1.536 byte.
 date: 2026-12-11
+updated: 2026-12-22
 tags: özgün veri, minimal dosyalar, dosya formatları, ayrıştırıcılar, ölçüm
 formats: wasm, gzip, tga, zip, rar, gif, obj, macho, sevenzip, svg, flac, wav, gltf, class, bmp, elf, png, ico, mp3, dds, mp4, pdf, pe, sqlite, tar
 ---
 
 Ölçtüğümüz en küçük geçerli dosya 8 byte'lık boş bir WebAssembly modülüdür: `00 61 73 6D 01 00 00 00`. Onu 20 byte'lık bir gzip dosyası, 21 byte'lık bir TGA görüntüsü ve 22 byte'lık boş bir ZIP arşivi izler. Sıfır byte'lık bir dosya daha da küçüktür, ama imzası yoktur; bu yüzden hiçbir araç onun hangi formatta olması gerektiğini söyleyemez.
 
-Türe göre en küçük görüntü 21 byte'lık bir TGA'dır (GIF 29, BMP 58, PNG 67), en küçük arşiv 22 byte'lık bir ZIP, en küçük ses dosyası örnek içermeyen 42 byte'lık bir FLAC (WAV 44, tek bir MP3 çerçevesi 96), çalışacak biçimde düzenlenmiş en küçük program ise 132 byte'lık bir ELF'tir. 25 format için yazabildiğimiz en küçük, yapısal olarak eksiksiz dosyayı byte byte yazdık ve her birini bu sitenin byte haritalarında kullandığı ayrıştırıcılardan geçirdik. Tek sayfalık bir PDF 298 byte, bölümü olmayan bir Windows PE başlığı 328 byte, tek sayfalık bir SQLite veritabanı 512 byte, boş bir dosya içeren bir tar arşivi ise 1.536 byte gerektirir; çünkü tar 512 byte'lık bloklarla çalışır. Aşağıdaki tablo 26 dosyanın (ELF'in iki dosyası var) tamamını, her birinin nasıl yapıldığını ve son byte'ı sildiğimizde ayrıştırıcının bunu fark edip etmediğini listeliyor.
+Türe göre en küçük görüntü 21 byte'lık bir TGA'dır (GIF 29, BMP 58, PNG 67), en küçük arşiv 22 byte'lık bir ZIP, bunların içinde en küçük ses dosyası örnek içermeyen 42 byte'lık bir FLAC (WAV 44, tek bir MP3 çerçevesi 96), çalışacak biçimde düzenlenmiş en küçük program ise 132 byte'lık bir ELF'tir. 25 format için yazabildiğimiz en küçük, yapısal olarak eksiksiz dosyayı byte byte yazdık ve her birini bu sitenin byte haritalarında kullandığı ayrıştırıcılardan geçirdik. Tek sayfalık bir PDF 298 byte, bölümü olmayan bir Windows PE başlığı 328 byte, tek sayfalık bir SQLite veritabanı 512 byte, boş bir dosya içeren bir tar arşivi ise 1.536 byte gerektirir; çünkü tar 512 byte'lık bloklarla çalışır. Aşağıdaki tablo 26 dosyanın (ELF'in iki dosyası var) tamamını, her birinin nasıl yapıldığını ve son byte'ı sildiğimizde ayrıştırıcının bunu fark edip etmediğini listeliyor.
 
 ## Sonuçlar
 
@@ -42,6 +43,8 @@ Boyuta göre sıralı. "Bir byte eksik fark edildi" sütunu, dosyanın son byte'
 | [PE / EXE](/tr/pe/) | 328 | DOS başlığı, `PE\0\0`, COFF başlığı, 16 boş veri dizinli PE32+ isteğe bağlı başlık, bölüm yok | hayır |
 | [SQLite](/tr/sqlite/) | 512 | 512 byte'lık tek sayfa: 100 byte'lık başlık ve boş bir şema tablosu | evet |
 | [tar](/tr/tar/) | 1.536 | boş `a` dosyası için tek başlık ve iki sıfır son bloğu | evet |
+
+AIFF ve CAF siteye sonradan eklendi, bu yüzden tabloda yoklar. Yalnızca `COMM` bloğu taşıyan, sessiz bir [AIFF](/tr/aiff/) dosyası 38 byte tutar; FLAC'tan küçüktür. `data` bloğu boş bir [CAF](/tr/caf/) dosyası ise 68 byte'tır.
 
 ## Yöntem
 

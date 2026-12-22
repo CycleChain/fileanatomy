@@ -34,6 +34,9 @@ Her satır bir örnek dosyadan `xxd` ile okundu. Hex sözlük sayfasına, format
 | [WebAssembly](/tr/wasm/) | [`00 61 73 6D`](/tr/magic/00-61-73-6d/) | `.asm` | 0 |
 | [SQLite](/tr/sqlite/) | [`53 51 4C 69 74 65 20 66 6F 72 6D 61 74 20 33 00`](/tr/magic/53-51-4c-69/) | `SQLite format 3.` | 0 |
 | [WAV](/tr/wav/), [AVI](/tr/avi/), [WebP](/tr/webp/) | [`52 49 46 46`](/tr/magic/52-49-46-46/) | `RIFF` | 0 |
+| [RF64](/tr/rf64/), 4 GiB'ı aşan WAV | [`52 46 36 34`](/tr/magic/52-46-36-34/) | `RF64` | 0 |
+| [AIFF](/tr/aiff/) | [`46 4F 52 4D`](/tr/magic/46-4f-52-4d/) | `FORM` | 0 |
+| [CAF](/tr/caf/) | [`63 61 66 66`](/tr/magic/63-61-66-66/) | `caff` | 0 |
 | [MP4](/tr/mp4/), [MOV](/tr/mov/), [AVIF](/tr/avif/), [HEIC](/tr/heic/) | [`66 74 79 70`](/tr/magic/66-74-79-70/) | `ftyp` | 4 |
 | ID3 etiketli [MP3](/tr/mp3/) | [`49 44 33`](/tr/magic/49-44-33/) | `ID3` | 0 |
 | [FLAC](/tr/flac/) | [`66 4C 61 43`](/tr/magic/66-4c-61-43/) | `fLaC` | 0 |

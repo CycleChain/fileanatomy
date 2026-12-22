@@ -29,6 +29,10 @@ export const MAGIC: [string, string, number][] = [
   ['jpeg', '\xff\xd8\xff', 0],
   ['gif', 'GIF8', 0],
   ...['webp', 'wav', 'avi'].map((k): [string, string, number] => [k, 'RIFF', 0]),
+  ['rf64', 'RF64', 0],
+  ['rf64', 'BW64', 0],
+  ['aiff', 'FORM', 0],
+  ['caf', 'caff\0\x01\0\0', 0],
   ['flac', 'fLaC', 0],
   ['ogg', 'OggS', 0],
   // keyed on the byte after the leading zero: zero runs are common and would all be candidates
@@ -79,6 +83,8 @@ function jpegChain(b: Uint8Array, o: number) {
 /** Extra checks for signatures too short to trust: an MZ stub must point at a PE header, a header's fixed fields must hold valid values. */
 function plausible(key: string, b: Uint8Array, o: number) {
   if (key === 'jpeg') return jpegChain(b, o);
+  // FORM is a common piece of text, and other IFF files start with it too
+  if (key === 'aiff') return at(b, o + 8, 'AIF');
   // ELF: EI_CLASS and EI_DATA are 1 or 2, EI_VERSION is 1
   if (key === 'elf') return (b[o + 4] === 1 || b[o + 4] === 2) && (b[o + 5] === 1 || b[o + 5] === 2) && b[o + 6] === 1;
   // 64-bit little-endian Mach-O: a CPU type and at least one load command
@@ -137,9 +143,10 @@ interface Hit {
 
 /**
  * Parses b[o, z) as format f; the end of its last mapped field, or -1 when the parser rejects the bytes:
- * it throws, flags a field as wrong or says the data is cut short. Trailing-data fields do not count.
+ * it throws, flags a field as wrong or says the data is cut short. Trailing-data fields do not count, but a
+ * parser may flag a size because of them (WAV), so the bytes before them get a second look on their own.
  */
-function mappedEnd(f: Carvable, b: Uint8Array, o: number, z: number, t: T) {
+function mappedEnd(f: Carvable, b: Uint8Array, o: number, z: number, t: T, again = false): number {
   const B = builder(t);
   try {
     f.parser(b.subarray(o, z), B);
@@ -149,10 +156,8 @@ function mappedEnd(f: Carvable, b: Uint8Array, o: number, z: number, t: T) {
   const { fields, short } = B.done(b.subarray(o, z));
   if (short !== undefined) return -1;
   let end = 0;
-  for (const x of fields) {
-    if (x.bad) return -1;
-    if (x.k !== 'gap' && !trailing(x)) end = x.o + x.n;
-  }
+  for (const x of fields) if (x.k !== 'gap' && !trailing(x)) end = x.o + x.n;
+  if (fields.some((x) => x.bad)) return !again && end && fields.some(trailing) ? mappedEnd(f, b, o, o + end, t, true) : -1;
   // a signature followed by nothing the parser understands is a chance match
   return end >= 32 ? o + end : -1;
 }

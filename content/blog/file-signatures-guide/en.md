@@ -34,6 +34,9 @@ Each row was read from a sample file with `xxd`. The hex links to the dictionary
 | [WebAssembly](/wasm/) | [`00 61 73 6D`](/magic/00-61-73-6d/) | `.asm` | 0 |
 | [SQLite](/sqlite/) | [`53 51 4C 69 74 65 20 66 6F 72 6D 61 74 20 33 00`](/magic/53-51-4c-69/) | `SQLite format 3.` | 0 |
 | [WAV](/wav/), [AVI](/avi/), [WebP](/webp/) | [`52 49 46 46`](/magic/52-49-46-46/) | `RIFF` | 0 |
+| [RF64](/rf64/), WAV over 4 GiB | [`52 46 36 34`](/magic/52-46-36-34/) | `RF64` | 0 |
+| [AIFF](/aiff/) | [`46 4F 52 4D`](/magic/46-4f-52-4d/) | `FORM` | 0 |
+| [CAF](/caf/) | [`63 61 66 66`](/magic/63-61-66-66/) | `caff` | 0 |
 | [MP4](/mp4/), [MOV](/mov/), [AVIF](/avif/), [HEIC](/heic/) | [`66 74 79 70`](/magic/66-74-79-70/) | `ftyp` | 4 |
 | [MP3](/mp3/) with an ID3 tag | [`49 44 33`](/magic/49-44-33/) | `ID3` | 0 |
 | [FLAC](/flac/) | [`66 4C 61 43`](/magic/66-4c-61-43/) | `fLaC` | 0 |
@@ -55,7 +58,7 @@ Three properties make a good signature:
 - **A fixed offset.** Offset 0 is the cheapest place to look. A signature at offset 32769 needs a file at least that long and a seek.
 - **Something checkable after it.** A version number, a header length or a second identifier lets the reader confirm the guess.
 
-Signatures are also called magic numbers or magic bytes. The words mean the same thing. This site's [glossary](/glossary/) collects the other terms that appear below.
+Signatures are also called magic numbers or magic bytes. This site's [glossary](/glossary/) collects the other terms that appear below.
 
 ## Try it on your own bytes
 
@@ -73,11 +76,9 @@ For byte runs that are not signatures, such as `DE AD BE EF` fill values or a UT
 
 ## Signatures at offset 0
 
-Most signatures in the table above sit at offset 0, the first place a reader looks.
-
 ### Readable on purpose
 
-Most of these spell something in ASCII: `%PDF-`, `PK` (the initials of Phil Katz, who designed ZIP), `fLaC`, `OggS`, `Rar!`. A person reading a hex dump recognises the file without a table. The PNG signature goes further: its first byte has the high bit set and the rest contains a Windows line ending, a Ctrl-Z and a Unix line ending, so a transfer that strips the eighth bit or rewrites line endings breaks the signature before any image data is read. The [PNG signature page](/magic/89-50-4e-47/) explains each byte.
+Most of these spell something in ASCII: `%PDF-`, `PK` (the initials of Phil Katz, who designed ZIP), `fLaC`, `OggS`, `Rar!`. The PNG signature goes further: its first byte has the high bit set and the rest contains a Windows line ending, a Ctrl-Z and a Unix line ending, so a transfer that strips the eighth bit or rewrites line endings breaks the signature before any image data is read. The [PNG signature page](/magic/89-50-4e-47/) explains each byte.
 
 ### A version right after the signature
 
@@ -170,7 +171,7 @@ DOCX, XLSX, APK and JAR are ZIP archives with no magic bytes of their own; the [
 
 ## Collisions and short signatures
 
-Short signatures collide. Three cases come up again and again.
+Short signatures collide.
 
 **`CA FE BA BE`.** Java class files and Mach-O universal ("fat") binaries both start with these bytes. The bytes that follow differ: a class file has its version there (at least 45), a fat binary has the number of architectures it contains, a small number such as 2. This site's class matcher checks that the 16-bit value at offset 6 is 45 or higher for exactly this reason. The [CAFEBABE pattern page](/pattern/cafebabe/) collects other places this value turns up.
 

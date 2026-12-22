@@ -11,6 +11,8 @@ import { gif } from './gif';
 import { webp } from './webp';
 import { bmp } from './bmp';
 import { wav } from './wav';
+import { aiff } from './aiff';
+import { caf } from './caf';
 import { flac } from './flac';
 import { ogg } from './ogg';
 import { gzip } from './gzip';
@@ -180,6 +182,21 @@ const ABOUT: Record<FormatKey, About> = {
     parser: wav, sample: 'wav/tone.wav', exts: ['wav', 'wave'], mime: 'audio/wav',
     summary: (t) => t('Uncompressed audio in a RIFF container: a fmt chunk describing the samples, then a data chunk, plus optional metadata chunks.', 'RIFF kapsayıcısında sıkıştırılmamış ses: örnekleri tanımlayan bir fmt bloğu, ardından data bloğu ve isteğe bağlı meta veri blokları.'),
     sampleNote: (t) => t('Sample: 50 ms 440 Hz tone, 8 kHz mono 16-bit PCM, with a LIST INFO title (made for this project).', 'Örnek: 50 ms’lik 440 Hz ton, 8 kHz mono 16 bit PCM, LIST INFO başlığı ile (bu proje için üretildi).'),
+  },
+  rf64: {
+    parser: wav, sample: 'rf64/sample.wav', exts: ['wav', 'rf64', 'bw64'], mime: 'audio/wav',
+    summary: (t) => t('WAV for recordings over 4 GiB: the file starts with RF64 or BW64 instead of RIFF, and a ds64 chunk right after the header holds the 64-bit sizes that the 32-bit fields point to with FFFFFFFF. The other chunks are those of WAV; bext adds broadcast details, chna and axml describe the tracks with ADM.', '4 GiB’ı aşan kayıtlar için WAV: dosya RIFF yerine RF64 ya da BW64 ile başlar; başlığın hemen ardındaki ds64 bloğu, 32 bit alanların FFFFFFFF ile gösterdiği 64 bit boyutları tutar. Öteki bloklar WAV’dakilerdir; bext yayıncılık bilgilerini ekler, chna ile axml izleri ADM ile tanımlar.'),
+    sampleNote: (t) => t('Sample: a 50 ms 440 Hz tone, 8 kHz mono 16-bit PCM, in an RF64 file with a ds64 chunk and a bext chunk with invented values (1 534 bytes), written by a script for this project.', 'Örnek: 50 ms’lik 440 Hz ton, 8 kHz mono 16 bit PCM; ds64 bloğu ve uydurma değerli bir bext bloğu taşıyan RF64 dosyası (1 534 byte); bu proje için bir betikle yazıldı.'),
+  },
+  aiff: {
+    parser: aiff, sample: 'aiff/sample.aiff', exts: ['aif', 'aiff', 'aifc'], mime: 'audio/aiff',
+    summary: (t) => t('Audio Interchange File Format, Apple’s big-endian container for sound: a FORM header, a COMM chunk with channels, frames, sample size and an 80-bit sample rate, and an SSND chunk with the samples. Markers, loops, comments and names have chunks of their own. AIFF-C (AIFC) adds a compression type such as sowt, fl32, ulaw or ima4.', 'Audio Interchange File Format, Apple’ın ses için big-endian kapsayıcısı: bir FORM başlığı, kanal ve çerçeve sayısını, örnek boyutunu ve 80 bitlik örnekleme hızını tutan COMM bloğu, örnekleri taşıyan SSND bloğu. İşaretlerin, döngülerin, yorumların ve adların kendi blokları vardır. AIFF-C (AIFC) buna sowt, fl32, ulaw ya da ima4 gibi bir sıkıştırma türü ekler.'),
+    sampleNote: (t) => t('Sample: 50 ms 440 Hz tone, 8 kHz mono 16-bit PCM, with a name, two markers, a sustain loop between them and a comment, made for this project (988 bytes).', 'Örnek: 50 ms’lik 440 Hz ton, 8 kHz mono 16 bit PCM; bir ad, iki işaret, bunların arasında bir sürdürme döngüsü ve bir yorum taşır, bu proje için üretildi (988 byte).'),
+  },
+  caf: {
+    parser: caf, sample: 'caf/sample.caf', exts: ['caf', 'caff'], mime: 'audio/x-caf',
+    summary: (t) => t('Apple’s Core Audio Format: a chain of chunks with 64-bit sizes that can hold any codec, with the format first, the audio in a data chunk and a packet table when packets differ in size.', 'Apple’ın Core Audio Format’ı: her codec’i taşıyabilen, 64 bit boyutlu bir blok zinciri; önce biçim tanımı, data bloğunda ses ve paketlerin boyutu değişiyorsa bir paket tablosu.'),
+    sampleNote: (t) => t('Sample: 50 ms 440 Hz tone, 8 kHz mono 16-bit big-endian PCM, with a channel layout and two information strings, made for this project (953 bytes).', 'Örnek: 50 ms’lik 440 Hz ton, 8 kHz mono 16 bit big-endian PCM; kanal düzeni ve iki bilgi metni ile, bu proje için üretildi (953 byte).'),
   },
   flac: {
     parser: flac, sample: 'flac/tone.flac', exts: ['flac'], mime: 'audio/flac',
