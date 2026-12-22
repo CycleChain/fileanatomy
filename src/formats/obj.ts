@@ -4,15 +4,20 @@ import { size } from '../core/model';
 import type { Builder } from '../core/model';
 
 const MAX_LINES = 20_000;
-const KEYWORD = /^(?:#.*|(?:v|vt|vn|vp|f|l|p|o|g|s|mtllib|usemtl)(?:[ \t].*)?)$/;
+const KEYWORD = /^(?:#.*|(?:v|vt|vn|vp|f|l|p|o|g|s|mtllib|usemtl|cstype|deg|bmat|step|curv2?|surf|parm|trim|hole|scrv|sp|end|con|mg|bevel|c_interp|d_interp|lod|usemap|maplib|shadow_obj|trace_obj|call|csh)(?:[ \t].*)?)$/;
 
 /** Wavefront OBJ: plain text whose first lines are comments or OBJ statements, with at least one vertex. */
 export function objMatch(b: Uint8Array) {
-  const head = b.subarray(0, 4096);
-  if (head.some((x) => x < 9 || (x > 13 && x < 32))) return false;
-  const lines = new TextDecoder().decode(head).split(/\r?\n/);
-  if (lines.length > 1) lines.pop(); // the last line may be cut at 4 KiB
-  const used = lines.map((l) => l.trim()).filter(Boolean);
+  const read = (max: number) => {
+    const head = b.subarray(0, max);
+    if (head.some((x) => x < 9 || (x > 13 && x < 32))) return [];
+    // a backslash at the end of a statement continues it on the next line
+    const lines = new TextDecoder().decode(head).replace(/^(?![ \t]*#)(.*)\\\r?\n/gm, '$1 ').split(/\r?\n/);
+    if (lines.length > 1) lines.pop(); // the last line may be cut at the limit
+    return lines.map((l) => l.trim()).filter(Boolean);
+  };
+  let used = read(4096);
+  if (b.length > 4096 && used.length && used.every((l) => l.startsWith('#'))) used = read(65536);
   return used.length > 1 && used.every((l) => KEYWORD.test(l)) && used.some((l) => /^v[ \t]/.test(l));
 }
 
@@ -35,8 +40,9 @@ export function obj(b: Uint8Array, B: Builder) {
   const { t } = B;
   const S = STATEMENT(t);
   const dec = new TextDecoder();
-  const count: Record<string, number> = {};
-  const w: Walk = { at: { v: [], vt: [], vn: [] }, first: {}, heads: [], lines: 0, lf: 0, cr: 0, capped: false, last: 0, next: 0, mtl: false, f: { n: 0, tri: 0, quad: 0, more: 0, bad: 0, fan: 0, end: 0, last: 0 } };
+  // no prototype: a line may start with a word such as “constructor”
+  const count: Record<string, number> = Object.create(null);
+  const w: Walk = { at: { v: [], vt: [], vn: [] }, first: Object.create(null), heads: [], lines: 0, lf: 0, cr: 0, capped: false, last: 0, next: 0, mtl: false, f: { n: 0, tri: 0, quad: 0, more: 0, bad: 0, fan: 0, end: 0, last: 0 } };
   B.group(t('Header', 'Başlık'));
   let p = 0;
   let prev = '';
@@ -49,14 +55,26 @@ export function obj(b: Uint8Array, B: Builder) {
       w.capped = true;
       break;
     }
-    const line = dec.decode(b.subarray(p, e)).replace(/\r?\n$/, '');
+    const parts = [dec.decode(b.subarray(p, e))];
+    // a backslash at the end of a statement continues it on the next line; a comment may end in one, e.g. a Windows path
+    const comment = /^\s*#/.test(parts[0]!);
+    while (!comment && e < b.length && parts.length < MAX_LINES && /\\\r?\n$/.test(parts.at(-1)!)) {
+      w.lines++;
+      w.lf++;
+      if (b[e - 2] === 13) w.cr++;
+      const q = e;
+      e = b.indexOf(10, q);
+      e = e < 0 ? b.length : e + 1;
+      parts.push(dec.decode(b.subarray(q, e)));
+    }
+    const line = parts.map((x, i) => (i < parts.length - 1 ? x.replace(/\\\r?\n$/, ' ') : x)).join('').replace(/\r?\n$/, '');
     const word = /^\s*(\S+)/.exec(line)?.[1] ?? '';
     const rest = line.trim().slice(word.length).trim();
     if (word === 'o' || word === 'g') B.group(`${S[word]![0]} · ${rest}`);
     if (!word) B.add(p, e - p, 'str', t('Blank line', 'Boş satır'), '');
     else if (word.startsWith('#')) B.add(p, e - p, 'str', t('Comment', 'Yorum'), line.slice(line.indexOf('#') + 1).trim());
     else {
-      const [name, desc] = S[word] ?? [t('Statement', 'İfade'), t('A statement this site does not describe.', 'Bu sitenin açıklamadığı bir ifade.')];
+      const [name, desc] = Object.hasOwn(S, word) ? S[word]! : [t('Statement', 'İfade'), t('A statement this site does not describe.', 'Bu sitenin açıklamadığı bir ifade.')];
       const k = (count[word] = (count[word] ?? 0) + 1);
       const num = word === 'v' || word === 'vt' || word === 'vn' || word === 'f' ? ` ${k}` : '';
       B.add(p, e - p, word === 'o' || word === 'g' ? 'hdr' : word === 'mtllib' || word === 'usemtl' ? 'str' : 'dat', name + num, rest, k === 1 ? desc : '');
@@ -64,7 +82,7 @@ export function obj(b: Uint8Array, B: Builder) {
     const kind = word.startsWith('#') ? '#' : word;
     see(w, p, e, kind, kind === '#' ? line.slice(line.indexOf('#') + 1).trim() : rest, kind === prev);
     prev = kind;
-    w.lines = n + 1;
+    w.lines++;
     w.last = p;
     if (b[e - 1] === 10) (w.lf++, b[e - 2] === 13 && e - 2 >= p && w.cr++);
     p = e;

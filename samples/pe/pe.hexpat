@@ -19,7 +19,11 @@ enum MachineType : u16 {
     LoongArch64 = 0x6264,
     AMD64 = 0x8664,
     ARM64EC = 0xA641,
-    ARM64 = 0xAA64
+    ARM64 = 0xAA64,
+    AMD64_DotNet_macOS = 0xC020,
+    ARM64_DotNet_macOS = 0xEC20,
+    AMD64_DotNet_Linux = 0xFD1D,
+    ARM64_DotNet_Linux = 0xD11D
 };
 
 enum PEFormat : u16 {

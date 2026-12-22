@@ -29,7 +29,8 @@ function size(b: Uint8Array, o: number) {
 const page = (B: Builder, base: number, prefix: string, last: boolean): Builder => ({
   t: B.t,
   group: (name) => B.group(prefix + name),
-  bad: (eof) => B.bad(eof),
+  bad: (how) => B.bad(how),
+  partial: (say) => B.partial(say),
   bits: (spec, le) => B.bits(spec, le),
   // a page's own read order is not the container's tour
   step() {},

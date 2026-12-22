@@ -11,7 +11,7 @@ interface DisasmExports {
 }
 
 /** Decodes up to `max` instructions of `code`, the first at `addr`; one text line per instruction. */
-export type Decode = (arch: Arch, code: Uint8Array, addr: number, max: number) => string;
+export type Decode = (arch: Arch, code: Uint8Array, addr: bigint, max: number) => string;
 
 export function decoderFrom(instance: WebAssembly.Instance): Decode {
   const ex = instance.exports as unknown as DisasmExports;
@@ -19,7 +19,7 @@ export function decoderFrom(instance: WebAssembly.Instance): Decode {
   return (arch, code, addr, max) => {
     const n = Math.min(code.length, size);
     new Uint8Array(ex.memory.buffer, ex.buffer(), n).set(code.subarray(0, n));
-    const len = ex.decode(ARCH_ID[arch], n, BigInt(addr), max);
+    const len = ex.decode(ARCH_ID[arch], n, addr, max);
     return new TextDecoder().decode(new Uint8Array(ex.memory.buffer, ex.out_buffer(), len));
   };
 }

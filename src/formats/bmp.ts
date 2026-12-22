@@ -1,4 +1,4 @@
-import { H2, by, hx, reader } from '../core/bytes';
+import { H2, at, by, hx, reader } from '../core/bytes';
 import type { Int, Reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { seq, size } from '../core/model';
@@ -339,8 +339,11 @@ function tour(b: Uint8Array, B: Builder, d?: Dib, ras?: Raster | null) {
       : t(`absolute mode: the next ${v} pixels are stored as they are in ${size(t, absN)}, padded to an even length`, `mutlak kip: sonraki ${v} piksel olduğu gibi ${size(t, absN)} içinde saklanır, çift uzunluğa doldurulur`))
       + (c || v >= 3 ? t(`, starting at the ${corner} pixel.`, `; ${corner} pikselden başlar.`) : '.'));
     const end = si && off + si <= len ? off + si : len;
-    if (end - 2 > off) B.step(end - 2, 2, t(`The compressed data ends at ${si && off + si <= len ? `${hx(off)} + ${num(si)} = ${hx(end)}` : `the end of the file, ${hx(end)}`}. `, `Sıkıştırılmış veri ${si && off + si <= len ? `${hx(off)} + ${num(si)} = ${hx(end)}` : `dosyanın sonunda, ${hx(end)}`} konumunda biter. `)
-      + (b[end - 2] === 0 && b[end - 1] === 1
+    // writers may pad the data to a multiple of 4 after the end marker
+    const pad = end - 4 >= off && at(b, end - 4, '\0\x01\0\0') ? 2 : 0;
+    if (end - 2 > off) B.step(end - 2 - pad, 2 + pad, t(`The compressed data ends at ${si && off + si <= len ? `${hx(off)} + ${num(si)} = ${hx(end)}` : `the end of the file, ${hx(end)}`}. `, `Sıkıştırılmış veri ${si && off + si <= len ? `${hx(off)} + ${num(si)} = ${hx(end)}` : `dosyanın sonunda, ${hx(end)}`} konumunda biter. `)
+      + (pad ? t('It ends with 00 01, the escape that ends the bitmap, and 2 bytes of padding follow it.', 'Sonunda bit eşlemini bitiren kaçış, 00 01, ve ardından 2 byte dolgu var.')
+        : b[end - 2] === 0 && b[end - 1] === 1
         ? t('Its last two bytes are 00 01, the escape that ends the bitmap.', 'Son iki byte’ı 00 01: bit eşlemini bitiren kaçış.')
         : t(`Its last two bytes are ${hex(end - 2, 2)}, not the 00 01 that ends the bitmap: the data is cut short or ends without it.`, `Son iki byte’ı ${hex(end - 2, 2)}; bit eşlemini bitiren 00 01 değil: veri ya kesilmiş ya da onsuz bitiyor.`)));
     return;

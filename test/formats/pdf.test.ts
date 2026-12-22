@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
 import { pdf } from '../../src/formats/pdf';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
@@ -91,5 +93,50 @@ describe('PDF', () => {
       expect(performance.now() - t0).toBeLessThan(2000);
       expectCoverage(m, b.length);
     }
+  });
+
+  /** Three objects, a table whose entries end in `eol`, a trailer; `move` shifts the offset of object 2. */
+  const make = (eol = ' \n', move = 0, start?: number) => {
+    let s = '%PDF-1.4\n';
+    let table = `xref\n0 4\n0000000000 65535 f${eol}`;
+    for (const [i, o] of ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R >>'].entries()) {
+      table += `${String(s.length + (i === 1 ? move : 0)).padStart(10, '0')} 00000 n${eol}`;
+      s += `${i + 1} 0 obj\n${o}\nendobj\n`;
+    }
+    return enc(`${s}${table}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n${start ?? s.length}\n%%EOF\n`);
+  };
+  const status = (b: Uint8Array) => diagnose(run(pdf, b), b, translator('en')).status;
+
+  test('entries of 19 bytes, with a one-byte line end, are read in step', () => {
+    for (const eol of ['\n', '\r']) {
+      const m = run(pdf, make(eol));
+      const entries = m.fields.filter((f) => f.name.startsWith('Entry '));
+      expect(entries.map((f) => f.n)).toEqual([19, 19, 19, 19]);
+      for (const e of entries.slice(1)) expect(e.val).toEndWith('in use · valid');
+      expect(field(m, 'Trailer dictionary')).toBeDefined();
+      expect(m.fields.some((f) => f.k === 'gap' || f.val.includes('NaN'))).toBe(false);
+      expect(status(make(eol))).toBe('healthy');
+    }
+    expect(run(pdf, make()).fields.filter((f) => f.name.startsWith('Entry ')).map((f) => f.n)).toEqual([20, 20, 20, 20]);
+  });
+
+  test('a startxref or an entry that leads nowhere is suspicious; offset 0 and white space before the object are not', () => {
+    expect(status(make())).toBe('healthy');
+    expect(status(make(' \n', 0, 5))).toBe('suspicious');
+    expect(status(make(' \n', 1))).toBe('suspicious');
+    expect(status(make(' \n', -1))).toBe('healthy');
+    const zero = enc(new TextDecoder().decode(make()).replace(/\d{10} 00000 n/, '0000000000 00000 n'));
+    expect(field(run(pdf, zero), 'Entry 1')?.val).toContain('offset 0');
+    expect(status(zero)).toBe('healthy');
+    const junk = enc(new TextDecoder().decode(make()).replace(/\d{10} 00000 n/, '00x0000009 00000 n'));
+    expect(status(junk)).toBe('suspicious');
+  });
+
+  test('the startxref 0 of a linearized first section is not a mismatch', () => {
+    const s = new TextDecoder().decode(make());
+    const b = enc(s.replace('%PDF-1.4\n', '%PDF-1.4\n9 0 obj\n<< /Linearized 1 >>\nendobj\nstartxref\n0\n%%EOF\n'));
+    const m = run(pdf, b);
+    expect(m.fields.filter((f) => f.name === 'xref offset')[0]?.val).toBe('0 · placeholder, the last startxref counts');
+    expect(status(make(' \n', 0, 0))).toBe('suspicious');
   });
 });

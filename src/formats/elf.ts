@@ -6,9 +6,9 @@ import type { Bit, Builder, Spec, Trait } from '../core/model';
 import { find, goBuildInfo, markers, rustLibrary, toolchain } from './toolchain';
 
 const et = (t: T): Record<number, string> => ({ 0: 'NONE', 1: t('REL · relocatable object', 'REL · yeniden konumlanabilir nesne'), 2: t('EXEC · executable', 'EXEC · çalıştırılabilir'), 3: t('DYN · shared object or PIE', 'DYN · paylaşımlı nesne ya da PIE'), 4: t('CORE · core dump', 'CORE · bellek dökümü') });
-const EM: Record<number, string> = { 3: 'x86', 8: 'MIPS', 20: 'PowerPC', 21: 'PowerPC64', 40: 'ARM', 62: 'x86-64', 183: 'AArch64', 243: 'RISC-V', 247: 'BPF', 258: 'LoongArch' };
+const EM: Record<number, string> = { 2: 'SPARC', 3: 'x86', 8: 'MIPS', 20: 'PowerPC', 21: 'PowerPC64', 22: 'S/390', 40: 'ARM', 43: 'SPARC V9', 62: 'x86-64', 183: 'AArch64', 243: 'RISC-V', 247: 'BPF', 258: 'LoongArch', 0x9026: 'Alpha' };
 const PT: Record<number, string> = { 0: 'NULL', 1: 'LOAD', 2: 'DYNAMIC', 3: 'INTERP', 4: 'NOTE', 6: 'PHDR', 7: 'TLS', 0x6474e550: 'GNU_EH_FRAME', 0x6474e551: 'GNU_STACK', 0x6474e552: 'GNU_RELRO', 0x6474e553: 'GNU_PROPERTY' };
-const SHT: Record<number, string> = { 0: 'NULL', 1: 'PROGBITS', 2: 'SYMTAB', 3: 'STRTAB', 4: 'RELA', 5: 'HASH', 6: 'DYNAMIC', 7: 'NOTE', 8: 'NOBITS', 9: 'REL', 11: 'DYNSYM', 14: 'INIT_ARRAY', 15: 'FINI_ARRAY', 0x6ffffff6: 'GNU_HASH', 0x6ffffffe: 'VERNEED', 0x6fffffff: 'VERSYM' };
+const SHT: Record<number, string> = { 0: 'NULL', 1: 'PROGBITS', 2: 'SYMTAB', 3: 'STRTAB', 4: 'RELA', 5: 'HASH', 6: 'DYNAMIC', 7: 'NOTE', 8: 'NOBITS', 9: 'REL', 11: 'DYNSYM', 14: 'INIT_ARRAY', 15: 'FINI_ARRAY', 16: 'PREINIT_ARRAY', 17: 'GROUP', 18: 'SYMTAB_SHNDX', 0x6ffffff6: 'GNU_HASH', 0x6ffffffd: 'VERDEF', 0x6ffffffe: 'VERNEED', 0x6fffffff: 'VERSYM' };
 const OSABI: Record<number, string> = { 0: 'System V', 3: 'Linux', 6: 'Solaris', 9: 'FreeBSD', 12: 'OpenBSD', 255: 'standalone' };
 const sectionDesc = (t: T): Record<string, string> => ({
   '.text': t('Machine code.', 'Makine kodu.'),
@@ -57,7 +57,9 @@ const secBits = (t: T): Bit[] => [
 ];
 
 const MAX_PROGRAM_HEADERS = 256;
-const MAX_SECTIONS = 512;
+const MAX_NAME = 256;
+/** Sections read note by note; the notes of any more are one field per section. */
+const MAX_NOTE_SECTIONS = 512;
 /** LOAD, INTERP and DYNAMIC entries the read-order tour describes; the rest are read the same way. */
 const TOUR_SEGS = 4;
 
@@ -100,7 +102,7 @@ export function elf(b: Uint8Array, B: Builder) {
   const phoff = Number(h.phoff);
   const pe = Number(h.phentsize);
   const phnum = Math.min(Number(h.phnum), MAX_PROGRAM_HEADERS);
-  const segs: { q: number; type: number; f: number; o: number; va: number; fs: number; ms: number; al: number }[] = [];
+  const segs: { q: number; type: number; f: number; o: number; va: Int; fs: number; ms: number; al: number }[] = [];
   for (let i = 0; i < phnum && pe; i++) {
     const q = phoff + i * pe;
     if (q + pe > b.length) break;
@@ -120,12 +122,12 @@ export function elf(b: Uint8Array, B: Builder) {
     const head = seq(r, B, q, c64 ? [typeField, perms] : [typeField, ...rest, perms]);
     if ('f' in head) B.bits(segBits(t), b[5] !== 2);
     const v = { ...head, ...seq(r, B, head._end, c64 ? [...rest, align] : [align]) };
-    segs.push({ q, type, f: Number(v.f ?? 0), o: Number(v.o ?? 0), va: Number(v.va ?? 0), fs: Number(v.fs ?? 0), ms: Number(v.ms ?? 0), al: Number(v.al ?? 0) });
+    segs.push({ q, type, f: Number(v.f ?? 0), o: Number(v.o ?? 0), va: v.va ?? 0, fs: Number(v.fs ?? 0), ms: Number(v.ms ?? 0), al: Number(v.al ?? 0) });
   }
 
   const shoff = Number(h.shoff);
   const se = Number(h.shentsize);
-  const shnum = Math.min(Number(h.shnum), MAX_SECTIONS);
+  const shnum = Number(h.shnum);
   const sections: { o: number; n: number; name: string; type: number; al: number }[] = [];
   const shdrs: { q: number; name: string; type: number; o: number; sz: number; es: number; lk: number }[] = [];
   if (shoff && se) {
@@ -137,8 +139,8 @@ export function elf(b: Uint8Array, B: Builder) {
       if (!strtab) return '';
       let e = strtab + o;
       let s = '';
-      while (e < b.length && b[e] && s.length < 64) s += String.fromCharCode(b[e++]!);
-      return s;
+      while (e < b.length && b[e] && s.length < MAX_NAME) s += String.fromCharCode(b[e++]!);
+      return s.length === MAX_NAME && b[e] ? s + '…' : s;
     };
     for (let i = 0; i < shnum; i++) {
       const q = at(i);
@@ -165,7 +167,7 @@ export function elf(b: Uint8Array, B: Builder) {
       if (type !== 8 && type !== 0 && Number(v.sz) > 0) sections.push({ o: Number(v.o), n: Number(v.sz), name: n || '#' + i, type, al: Number(v.al) });
     }
   }
-  if (Math.max(...tables, ...sections.map((x) => x.o + x.n)) > b.length) B.short(b.length);
+  if (Math.max(...tables) > b.length || sections.some((x) => x.o + x.n > b.length)) B.short(b.length);
   if (h._end - 16 >= (c64 ? 48 : 36)) tour(b, B, h, c64, segs, shdrs);
 
   // one finding per kind and name, from the most telling place first
@@ -183,18 +185,28 @@ export function elf(b: Uint8Array, B: Builder) {
   }
   const noted = new Set<number>();
   const noteAt = (o: number, n: number, al: number) => {
-    if (noted.has(o) || o >= b.length) return;
+    if (noted.has(o) || o >= b.length || noted.size >= MAX_NOTE_SECTIONS) return;
     noted.add(o);
     notes(r, B, o, Math.min(b.length, o + n), al === 8 ? 8 : 4, trait);
   };
   for (const x of sections) if (x.type === 7) noteAt(x.o, x.n, x.al);
   if (!sections.length) for (const g of segs) if (g.type === 4) noteAt(g.o, g.fs, g.al);
   for (const x of sections) {
-    if (x.type === 7) continue;
+    if (x.type === 7 && noted.has(x.o)) continue;
     const text = x.type === 3 || x.name === '.comment';
     B.group(t('Section contents · ', 'Bölüm içeriği · ') + x.name);
     const val = text ? r.str(x.o, Math.min(x.n, 1024)).split('\0').filter(Boolean).join(' · ') : by(x.n);
-    B.add(x.o, x.n, text ? 'str' : 'dat', x.name, val, SEC[x.name] ?? (SHT[x.type] ?? t('Unknown', 'Bilinmeyen')) + t(' section.', ' türünde bölüm.'));
+    B.add(x.o, x.n, text ? 'str' : 'dat', x.name, val, Object.hasOwn(SEC, x.name) ? SEC[x.name] : (SHT[x.type] ?? t('Unknown', 'Bilinmeyen')) + t(' section.', ' türünde bölüm.'));
+  }
+
+  // LLD fills the last page of an executable segment with trap instructions: int3 on x86, D4 bytes on ARM
+  if (sections.length) for (const g of segs) {
+    const a = g.o + g.fs;
+    if (g.type !== 1 || !(g.f & 1) || (b[a] !== 0xcc && b[a] !== 0xd4)) continue;
+    const z = [...segs, ...sections, { o: shoff }].reduce((m, x) => (x.o >= a ? Math.min(m, x.o) : m), b.length);
+    if (z - a > 0x10000 || !b.subarray(a, z).every((x) => x === b[a])) continue;
+    B.group(t('Padding after the code', 'Koddan sonraki dolgu'));
+    B.add(a, z - a, 'dat', t('Trap padding', 'Tuzak dolgusu'), by(z - a), t('Trap instructions the linker fills the last page of code with: they are mapped with the code, and running into them stops the program.', 'Bağlayıcının kodun son sayfasını doldurduğu tuzak komutları: kodla birlikte eşlenirler ve çalışma bunlara varırsa program durur.'));
   }
 
   // toolchain strings only where tools record themselves: .go.buildinfo, then .comment, then notes and DWARF producer strings;
@@ -285,7 +297,7 @@ export function elf(b: Uint8Array, B: Builder) {
   }
 }
 
-type Seg = { q: number; type: number; f: number; o: number; va: number; fs: number; ms: number };
+type Seg = { q: number; type: number; f: number; o: number; va: Int; fs: number; ms: number };
 type Shdr = { q: number; name: string; type: number; o: number; sz: number; es: number; lk: number };
 
 /** The read-order tour: e_ident, the header, the program headers a loader maps, the entry point, then the section view readelf adds. */
@@ -293,7 +305,7 @@ function tour(b: Uint8Array, B: Builder, h: Record<string, Int>, c64: boolean, s
   const { t } = B;
   const A = c64 ? 8 : 4;
   const [phoff, phnum, pe, shoff, shnum, se, sx] = ['phoff', 'phnum', 'phentsize', 'shoff', 'shnum', 'shentsize', 'shstrndx'].map((k) => Number(h[k] ?? 0)) as number[];
-  const entry = Number(h.entry ?? 0);
+  const entry = h.entry ?? 0;
   const le = b[5] !== 2;
   const ty = Number(h.type);
   B.step(0, 4, t('Check the magic 7F 45 4C 46 (0x7F, then “ELF”) at offset 0: this is an ELF file.', '0. ofsetteki 7F 45 4C 46 imzasını (0x7F, ardından “ELF”) denetle: bu bir ELF dosyası.'));
@@ -346,9 +358,9 @@ function tour(b: Uint8Array, B: Builder, h: Record<string, Int>, c64: boolean, s
       const last = rest.at(-1)!;
       B.step(rest[0]!.q, last.q + pe - rest[0]!.q, t(`The other ${rest.length} LOAD, INTERP and DYNAMIC entries are read the same way.`, `Kalan ${rest.length} LOAD, INTERP ve DYNAMIC kaydı da aynı şekilde okunur.`));
     }
-    const home = entry ? segs.find((g) => g.type === 1 && entry >= g.va && entry - g.va < g.fs) : undefined;
+    const home = entry ? segs.find((g) => g.type === 1 && entry >= g.va && BigInt(entry) - BigInt(g.va) < g.fs) : undefined;
     if (home) {
-      const eo = entry - home.va + home.o;
+      const eo = Number(BigInt(entry) - BigInt(home.va)) + home.o;
       // up to 16 bytes of code, never past the segment's file bytes
       B.step(eo, Math.min(16, home.o + home.fs - eo, b.length - eo), t(
         `With the segments mapped, the loader jumps to the entry point ${hx(entry)}. It falls in LOAD #${segs.indexOf(home)} (p_vaddr ${hx(home.va)}, p_offset ${hx(home.o)}), so the first instruction is at file offset ${hx(entry)} − ${hx(home.va)} + ${hx(home.o)} = ${hx(eo)}.`,
@@ -400,7 +412,7 @@ const NT_GNU: Record<number, string> = { 1: 'NT_GNU_ABI_TAG', 2: 'NT_GNU_HWCAP',
 const ABI_OS: Record<number, string> = { 0: 'Linux', 1: 'GNU/Hurd', 2: 'Solaris', 3: 'FreeBSD' };
 const MAX_NOTES = 256;
 
-/** Notes: namesz, descsz, type, then the owner name and the descriptor, each padded to `al` bytes. */
+/** Notes: namesz, descsz, type, then the owner name and the descriptor, each ending on a multiple of `al` bytes. */
 function notes(r: Reader, B: Builder, o: number, z: number, al: number, trait: (x: Trait) => void) {
   const { t } = B;
   const pad = (x: number) => Math.ceil(x / al) * al;
@@ -408,7 +420,8 @@ function notes(r: Reader, B: Builder, o: number, z: number, al: number, trait: (
     const ns = r.u32(p);
     const ds = r.u32(p + 4);
     const type = r.u32(p + 8);
-    const d = p + 12 + pad(ns);
+    // the alignment counts from the start of the note, so the name alone is not padded to `al`
+    const d = p + pad(12 + ns);
     const owner = r.str(p + 12, Math.min(ns, 64, z - p - 12)).replace(/\0+$/, '');
     const label = owner === 'GNU' ? NT_GNU[type] : owner === 'Go' && type === 4 ? 'Go build ID' : undefined;
     const fits = d + ds <= z;
@@ -418,7 +431,7 @@ function notes(r: Reader, B: Builder, o: number, z: number, al: number, trait: (
     if (!fits) B.bad(d + ds > r.len);
     B.add(p + 8, 4, 'hdr', 'n_type', type + (label ? ' · ' + label : ''), t('Meaning of the descriptor; each owner name has its own numbering.', 'Tanımlayıcının anlamı; her sahip adının kendi numaralandırması vardır.'));
     if (!fits) break;
-    if (ns) B.add(p + 12, pad(ns), 'str', 'n_name', owner, t('Owner of the note, NUL-terminated and padded.', 'Notun sahibi; NUL ile biter ve dolgulanır.'));
+    if (d > p + 12) B.add(p + 12, d - p - 12, 'str', 'n_name', owner, t('Owner of the note, NUL-terminated and padded.', 'Notun sahibi; NUL ile biter ve dolgulanır.'));
     const dn = Math.min(pad(ds), z - d);
     if (!ds) {
       p = d;
@@ -434,7 +447,7 @@ function notes(r: Reader, B: Builder, o: number, z: number, al: number, trait: (
       const s = r.str(d, Math.min(ds, 256)).replace(/\0+$/, '');
       B.add(d, dn, 'str', label === 'Go build ID' ? label : t('gold version', 'gold sürümü'), s);
       if (label === 'Go build ID') trait({ kind: 'debug', name: label, detail: s.slice(0, 40), o: d, n: ds, why: t('A note owned by “Go” with type 4 holds the build ID the Go linker writes; only the Go toolchain emits it.', '“Go” sahipli, 4 türündeki not Go bağlayıcısının yazdığı derleme kimliğini taşır; yalnızca Go araç zinciri bunu üretir.') });
-      else trait({ kind: 'linker', name: 'gold', detail: s, o: d, n: ds, why: t('An NT_GNU_GOLD_VERSION note: the GNU gold linker records its version this way.', 'NT_GNU_GOLD_VERSION notu: GNU gold bağlayıcısı sürümünü böyle kaydeder.') });
+      else trait({ kind: 'linker', name: 'gold', detail: s.replace(/^gold /, ''), o: d, n: ds, why: t('An NT_GNU_GOLD_VERSION note: the GNU gold linker records its version this way.', 'NT_GNU_GOLD_VERSION notu: GNU gold bağlayıcısı sürümünü böyle kaydeder.') });
     } else B.add(d, dn, 'dat', t('Descriptor', 'Tanımlayıcı'), by(ds));
     p = d + pad(ds);
   }

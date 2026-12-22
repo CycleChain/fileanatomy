@@ -274,7 +274,7 @@ types:
         type: b5
         repeat: expr
         repeat-expr: 3
-        doc: ISO 639-2/T code, each letter stored as (char - 0x60).
+        doc: ISO 639-2/T code, each letter stored as (char - 0x60); in QuickTime, a 16-bit value below 0x400 is a Macintosh language code and 0x7FFF is unspecified.
       - id: pre_defined
         type: u2
 

@@ -20,8 +20,8 @@ export const field = (m: Model, name: string) => m.fields.find((f) => f.name ===
 export function run(parser: (b: Uint8Array, B: Builder) => void, b: Uint8Array, lang: Lang = 'en'): Model {
   const B = builder(translator(lang));
   parser(b, B);
-  const { fields, groups, short } = B.done(b);
-  return { fmt: '', err: '', fields, groups, ...(short === undefined ? {} : { short }) };
+  const { fields, groups, short, soft, full, partial } = B.done(b);
+  return { fmt: '', err: partial, fields, groups, ...(full ? { full } : {}), ...(short === undefined ? {} : { short }), ...(soft ? { soft } : {}) };
 }
 
 /** The invariant the viewer relies on: sorted, contiguous, non-empty fields covering every byte. */

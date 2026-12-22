@@ -152,12 +152,20 @@ export function mkv(b: Uint8Array, B: Builder) {
         return end;
       }
       const [il, idv] = vint(b, p);
-      if (!il || il > 4 || idv === 0) {
+      const bad = !il || il > 4 || idv === 0;
+      // IDs keep their marker bit, so the raw bytes are the ID
+      const id = bad ? 0 : Array.from(b.subarray(p, p + il)).reduce((a, x) => a * 256 + x, 0);
+      // past the Segment only the format's own top elements (Void and CRC-32 among them) are read on
+      if (depth === 0 && segment && !LEVEL1.has(id) && id !== 0xec && id !== 0xbf) {
+        B.group(t('Trailing data', 'Sondaki veri'));
+        B.add(p, end - p, 'dat', t('Trailing data', 'Sondaki veri'), by(end - p), t('Bytes after the end of the Segment; they are not part of the file’s media.', 'Segment’in bitişinden sonraki byte’lar; dosyanın medyasına ait değildir.'));
+        B.trailing();
+        return end;
+      }
+      if (bad) {
         B.add(p, end - p, 'dat', t('Unreadable data', 'Okunamayan veri'), by(end - p), t('Bytes that do not start a valid EBML element.', 'Geçerli bir EBML öğesi başlatmayan byte’lar.'));
         return end;
       }
-      // IDs keep their marker bit, so the raw bytes are the ID
-      const id = Array.from(b.subarray(p, p + il)).reduce((a, x) => a * 256 + x, 0);
       if (unknownParent && depth >= 2 && LEVEL1.has(id)) return p;
       const [sl, size, unknown] = vint(b, p + il);
       if (!sl) {
@@ -168,11 +176,11 @@ export function mkv(b: Uint8Array, B: Builder) {
       const d = p + il + sl;
       const dEnd = unknown ? end : Math.min(d + size, end);
       count++;
-      if (name === 'Segment') segment = true;
+      if (name === 'Segment' && depth === 0) segment = true;
       if (groupKids) B.group(name);
       B.add(p, il, 'sig', name, hx(id), D[name] ?? '');
       B.add(p + il, sl, 'len', t('Element size', 'Öğe boyutu'), unknown ? t('unknown (until the parent ends)', 'bilinmiyor (üst öğe bitene kadar)') : by(size));
-      if (!unknown && d + size > b.length) B.bad(true);
+      if (!unknown && d + size > end) B.bad(d + size > b.length);
       if (ty === 'm' && depth < MAX_DEPTH) {
         const stop = walk(d, dEnd, depth + 1, unknown, name === 'Segment');
         if (!unknown && stop < dEnd) B.add(stop, dEnd - stop, 'dat', t('Unparsed', 'Çözülmemiş'), by(dEnd - stop));

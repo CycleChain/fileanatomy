@@ -6,6 +6,7 @@ import type { Builder } from '../../src/core/model';
 import { elf } from '../../src/formats/elf';
 import { parse as parseFile } from '../../src/formats';
 import { macho } from '../../src/formats/macho';
+import { diagnose } from '../../src/core/diagnose';
 import { expectCoverage, field } from '../helpers';
 
 const fixture = async (name: string) => new Uint8Array(await Bun.file(`test/fixtures/${name}`).arrayBuffer());
@@ -49,6 +50,15 @@ describe('ELF traits', () => {
     expectCoverage(m, b.length);
     expect(brief(m).map((x) => x[1])).toEqual(['GNU build ID', 'clang', 'LLD', 'Stripped']);
     expect(m.traits[3]).toMatchObject({ o: 1720, n: 19 * 64 });
+  });
+
+  test('a section named like a method every JavaScript object has still gives a model the page can receive', async () => {
+    const b = await fixture('clang-stripped.elf');
+    const o = new TextDecoder('latin1').decode(b).lastIndexOf('.comment\0');
+    b.set(new TextEncoder().encode('toString'), o);
+    const m = parseFile(b, 'en');
+    expect(field(m, 'toString')?.desc).toBe('PROGBITS section.');
+    expect(() => structuredClone(m)).not.toThrow();
   });
 
   test('rustc in a relocatable object', async () => {
@@ -270,5 +280,146 @@ describe('Mach-O traits', () => {
   test('truncations parse and stay covered', async () => {
     const b = await fixture('adhoc-entitlements.macho');
     for (let n = 16000; n < b.length; n += 13) expectCoverage(parse(macho, b.subarray(0, n)), n);
+  });
+});
+
+type Sect = { name: string; type?: number; data?: Uint8Array | number[]; al?: number; o?: number };
+/** A little-endian ELF file: the header, the program headers, each section's data in turn, .shstrtab, the section headers; `late` puts the last section at the end of the file. */
+function mkelf({ c64 = true, type = 1, mach = 62, entry = 0n, segs = [], secs = [], late }: { c64?: boolean; type?: number; mach?: number; entry?: bigint; segs?: { type: number; f: number; o: number; va: bigint; fs: number; al: number }[]; secs?: Sect[]; late?: Sect }) {
+  const [EH, PH, SH, A] = c64 ? [64, 56, 64, 8] : [52, 32, 40, 4];
+  const all: Sect[] = [{ name: '', type: 0 }, ...secs, ...(late ? [late] : []), { name: '.shstrtab', type: 3 }];
+  const names = all.map((x) => x.name).join('\0') + '\0';
+  all.at(-1)!.data = Uint8Array.from(names, (c) => c.charCodeAt(0));
+  let p = EH + segs.length * PH;
+  const at = new Map<Sect, number>();
+  for (const x of all) if (x !== late) at.set(x, (p = x.o ?? p)), (p += x.data?.length ?? 0);
+  const shoff = Math.ceil(p / 8) * 8;
+  if (late) at.set(late, shoff + all.length * SH);
+  const b = new Uint8Array(shoff + all.length * SH + (late?.data?.length ?? 0));
+  const d = new DataView(b.buffer);
+  const word = (o: number, x: number | bigint) => (c64 ? d.setBigUint64(o, BigInt(x), true) : d.setUint32(o, Number(x), true));
+  b.set([0x7f, 0x45, 0x4c, 0x46, c64 ? 2 : 1, 1, 1]);
+  d.setUint16(16, type, true);
+  d.setUint16(18, mach, true);
+  d.setUint32(20, 1, true);
+  word(24, entry);
+  word(24 + A, segs.length ? EH : 0);
+  word(24 + 2 * A, shoff);
+  [EH, PH, segs.length, SH, all.length, all.length - 1].forEach((x, i) => d.setUint16(28 + 3 * A + i * 2, x, true));
+  segs.forEach((g, i) => {
+    const q = EH + i * PH;
+    d.setUint32(q, g.type, true);
+    d.setUint32(q + (c64 ? 4 : 24), g.f, true);
+    const w = c64 ? q + 8 : q + 4;
+    [g.o, g.va, g.va, g.fs, g.fs].forEach((x, k) => word(w + k * A, x));
+    word(q + (c64 ? 48 : 28), g.al);
+  });
+  let nm = 0;
+  all.forEach((x, i) => {
+    const q = shoff + i * SH;
+    d.setUint32(q, nm, true);
+    d.setUint32(q + 4, x.type ?? 1, true);
+    word(q + 8 + 2 * A, at.get(x)!);
+    word(q + 8 + 3 * A, x.data?.length ?? 0);
+    word(q + 16 + 4 * A, x.al ?? 1);
+    if (x.data) b.set(x.data, at.get(x)!);
+    nm += x.name.length + 1;
+  });
+  return b;
+}
+const verdict = (b: Uint8Array) => {
+  const m = parseFile(b, 'en');
+  expectCoverage(m, b.length);
+  return diagnose(m, b, translator('en'));
+};
+
+describe('ELF as real tools write it', () => {
+  // GNU property note: namesz 4, descsz 16, type 5, "GNU\0", then the descriptor at once
+  const NOTE = [4, 0, 0, 0, 16, 0, 0, 0, 5, 0, 0, 0, 0x47, 0x4e, 0x55, 0, 2, 0, 0, 0xc0, 4, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0];
+
+  test('a note in an 8-byte aligned section: the descriptor starts at the aligned end of header and name', () => {
+    const note = { name: '.note.gnu.property', type: 7, al: 8, data: [...NOTE, ...NOTE] };
+    for (const b of [mkelf({ secs: [note] }), mkelf({ late: note })]) {
+      const m = parseFile(b, 'en');
+      const o = m.fields.find((f) => f.name === 'n_namesz')!.o;
+      expect(m.fields.filter((f) => f.name === 'Descriptor').map((f) => [f.o - o, f.n])).toEqual([[16, 16], [48, 16]]);
+      expect(m.fields.some((f) => f.bad)).toBe(false);
+      expect(verdict(b).status).toBe('healthy');
+    }
+  });
+
+  test('more than 512 sections: every header and its contents are read', () => {
+    const secs: Sect[] = Array.from({ length: 600 }, (_, i) => ({ name: '.text.f' + i, data: [0xc3] }));
+    const b = mkelf({ secs: [...secs, { name: '.symtab', type: 2, al: 8, data: new Uint8Array(24) }] });
+    const m = parseFile(b, 'en');
+    expect(m.fields.filter((f) => f.name === 'sh_name').length).toBe(603);
+    expect(m.traits!.map((x) => x.name)).toContain('Symbol table');
+    expect(m.tour!.some((s) => s.say.includes('e_shstrndx is 602'))).toBe(true);
+    expect(verdict(b).status).toBe('healthy');
+  });
+
+  test('65 535 headers over the same bytes stay fast', () => {
+    const b = new Uint8Array(6 << 20).fill(1);
+    b.set(mkelf({ secs: [{ name: '.a' }] }).subarray(0, 64));
+    const d = new DataView(b.buffer);
+    d.setBigUint64(40, 64n, true);
+    d.setUint16(60, 0xffff, true);
+    d.setUint16(62, 0, true);
+    for (const type of [1, 3, 7]) {
+      for (let i = 0; i < 0xffff; i++) {
+        const q = 64 + i * 64;
+        b.fill(0, q, q + 64);
+        d.setUint32(q + 4, type, true);
+        d.setBigUint64(q + 24, BigInt((4 << 20) + i * 4), true);
+        d.setBigUint64(q + 32, 1n << 20n, true);
+      }
+      const t0 = performance.now();
+      parse(elf, b);
+      expect(performance.now() - t0).toBeLessThan(3000);
+    }
+  });
+
+  test('trap instructions that fill the page after the code are padding', () => {
+    for (const [c64, fill] of [[false, 0xcc], [false, 0xd4], [true, 0xcc]] as const) {
+      const text = { type: 1, f: 5, o: 0, va: 0x1000n, fs: 0x180, al: 0x1000 };
+      const data = { type: 1, f: 6, o: 0x380, va: 0x2380n, fs: 0x10, al: 0x1000 };
+      const b = mkelf({ c64, type: 3, mach: c64 ? 62 : 3, segs: [text, data], secs: [{ name: '.text', o: 0x140, data: new Uint8Array(0x40).fill(0x90) }, { name: '.data', o: 0x380, data: new Uint8Array(16).fill(7) }] });
+      b.fill(fill, 0x180, 0x380);
+      expect(field(parseFile(b, 'en'), 'Trap padding')).toMatchObject({ o: 0x180, n: 0x200 });
+      expect(verdict(b).status).toBe('healthy');
+      b[0x200] = 1; // anything else in there is still reported
+      expect(verdict(b).status).toBe('suspicious');
+    }
+  });
+
+  test('section names: 256 characters, and a cut name says so', () => {
+    const name = '.text.' + 'x'.repeat(74);
+    const names = (n: string) => parseFile(mkelf({ secs: [{ name: n, data: [1] }] }), 'en').fields;
+    expect(names(name).some((f) => f.val === '1 → ' + name)).toBe(true);
+    expect(names('y'.repeat(256)).some((f) => f.name === 'y'.repeat(256))).toBe(true);
+    expect(names('y'.repeat(300)).some((f) => f.name === 'y'.repeat(256) + '…')).toBe(true);
+  });
+
+  test('the gold version is given once in the finding', () => {
+    const data = [4, 0, 0, 0, 9, 0, 0, 0, 4, 0, 0, 0, ...Uint8Array.from('GNU\0gold 1.12\0\0\0', (c) => c.charCodeAt(0))];
+    const m = parseFile(mkelf({ secs: [{ name: '.note.gnu.gold-version', type: 7, al: 4, data }] }), 'en');
+    expect(m.traits!.find((x) => x.name === 'gold')!.detail).toBe('1.12');
+    expect(field(m, 'gold version')!.val).toBe('gold 1.12');
+  });
+
+  test('machines and section types of the gABI have names', () => {
+    for (const [mach, name] of [[2, 'SPARC'], [22, 'S/390'], [43, 'SPARC V9'], [0x9026, 'Alpha']] as const)
+      expect(field(parseFile(mkelf({ mach }), 'en'), 'e_machine')!.val).toBe(`${mach} · ${name}`);
+    const types = [16, 17, 18, 0x6ffffffd];
+    const m = parseFile(mkelf({ secs: types.map((type) => ({ name: '.s' + type, type, data: [1] })) }), 'en');
+    expect(m.fields.filter((f) => f.name === 'sh_type').slice(1, 5).map((f) => f.val)).toEqual(['PREINIT_ARRAY', 'GROUP', 'SYMTAB_SHNDX', 'VERDEF']);
+  });
+
+  test('the tour keeps 64-bit addresses exact', () => {
+    const va = 0xffffffff81000000n;
+    const b = mkelf({ type: 2, entry: va + 0x123n, segs: [{ type: 1, f: 5, o: 0, va, fs: 0x200, al: 0x1000 }], secs: [{ name: '.text', o: 0x120, data: new Uint8Array(0xe0).fill(0xc3) }] });
+    const step = parseFile(b, 'en').tour!.find((s) => s.say.includes('entry point'))!;
+    expect(step.o).toBe(0x123);
+    expect(step.say).toContain('0xFFFFFFFF81000123 − 0xFFFFFFFF81000000 + 0x0 = 0x123');
   });
 });

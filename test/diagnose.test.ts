@@ -128,6 +128,25 @@ describe('diagnose', () => {
     expect(d.findings.at(-1)!.title).toStartWith('5 more');
   });
 
+  test('a parser that stops at its own cap, a missing optional end and an unchecked checksum are not damage', () => {
+    const b = new Uint8Array(100).fill(1);
+    const m = run((_, B) => {
+      B.add(0, 10, 'dat', 'Body');
+      B.partial('Only the first entry is shown.');
+    }, b);
+    expect(diagnose(m, b, t)).toMatchObject({ status: 'healthy', summary: 'No problems in the mapped part; the rest of the file was not checked.', findings: [{ why: 'full', detail: 'Only the first entry is shown.' }] });
+    const s = run((_, B) => {
+      B.add(0, 100, 'dat', 'Body');
+      B.short(100, true);
+    }, b);
+    expect(diagnose(s, b, t)).toMatchObject({ status: 'suspicious', findings: [{ why: 'cut', level: 'warn' }] });
+    const c = run((_, B) => {
+      B.add(0, 100, 'chk', 'CheckSum', '0x1');
+      B.bad('warn');
+    }, b);
+    expect(diagnose(c, b, t)).toMatchObject({ status: 'suspicious', findings: [{ why: 'chk', level: 'warn' }] });
+  });
+
   test('a clipped field keeps the size it declared', () => {
     const b = new Uint8Array(10);
     const m = run((_, B) => void B.add(4, 20, 'dat', 'Body'), b);

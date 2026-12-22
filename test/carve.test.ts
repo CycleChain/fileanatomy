@@ -273,4 +273,21 @@ describe('carve', () => {
     const all = Uint8Array.from({ length: 256 }, (_, i) => i);
     expect(entropy(all, 0, 256)).toBeCloseTo(8, 6);
   });
+
+  test('chance FF D8 FF bytes are no JPEG; a real one in the same place is', async () => {
+    const jpegs = (mid: Uint8Array | number[]) => {
+      const b = cat([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10], new Uint8Array(300).fill(7), mid, new Uint8Array(300).fill(0x13));
+      const m = { fmt: 'PNG', err: '', groups: [], fields: [{ o: 0, n: b.length, k: 'dat', name: 'Data', val: '', desc: '', gi: 0 }] } as unknown as Parameters<typeof carve>[0];
+      return carve(m, b, FORMATS, 'en', t).filter((x) => x.kind === 'embedded').map((x) => [x.name, x.o, x.n]);
+    };
+    expect(jpegs(cat([0xff, 0xd8, 0xff, 0xe1, 0, 0x40], new Uint8Array(200).fill(0x11)))).toEqual([]);
+    // the chain runs to a scan, but no frame header came before it
+    expect(jpegs([0xff, 0xd8, 0xff, 0xe1, 0, 2, 0xff, 0xda, 0, 2])).toEqual([]);
+    const real = await load('jpeg/sample.jpg');
+    expect(jpegs(real)).toEqual([['JPEG', 308, real.length]]);
+    // extra FF fill bytes before a marker are legal
+    expect(jpegs(cat(real.slice(0, 2), [0xff, 0xff], real.slice(2)))).toEqual([['JPEG', 308, real.length + 2]]);
+    // but a long run of them is not followed: many candidates could each lead into the same one
+    expect(jpegs(cat(real.slice(0, 2), new Uint8Array(2000).fill(0xff), real.slice(2)))).toEqual([]);
+  });
 });

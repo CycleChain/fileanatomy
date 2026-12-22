@@ -45,16 +45,20 @@ enum ET : u16 {
 
 enum EM : u16 {
     NONE = 0,
+    SPARC = 2,
     X86 = 3,
     MIPS = 8,
     POWERPC = 20,
     POWERPC64 = 21,
+    S390 = 22,
     ARM = 40,
+    SPARCV9 = 43,
     X86_64 = 62,
     AARCH64 = 183,
     RISCV = 243,
     BPF = 247,
-    LOONGARCH = 258
+    LOONGARCH = 258,
+    ALPHA = 0x9026
 };
 
 enum PT : u32 {

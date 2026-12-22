@@ -1,6 +1,7 @@
 // How each format is told: its key, name, category and matcher, in detection order. The browser gets this file as a
 // bundle of its own with only the matchers in it (scripts/build.ts), so naming a file's format does not download the parsers.
-import { at } from '../core/bytes';
+import { at, reader } from '../core/bytes';
+import { tarMatch } from '../core/listing';
 import { machoMatch } from './macho';
 import { avifMatch, movMatch } from './mp4';
 import { x509Match } from './x509';
@@ -66,7 +67,7 @@ export const KINDS = [
   kind('xlsx', 'XLSX', 'documents', xlsxMatch),
   kind('pptx', 'PPTX', 'documents', pptxMatch),
   kind('apk', 'APK', 'executables', apkMatch),
-  kind('zip', 'ZIP', 'archives', (b) => at(b, 0, 'PK\x03\x04') || at(b, 0, 'PK\x05\x06')),
+  kind('zip', 'ZIP', 'archives', (b) => at(b, 0, 'PK\x03\x04') || at(b, 0, 'PK\x05\x06') || at(b, 4, 'PK\x01\x02')), // the last one: Mozilla puts the directory first, after 4 bytes
   kind('elf', 'ELF', 'executables', (b) => at(b, 0, '\x7fELF')),
   kind('jpeg', 'JPEG', 'images', (b) => at(b, 0, '\xff\xd8\xff')),
   kind('gif', 'GIF', 'images', (b) => at(b, 0, 'GIF8')),
@@ -87,10 +88,11 @@ export const KINDS = [
   kind('avif', 'AVIF', 'images', avifMatch),
   kind('mov', 'QuickTime', 'video', movMatch),
   kind('mp4', 'MP4', 'video', (b) => ['ftyp', 'styp', 'moov', 'mdat'].some((s) => at(b, 4, s))),
-  kind('tar', 'tar', 'archives', (b) => at(b, 257, 'ustar')),
-  kind('ico', 'ICO', 'images', (b) => (at(b, 0, '\0\0\x01\0') || at(b, 0, '\0\0\x02\0')) && b.length > 6 && b[4]! + b[5]! > 0),
+  kind('tar', 'tar', 'archives', tarMatch),
+  // the same four bytes start a 512-byte ICC profile (its size) and a Mac resource fork (data offset 256, then a map offset of 256 + the data length)
+  kind('ico', 'ICO', 'images', (b) => (at(b, 0, '\0\0\x01\0') || at(b, 0, '\0\0\x02\0')) && b.length > 6 && b[4]! + b[5]! > 0 && !iccMatch(b) && !(b[2] === 1 && b.length >= 16 && reader(b, false).u32(4) === 256 + reader(b, false).u32(8))),
   kind('aac', 'AAC', 'audio', aacMatch),
-  kind('mp3', 'MP3', 'audio', (b) => at(b, 0, 'ID3') || (b.length >= 4 && b[0] === 0xff && (b[1]! & 0xe0) === 0xe0 && (b[1]! & 0x18) !== 0x08 && (b[1]! & 0x06) !== 0 && b[2]! >> 4 !== 15 && b[2]! >> 4 !== 0 && (b[2]! & 0x0c) !== 0x0c)),
+  kind('mp3', 'MP3', 'audio', (b) => at(b, 0, 'ID3') || (b.length >= 4 && b[0] === 0xff && b[1] !== 0xfe && (b[1]! & 0xe0) === 0xe0 && (b[1]! & 0x18) !== 0x08 && (b[1]! & 0x06) !== 0 && b[2]! >> 4 !== 15 && b[2]! >> 4 !== 0 && (b[2]! & 0x0c) !== 0x0c)),
   kind('x509', 'X.509 / PEM', 'security', x509Match),
   kind('deb', 'Debian package', 'executables', debMatch),
   kind('svg', 'SVG', 'images', svgMatch),
@@ -145,19 +147,21 @@ export const KINDS = [
 export type FormatKey = (typeof KINDS)[number]['key'];
 
 /** Formats recognised by magic bytes but not parsed yet. */
-const GUESSES: [string, string][] = [
+const GUESSES: [string, string, ((b: Uint8Array) => boolean)?][] = [
 
   ['\x28\xb5\x2f\xfd', 'Zstandard'],
   ['\xfd7zXZ', 'xz'],
   ['BZh', 'bzip2'],
   ['wOF2', 'WOFF2'],
-  ['\0\x01\0\0', 'TrueType font'],
+  // other data starts 00 01 00 00 too: a font goes on with 1 to 64 tables, and the first one's tag is at 12
+  ['\0\x01\0\0', 'TrueType font', (b) => b[4] === 0 && b[5]! >= 1 && b[5]! <= 64 && b.length >= 16 && b.subarray(12, 16).every((c) => c >= 0x20 && c <= 0x7e)],
   ['OTTO', 'OpenType font'],
+  ['-----BEGIN PGP ', 'OpenPGP armour'],
 ];
 
 /** The first of `formats` that matches; the name alone for a file recognised but not parsed, '?' for the rest. */
 export function detectIn<F extends { name: string; match: (b: Uint8Array) => boolean }>(formats: F[], b: Uint8Array): { name: string; format: F | null } {
   const format = formats.find((f) => f.match(b));
   if (format) return { name: format.name, format };
-  return { name: GUESSES.find(([m]) => at(b, 0, m))?.[1] ?? '?', format: null };
+  return { name: GUESSES.find(([m, , ok]) => at(b, 0, m) && (!ok || ok(b)))?.[1] ?? '?', format: null };
 }

@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
 import { avi, aviMatch } from '../../src/formats/avi';
 import { FORMATS } from '../../src/formats';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
@@ -46,6 +48,32 @@ describe('avi', () => {
     expect(field(m, 'Software')?.val).toBe('File Anatomy');
     expect(field(m, 'Chunk data')?.n).toBe(3);
     expect(field(m, 'Trailing data')?.n).toBe(2);
+  });
+
+  test('strf: the palette and codec data after the fixed header are mapped', () => {
+    const file = (type: string, strf: Uint8Array) => {
+      const strh = new Uint8Array(56);
+      strh.set(enc(type));
+      return list('RIFF', 'AVI ', list('LIST', 'hdrl', list('LIST', 'strl', chunk('strh', strh), chunk('strf', strf))));
+    };
+    const extra = (type: string, strf: Uint8Array) => {
+      const b = file(type, strf);
+      const m = run(avi, b);
+      expectCoverage(m, b.length);
+      expect(m.fields.some((f) => f.k === 'gap')).toBe(false);
+      expect(diagnose(m, b, translator('en')).status).toBe('healthy');
+      return m;
+    };
+    const vids = new Uint8Array(40 + 1024).fill(7);
+    vids.set([8, 0], 14);
+    expect(field(extra('vids', vids), 'Palette')?.n).toBe(1024);
+    vids.set([24, 0], 14);
+    expect(field(extra('vids', vids), 'Codec data')?.n).toBe(1024);
+    const auds = new Uint8Array(30).fill(1);
+    auds.set([12, 0], 16);
+    expect(field(extra('auds', auds), 'Codec data')?.n).toBe(12);
+    // a header cut short has no codec data
+    expect(field(run(avi, file('vids', vids.subarray(0, 38))), 'Codec data')).toBeUndefined();
   });
 
   test('a long movi list is capped', () => {

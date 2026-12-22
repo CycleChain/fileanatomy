@@ -356,6 +356,10 @@ struct DysymtabCommand {
     u32 nlocrel;
     if (nindirectsyms != 0)
         u32 indirect_symbols[nindirectsyms] @ indirectsymoff;
+    if (nextrel != 0)
+        RelocationInfo external_relocations[nextrel] @ extreloff;
+    if (nlocrel != 0)
+        RelocationInfo local_relocations[nlocrel] @ locreloff;
 };
 
 // LC_LOAD_DYLINKER, LC_ID_DYLINKER, LC_DYLD_ENVIRONMENT, LC_RPATH

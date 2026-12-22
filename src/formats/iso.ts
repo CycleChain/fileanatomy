@@ -46,6 +46,8 @@ interface Volume {
   joliet: boolean;
   root: number;
   rootLen: number;
+  /** Volume space size in sectors. */
+  space: number;
 }
 
 /** Volume descriptors from sector 16 up to the terminator. */
@@ -60,7 +62,7 @@ function volumes(b: Uint8Array) {
     const type = b[o]!;
     if (type === 1 || type === 2) {
       const esc = ascii(b, o + 88, 32);
-      out.push({ joliet: type === 2 && /^%\/[@CE]/.test(esc), root: r.u32(o + 156 + 2), rootLen: r.u32(o + 156 + 10) });
+      out.push({ joliet: type === 2 && /^%\/[@CE]/.test(esc), root: r.u32(o + 156 + 2), rootLen: r.u32(o + 156 + 10), space: r.u32(o + 80) });
     }
     if ((term = type === 255)) break;
   }
@@ -104,21 +106,48 @@ function walkTree(b: Uint8Array, v: Volume, visit: (o: number, path: string, dir
   dir(v.root, v.rootLen, '', 0);
 }
 
-/** Rock Ridge NM entry in the system use area of a record, if any. */
+/** Continuation areas followed from one record; a real chain has one or two. */
+const MAX_CE = 32;
+
+/** The system use areas of a record as [start, end]: the one in it, from q to z, then those its CE entries point to (block, offset and length). An area ends with its sector at the latest, as Linux reads it; without that, every record could point at the whole file. */
+function suspAreas(b: Uint8Array, q: number, z: number) {
+  const r = reader(b, true);
+  const out: [number, number][] = [[q, z]];
+  for (let i = 0; i < out.length && out.length <= MAX_CE; i++) {
+    let [p, e] = out[i]!;
+    while (p + 4 <= e) {
+      const len = b[p + 2]!;
+      if (len < 4 || p + len > e) break;
+      if (b[p] === 0x43 && b[p + 1] === 0x45 && len >= 28) {
+        const o = r.u32(p + 4) * S + r.u32(p + 12);
+        const n = r.u32(p + 20);
+        if (n && o >= 16 * S && o < b.length && !out.some((x) => x[0] === o)) out.push([o, Math.min(o + n, (Math.floor(o / S) + 1) * S, b.length)]);
+      }
+      p += len;
+    }
+  }
+  return out;
+}
+
+/** Where the system use area of the record at p starts: after the name and its padding byte. */
+const suspStart = (p: number, nl: number) => p + 33 + nl + (nl % 2 === 0 ? 1 : 0);
+
+/** Rock Ridge NM entries of a record, joined, if any. */
 function rrName(b: Uint8Array, p: number, n: number, nl: number) {
-  let q = p + 33 + nl + (nl % 2 === 0 ? 1 : 0);
   let name = '';
-  while (q + 4 <= p + n) {
+  for (let [q, z] of suspAreas(b, suspStart(p, nl), p + n)) while (q + 4 <= z) {
     const len = b[q + 2]!;
-    if (len < 4 || q + len > p + n) break;
+    if (len < 4 || q + len > z) break;
     if (b[q] === 0x4e && b[q + 1] === 0x4d && !(b[q + 4]! & 6)) name += ascii(b, q + 5, len - 5);
     q += len;
   }
   return name;
 }
 
-export function iso(b: Uint8Array, B: Builder) {
-  const { t } = B;
+export function iso(b: Uint8Array, B0: Builder) {
+  const { t } = B0;
+  let top = 0; // end of the last mapped byte
+  const B: Builder = { ...B0, add: (o, n, ...x) => ((top = Math.max(top, o + n)), B0.add(o, n, ...x)) };
   const r = reader(b, true);
   const be = reader(b, false);
   const D = VD(t);
@@ -141,6 +170,21 @@ export function iso(b: Uint8Array, B: Builder) {
   ];
   const both = (o: number, n: number, name: string, fmt: (v: number) => unknown = (v) => v, desc = '') =>
     B.add(o, 2 * n, 'len', name, fmt(n === 4 ? r.u32(o) : r.u16(o)), desc || t('Stored twice: little-endian, then big-endian.', 'İki kez saklanır: önce little-endian, sonra big-endian.'));
+  /** SUSP entries (Rock Ridge, Apple) of signature, length, version and data between q and z. */
+  const susp = (q: number, z: number) => {
+    while (q + 4 <= z) {
+      const len = b[q + 2]!;
+      if (len < 4 || q + len > z) break;
+      const sig = String.fromCharCode(b[q]!, b[q + 1]!);
+      const val = sig === 'NM' ? ascii(b, q + 5, len - 5) : sig === 'PX' ? '0' + r.u32(q + 4).toString(8) : sig === 'ER' ? ascii(b, q + 8, b[q + 4]!)
+        : sig === 'CE' && len >= 28 ? t(`sector ${r.u32(q + 4)}, offset ${r.u32(q + 12)}, ${by(r.u32(q + 20))}`, `sektör ${r.u32(q + 4)}, ofset ${r.u32(q + 12)}, ${by(r.u32(q + 20))}`) : by(len);
+      B.add(q, len, 'hdr', `${sig} · ${SUSP[sig] ?? t('System use entry', 'Sistem kullanım kaydı')}`, val, t('System Use Sharing Protocol entry: 2-letter signature, length, version, data. Rock Ridge adds POSIX modes (PX), long names (NM) and times (TF).', 'System Use Sharing Protocol kaydı: 2 harfli imza, uzunluk, sürüm, veri. Rock Ridge POSIX kiplerini (PX), uzun adları (NM) ve zamanları (TF) ekler.'));
+      q += len;
+    }
+    if (q < z) B.add(q, z - q, 'dat', t('System use', 'Sistem kullanımı'), by(z - q));
+  };
+  /** Continuation areas by their start; several records can share one. */
+  const more = new Map<number, number>();
   const record = (p: number, joliet: boolean) => {
     const n = b[p]!;
     const nl = b[p + 32]!;
@@ -157,18 +201,10 @@ export function iso(b: Uint8Array, B: Builder) {
     B.add(p + 32, 1, 'len', t('Name length', 'Ad uzunluğu'), nl);
     const raw = nl === 1 && b[p + 33]! <= 1 ? (b[p + 33] ? '..' : '.') : joliet ? ucs2(b, p + 33, nl) : ascii(b, p + 33, nl);
     if (nl) B.add(p + 33, nl, 'str', t('File identifier', 'Dosya tanımlayıcısı'), raw, joliet ? t('Joliet: UCS-2 big-endian, up to 64 characters.', 'Joliet: UCS-2 big-endian, en fazla 64 karakter.') : t('ISO 9660 name; files end in ;1, the version number.', 'ISO 9660 adı; dosyalar ;1 sürüm numarasıyla biter.'));
-    let q = p + 33 + nl;
-    if (nl % 2 === 0) q = B.add(q, 1, 'hdr', t('Padding', 'Dolgu'), '1 byte');
-    // System use area: SUSP entries (Rock Ridge, Apple) of signature, length, version, data
-    while (q + 4 <= p + n) {
-      const len = b[q + 2]!;
-      if (len < 4 || q + len > p + n) break;
-      const sig = String.fromCharCode(b[q]!, b[q + 1]!);
-      const val = sig === 'NM' ? ascii(b, q + 5, len - 5) : sig === 'PX' ? '0' + r.u32(q + 4).toString(8) : sig === 'ER' ? ascii(b, q + 8, b[q + 4]!) : by(len);
-      B.add(q, len, 'hdr', `${sig} · ${SUSP[sig] ?? t('System use entry', 'Sistem kullanım kaydı')}`, val, t('System Use Sharing Protocol entry: 2-letter signature, length, version, data. Rock Ridge adds POSIX modes (PX), long names (NM) and times (TF).', 'System Use Sharing Protocol kaydı: 2 harfli imza, uzunluk, sürüm, veri. Rock Ridge POSIX kiplerini (PX), uzun adları (NM) ve zamanları (TF) ekler.'));
-      q += len;
-    }
-    if (q < p + n) B.add(q, p + n - q, 'dat', t('System use', 'Sistem kullanımı'), by(p + n - q));
+    if (nl % 2 === 0) B.add(p + 33 + nl, 1, 'hdr', t('Padding', 'Dolgu'), '1 byte');
+    const q = suspStart(p, nl);
+    susp(q, p + n);
+    for (const [o, z] of suspAreas(b, q, p + n).slice(1)) if (!more.has(o)) more.set(o, z);
   };
 
   // Volume descriptors
@@ -261,6 +297,14 @@ export function iso(b: Uint8Array, B: Builder) {
     } catch {
       // a record that points past the end of the file: the rest stays unmapped
     }
+  }
+  if (more.size) B.group(t('Continuation area', 'Devam alanı'));
+  for (const [o, z] of more) susp(o, z);
+  // the zeros up to the end the volume size gives belong to the volume; mkisofs writes 150 sectors of them
+  const z = Math.min((vols.find((v) => !v.joliet)?.space ?? 0) * S, b.length);
+  if (top < z && b.subarray(top, z).every((x) => !x)) {
+    B.group(t('Volume padding', 'Birim dolgusu'));
+    B.add(top, z - top, 'dat', t('Volume padding', 'Birim dolgusu'), by(z - top), t('Zeros up to the end of the volume that the volume space size gives.', 'Birim alanı boyutunun verdiği birim sonuna kadar sıfırlar.'));
   }
   function tree(v: Volume) {
     walkTree(
@@ -510,13 +554,14 @@ function tour(b: Uint8Array, B: Builder, empty: boolean) {
     let susp = '';
     if (i === 1 && self && b[p + 34] === 0x53 && b[p + 35] === 0x50) {
       let er = '';
-      for (let q = p + 34; q + 8 <= p + n; ) {
+      let far = -1;
+      for (const [a, z] of suspAreas(b, p + 34, p + n)) for (let q = a; q + 8 <= z; ) {
         const l = b[q + 2]!;
-        if (l < 4 || q + l > p + n) break;
-        if (b[q] === 0x45 && b[q + 1] === 0x52) er = clean(ascii(b, q + 8, Math.min(b[q + 4]!, l - 8)));
+        if (l < 4 || q + l > z) break;
+        if (b[q] === 0x45 && b[q + 1] === 0x52) [er, far] = [clean(ascii(b, q + 8, Math.min(b[q + 4]!, l - 8))), a === p + 34 ? -1 : a];
         q += l;
       }
-      susp = t(` Its system use area at ${hx(p + 34)} starts with SP: SUSP entries follow the names in this tree${er ? `, and the ER entry names the extension “${er}”` : ''}.`, ` ${hx(p + 34)} konumundaki sistem kullanım alanı SP ile başlıyor: bu ağaçta adların ardından SUSP kayıtları gelir${er ? `; ER kaydı uzantıyı “${er}” olarak adlandırır` : ''}.`);
+      susp = t(` Its system use area at ${hx(p + 34)} starts with SP: SUSP entries follow the names in this tree${er ? `, and the ER entry${far < 0 ? '' : `, in the continuation area at ${hx(far)} that a CE entry points to,`} names the extension “${er}”` : ''}.`, ` ${hx(p + 34)} konumundaki sistem kullanım alanı SP ile başlıyor: bu ağaçta adların ardından SUSP kayıtları gelir${er ? `; ${far < 0 ? '' : `bir CE kaydının gösterdiği ${hx(far)} konumundaki devam alanında duran `}ER kaydı uzantıyı “${er}” olarak adlandırır` : ''}.`);
     }
     B.step(p, n, t(`Record ${i} at ${hx(p)}, ${size(t, n)}: ${what}${parent}. Flags ${hx(f)} (${f & 2 ? 'directory' : 'file'}), extent sector ${num(ext)}, ${size(t, sz)}.`, `${hx(p)} konumundaki ${i}. kayıt, ${size(t, n)}: ${what}${parent}. Bayraklar ${hx(f)} (${f & 2 ? 'dizin' : 'dosya'}), kapsam sektörü ${num(ext)}, ${size(t, sz)}.`) + susp);
   }

@@ -14,7 +14,8 @@ const TOUR_ENTRIES = 6;
 const shifted = (B: Builder, base: number, prefix: string): Builder => ({
   t: B.t,
   group: (name) => B.group(prefix + name),
-  bad: (eof) => B.bad(eof),
+  bad: (how) => B.bad(how),
+  partial: (say) => B.partial(say),
   bits: (spec, le) => B.bits(spec, le),
   // an embedded image's own read order is not the container's tour
   step() {},
@@ -43,7 +44,7 @@ export function ico(b: Uint8Array, B: Builder) {
     const e = seq(r, B, p, [
       ['w', 1, 'hdr', t('Width', 'Genişlik'), (x) => (Number(x) || 256) + ' px', t('0 means 256 pixels.', '0, 256 piksel demektir.')],
       ['h', 1, 'hdr', t('Height', 'Yükseklik'), (x) => (Number(x) || 256) + ' px', t('0 means 256 pixels.', '0, 256 piksel demektir.')],
-      ['c', 1, 'hdr', t('Palette colours', 'Palet renkleri'), (x) => (Number(x) ? String(x) : t('0 · no palette', '0 · palet yok'))],
+      ['c', 1, 'hdr', t('Palette colours', 'Palet renkleri'), (x) => (Number(x) ? String(x) : t('0 · no palette, or 256 or more colours', '0 · palet yok ya da 256 veya daha çok renk'))],
       ['r', 1, 'hdr', t('Reserved', 'Ayrılmış'), String, t('Should be 0.', '0 olmalı.')],
       cur
         ? ['x', 2, 'hdr', t('Hotspot X', 'Etkin nokta X'), (x) => x + ' px', t('Cursor click point, from the left.', 'İmlecin tıklama noktası, soldan.')]
@@ -62,6 +63,7 @@ export function ico(b: Uint8Array, B: Builder) {
   // the Pixels tab shows one image: the largest uncompressed DIB, the first of equal sizes
   let pick: Raster | null = null;
   for (const [i, off, size] of images) {
+    if (size && off + size > b.length) B.short(b.length);
     if (off < dirEnd || off >= b.length || seen.has(off)) continue;
     seen.add(off);
     const end = Math.min(off + size, b.length);
@@ -140,7 +142,8 @@ function tour(b: Uint8Array, B: Builder) {
       + (cur ? t(`hotspot (${e.x}, ${e.y})`, `etkin nokta (${e.x}, ${e.y})`)
         : e.y ? t(`${e.x} plane${e.x === 1 ? '' : 's'}, ${e.y} bits per pixel`, `${e.x} düzlem, piksel başına ${e.y} bit`)
         : t(`${e.x} plane${e.x === 1 ? '' : 's'} and bit count 0, so the image header gives the depth`, `${e.x} düzlem ve bit sayısı 0; derinliği görüntü başlığı verir`))
-      + t(`; its ${size(t, e.size)} start at ${hx(e.off)}.`, `; ${size(t, e.size)} verisi ${hx(e.off)} konumunda başlar.`));
+      + t(`; its ${size(t, e.size)} start at ${hx(e.off)}.`, `; ${size(t, e.size)} verisi ${hx(e.off)} konumunda başlar.`)
+      + (e.size && e.off + e.size > len ? t(` The file ends at ${hx(len)}, before that data does.`, ` Dosya bu veri bitmeden, ${hx(len)} konumunda bitiyor.`) : ''));
   }
   if (told < whole) B.step(6 + told * 16, (whole - told) * 16, t(`Entries ${told + 1} to ${whole} read the same way, 16 bytes each.`, `${told + 1}. kayıttan ${whole}. kayda kadar hepsi aynı biçimde okunur, her biri 16 byte.`));
 

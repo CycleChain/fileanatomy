@@ -119,7 +119,7 @@ struct Chunk {
         ("tIME"): tIME time;
         ("cHRM"): cHRM chrm;
         ("acTL"): acTL actl;
-        (_): u8 data[length] [[comment("Raw chunk data (IDAT is a zlib stream)")]];
+        (_): u8 data[length] [[comment("Raw chunk data (IDAT is a zlib stream, raw DEFLATE after CgBI)")]];
     }
 
     // Skip any bytes a known chunk did not consume, so the CRC lines up.

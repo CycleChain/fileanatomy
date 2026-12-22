@@ -152,6 +152,14 @@ describe('WAV read-order tour', () => {
     same(b);
   });
 
+  test('a pad byte that was left out is said, and the walk goes on right after the data', () => {
+    const b = riff(PCM16, [...chars('data'), ...u32(3), 1, 2, 3], chunk('bext', [1, 2]));
+    expect(tour(b).at(-2)!.say).toContain('0x2C + 3 = 0x2F, with no pad byte');
+    expect(last(b)).toContain('bext chunk at 0x2F');
+    expect(last(b)).toContain('the end of the file');
+    same(b);
+  });
+
   test('missing fmt, missing data, short fmt and no chunks are said, not passed over', () => {
     expect(last(riff(chunk('data', [1, 2])))).toContain('No usable fmt chunk was found');
     expect(last(riff(PCM16))).toContain('none of them was data');
@@ -175,7 +183,7 @@ describe('WAV read-order tour', () => {
 
   test('bytes after the RIFF chunk are not taken for a damaged chunk', () => {
     const b = new Uint8Array([...riff(PCM16, chunk('data', u16(1))), ...chars('TAGTitle'), ...new Array(120).fill(32)]);
-    expect(last(b)).toContain('It lies outside the RIFF chunk');
+    expect(last(b)).toContain('outside the RIFF chunk');
     expect(last(b)).toContain('probably appended data');
     expect(last(b)).not.toContain('cut short');
     same(b);
@@ -216,9 +224,9 @@ describe('WAV read-order tour', () => {
     const b = riff(PCM16, chunk('data', u16(1, 2, 3), 0xffffffff));
     b.fill(0xff, 4, 8);
     expect(tour(b)[1]!.say).toContain('placeholder');
-    expect(tour(b)[5]!.say).toContain('the file holds only 6');
+    expect(tour(b)[5]!.say).toContain('size not known (stream), so the audio is the 6 bytes from 0x2C to the end of the file');
     expect(tour(b)[5]!.say).toContain('6 / 2 = 3 frames');
-    expect(last(b)).toContain('past the end of the file at 0x32: the size is the kind of placeholder');
+    expect(last(b)).toContain('The chunk ends at the end of the file, 0x32.');
     same(b);
     const tail = new Uint8Array([...riff(PCM16, chunk('data', u16(1))), 1, 2, 3]);
     expect(tour(tail)[1]!.say).toContain('The last 3 bytes of the file lie outside');

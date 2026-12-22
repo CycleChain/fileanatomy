@@ -168,9 +168,10 @@ function node(d: Uint8Array, p: number, end: number): Node {
   return { o: p, vs: q, ve: q + len, cls: id >> 6, cons: !!(id & 0x20), tag };
 }
 
-function children(d: Uint8Array, n: Node): Node[] {
+function children(d: Uint8Array, n: Node, max = Infinity): Node[] {
   const out: Node[] = [];
   for (let p = n.vs; p < n.ve; ) {
+    if (out.length === max) throw new Error('more ASN.1 elements than expected');
     const c = node(d, p, n.ve);
     out.push(c);
     p = c.ve;
@@ -251,7 +252,29 @@ function extValue(d: Uint8Array, name: string, oct: Node): string {
       case 'Subject alternative name':
       case 'Issuer alternative name':
         return children(d, v)
-          .map((g) => (g.tag === 2 ? 'DNS:' : g.tag === 1 ? 'email:' : g.tag === 6 ? 'URI:' : g.tag === 7 ? 'IP:' : `[${g.tag}]:`) + (g.tag === 7 ? Array.from(d.subarray(g.vs, g.ve)).join(g.ve - g.vs === 4 ? '.' : ',') : latin(d, g.vs, g.ve)))
+          .map((g) => {
+            const n = g.ve - g.vs;
+            switch (g.tag) {
+              case 0: {
+                const [type, value] = children(d, g);
+                return `otherName:${oidOf(d, type!)} (${value ? value.ve - value.vs : 0} byte)`;
+              }
+              case 1:
+                return 'email:' + latin(d, g.vs, g.ve);
+              case 2:
+                return 'DNS:' + latin(d, g.vs, g.ve);
+              case 4:
+                return 'dirName:' + nameOf(d, node(d, g.vs, g.ve)).s;
+              case 6:
+                return 'URI:' + latin(d, g.vs, g.ve);
+              case 7:
+                return 'IP:' + (n === 16 ? Array.from({ length: 8 }, (_, i) => ((d[g.vs + 2 * i]! << 8) | d[g.vs + 2 * i + 1]!).toString(16)).join(':') : Array.from(d.subarray(g.vs, g.ve)).join(n === 4 ? '.' : ','));
+              case 8:
+                return 'registeredID:' + oidOf(d, g);
+              default:
+                return `[${g.tag}] ${n} byte`;
+            }
+          })
           .join(', ');
       case 'Key usage': {
         const used: string[] = [];
@@ -326,6 +349,11 @@ function walkDer(d: Uint8Array, B: Builder, at: Place, root: Node, isCert: boole
       false,
     );
   };
+  /** Throws when walk() would: a container inside does not parse or is nested too deep. */
+  function check(n: Node, depth: number) {
+    if (depth > MAX_DEPTH) throw new Error('ASN.1 nested too deep');
+    if (n.cons) for (const x of children(d, n)) check(x, depth + 1);
+  }
   /** Any element, named by its tag; containers are opened, OIDs resolved. */
   function walk(n: Node, depth: number, label?: string) {
     if (depth > MAX_DEPTH) throw new Error('ASN.1 nested too deep');
@@ -362,7 +390,10 @@ function walkDer(d: Uint8Array, B: Builder, at: Place, root: Node, isCert: boole
         if (n.ve - n.vs > skip + 1) {
           try {
             const inner = node(d, n.vs + skip, n.ve);
-            if (inner.ve === n.ve && (inner.cons || inner.tag === 2 || inner.tag === 4)) {
+            // in a BIT STRING 04 is not an OCTET STRING: an uncompressed EC point starts with it
+            const der = inner.cls === 0 && (inner.cons ? inner.tag === 16 || inner.tag === 17 : inner.tag === 2 || (inner.tag === 4 && n.tag === 4));
+            if (inner.ve === n.ve && der) {
+              check(inner, depth + 1);
               put(n.o, n.vs + skip, 'len', name, `${tagName(n)} · ${n.ve - n.vs} byte`, t('Holds another DER element.', 'İçinde başka bir DER öğesi taşır.'));
               walk(inner, depth + 1);
               return;
@@ -511,30 +542,67 @@ function summary(f: Found, label: string, t: T, legacy = '') {
 const B64 = new Uint8Array(256).fill(255);
 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.split('').forEach((c, i) => (B64[c.charCodeAt(0)] = i));
 
-/** True when the file is PEM text or a DER SEQUENCE that looks like a certificate. */
-export function x509Match(b: Uint8Array) {
+/** Labels whose body must be DER; PKCS7 and CMS are not here, RFC 7468 allows BER in them. */
+const DER_LABEL = '(?:TRUSTED |X509 )?CERTIFICATE|X509 CRL|(?:NEW )?CERTIFICATE REQUEST|(?:[A-Z0-9]+ )*(?:PRIVATE KEY|PUBLIC KEY|PARAMETERS)';
+const MUST_BE_DER = new RegExp(`^(?:${DER_LABEL})$`);
+const BEGIN_LINE = new RegExp(`^-----BEGIN (?:${DER_LABEL}|PKCS7|PKCS #7 SIGNED DATA|CMS)-----[ \\t]*\\r?\\n`, 'm');
+/** The file ends with an END line, or inside a base64 body when it was cut; source code that quotes a certificate goes on after it. */
+const PEM_TAIL = /(?:-----END [A-Z0-9 #]+-----|\n[A-Za-z0-9+/]{64}\r?\n[A-Za-z0-9+/=]*)\s*$/;
+const OPENSSH = 'OPENSSH PRIVATE KEY';
+
+/** PEM: a BEGIN line first, or after other text in the first 8 KiB (RFC 7468 §5.2) when its label is a known one. */
+function pemMatch(b: Uint8Array) {
   let p = 0;
   if (b[0] === 0xef && b[1] === 0xbb && b[2] === 0xbf) p = 3;
   while (p < b.length && p < 64 && (b[p] === 0x20 || b[p] === 0x0a || b[p] === 0x0d || b[p] === 0x09)) p++;
-  if (String.fromCharCode(...b.subarray(p, p + 11)) === '-----BEGIN ') return true;
-  // DER: SEQUENCE { SEQUENCE { [0] { INTEGER version } … } }
-  if (b[0] !== 0x30 || b.length < 16) return false;
+  const start = String.fromCharCode(...b.subarray(p, p + 15));
+  // OpenPGP armour (RFC 9580) has the same lines around packets that are not DER
+  if (start.startsWith('-----BEGIN ') && !start.endsWith('PGP ')) return true;
+  // '<' starts SVG and other XML, which may quote a certificate
+  const text = b.subarray(0, 8192);
+  const latin1 = new TextDecoder('latin1');
+  return b[p] !== 0x3c && !text.some((x) => x < 9) && BEGIN_LINE.test(latin1.decode(text)) && PEM_TAIL.test(latin1.decode(b.subarray(-512)));
+}
+
+/** What a binary DER file holds, by the tags of its first two levels; undefined when it is none of these. */
+function derKind(b: Uint8Array): 'cert' | 'csr' | 'other' | undefined {
+  if (b[0] !== 0x30 || b.length < 16) return;
+  // v2 and v3 certificates: SEQUENCE { SEQUENCE { [0] { INTEGER version } … } }
   const skip = (q: number) => (b[q]! < 0x80 ? 1 : 1 + (b[q]! & 0x7f));
   const q = 1 + skip(1);
-  if (b[q] !== 0x30) return false;
+  if (b[q] !== 0x30) return;
   const r = q + 1 + skip(q + 1);
-  return b[r] === 0xa0 && b[r + 1] === 0x03 && b[r + 2] === 0x02 && b[r + 3] === 0x01;
+  if (b[r] === 0xa0 && b[r + 1] === 0x03 && b[r + 2] === 0x02 && b[r + 3] === 0x01) return 'cert';
+  // the rest has no version tag to go by, so the outer SEQUENCE must fill the file
+  try {
+    const root = node(b, 0, b.length);
+    if (root.ve !== b.length) return;
+    const top = children(b, root, 3);
+    const tags = (n: Node[]) => n.map((x) => b[x.o]!.toString(16)).join(' ');
+    const inner = children(b, top[0]!, 6);
+    if (tags(top) === '30 3') return b[inner[0]!.o] === 6 ? 'other' : undefined; // SubjectPublicKeyInfo
+    if (tags(top) !== '30 30 3') return;
+    if (tags(inner) === '2 30 30 30 30 30') return 'cert'; // v1; a CRL has a time where validity would be
+    if (tags(inner) === '2 30 30 a0' && b[inner[0]!.vs] === 0) return 'csr';
+  } catch {
+    // not DER
+  }
 }
+
+/** True when the file is PEM text, or DER that holds a certificate, a certificate request or a public key. */
+export const x509Match = (b: Uint8Array) => pemMatch(b) || derKind(b) !== undefined;
+
+/** PEM blocks mapped one by one; the rest of a longer file is one field. */
+const MAX_BLOCKS = 1000;
 
 export function x509(b: Uint8Array, B: Builder) {
   const { t } = B;
-  const head = String.fromCharCode(...b.subarray(0, 80));
-  // a DER certificate may carry "-----BEGIN " in a name; matched PEM never starts with 0x30
-  if (b[0] === 0x30 || !/-----BEGIN /.test(head)) {
+  if (!pemMatch(b)) {
     // binary DER: one element, mapped one to one
-    const isCert = x509Match(b);
+    const kind = derKind(b) ?? 'other';
+    const isCert = kind === 'cert';
     const id: Place = (a, z) => [a, z];
-    tourDer(b, B, id, true, isCert ? 'cert' : 'other');
+    tourDer(b, B, id, true, kind);
     const root = node(b, 0, b.length);
     const s = summary(walkDer(b, dry(t), id, root, isCert, true), isCert ? 'CERTIFICATE' : '', t);
     B.group(isCert ? t('Certificate', 'Sertifika') : 'DER');
@@ -550,24 +618,47 @@ export function x509(b: Uint8Array, B: Builder) {
   }
 
   const str = new TextDecoder('latin1').decode(b);
-  // BEGIN lines found by regex, their END by indexOf: a backreferencing regex went quadratic on BEGINs without END
-  const begin = /-----BEGIN ([A-Z0-9 ]+)-----[ \t]*\r?\n/g;
-  const noEnd = new Set<string>();
+  // BEGIN lines found by regex, their END by indexOf up to the next BEGIN: a backreferencing regex went quadratic on BEGINs without END
+  const begin = /-----BEGIN (?<=^(?:\xef\xbb\xbf)?[ \t]*-----BEGIN )(?!PGP )([A-Z0-9 #]+)-----[ \t]*\r?\n/gm;
   const later: { start: number; end: number; label: string; der: Uint8Array; isCert: boolean; cut: boolean; legacy: string }[] = [];
   let first: Uint8Array | null = null;
   let m: RegExpExecArray | null;
   let n = 0;
-  while ((m = begin.exec(str)) && n < 64) {
+  let done = 0;
+  const texts: [number, number][] = [];
+  /** Maps what lies between the end of the last block and `to`; readers ignore it (RFC 7468 §2). */
+  const outside = (to: number) => {
+    const s = str.slice(done, to);
+    // control bytes are not explanatory text: they stay unmapped, so the findings show them
+    if (!s || /[\0-\x08\x0e-\x1f]/.test(s)) return;
+    const val = new TextDecoder().decode(b.subarray(done, to)).trim();
+    B.group(t('Outside the blocks', 'Blokların dışı'));
+    if (!val) return B.add(done, to - done, 'str', t('Blank lines', 'Boş satırlar'), `${to - done} byte`, t('Line breaks, spaces or a byte order mark outside the blocks; readers skip them.', 'Blokların dışındaki satır sonları, boşluklar ya da byte sırası işareti; okuyucular bunları atlar.'));
+    B.add(done, to - done, 'str', t('Text outside the blocks', 'Blokların dışındaki metin'), val.slice(0, 4096), t('Explanatory text: readers ignore everything before a BEGIN line and after an END line (RFC 7468 §2).', 'Açıklama metni: okuyucular bir BEGIN satırından önceki ve bir END satırından sonraki her şeyi yok sayar (RFC 7468 §2).'));
+    // an armour line that opened no block is a damaged block, not a comment
+    if (/^-----(?:BEGIN|END) (?!PGP )/m.test(s)) B.bad();
+    texts.push([done, to]);
+  };
+  while ((m = begin.exec(str))) {
+    const start = m.index;
+    outside(start);
+    if (n === MAX_BLOCKS) {
+      B.group(t('More PEM blocks', 'Diğer PEM blokları'));
+      const cap = t(`Only the first ${MAX_BLOCKS} blocks are mapped one by one.`, `Yalnızca ilk ${MAX_BLOCKS} blok tek tek gösterilir.`);
+      B.add(start, b.length - start, 'str', t('More PEM blocks', 'Diğer PEM blokları'), size(t, b.length - start), cap);
+      B.partial(cap);
+      done = b.length;
+      break;
+    }
     n++;
     const label = m[1]!;
-    const start = m.index;
     const beginEnd = start + m[0].length;
     const bodyStart = beginEnd;
-    let endLine = noEnd.has(label) ? -1 : str.indexOf(`-----END ${label}-----`, bodyStart);
-    if (endLine < 0) noEnd.add(label);
     const next = str.indexOf('-----BEGIN ', bodyStart);
+    let endLine = str.slice(bodyStart, next < 0 ? undefined : next).indexOf(`-----END ${label}-----`);
     // no END, or another BEGIN before it: the block is cut short and its body stops at the next dashes
-    const cut = endLine < 0 || (next >= 0 && next < endLine);
+    const cut = endLine < 0;
+    endLine += bodyStart;
     let blockEnd;
     if (cut) {
       endLine = str.indexOf('-----', bodyStart);
@@ -580,6 +671,7 @@ export function x509(b: Uint8Array, B: Builder) {
       if (str[blockEnd] === '\n') blockEnd++;
     }
     begin.lastIndex = blockEnd;
+    done = blockEnd;
     // RFC 1421 headers (Proc-Type, DEK-Info) come before a blank line
     let legacy = '';
     let b64Start = bodyStart;
@@ -618,7 +710,8 @@ export function x509(b: Uint8Array, B: Builder) {
     let f: Found | null = null;
     let why = '';
     let root: Node | null = null;
-    if (!legacy) {
+    const ssh = label === OPENSSH;
+    if (!legacy && !ssh) {
       try {
         root = node(der, 0, der.length);
         f = walkDer(der, dry(t), place, root, isCert);
@@ -627,23 +720,51 @@ export function x509(b: Uint8Array, B: Builder) {
       }
     }
     const s = summary(f ?? { key: '', curve: '', sig: '', cipher: '', kdf: '', keyBits: 0 }, label, t, legacy);
-    B.add(start, beginEnd - start, 'sig', t(`PEM begin · ${label}`, `PEM başlangıcı · ${label}`), s || label, t(
+    B.add(start, beginEnd - start, 'sig', t(`PEM begin · ${label}`, `PEM başlangıcı · ${label}`), (s || label) + (cut ? t(' · END line missing', ' · END satırı yok') : ''), t(
       'PEM armour (RFC 7468): the label says what the base64 between the lines holds. The value sums up the algorithms found inside.',
       'PEM zırhı (RFC 7468): etiket, satırlar arasındaki base64’ün ne taşıdığını söyler. Değer, içinde bulunan algoritmaları özetler.',
     ));
-    if (f && root) walkDer(der, B, place, root, isCert);
-    else {
-      B.add(b64Start, endLine - b64Start, 'dat', legacy ? t('Encrypted key (base64)', 'Şifreli anahtar (base64)') : t('Base64 body', 'Base64 gövde'), `${der.length} byte` + (why ? ' · ' + why : ''), legacy ? t('Ciphertext: the DER key encrypted with the cipher named in DEK-Info.', 'Şifreli metin: DEK-Info’da adı geçen şifreyle şifrelenmiş DER anahtar.') : '');
+    if (cut && next >= 0) B.bad();
+    let trust: Node | null = null;
+    if (f && root) {
+      walkDer(der, B, place, root, isCert);
+      let end = root.ve;
+      if (label === 'TRUSTED CERTIFICATE' && end < der.length) {
+        try {
+          const aux = node(der, end, der.length);
+          walkDer(der, dry(t), place, aux, false);
+          B.group(t('OpenSSL trust settings', 'OpenSSL güven ayarları'));
+          walkDer(der, B, place, (trust = aux), false);
+          end = aux.ve;
+        } catch {
+          // not DER: trailing data
+        }
+      }
+      const [o, e] = place(end, der.length);
+      if (e > o) {
+        B.group(grp);
+        B.add(o, e - o, 'str', t('Trailing data', 'Artık veri'), `${der.length - end} byte`, t('Bytes in the base64 body after the end of its DER element; readers ignore them.', 'Base64 gövdede, DER öğesi bittikten sonra gelen byte’lar; okuyucular bunları yok sayar.'));
+        B.bad();
+      }
+    } else {
+      const bad = !!why && MUST_BE_DER.test(label);
+      B.add(b64Start, endLine - b64Start, bad ? 'str' : 'dat', legacy ? t('Encrypted key (base64)', 'Şifreli anahtar (base64)') : t('Base64 body', 'Base64 gövde'), `${der.length} byte` + (why ? ' · ' + why : ''), legacy ? t('Ciphertext: the DER key encrypted with the cipher named in DEK-Info.', 'Şifreli metin: DEK-Info’da adı geçen şifreyle şifrelenmiş DER anahtar.') : ssh ? t('A key in OpenSSH’s own binary layout, which starts with “openssh-key-v1”; it is not DER.', 'OpenSSH’in “openssh-key-v1” ile başlayan kendi ikili düzeninde bir anahtar; DER değildir.') : '');
+      if (bad) B.bad();
     }
     if (n > 1) later.push({ start, end: blockEnd, label, der, isCert, cut, legacy });
     else {
       if (isCert) first = der;
       const kind: TourKind = isCert ? 'cert' : /CERTIFICATE REQUEST$/.test(label) ? 'csr' : label === 'PRIVATE KEY' ? 'p8' : 'other';
-      const [en, tr] = ({ cert: ['one DER certificate', 'tek bir DER sertifika'], csr: ['a PKCS#10 certificate request', 'bir PKCS#10 sertifika isteği'], p8: ['a PKCS#8 private key', 'bir PKCS#8 özel anahtar'], other: ['DER data', 'DER verisi'] } as const)[kind];
+      const [en, tr] = ({ cert: ['one DER certificate', 'tek bir DER sertifika'], csr: ['a PKCS#10 certificate request', 'bir PKCS#10 sertifika isteği'], p8: ['a PKCS#8 private key', 'bir PKCS#8 özel anahtar'], other: ssh ? ['a private key in OpenSSH’s own binary layout, which starts with “openssh-key-v1”', 'OpenSSH’in “openssh-key-v1” ile başlayan kendi ikili düzeninde bir özel anahtar'] : ['DER data', 'DER verisi'] } as const)[kind];
+      if (texts[0]) B.step(0, start, t('Skip the text before the first BEGIN line: a reader ignores it.', 'İlk BEGIN satırından önceki metni geç: okuyucu onu yok sayar.'));
       B.step(start, beginEnd - start, t(`Find the armour line “-----BEGIN ${label}-----” at ${hx(start)}: the label says the base64 up to the END line with the same label holds ${en}.`, `${hx(start)} konumundaki “-----BEGIN ${label}-----” zırh satırını bul: etiket, aynı etiketli END satırına kadar olan base64’ün ${tr} taşıdığını söyler.`));
       if (hdr) B.step(bodyStart, hdr[0].length, !legacy ? t('Skip the header lines before the blank line: there is no DEK-Info, so the body is plain base64 DER.', 'Boş satırdan önceki başlık satırlarını geç: DEK-Info yok, yani gövde düz base64 DER.') : t(`Read the header lines before the blank line: Proc-Type and DEK-Info say the body is encrypted with ${legacy || 'a cipher not named'}. Without the password the DER inside cannot be read.`, `Boş satırdan önceki başlık satırlarını oku: Proc-Type ve DEK-Info, gövdenin ${legacy || 'adı verilmemiş bir şifreyle'}${legacy ? ' ile' : ''} şifrelendiğini söyler. Parola olmadan içerideki DER okunamaz.`));
-      B.step(b64Start, endLine - b64Start, t(`Decode the base64 body from ${hx(b64Start)} to ${hx(endLine)}: ${pos.length} characters, skipping line breaks and anything outside the base64 alphabet, give ${size(t, der.length)}, 3 bytes for every 4 characters.`, `${hx(b64Start)} ile ${hx(endLine)} arasındaki base64 gövdeyi çöz: satır sonları ve base64 alfabesi dışındaki her şey atlanınca kalan ${pos.length} karakter ${size(t, der.length)} verir; her 4 karakter 3 byte taşır.`) + (legacy ? '' : t(' Each DER step below selects the characters that carry its bytes.', ' Aşağıdaki her DER adımı, byte’larını taşıyan karakterleri seçer.')));
-      if (!legacy) tourDer(der, B, place, false, kind);
+      B.step(b64Start, endLine - b64Start, t(`Decode the base64 body from ${hx(b64Start)} to ${hx(endLine)}: ${pos.length} characters, skipping line breaks and anything outside the base64 alphabet, give ${size(t, der.length)}, 3 bytes for every 4 characters.`, `${hx(b64Start)} ile ${hx(endLine)} arasındaki base64 gövdeyi çöz: satır sonları ve base64 alfabesi dışındaki her şey atlanınca kalan ${pos.length} karakter ${size(t, der.length)} verir; her 4 karakter 3 byte taşır.`) + (legacy || ssh ? '' : t(' Each DER step below selects the characters that carry its bytes.', ' Aşağıdaki her DER adımı, byte’larını taşıyan karakterleri seçer.')));
+      if (!legacy && !ssh) tourDer(der, B, place, false, kind);
+      if (trust) {
+        const [o, e] = place(trust.o, trust.ve);
+        B.step(o, e - o, t(`A second DER element of ${size(t, trust.ve - trust.o)} follows the certificate: the trust settings OpenSSL keeps in a TRUSTED CERTIFICATE block.`, `Sertifikayı ${size(t, trust.ve - trust.o)} tutan ikinci bir DER öğesi izler: OpenSSL’in TRUSTED CERTIFICATE bloğunda tuttuğu güven ayarları.`));
+      }
       B.step(Math.min(endLine, b.length - 1), blockEnd - endLine, !cut
         ? t(`Find the END line “-----END ${label}-----” at ${hx(endLine)}: the same label as the BEGIN line, so the block is complete.`, `${hx(endLine)} konumundaki “-----END ${label}-----” satırını bul: BEGIN satırıyla aynı etiket, yani blok tamam.`)
         : next >= 0
@@ -654,6 +775,7 @@ export function x509(b: Uint8Array, B: Builder) {
     B.add(endLine, blockEnd - endLine, 'sig', t('PEM end', 'PEM sonu'), cut ? t(`${label} · END line missing`, `${label} · END satırı yok`) : label);
     if (cut && next < 0) B.short(b.length);
   }
+  if (n) outside(b.length);
   // later blocks in one step each: a chain reader checks that each subject is the issuer of the block before
   let prev = first ? certNames(first) : null;
   let prevDer = first;
@@ -661,6 +783,7 @@ export function x509(b: Uint8Array, B: Builder) {
     const nm = x.isCert ? certNames(x.der) : null;
     let say = x.legacy
       ? t(`PEM block ${i + 2} at ${hx(x.start)}: ${x.label}, encrypted with ${x.legacy}; without the password its DER cannot be read.`, `${hx(x.start)} konumunda ${i + 2}. PEM bloğu: ${x.label}, ${x.legacy} ile şifrelenmiş; parola olmadan DER’i okunamaz.`)
+      : x.label === OPENSSH ? t(`PEM block ${i + 2} at ${hx(x.start)}: ${x.label}, ${size(t, x.der.length)} in OpenSSH’s own layout, not DER.`, `${hx(x.start)} konumunda ${i + 2}. PEM bloğu: ${x.label}, OpenSSH’in kendi düzeninde ${size(t, x.der.length)}; DER değil.`)
       : t(`PEM block ${i + 2} at ${hx(x.start)}: ${x.label}, ${size(t, x.der.length)} of DER, read the same way.`, `${hx(x.start)} konumunda ${i + 2}. PEM bloğu: ${x.label}, ${size(t, x.der.length)} DER; aynı biçimde okunur.`);
     if (nm) {
       const ns = (n: Node) => {
@@ -686,6 +809,13 @@ export function x509(b: Uint8Array, B: Builder) {
     const rest = later.slice(6);
     B.step(rest[0]!.start, rest.at(-1)!.end - rest[0]!.start, t(`${rest.length} more PEM block${rest.length > 1 ? 's follow' : ' follows'} up to ${hx(rest.at(-1)!.end)}, each read the same way.`, `${hx(rest.at(-1)!.end)} konumuna kadar ${rest.length} PEM bloğu daha gelir; her biri aynı biçimde okunur.`));
   }
+  const inner = texts.filter(([o]) => o > 0);
+  if (inner[0]) {
+    const [o, e] = inner[0];
+    B.step(o, e - o, inner.length > 1
+      ? t(`Skip the text outside the blocks, ${inner.length} runs from ${hx(o)} on: a reader ignores it.`, `Blokların dışındaki metni geç, ${hx(o)} konumundan başlayarak ${inner.length} parça: okuyucu onu yok sayar.`)
+      : t(`Skip the text outside the blocks at ${hx(o)}: a reader ignores it.`, `${hx(o)} konumundaki, blokların dışındaki metni geç: okuyucu onu yok sayar.`));
+  }
   if (!n) {
     const p = str.indexOf('-----BEGIN ');
     B.step(p, b.length - p, t(`Look for a BEGIN line at ${hx(p)}: “-----BEGIN ” is there, but no complete “-----BEGIN LABEL-----” line with a line break, so a reader finds no block.`, `${hx(p)} konumunda bir BEGIN satırı ara: “-----BEGIN ” var, ama satır sonuyla biten eksiksiz bir “-----BEGIN ETİKET-----” satırı yok; okuyucu blok bulamaz.`));
@@ -694,7 +824,7 @@ export function x509(b: Uint8Array, B: Builder) {
 }
 
 /** A builder that records nothing: a first pass to learn the algorithms before the fields go out. */
-const dry = (t: T): Builder => ({ t, group() {}, add: (o, n) => o + n, bad() {}, bits() {}, trailing() {}, short() {}, trait() {}, step() {} });
+const dry = (t: T): Builder => ({ t, group() {}, add: (o, n) => o + n, bad() {}, bits() {}, trailing() {}, short() {}, partial() {}, trait() {}, step() {} });
 
 /** Maps the DER certificate at [o, end) of `d` to fields at the same offsets, e.g. one inside a PKCS#7 blob of a larger file. */
 export const x509CertAt = (d: Uint8Array, B: Builder, o: number, end: number) => walkDer(d, B, (a, z) => [a, z], node(d, o, end), true);

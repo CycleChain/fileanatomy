@@ -3,10 +3,11 @@ import type { T } from '../core/i18n';
 import { size } from '../core/model';
 import type { Builder } from '../core/model';
 
-const chunkDesc = (t: T): Record<string, string> => ({
+const chunkDesc = (t: T, cgbi: boolean): Record<string, string> => ({
+  CgBI: t('Apple’s iOS variant of PNG: IDAT holds raw DEFLATE data without the zlib header, and pixels are stored as BGRA with the colours already multiplied by alpha. A standard decoder rejects the file.', 'PNG’nin Apple iOS türü: IDAT, zlib başlığı olmadan ham DEFLATE verisi tutar; pikseller, renkler alfayla önceden çarpılmış olarak BGRA sırasında saklanır. Standart bir çözücü dosyayı reddeder.'),
   IHDR: t('Image header: dimensions, bit depth, colour type.', 'Görüntü başlığı: boyutlar, bit derinliği, renk tipi.'),
   PLTE: t('Colour palette (RGB triples).', 'Renk paleti (RGB üçlüleri).'),
-  IDAT: t('Compressed (zlib/DEFLATE) pixel data. Several IDAT chunks are joined before inflating.', 'Sıkıştırılmış (zlib/DEFLATE) piksel verisi. Birden çok IDAT bloğu art arda birleştirilerek açılır.'),
+  IDAT: cgbi ? t('Compressed (raw DEFLATE, no zlib header) pixel data. Several IDAT chunks are joined before inflating.', 'Sıkıştırılmış (ham DEFLATE, zlib başlığı yok) piksel verisi. Birden çok IDAT bloğu art arda birleştirilerek açılır.') : t('Compressed (zlib/DEFLATE) pixel data. Several IDAT chunks are joined before inflating.', 'Sıkıştırılmış (zlib/DEFLATE) piksel verisi. Birden çok IDAT bloğu art arda birleştirilerek açılır.'),
   IEND: t('End-of-file marker; its data is always empty.', 'Dosya sonu işareti; verisi her zaman boştur.'),
   tEXt: t('Keyword, 0x00, Latin-1 text.', 'Anahtar kelime, 0x00, Latin-1 metin.'),
   zTXt: t('Compressed text.', 'Sıkıştırılmış metin.'),
@@ -38,15 +39,15 @@ const caseNote = (s: string, t: T) =>
 const TOUR_CHUNKS = 12;
 
 /** What a reader does with the chunk at `p`; a run of IDAT chunks is described as one. */
-function tourSay(b: Uint8Array, p: number, type: string, L: number, t: T, CH: Record<string, string>) {
+function tourSay(b: Uint8Array, p: number, type: string, L: number, t: T, CH: Record<string, string>, cgbi: boolean) {
   const r = reader(b, false);
   const at = hx(p);
   if (type === 'IHDR' && L >= 13 && p + 21 <= b.length) {
     const ct = b[p + 17]!;
     const w = r.u32(p + 8), h = r.u32(p + 12), bd = b[p + 16]!, kind = colorTypes(t)[ct] ?? '?';
     return t(
-      `Read the first chunk, which must be IHDR: a 4-byte length (${L}), the type, then the image header: ${w} × ${h} pixels, ${bd} bits per sample, colour type ${ct} (${kind}). Check its CRC-32, computed over the type and data.`,
-      `IHDR olmak zorunda olan ilk bloğu oku: 4 byte’lık uzunluk (${L}), tür, ardından görüntü başlığı: ${w} × ${h} piksel, örnek başına ${bd} bit, renk tipi ${ct} (${kind}). Tür ve veri üzerinden hesaplanan CRC-32’sini denetle.`,
+      `Read ${cgbi ? 'IHDR, which here follows CgBI' : 'the first chunk, which must be IHDR'}: a 4-byte length (${L}), the type, then the image header: ${w} × ${h} pixels, ${bd} bits per sample, colour type ${ct} (${kind}). Check its CRC-32, computed over the type and data.`,
+      `${cgbi ? 'Burada CgBI’dan sonra gelen IHDR bloğunu' : 'IHDR olmak zorunda olan ilk bloğu'} oku: 4 byte’lık uzunluk (${L}), tür, ardından görüntü başlığı: ${w} × ${h} piksel, örnek başına ${bd} bit, renk tipi ${ct} (${kind}). Tür ve veri üzerinden hesaplanan CRC-32’sini denetle.`,
     );
   }
   if (type === 'IDAT') {
@@ -57,9 +58,10 @@ function tourSay(b: Uint8Array, p: number, type: string, L: number, t: T, CH: Re
       z += l;
       q += 12 + l;
     }
+    const [en, tr] = cgbi ? ['raw DEFLATE data', 'ham DEFLATE verisini'] : ['zlib stream', 'zlib akışını'];
     return n > 1
-      ? t(`${n} IDAT chunks from ${at}, ${size(t, z)} of compressed pixels in all. A decoder joins their data into one zlib stream, inflates it and undoes the filter at the start of each row.`, `${at} konumundan başlayan ${n} IDAT bloğu, toplam ${size(t, z)} sıkıştırılmış piksel. Çözücü verilerini tek bir zlib akışında birleştirir, açar ve her satırın başındaki filtreyi geri alır.`)
-      : t(`IDAT chunk at ${at}: ${size(t, z)} of compressed pixels. A decoder inflates the zlib stream and undoes the filter at the start of each row.`, `${at} konumundaki IDAT bloğu: ${size(t, z)} sıkıştırılmış piksel. Çözücü zlib akışını açar ve her satırın başındaki filtreyi geri alır.`);
+      ? t(`${n} IDAT chunks from ${at}, ${size(t, z)} of compressed pixels in all. A decoder joins their data into one ${cgbi ? 'raw DEFLATE' : 'zlib'} stream, inflates it and undoes the filter at the start of each row.`, `${at} konumundan başlayan ${n} IDAT bloğu, toplam ${size(t, z)} sıkıştırılmış piksel. Çözücü verilerini tek bir ${cgbi ? 'ham DEFLATE' : 'zlib'} akışında birleştirir, açar ve her satırın başındaki filtreyi geri alır.`)
+      : t(`IDAT chunk at ${at}: ${size(t, z)} of compressed pixels. A decoder inflates the ${en} and undoes the filter at the start of each row.`, `${at} konumundaki IDAT bloğu: ${size(t, z)} sıkıştırılmış piksel. Çözücü ${tr} açar ve her satırın başındaki filtreyi geri alır.`);
   }
   if (type === 'IEND') return t(`IEND at ${at}: an empty chunk that ends the image. The reader stops here, whatever follows.`, `${at} konumundaki IEND: görüntüyü bitiren boş blok. Okuyucu, ardından ne gelirse gelsin burada durur.`);
   const what = CH[type] ? ' ' + CH[type] : '';
@@ -71,8 +73,9 @@ function tourSay(b: Uint8Array, p: number, type: string, L: number, t: T, CH: Re
 
 export function png(b: Uint8Array, B: Builder) {
   const { t } = B;
-  const CH = chunkDesc(t);
   const r = reader(b, false);
+  const cgbi = b.length >= 16 && r.str(12, 4) === 'CgBI';
+  const CH = chunkDesc(t, cgbi);
   B.group(t('PNG signature', 'PNG imzası'));
   B.add(0, 8, 'sig', t('Signature', 'İmza'), '89 50 4E 47 0D 0A 1A 0A', t(
     'Every PNG starts with these 8 bytes. 0x89 catches 7-bit transfers, \\r\\n and \\n catch line-ending conversion, 0x1A stops the DOS type command.',
@@ -92,7 +95,7 @@ export function png(b: Uint8Array, B: Builder) {
     // one step per chunk, one for a run of IDAT chunks, and always the IEND that ends the walk
     if (type === 'IEND' || (toured < TOUR_CHUNKS && !(type === 'IDAT' && prev === 'IDAT'))) {
       toured++;
-      B.step(p, 12 + L, tourSay(b, p, type, L, t, CH));
+      B.step(p, 12 + L, tourSay(b, p, type, L, t, CH, cgbi));
     }
     prev = type;
     B.group(t(`${type} chunk`, `${type} bloğu`));
@@ -110,7 +113,7 @@ export function png(b: Uint8Array, B: Builder) {
       B.add(d, 4, 'hdr', t('Width', 'Genişlik'), r.u32(d) + ' px');
       B.add(d + 4, 4, 'hdr', t('Height', 'Yükseklik'), r.u32(d + 4) + ' px');
       B.add(d + 8, 1, 'hdr', t('Bit depth', 'Bit derinliği'), b[d + 8], t('Bits per channel or palette index.', 'Kanal ya da palet indeksi başına bit.'));
-      B.add(d + 9, 1, 'hdr', t('Colour type', 'Renk tipi'), ct + ' · ' + (colorTypes(t)[ct] ?? t('invalid', 'geçersiz')), t('Bit 0 means palette, bit 1 colour, bit 2 alpha channel.', 'Bit 0 palet, bit 1 renk, bit 2 alfa kanalı demektir.'));
+      B.add(d + 9, 1, 'hdr', t('Colour type', 'Renk tipi'), ct + ' · ' + (colorTypes(t)[ct] ?? t('invalid', 'geçersiz')), t('Bit 0 means palette, bit 1 colour, bit 2 alpha channel.', 'Bit 0 palet, bit 1 renk, bit 2 alfa kanalı demektir.') + (cgbi ? t(' After CgBI, RGBA pixels are stored in BGRA order.', ' CgBI’dan sonra RGBA pikseller BGRA sırasında saklanır.') : ''));
       B.bits([
         { at: 0, name: t('Palette', 'Palet'), desc: t('Pixels are indexes into the PLTE palette.', 'Pikseller PLTE paletine indekstir.') },
         { at: 1, name: t('Colour', 'Renk'), desc: t('Pixels carry red, green and blue; clear means greyscale.', 'Pikseller kırmızı, yeşil ve mavi taşır; kapalıysa gri tonlama.') },

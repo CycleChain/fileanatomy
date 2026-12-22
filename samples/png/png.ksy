@@ -49,7 +49,7 @@ types:
             '"tIME"': time_chunk
             '"cHRM"': chrm_chunk
             '"acTL"': actl_chunk
-        doc: Chunk data. Unknown types, IDAT (zlib stream), IEND and others stay raw bytes.
+        doc: Chunk data. Unknown types, IDAT (zlib stream, raw DEFLATE after CgBI), IEND and others stay raw bytes.
       - id: crc
         type: u4
         doc: CRC-32 (ISO 3309) over the type and data bytes.

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { FORMATS } from '../../src/formats';
 import { mp3 } from '../../src/formats/mp3';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
@@ -25,6 +26,12 @@ describe('MP3', () => {
     expect(m.fields.filter((f) => f.name === 'Bitrate / sample rate').map((f) => f.val)).toEqual(['24 kbps · 8000 Hz', ...Array(6).fill('8 kbps · 8000 Hz')]);
     expect(field(m, 'Genre')?.val).toBe('255 · none');
     expect(m.fields.some((f) => f.k === 'gap')).toBe(false);
+  });
+
+  test('matcher: UTF-16LE text is not MP3, a frame header is', () => {
+    const { match } = FORMATS.find((f) => f.key === 'mp3')!;
+    expect(match(new Uint8Array([0xff, 0xfe, 0x22, 0, 0x6b, 0, 0x65, 0, 0x79, 0, 0x22, 0, 0x0a, 0]))).toBe(false);
+    expect(match(new Uint8Array([0xff, 0xfb, 0x90, 0, 0, 0, 0, 0]))).toBe(true);
   });
 
   test('Layer III CRC-16 is checked', () => {

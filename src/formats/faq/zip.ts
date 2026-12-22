@@ -54,8 +54,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('Can I inspect a ZIP file on this site?', 'Bir ZIP dosyasını bu sitede inceleyebilir miyim?'),
     a: t(
-      'Yes. Open the file here and its local headers, data descriptors, central directory and EOCD are mapped in the browser; the file never leaves your device. The CRC-32 is checked only for stored entries, ZIP64 sizes and offsets are followed, at most 5000 entries are listed, and without an EOCD the local headers are walked in order.',
-      'Evet. Dosyayı burada açın; yerel başlıklar, veri tanımlayıcılar, merkezi dizin ve EOCD tarayıcıda eşlenir, dosya cihazınızdan çıkmaz. CRC-32 yalnızca stored girdiler için denetlenir, ZIP64 boyut ve ofsetleri izlenir, en çok 5000 girdi listelenir; EOCD yoksa yerel başlıklar sırayla taranır.'
+      'Yes. Open the file here and its local headers, data descriptors, central directory and EOCD are mapped in the browser; the file never leaves your device. The CRC-32 is checked only for stored entries, ZIP64 sizes and offsets are followed, at most 5000 entries are mapped and listed, and without an EOCD the local headers are walked in order.',
+      'Evet. Dosyayı burada açın; yerel başlıklar, veri tanımlayıcılar, merkezi dizin ve EOCD tarayıcıda eşlenir, dosya cihazınızdan çıkmaz. CRC-32 yalnızca stored girdiler için denetlenir, ZIP64 boyut ve ofsetleri izlenir, en çok 5000 girdi eşlenir ve listelenir; EOCD yoksa yerel başlıklar sırayla taranır.'
     ),
   },
 ];

@@ -125,7 +125,7 @@ struct Mdhd {
         u32 timescale [[comment("Time units per second for this track's media")]];
         u32 duration;
     }
-    u16 language [[format("iso_language"), comment("ISO 639-2/T code as three 5-bit letters (char - 0x60); 21,14,4 = und")]];
+    u16 language [[format("iso_language"), comment("ISO 639-2/T code as three 5-bit letters (char - 0x60); 21,14,4 = und; in QuickTime below 0x400 is a Macintosh code, 0x7FFF unspecified")]];
     u16 pre_defined;
 };
 

@@ -54,8 +54,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('Can I inspect an ELF file on this site?', 'Bir ELF dosyasını bu sitede inceleyebilir miyim?'),
     a: t(
-      'Yes: open it here to see e_ident, the ELF header, the program headers, the section headers named from .shstrtab and each section’s contents, all mapped to their bytes; the file never leaves your browser. The site shows at most 256 program headers and 512 sections, and shows symbol and relocation tables as one field per section rather than entry by entry.',
-      'Evet: dosyayı burada açtığınızda e_ident, ELF başlığı, program başlıkları, adları .shstrtab’dan okunan bölüm başlıkları ve her bölümün içeriği byte’larına eşlenmiş olarak görünür; dosya tarayıcınızdan hiç çıkmaz. Site en çok 256 program başlığı ve 512 bölüm gösterir; sembol ve yeniden konumlandırma tablolarını kayıt kayıt değil, bölüm başına tek alan olarak gösterir.',
+      'Yes: open it here to see e_ident, the ELF header, the program headers, the section headers named from .shstrtab and each section’s contents, all mapped to their bytes; the file never leaves your browser. The site shows at most 256 program headers, and shows symbol and relocation tables as one field per section rather than entry by entry.',
+      'Evet: dosyayı burada açtığınızda e_ident, ELF başlığı, program başlıkları, adları .shstrtab’dan okunan bölüm başlıkları ve her bölümün içeriği byte’larına eşlenmiş olarak görünür; dosya tarayıcınızdan hiç çıkmaz. Site en çok 256 program başlığı gösterir; sembol ve yeniden konumlandırma tablolarını kayıt kayıt değil, bölüm başına tek alan olarak gösterir.',
     ),
   },
   {

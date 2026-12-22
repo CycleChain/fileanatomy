@@ -139,6 +139,13 @@ describe('PE traits', () => {
     expect(field(m, 'Import table · RVA')?.val).toEndWith(md5('mscoree._corexemain'));
   });
 
+  test('debug type 21 is the .NET perfmap entry', async () => {
+    const b = (await fixture('pe-dotnet.exe')).slice();
+    const f = parse(b, 'en').fields.find((x) => x.name === 'Type' && String(x.val).includes('CODEVIEW'))!;
+    b[f.o] = 21;
+    expect(parse(b, 'en').fields.find((x) => x.o === f.o)!.val).toBe('21 · R2R_PERFMAP');
+  });
+
   test('Authenticode: PKCS#7 structure, embedded certificates, signer trait without claiming validity', async () => {
     const b = await fixture('pe-signed.exe');
     const m = parse(b, 'en');
@@ -175,6 +182,19 @@ describe('PE traits', () => {
     expect(p[2]!.why).toStartWith('Heuristic, not proof');
     expect(field(m, 'UPX marker')?.val).toBe('UPX!');
     expect(traits(m, 'overlay')).toEqual([]);
+  });
+
+  test('the 28 bytes after the UPX marker are the pack header, as far as the PE headers go', async () => {
+    const b = mkpe([['a.dll', ['f']]]);
+    b.set(Uint8Array.from('3.01\0UPX!', (c) => c.charCodeAt(0)), 0x1d7);
+    b.fill(0x11, 0x1e0, 0x1fc);
+    const m = parse(b, 'en');
+    expectCoverage(m, b.length);
+    expect(field(m, 'UPX PackHeader')).toMatchObject({ o: 0x1e0, n: 28 });
+    expect(m.fields.some((f) => f.k === 'gap')).toBe(false);
+    b.copyWithin(0x1e5, 0x1d7, 0x1fc).fill(0, 0x1d7, 0x1e5); // the marker ends 18 bytes before the first section
+    expect(field(parse(b, 'en'), 'UPX PackHeader')).toMatchObject({ o: 0x1ee, n: 18 });
+    expect(field(parse(await fixture('upx.exe'), 'en'), 'UPX PackHeader')).toBeUndefined();
   });
 
   test('packed threshold: unpacked code in the repo stays below it, high-entropy UPX output above it', async () => {

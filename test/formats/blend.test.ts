@@ -29,4 +29,17 @@ describe('blend', () => {
     for (let n = 0; n <= b.length; n += 997) expectCoverage(run(blend, b.subarray(0, n)), n);
     for (const c of mutations(b, 200)) expectCoverage(run(blend, c), c.length);
   });
+
+  test('the old address keeps all 64 bits', () => {
+    const block = (code: string) => {
+      const h = new Uint8Array(32);
+      h.set(new TextEncoder().encode(code));
+      h.set([0x00, 0xf2, 0x86, 0x7f, 0xcd, 0x2b, 0xac, 0x58], 8);
+      return h;
+    };
+    const b = new Uint8Array([...new TextEncoder().encode('BLENDER17-01v0502'), ...block('DATA'), ...block('ENDB')]);
+    expect(field(run(blend, b), 'Old address')?.val).toBe('0x58AC2BCD7F86F200');
+    const old = new Uint8Array([...new TextEncoder().encode('BLENDER-v300ENDB'), 0, 0, 0, 0, ...block('').subarray(8, 16), 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(field(run(blend, old), 'Old address')?.val).toBe('0x58AC2BCD7F86F200');
+  });
 });

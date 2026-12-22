@@ -158,12 +158,12 @@ export function blend(b: Uint8Array, B: Builder) {
     B.add(h.p, 4, 'sig', t('Block code', 'Blok kodu'), h.code, desc);
     if (big) {
       B.add(h.p + 4, 4, 'hdr', t('SDNA index', 'SDNA dizini'), `${h.sdna}${s ? ' · ' + s.type : ''}`);
-      B.add(h.p + 8, 8, 'hdr', t('Old address', 'Eski adres'), hx(Number(r.big(h.p + 8) & 0xffffffffffffn)), first && h.code === 'GLOB' ? t('The block’s memory address when saved; pointers in other blocks refer to it.', 'Bloğun kaydedildiği andaki bellek adresi; diğer bloklardaki işaretçiler buna başvurur.') : '');
+      B.add(h.p + 8, 8, 'hdr', t('Old address', 'Eski adres'), hx(r.big(h.p + 8)), first && h.code === 'GLOB' ? t('The block’s memory address when saved, or a 64-bit identifier in newer versions; pointers in other blocks refer to it.', 'Bloğun kaydedildiği andaki bellek adresi, yeni sürümlerde 64 bitlik bir kimlik; diğer bloklardaki işaretçiler buna başvurur.') : '');
       B.add(h.p + 16, 8, 'len', t('Length', 'Uzunluk'), by(h.len));
       B.add(h.p + 24, 8, 'len', t('Count', 'Sayı'), h.nr);
     } else {
       B.add(h.p + 4, 4, 'len', t('Length', 'Uzunluk'), by(h.len));
-      B.add(h.p + 8, ptr, 'hdr', t('Old address', 'Eski adres'), ptr === 8 ? hx(Number(r.big(h.p + 8) & 0xffffffffffffn)) : hx(r.u32(h.p + 8)));
+      B.add(h.p + 8, ptr, 'hdr', t('Old address', 'Eski adres'), ptr === 8 ? hx(r.big(h.p + 8)) : hx(r.u32(h.p + 8)));
       B.add(h.p + 8 + ptr, 4, 'hdr', t('SDNA index', 'SDNA dizini'), `${h.sdna}${s ? ' · ' + s.type : ''}`);
       B.add(h.p + 12 + ptr, 4, 'len', t('Count', 'Sayı'), h.nr);
     }

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { zipSync } from 'fflate';
+import { archiveEntries } from '../../src/core/archive';
 import { crc32js } from '../../src/core/bytes';
 import { diagnose } from '../../src/core/diagnose';
 import { translator } from '../../src/core/i18n';
@@ -278,5 +279,59 @@ describe('zip', () => {
       }
       for (const c of mutations(b, 2000)) expectCoverage(run(zip, c), c.length);
     }
+  });
+
+  /** A ZIP of `n` empty stored files named `name`, their directory first when `first`. */
+  const many = (n: number, name = [97], { first = false, dirSize = 0, flags = 0 } = {}) => {
+    const lfh = [0x50, 0x4b, 3, 4, 20, 0, ...le(flags, 2), ...le(0, 18), name.length, 0, 0, 0, ...name];
+    const len = n * (46 + name.length);
+    const lo = first ? 4 + len : 0;
+    const cd = Array.from({ length: n }, (_, i) => [0x50, 0x4b, 1, 2, 20, 0, 20, 0, ...le(flags, 2), ...le(0, 18), name.length, 0, ...le(0, 12), ...le(lo + i * lfh.length, 4), ...name]).flat();
+    const files = Array.from({ length: n }, () => lfh).flat();
+    const body = first ? [0, 0, 0, 0, ...cd, ...files] : [...files, ...cd];
+    return new Uint8Array([...body, 0x50, 0x4b, 5, 6, ...le(0, 4), ...le(n, 2), ...le(n, 2), ...le(len + dirSize, 4), ...le(first ? 4 : files.length, 4), 0, 0]);
+  };
+
+  test('past 5,000 entries the map is partial, not suspicious', () => {
+    const b = many(5002);
+    const m = parse(b);
+    expectCoverage(m, b.length);
+    const d = diagnose(m, b, translator('en'));
+    expect([d.status, d.findings.map((f) => f.why)]).toEqual(['healthy', ['full']]);
+    expect(m.err).toContain('5,000');
+    expect(m.traits ?? []).toEqual([]);
+    const rest = m.tour!.find((s) => s.say.startsWith('The other 4999 entries'))!;
+    expect(rest.o + rest.n).toBe(b.length - 22);
+    expect(diagnose(parse(many(5000)), many(5000), translator('en')).findings).toEqual([]);
+    // without the end record the walk stops at the cap too, and the missing end stays an error
+    const cut = b.subarray(0, 5002 * 31);
+    expect(run(zip, cut)).toMatchObject({ full: true, short: cut.length });
+  });
+
+  test('a directory size that is not the length of its entries is reported', () => {
+    const b = many(2, [97], { dirSize: -16 });
+    const f = field(run(zip, b), 'Central directory size')!;
+    expect(f).toMatchObject({ bad: 'value', val: '78 byte · the entries take 94 byte' });
+    expect(check(b).status).toBe('suspicious');
+    expect(tour(b).map((s) => s.say).join()).toContain('take 94 bytes, not the 78 bytes');
+    expect(check(many(2)).findings).toEqual([]);
+  });
+
+  test('names that are not UTF-8 and lack its flag are CP437', () => {
+    const b = many(1, [0x61, 0x91, 0x86]);
+    expect(run(zip, b).fields.filter((f) => f.name === 'File name').map((f) => f.val)).toEqual(['aæå', 'aæå']);
+    expect(archiveEntries('ZIP', b)![0]!.path).toBe('aæå');
+    expect(tour(b).map((s) => s.say).join()).toContain('“aæå”');
+    // valid UTF-8 without the flag stays UTF-8, and with the flag a bad name is not CP437
+    expect(field(run(zip, many(1, [0xc3, 0xa9])), 'File name')?.val).toBe('é');
+    expect(field(run(zip, many(1, [0x91], { flags: 0x800 })), 'File name')?.val).toBe('\ufffd');
+  });
+
+  test('a ZIP with its directory first (Mozilla) is recognised', () => {
+    const b = many(1, [97], { first: true });
+    const m = parse(b);
+    expect(m.fmt).toBe('ZIP');
+    expect(field(m, 'File name')?.o).toBe(4 + 46);
+    expect(check(b).status).toBe('healthy');
   });
 });

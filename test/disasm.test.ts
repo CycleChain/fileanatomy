@@ -4,7 +4,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { decoderFrom } from '../src/client/disasm';
 import type { Decode } from '../src/client/disasm';
-import { findCode, findCodes, listingHtml, readListing } from '../src/view/disasm';
+import { findCode, findCodes, fnOptions, listingHtml, readListing } from '../src/view/disasm';
 
 const DIR = 'test/fixtures/disasm/';
 const WASM = 'wasm/target/wasm32-unknown-unknown/release/fa_disasm.wasm';
@@ -19,13 +19,13 @@ const bytesOf = async (f: string) => new Uint8Array(await Bun.file(f).arrayBuffe
 
 /** Functions in an objdump listing: name to [address, text] lines. */
 function objdump(txt: string) {
-  const fns = new Map<string, [number, string][]>();
-  let cur: [number, string][] | null = null;
+  const fns = new Map<string, [bigint, string][]>();
+  let cur: [bigint, string][] | null = null;
   for (const line of txt.split('\n')) {
     const h = /^[0-9a-f]+ <(.+)>:$/.exec(line);
     if (h) fns.set(h[1]!, (cur = []));
     const m = /^\s*([0-9a-f]+):\s+(.*)$/.exec(line);
-    if (m && cur) cur.push([parseInt(m[1]!, 16), m[2]!]);
+    if (m && cur) cur.push([BigInt('0x' + m[1]!), m[2]!]);
   }
   return fns;
 }
@@ -65,9 +65,9 @@ describe('disassembly matches llvm-objdump', () => {
         for (let i = 0; i < got.length; i++) {
           expect(got[i]!.addr.toString(16), `${name} #${i}`).toBe(want[i]![0].toString(16));
           expect(norm(got[i]!.text), `${name} @${want[i]![0].toString(16)}`).toBe(norm(want[i]![1]));
-          if (i + 1 < want.length) expect(got[i]!.n).toBe(want[i + 1]![0] - want[i]![0]);
+          if (i + 1 < want.length) expect(got[i]!.n).toBe(Number(want[i + 1]![0] - want[i]![0]));
           // the byte range the line selects is where the instruction is in the file
-          expect(got[i]!.o).toBe(fn.o + (got[i]!.addr - fn.addr));
+          expect(got[i]!.o).toBe(fn.o + Number(got[i]!.addr - fn.addr));
         }
       }
     });
@@ -78,7 +78,7 @@ describe('code locations from the headers', () => {
     const entry = async (f: string) => findCode(await bytesOf(f))!.fns.find((x) => x.entry)!;
     expect((await entry(DIR + 'x86_64.elf')).name).toBe('start'); // ELF e_entry through PT_LOAD
     expect((await entry(DIR + 'arm64.macho')).name).toBe('_start'); // Mach-O LC_UNIXTHREAD pc
-    expect((await entry(DIR + 'x64.exe')).addr).toBe(0x140001070); // PE AddressOfEntryPoint + ImageBase
+    expect((await entry(DIR + 'x64.exe')).addr).toBe(0x140001070n); // PE AddressOfEntryPoint + ImageBase
     const mainEntry = await entry('samples/macho/hello.macho'); // Mach-O LC_MAIN
     expect(mainEntry.name).toBe('_main');
     const pe = await entry('samples/pe/hello.exe');
@@ -115,6 +115,53 @@ describe('code locations from the headers', () => {
     expect(c.fns.map((f) => f.name)).toContain('mix');
   });
 
+  test('addresses above 2^53 stay exact', () => {
+    const b = new Uint8Array(0x130);
+    const v = new DataView(b.buffer);
+    b.set([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1]);
+    v.setUint16(18, 62, true);
+    v.setBigUint64(24, 0xffffffff81000123n, true); // e_entry
+    v.setBigUint64(32, 64n, true); // e_phoff
+    v.setUint16(54, 56, true);
+    v.setUint16(56, 1, true);
+    v.setUint32(64, 1, true); // PT_LOAD
+    v.setBigUint64(64 + 16, 0xffffffff81000000n, true); // p_vaddr
+    v.setBigUint64(64 + 32, 0x130n, true); // p_filesz
+    b.set([0x90, 0xeb, 0x00, 0xc3], 0x123); // nop; jmp to the ret; ret
+    const c = findCode(b)!;
+    expect(c.fns[0]).toMatchObject({ o: 0x123, addr: 0xffffffff81000123n });
+    const ins = readListing(dec(c.arch, b.subarray(0x123, 0x130), c.fns[0]!.addr, 256), c.fns[0]!);
+    expect(ins.map((x) => [x.o, x.addr])).toEqual([[0x123, 0xffffffff81000123n], [0x124, 0xffffffff81000124n], [0x126, 0xffffffff81000126n]]);
+    expect(ins[1]!.target).toBe(0xffffffff81000126n);
+    expect(fnOptions(c, 'en')).toContain('ffffffff81000123');
+  });
+
+  test('a function after thousands of debug symbols in a Mach-O file is found', () => {
+    const N = 4001;
+    const [text, syms] = [0x200, 0x210];
+    const b = new Uint8Array(syms + (N + 1) * 16 + 4);
+    const v = new DataView(b.buffer);
+    [0xfeedfacf, 0x01000007, 3, 6, 2].forEach((x, i) => v.setUint32(i * 4, x, true));
+    let q = 32;
+    [0x19, 72 + 80].forEach((x, i) => v.setUint32(q + i * 4, x, true)); // LC_SEGMENT_64 with one section
+    v.setUint32(q + 64, 1, true);
+    q += 72;
+    v.setBigUint64(q + 32, 0x1000n, true);
+    v.setBigUint64(q + 40, 16n, true);
+    v.setUint32(q + 48, text, true);
+    v.setUint32(q + 64, 0x80000400, true);
+    q += 80;
+    [2, 24, syms, 0xffffffff, syms + (N + 1) * 16, 4].forEach((x, i) => v.setUint32(q + i * 4, x, true)); // nsyms also runs past the end
+    for (let i = 0; i < N; i++) b[syms + i * 16 + 4] = 0x64;
+    const f = syms + N * 16;
+    b[f + 4] = 0x0f;
+    b[f + 5] = 1;
+    v.setBigUint64(f + 8, 0x1004n, true);
+    b.set([0, 0x5f, 0x66, 0], f + 16);
+    v.setUint32(f, 1, true);
+    expect(findCode(b)!.fns).toEqual([{ name: '_f', addr: 0x1004n, o: text + 4, end: text + 16 }]);
+  });
+
   test('a Mach-O load command of size 0 with a huge ncmds ends at once', () => {
     for (const cmd of [0, 0x19]) {
       const b = new Uint8Array(64);
@@ -142,13 +189,13 @@ describe('listing', () => {
     const c = findCode(b)!;
     const ins = readListing(dec(c.arch, b.subarray(c.fns[0]!.o, c.fns[0]!.end), c.fns[0]!.addr, 256), c.fns[0]!);
     expect(ins.map((x) => x.text)).toEqual(['sub rsp, 0x28', 'mov ecx, 0x2a', 'call qword ptr [rip + 0xff1]', 'int3']);
-    const fn = { name: 'f', addr: 0x1000, o: 0, end: 7 };
+    const fn = { name: 'f', addr: 0x1000n, o: 0, end: 7 };
     // jmp +0 (to 0x1002, inside), then jmp rax
-    expect(readListing(dec('x86-64', new Uint8Array([0xeb, 0x00, 0xff, 0xe0, 0x90, 0x90, 0x90]), 0x1000, 256), fn).length).toBe(2);
+    expect(readListing(dec('x86-64', new Uint8Array([0xeb, 0x00, 0xff, 0xe0, 0x90, 0x90, 0x90]), 0x1000n, 256), fn).length).toBe(2);
     // jmp to 0x2000: leaves the function
-    expect(readListing(dec('x86-64', new Uint8Array([0xe9, 0xfb, 0x0f, 0x00, 0x00, 0x90, 0x90]), 0x1000, 256), fn).length).toBe(1);
+    expect(readListing(dec('x86-64', new Uint8Array([0xe9, 0xfb, 0x0f, 0x00, 0x00, 0x90, 0x90]), 0x1000n, 256), fn).length).toBe(1);
     // x86-32 decodes too: push ebp; mov ebp, esp; ret
-    const x32 = readListing(dec('x86-32', new Uint8Array([0x55, 0x89, 0xe5, 0xc3]), 0x1000, 256), { name: 'g', addr: 0x1000, o: 0, end: 4 });
+    const x32 = readListing(dec('x86-32', new Uint8Array([0x55, 0x89, 0xe5, 0xc3]), 0x1000n, 256), { name: 'g', addr: 0x1000n, o: 0, end: 4 });
     expect(x32.map((x) => x.text)).toEqual(['push ebp', 'mov ebp, esp', 'ret']);
   });
 

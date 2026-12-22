@@ -132,6 +132,24 @@ describe('Mach-O', () => {
     expect(diagnose(m, b, translator('en')).status).toBe('healthy');
   });
 
+  test('LC_DYSYMTAB: local and external relocations are mapped, and a file cut inside them is short', () => {
+    // header, LC_ID_DYLIB-less dylib with one LC_DYSYMTAB, 2 external and 2 local relocation_info records
+    const b = new Uint8Array(32 + 80 + 32);
+    const v = new DataView(b.buffer);
+    [0xfeedfacf, 0x01000007, 3, 6, 1, 80].forEach((x, i) => v.setUint32(i * 4, x, true));
+    [0xb, 80].forEach((x, i) => v.setUint32(32 + i * 4, x, true));
+    [112, 2, 128, 2].forEach((x, i) => v.setUint32(32 + 64 + i * 4, x, true));
+    for (let i = 0; i < 4; i++) b.set([0, 0x10, 0, 0, 1, 0, 0, 6], 112 + i * 8);
+    const m = parse(b);
+    expectCoverage(m, b.length);
+    const rel = m.fields.filter((f) => f.name === 'Relocation entries');
+    expect(rel.map((f) => [f.o, f.n, m.groups[f.gi]!.name])).toEqual([[112, 16, 'Relocations · LC_DYSYMTAB · external'], [128, 16, 'Relocations · LC_DYSYMTAB · local']]);
+    expect(rel[0]!.desc).toContain('dyld');
+    expect(diagnose(m, b, translator('en')).status).toBe('healthy');
+    const cut = b.subarray(0, 136);
+    expect(diagnose(parse(cut), cut, translator('en')).status).toBe('broken');
+  });
+
   test('a big-endian 32-bit header is read in its own byte order', () => {
     const b = new Uint8Array(84);
     const v = new DataView(b.buffer);

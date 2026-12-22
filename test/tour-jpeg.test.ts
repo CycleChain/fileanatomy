@@ -106,4 +106,10 @@ describe('JPEG read-order tour', () => {
       }
     }
   });
+
+  test('the JFIF step holds for grey and for colour', () => {
+    const grey = tour(load('samples/jpeg/presets/grey.jpg')).map((s) => s.say).join('\n');
+    expect(grey).toContain('one component is grey (Y), three are YCbCr');
+    expect(grey).not.toContain('the components are YCbCr');
+  });
 });

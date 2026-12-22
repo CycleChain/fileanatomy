@@ -150,9 +150,10 @@ export function tiff(b: Uint8Array, B: Builder) {
       add(e, 2, 'hdr', tagName, v, t(`Tag ${hx(tag)} in ${name}.`, `${name} içinde ${hx(tag)} etiketi.`));
       add(e + 2, 2, 'hdr', t('Type', 'Tür'), `${type} · ${tn}`, t('1 BYTE, 2 ASCII, 3 SHORT, 4 LONG, 5 RATIONAL, 7 UNDEFINED, 13 IFD; the size of one value follows from it.', '1 BYTE, 2 ASCII, 3 SHORT, 4 LONG, 5 RATIONAL, 7 UNDEFINED, 13 IFD; tek bir değerin boyutu buradan çıkar.'));
       add(e + 4, 4, 'len', t('Count', 'Adet'), count, t('Number of values of that type, not bytes.', 'Byte değil, o türdeki değer sayısı.'));
-      if (inline) add(e + 8, 4, 'dat', t('Value', 'Değer'), v, t('Values that fit in 4 bytes sit here, left-aligned.', '4 byte’a sığan değerler burada, sola yaslı durur.'));
-      if (inline && kind === 'tiff' && SUB[tag] && s + R.u32(e + 8) + 2 > len) past();
-      else {
+      if (inline) {
+        add(e + 8, 4, 'dat', t('Value', 'Değer'), v, t('Values that fit in 4 bytes sit here, left-aligned.', '4 byte’a sığan değerler burada, sola yaslı durur.'));
+        if (kind === 'tiff' && SUB[tag] && s + R.u32(e + 8) + 2 > len) past();
+      } else {
         add(e + 8, 4, 'len', t('Value offset', 'Değer ofseti'), hx(R.u32(e + 8)), t('The values are larger than 4 bytes, so this points to them, counted from the TIFF header.', 'Değerler 4 byte’tan büyük; bu alan onları gösterir, TIFF başlığından sayılır.'));
         if (ts && p + size > len) past();
         if (ts && p >= s + 8 && p < len) add(p, size, type === 2 ? 'str' : 'dat', tagName + t(' data', ' verisi'), v);

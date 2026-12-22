@@ -4,12 +4,20 @@ import { size, type Builder } from '../core/model';
 import { nums } from './bmp';
 
 const MAX_VIEWS = 10_000;
+/** JSON bytes searched for the asset member, which may stand anywhere in the object. */
+const MAX_ASSET_SCAN = 16 << 20;
 
 /** GLB (binary glTF) magic, or a JSON .gltf whose top-level object has asset.version. */
 export function gltfMatch(b: Uint8Array) {
   if (at(b, 0, 'glTF')) return b.length >= 12 && b[4] === 2;
-  const head = new TextDecoder().decode(b.subarray(0, 65536)).replace(/^﻿/, '');
-  return /^\s*\{/.test(head) && /"asset"\s*:\s*\{[^{}]*"version"\s*:\s*"[12]\./.test(head);
+  const text = (o: number, e: number) => new TextDecoder().decode(b.subarray(o, e));
+  if (!/^\s*\{/.test(text(0, 256))) return false;
+  const z = Math.min(b.length, MAX_ASSET_SCAN);
+  // the plain search is far cheaper than the walk, and most JSON files end here
+  if (!text(0, z).includes('"asset"')) return false;
+  const asset = members(b, 0, z)?.list.find((m) => m.key === 'asset');
+  const version = asset && members(b, asset.o, asset.e)?.list.find((m) => m.key === 'version');
+  return !!version && /^"version"\s*:\s*"[12]\./.test(text(version.o, version.e));
 }
 
 interface Member {
@@ -94,7 +102,7 @@ function json(b: Uint8Array, p: number, z: number, B: Builder) {
   for (const x of m.list) {
     const v = doc?.[x.key];
     const val = Array.isArray(v) ? t(`${v.length} item${v.length === 1 ? '' : 's'}`, `${v.length} öğe`) : v && typeof v === 'object' ? Object.entries(v).map(([k, w]) => `${k}: ${typeof w === 'object' ? '…' : w}`).join(', ') : v === undefined ? '' : String(v);
-    B.add(x.o, x.e - x.o, 'str', x.key, val, D[x.key] ?? '');
+    B.add(x.o, x.e - x.o, 'str', x.key, val, Object.hasOwn(D, x.key) ? D[x.key] : '');
   }
   if (m.close < z) B.add(m.close, z - m.close, 'str', t('Object end', 'Nesne sonu'), '}' + (z - m.close > 1 ? t(' and padding', ' ve dolgu') : ''));
   return doc;

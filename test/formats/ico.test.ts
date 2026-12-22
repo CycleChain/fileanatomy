@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
 import { ico } from '../../src/formats/ico';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
@@ -83,5 +85,26 @@ describe('ICO', () => {
     const m = run(ico, b);
     expect(performance.now() - t0).toBeLessThan(2000);
     expectCoverage(m, b.length);
+  });
+
+  test('an image at or past the end of the file makes the icon cut', () => {
+    const b = new Uint8Array(38 + 48);
+    const v = new DataView(b.buffer);
+    v.setUint16(2, 1, true);
+    v.setUint16(4, 2, true);
+    b.set([1, 1, 0, 0, 1, 0, 32, 0, 48, 0, 0, 0, 38, 0, 0, 0], 6);
+    b.set([1, 1, 0, 0, 1, 0, 32, 0, 48, 0, 0, 0, 86, 0, 0, 0], 22);
+    v.setUint32(38, 40, true);
+    v.setInt32(42, 1, true);
+    v.setInt32(46, 2, true);
+    v.setUint16(50, 1, true);
+    v.setUint16(52, 32, true);
+    const status = (c: Uint8Array) => diagnose(run(ico, c), c, translator('en')).status;
+    expect(status(b)).toBe('broken');
+    // the same directory with both entries on the image that is there
+    v.setUint32(34, 38, true);
+    expect(status(b)).toBe('healthy');
+    expect(status(b.slice(0, 82))).toBe('broken');
+    expect(field(run(ico, b), 'Palette colours')?.val).toBe('0 · no palette, or 256 or more colours');
   });
 });

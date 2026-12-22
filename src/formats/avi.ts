@@ -123,7 +123,7 @@ export function avi(b: Uint8Array, B: Builder) {
       ]);
     } else if (id === 'strf' && streamType === 'vids') {
       head(o, end, t('the BITMAPINFOHEADER', 'BITMAPINFOHEADER’ın'), t('Video format: a BITMAPINFOHEADER.', 'Video biçimi: bir BITMAPINFOHEADER.'));
-      seq(rc, B, d, [
+      const h = seq(rc, B, d, [
         ['size', 4, 'len', t('Header size', 'Başlık boyutu'), (x) => by(x)],
         ['w', 4, 'len', t('Width', 'Genişlik'), (x) => `${Number(x) | 0} px`],
         ['h', 4, 'len', t('Height', 'Yükseklik'), (x) => `${Number(x) | 0} px`, t('Negative means top-down rows.', 'Negatifse satırlar yukarıdan aşağıdır.')],
@@ -136,9 +136,13 @@ export function avi(b: Uint8Array, B: Builder) {
         ['used', 4, 'hdr', t('Colours used', 'Kullanılan renk')],
         ['imp', 4, 'hdr', t('Important colours', 'Önemli renk')],
       ]);
+      if (h.imp !== undefined && h._end < dEnd) {
+        const pal = !!h.bpp && h.bpp <= 8;
+        B.add(h._end, dEnd - h._end, 'dat', pal ? t('Palette', 'Palet') : t('Codec data', 'Codec verisi'), by(dEnd - h._end), pal ? t('4 bytes per colour: blue, green, red, 0.', 'Renk başına 4 byte: mavi, yeşil, kırmızı, 0.') : t('Setup data for the codec, after the fixed header.', 'Sabit başlıktan sonra gelen, codec’e ait kurulum verisi.'));
+      }
     } else if (id === 'strf' && streamType === 'auds') {
       head(o, end, t('the WAVEFORMATEX', 'WAVEFORMATEX’in'), t('Audio format: a WAVEFORMATEX.', 'Ses biçimi: bir WAVEFORMATEX.'));
-      seq(rc, B, d, [
+      const h = seq(rc, B, d, [
         ['tag', 2, 'hdr', t('Format tag', 'Biçim etiketi'), (x) => `${hx(x)} (${{ 1: 'PCM', 3: 'IEEE float', 0x55: 'MP3', 0xff: 'AAC', 0x2000: 'AC-3', 0xfffe: 'extensible' }[Number(x)] ?? '?'})`],
         ['ch', 2, 'hdr', t('Channels', 'Kanallar')],
         ['rate', 4, 'hdr', t('Sample rate', 'Örnekleme hızı'), (x) => `${x} Hz`],
@@ -147,6 +151,7 @@ export function avi(b: Uint8Array, B: Builder) {
         ['bits', 2, 'hdr', t('Bits per sample', 'Örnek başına bit')],
         ['cb', 2, 'len', t('Extra size', 'Ek boyut'), (x) => by(x), t('Only in WAVEFORMATEX; the older 16-byte WAVEFORMAT stops before it.', 'Yalnızca WAVEFORMATEX’te bulunur; eski 16 byte’lık WAVEFORMAT bundan önce biter.')],
       ]);
+      if (h.bits !== undefined && h._end < dEnd) B.add(h._end, dEnd - h._end, 'dat', t('Codec data', 'Codec verisi'), by(dEnd - h._end), t('Setup data for the codec; Extra size counts it.', 'Codec’e ait kurulum verisi; boyutunu Ek boyut alanı verir.'));
     } else if (id === 'idx1') {
       head(o, end, t('the index', 'dizinin'), t('Legacy index: 16 bytes per chunk in movi, used for seeking.', 'Eski dizin: movi’deki her parça için 16 byte; atlamak için kullanılır.'));
       let p = d;

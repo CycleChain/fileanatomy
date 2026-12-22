@@ -53,7 +53,7 @@ types:
         doc: Height in pixels; 0 means 256.
       - id: num_colors
         type: u1
-        doc: Palette colours; 0 when the image has no palette (8 bpp or more).
+        doc: Palette colours; 0 when there is no palette, or 256 or more colours.
       - id: reserved
         type: u1
         doc: Should be 0.

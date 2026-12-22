@@ -56,7 +56,11 @@ const speakers = (t: T) =>
     ['Top back centre', 'Üst arka orta'], ['Top back right', 'Üst arka sağ'],
   ].map(([en, tr], at) => ({ at, name: t(en!, tr!), desc: t('The channel for this speaker is present; channels are stored in bit order.', 'Bu hoparlörün kanalı var; kanallar bit sırasıyla saklanır.') }));
 
-interface Chunk { id: string; p: number; n: number }
+/** `pad` is 1 when a pad byte follows the data. */
+interface Chunk { id: string; p: number; n: number; pad: number }
+
+/** Size a program leaves when it writes to a stream and cannot go back to fill it in. */
+const STREAM = 0xffffffff;
 
 /** Chunks in a row the read-order tour steps over one by one before it sums up the rest. */
 const TOUR_RUN = 5;
@@ -83,19 +87,23 @@ function tour(b: Uint8Array, B: Builder, chunks: Chunk[], stop: number) {
   /** A chunk ID as text, or its bytes in hex when it has no readable form. */
   const label = (p: number) => { const id = r.str(p, 4); return /^[ -~]{4}$/.test(id) && id.trim() ? id.trim() : bytes(p, 4); };
   const riff = r.u32(4);
-  const open = riff === 0 || riff === 0xffffffff;
+  const open = riff === 0 || riff === STREAM;
   /** The RIFF chunk ended before this offset, so what stands there need not be a chunk. */
   const outside = (p: number) => !open && p >= 8 + riff;
+  /** Audio of unknown length: it runs to the end of the file. */
+  const stream = (c: Chunk) => c.id === 'data' && c.n === STREAM;
+  const sized = (c: Chunk) => (stream(c) ? t('size not known (stream)', 'boyutu bilinmiyor (akış)') : size(t, c.n));
   /** Where the walk goes after a chunk: past its data and, when the size is odd, its pad byte. */
-  const next = ({ p, n }: Chunk) => {
+  const next = (c: Chunk) => {
+    const { p, n } = c;
     const d = p + 8;
+    if (stream(c)) return t(`the end of the file, ${hx(len)}`, `dosyanın sonu, ${hx(len)}`);
     if (d + n > len) {
-      const why = outside(p) ? t('this is probably appended data, not a chunk', 'bu büyük olasılıkla bir blok değil, sona eklenmiş veri')
-        : n === 0xffffffff ? t('the size is the kind of placeholder a program that writes a stream leaves', 'boyut, akışa yazan programların bıraktığı türden bir yer tutucu') : t('the size is wrong or the file was cut short', 'ya boyut yanlış ya da dosya yarıda kesilmiş');
+      const why = n === STREAM ? t('the size is the kind of placeholder a program that writes a stream leaves', 'boyut, akışa yazan programların bıraktığı türden bir yer tutucu') : t('the size is wrong or the file was cut short', 'ya boyut yanlış ya da dosya yarıda kesilmiş');
       return t(`${hx(d)} + ${num(n)} = ${hx(d + n)}, past the end of the file at ${hx(len)}: ${why}, and the walk cannot go on`, `${hx(d)} + ${num(n)} = ${hx(d + n)}; dosya ise ${hx(len)} konumunda bitiyor: ${why}; okuma süremez`);
     }
-    const z = d + n + (n & 1);
-    const sum = `${hx(d)} + ${num(n)}${n & 1 ? t(' + 1 pad byte', ' + 1 dolgu byte’ı') : ''} = ${hx(z)}`;
+    const z = d + n + c.pad;
+    const sum = `${hx(d)} + ${num(n)}${c.pad ? t(' + 1 pad byte', ' + 1 dolgu byte’ı') : ''} = ${hx(z)}${n & 1 && !c.pad ? t(', with no pad byte although the size is odd', '; boyut tek olduğu hâlde dolgu byte’ı yok') : ''}`;
     if (z > len) return sum + t(', but the file ends before that pad byte', '; ama dosya bu dolgu byte’ından önce bitiyor');
     return sum + (z === len ? t(', the end of the file', ', dosyanın sonu') : '');
   };
@@ -209,7 +217,10 @@ function tour(b: Uint8Array, B: Builder, chunks: Chunk[], stop: number) {
     const { codec, ch, sr, br, ba, bits, spb } = fmt;
     const d = c.p + 8;
     const n = Math.min(c.n, len - d);
-    const head = t(
+    const head = stream(c) ? t(
+      `data chunk at ${hx(c.p)}: size not known (stream), so the audio is the ${size(t, n)} from ${hx(d)} to the end of the file.`,
+      `${hx(c.p)} konumunda data bloğu: boyutu bilinmiyor (akış); bu yüzden ses, ${hx(d)} konumundan dosyanın sonuna kadar olan ${size(t, n)}.`,
+    ) : t(
       `data chunk at ${hx(c.p)}: ${size(t, c.n)} of audio from ${hx(d)}${n < c.n ? `, of which the file holds only ${num(n)}` : ''}.`,
       `${hx(c.p)} konumunda data bloğu: ${hx(d)} konumundan başlayan ${size(t, c.n)} ses${n < c.n ? `; dosyada bunun yalnızca ${num(n)} byte’ı var` : ''}.`,
     );
@@ -324,8 +335,8 @@ function tour(b: Uint8Array, B: Builder, chunks: Chunk[], stop: number) {
         : type ? t(`Its list type is ${label(c.p + 8)}.`, `Liste türü: ${label(c.p + 8)}.`)
         : (CD[c.id.trim()] ?? CD[c.id] ?? t('An ID the reader does not know is no error.', 'Okuyucunun tanımadığı bir kimlik hata değildir.'));
       B.step(c.p, type ? 12 : 8, on() + t(
-        `${label(c.p)} chunk at ${hx(c.p)}, ${size(t, c.n)}. ${what} Step over it by its size: ${next(c)}.`,
-        `${hx(c.p)} konumunda ${label(c.p)} bloğu, ${size(t, c.n)}. ${what} Boyutuna bakarak üzerinden atla: ${next(c)}.`,
+        `${label(c.p)} chunk at ${hx(c.p)}, ${sized(c)}. ${what} Step over it by its size: ${next(c)}.`,
+        `${hx(c.p)} konumunda ${label(c.p)} bloğu, ${sized(c)}. ${what} Boyutuna bakarak üzerinden atla: ${next(c)}.`,
       ));
     }
     const rest = run.slice(cap);
@@ -359,8 +370,8 @@ function tour(b: Uint8Array, B: Builder, chunks: Chunk[], stop: number) {
         play(c);
         walkOn = true;
       } else B.step(c.p, 8, t(
-        `data chunk at ${hx(c.p)}, ${size(t, c.n)}, but no usable fmt chunk came before it. Remember where the audio starts, ${hx(c.p + 8)}, and walk on: ${next(c)}.`,
-        `${hx(c.p)} konumunda data bloğu, ${size(t, c.n)}; ama öncesinde kullanılabilir bir fmt bloğu yok. Sesin başladığı ${hx(c.p + 8)} konumunu aklında tut ve ilerle: ${next(c)}.`,
+        `data chunk at ${hx(c.p)}, ${sized(c)}, but no usable fmt chunk came before it. Remember where the audio starts, ${hx(c.p + 8)}, and walk on: ${next(c)}.`,
+        `${hx(c.p)} konumunda data bloğu, ${sized(c)}; ama öncesinde kullanılabilir bir fmt bloğu yok. Sesin başladığı ${hx(c.p + 8)} konumunu aklında tut ve ilerle: ${next(c)}.`,
       ));
     } else run.push(c);
   }
@@ -368,6 +379,10 @@ function tour(b: Uint8Array, B: Builder, chunks: Chunk[], stop: number) {
 
   if (stop < len) {
     if (len - stop < 8) B.step(stop, len - stop, t(`${size(t, len - stop)} left at ${hx(stop)}, fewer than the 8 of a chunk header: the walk ends here.`, `${hx(stop)} konumunda ${size(t, len - stop)} kaldı; blok başlığı için gereken 8 byte yok: okuma burada biter.`));
+    else if (outside(stop) && chunks.length < MAX_CHUNKS) B.step(stop, len - stop, t(
+      `The ${size(t, len - stop)} from ${hx(stop)} on lie outside the RIFF chunk and do not start a chunk that fits the file: they are probably appended data, and the walk ends here.`,
+      `${hx(stop)} konumundan sonraki ${size(t, len - stop)} RIFF bloğunun dışında kalıyor ve dosyaya sığan bir blok başlatmıyor: büyük olasılıkla sona eklenmiş veri; okuma burada biter.`,
+    ));
     else B.step(stop, 8, t(`The walk stops at ${hx(stop)}: this site reads at most ${num(MAX_CHUNKS)} chunks.`, `Okuma ${hx(stop)} konumunda durur: bu site en çok ${num(MAX_CHUNKS)} blok okur.`));
   }
   if (data && !played) B.step(data.p, 8, t(
@@ -387,30 +402,44 @@ export function wav(b: Uint8Array, B: Builder) {
   const FT = formatTags(t);
   const text = (o: number, n: number) => r.utf(o, Math.min(n, TEXT_PEEK)).replace(/\0+$/, '');
 
+  const placeholder = hx(STREAM) + t(' · not known (stream)', ' · bilinmiyor (akış)');
+  /** Whether a chunk of a known type that fits the file starts at `o`. */
+  const known = (o: number) => o + 8 <= b.length && !!(CD[r.str(o, 4).trim()] ?? CD[r.str(o, 4)]) && o + 8 + r.u32(o + 4) <= b.length;
+
   B.group(t('RIFF header', 'RIFF başlığı'));
   B.add(0, 4, 'sig', t('Signature', 'İmza'), 'RIFF', t('Resource Interchange File Format container, little-endian.', 'Resource Interchange File Format kapsayıcısı, little-endian.'));
+  /** Where the RIFF chunk ends, when its size was written. */
+  let riffEnd = Infinity;
   if (b.length >= 8) {
     const sz = r.u32(4);
-    const ok = sz + 8 === b.length;
-    B.add(4, 4, 'len', t('RIFF size', 'RIFF boyutu'), by(sz) + (ok ? '' : t(` · file has ${b.length - 8}`, ` · dosyada ${b.length - 8} var`)), t('Size of everything after this field: the form type and all chunks.', 'Bu alandan sonraki her şeyin boyutu: form türü ve tüm bloklar.'));
+    const ok = sz + 8 === b.length || sz === STREAM;
+    if (sz && sz !== STREAM) riffEnd = sz + 8;
+    B.add(4, 4, 'len', t('RIFF size', 'RIFF boyutu'), sz === STREAM ? placeholder : by(sz) + (ok ? '' : t(` · file has ${b.length - 8}`, ` · dosyada ${b.length - 8} var`)), t('Size of everything after this field: the form type and all chunks.', 'Bu alandan sonraki her şeyin boyutu: form türü ve tüm bloklar.'));
     if (!ok) B.bad(sz + 8 > b.length);
   }
   if (b.length >= 12) B.add(8, 4, 'sig', t('Form type', 'Form türü'), r.str(8, 4), t('WAVE marks a waveform audio file.', 'WAVE, dalga biçimli ses dosyası olduğunu belirtir.'));
 
   let blockAlign = 0;
   let byteRate = 0;
+  let codec = 0;
   let p = 12;
   const chunks: Chunk[] = [];
   for (let k = 0; k < MAX_CHUNKS && p + 8 <= b.length; k++) {
     const id = r.str(p, 4);
     const n = r.u32(p + 4);
     const d = p + 8;
+    const past = d + n > b.length;
+    // audio past the end is a cut file, whatever the RIFF size says
+    if (past && p >= riffEnd && id !== 'data') break;
     const end = Math.min(b.length, d + n);
-    chunks.push({ id, p, n });
+    const stream = id === 'data' && n === STREAM;
+    // some writers leave the pad byte out; a real one is 00, which starts no known ID
+    const pad = n & 1 && !known(d + n) ? 1 : 0;
+    chunks.push({ id, p, n, pad });
     B.group(t(`${id.trim()} chunk`, `${id.trim()} bloğu`));
     B.add(p, 4, 'hdr', t('Chunk ID', 'Blok kimliği'), id, CD[id.trim()] ?? CD[id] ?? t('A chunk type this site does not describe yet.', 'Bu sitede henüz açıklaması olmayan blok türü.'));
-    B.add(p + 4, 4, 'len', t('Chunk size', 'Blok boyutu'), by(n) + (d + n > b.length ? t(' · past end of file', ' · dosya sonunu aşıyor') : ''), t('Size of the chunk data, excluding this header and the pad byte.', 'Blok verisinin boyutu; bu başlık ve dolgu byte’ı hariç.'));
-    if (d + n > b.length) B.bad(true);
+    B.add(p + 4, 4, 'len', t('Chunk size', 'Blok boyutu'), stream ? placeholder : by(n) + (past ? t(' · past end of file', ' · dosya sonunu aşıyor') : n & 1 && !pad ? t(' · no pad byte', ' · dolgu byte’ı yok') : ''), t('Size of the chunk data, excluding this header and the pad byte.', 'Blok verisinin boyutu; bu başlık ve dolgu byte’ı hariç.'));
+    if (past && !stream) B.bad(true);
     if (id === 'fmt ' && n >= 16) {
       const v = seq(r, B, d, [
         ['tag', 2, 'hdr', t('Format tag', 'Biçim etiketi'), (x) => hx(x) + ' · ' + (FT[Number(x)] ?? t('unknown', 'bilinmiyor')), t('Codec of the data chunk. 1 is plain PCM, 0xFFFE means the real codec is the sub-format GUID below.', 'data bloğunun codec’i. 1 düz PCM’dir, 0xFFFE ise gerçek codec aşağıdaki alt biçim GUID’indedir.')],
@@ -422,6 +451,7 @@ export function wav(b: Uint8Array, B: Builder) {
       ]);
       blockAlign = Number(v.ba);
       byteRate = Number(v.br);
+      codec = Number(v.tag);
       let q = v._end;
       if (n >= 18 && q + 2 <= b.length) {
         const cb = r.u16(q);
@@ -433,14 +463,16 @@ export function wav(b: Uint8Array, B: Builder) {
           ]);
           if (x.mask !== undefined) B.bits(speakers(t));
           q = x._end;
+          if (q + 16 <= b.length) codec = r.str(q + 2, 14) === GUID_TAIL ? r.u16(q) : 0;
           if (q + 16 <= b.length) q = B.add(q, 16, 'hdr', t('Sub-format GUID', 'Alt biçim GUID’i'), hx(r.u16(q)) + ' · ' + (FT[r.u16(q)] ?? t('unknown', 'bilinmiyor')), t('The first two bytes are the real format tag; the rest is a fixed GUID suffix.', 'İlk iki byte gerçek biçim etiketidir; kalanı sabit GUID sonekidir.'));
         }
       }
       if (q < end) B.add(q, end - q, 'dat', t('Extra format data', 'Ek biçim verisi'), by(end - q));
     } else if (id === 'data') {
-      const secs = byteRate ? (end - d) / byteRate : 0;
-      const frames = blockAlign ? Math.floor((end - d) / blockAlign) : 0;
-      B.add(d, n, 'dat', t('Sample data', 'Örnek verisi'), by(n) + (frames ? ` · ${frames} ${t('frames', 'çerçeve')} · ${secs.toFixed(3)} s` : ''), t('Interleaved samples, one block-align sized frame at a time. PCM above 8 bits is signed little-endian.', 'İç içe dizilmiş örnekler, her seferde blok hizası kadar bir çerçeve. 8 bitin üstündeki PCM işaretli little-endian’dır.'));
+      const len = stream ? end - d : n;
+      const units = blockAlign ? Math.floor((end - d) / blockAlign) : 0;
+      const unit = [1, 3, 6, 7].includes(codec) ? t('frames', 'çerçeve') : codec === 2 || codec === 0x11 ? t('blocks', 'blok') : '';
+      B.add(d, len, 'dat', t('Sample data', 'Örnek verisi'), by(len) + (units && unit ? ` · ${units} ${unit}` : '') + (byteRate && end > d ? ` · ${((end - d) / byteRate).toFixed(3)} s` : ''), t('Interleaved samples, one block-align sized frame at a time. PCM above 8 bits is signed little-endian.', 'İç içe dizilmiş örnekler, her seferde blok hizası kadar bir çerçeve. 8 bitin üstündeki PCM işaretli little-endian’dır.'));
     } else if (id === 'fact' && n >= 4 && d + 4 <= b.length) {
       B.add(d, 4, 'hdr', t('Sample length', 'Örnek uzunluğu'), r.u32(d), t('Number of samples per channel.', 'Kanal başına örnek sayısı.'));
       if (n > 4) B.add(d + 4, n - 4, 'dat', t('Extra data', 'Fazla veri'), by(n - 4));
@@ -461,9 +493,14 @@ export function wav(b: Uint8Array, B: Builder) {
       }
       if (q < end) B.add(q, end - q, 'dat', t('Remaining list data', 'Kalan liste verisi'), by(end - q), t(`Bytes after the last complete sub-chunk; at most ${MAX_INFO} sub-chunks are mapped.`, `Son tam alt bloktan sonraki byte’lar; en çok ${MAX_INFO} alt blok gösterilir.`));
     } else if (n) B.add(d, n, 'dat', t('Chunk data', 'Blok verisi'), by(n), CD[id.trim()] ?? '');
-    const next = d + n + (n & 1);
-    if (n & 1 && next <= b.length) B.add(next - 1, 1, 'dat', t('Pad byte', 'Dolgu byte’ı'), '0x' + b[next - 1]!.toString(16).padStart(2, '0'), t('Odd-sized chunks get one pad byte to keep 2-byte alignment.', 'Tek boyutlu bloklar 2 byte hizası için bir dolgu byte’ı alır.'));
+    const next = d + n + pad;
+    if (pad && next <= b.length) B.add(next - 1, 1, 'dat', t('Pad byte', 'Dolgu byte’ı'), '0x' + b[next - 1]!.toString(16).padStart(2, '0'), t('Odd-sized chunks get one pad byte to keep 2-byte alignment.', 'Tek boyutlu bloklar 2 byte hizası için bir dolgu byte’ı alır.'));
     p = next;
+  }
+  if (p < b.length && p >= riffEnd && chunks.length < MAX_CHUNKS) {
+    B.group(t('Trailing data', 'Sondaki veri'));
+    B.add(p, b.length - p, 'dat', t('Trailing data', 'Sondaki veri'), by(b.length - p), t('Bytes after the end of the RIFF chunk; they are not part of the audio file.', 'RIFF bloğunun bitişinden sonraki byte’lar; ses dosyasının parçası değildir.'));
+    B.trailing();
   }
   if (b.length >= 12) tour(b, B, chunks, p);
   // shortcut: RF64/BW64 (ds64 64-bit sizes) are not parsed, upgrade when files over 4 GB matter

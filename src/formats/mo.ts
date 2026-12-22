@@ -218,7 +218,14 @@ export function mo(b: Uint8Array, B: Builder) {
       return new TextDecoder();
     }
   })();
-  const dec = (o: number, n: number) => td.decode(b.subarray(o, Math.min(o + n, o + 256, b.length)));
+  const dec = (o: number, n: number) => {
+    const end = Math.min(o + n, b.length);
+    if (end - o <= 256) return td.decode(b.subarray(o, end));
+    // stream: a character cut in half is dropped; the second call clears it from the decoder
+    const s = td.decode(b.subarray(o, o + 256), { stream: true });
+    td.decode();
+    return s + '…';
+  };
   /** Text of a string (its first 256 bytes) as its NUL-separated parts (msgid and msgid_plural, or each plural translation). */
   const parts = (o: number, n: number) => dec(o, n).split('\0').map((s) => `"${s}"`);
   walk(b, B, dec);
@@ -238,7 +245,7 @@ export function mo(b: Uint8Array, B: Builder) {
   for (const f of spec) {
     Object.assign(h, seq(r, B, h._end, [f]));
     const x = Number(h[f[0]] ?? 0);
-    if (h[f[0]] !== undefined && (f[0] === 'orig' || f[0] === 'trans' || (f[0] === 'hoff' && Number(h.hsize))) && x >= b.length) B.bad(true);
+    if (h[f[0]] !== undefined && (((f[0] === 'orig' || f[0] === 'trans') && Number(h.n)) || (f[0] === 'hoff' && Number(h.hsize))) && x >= b.length) B.bad(true);
   }
   spans.push([0, h._end]);
   if (h._end < HDR) return B.short(b.length);

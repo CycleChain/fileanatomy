@@ -42,7 +42,7 @@ instances:
     pos: dos_header.e_lfanew
     type: pe_header
     if: is_pe
-    doc: Absent for plain MS-DOS executables.
+    doc: Absent for plain MS-DOS executables and for NE, LE and LX files.
   certificate_table:
     pos: pe.optional_header.data_dirs[4].virtual_address
     size: pe.optional_header.data_dirs[4].size
@@ -480,6 +480,10 @@ enums:
     0x8664: amd64
     0xa641: arm64ec
     0xaa64: arm64
+    0xc020: amd64_dotnet_macos
+    0xec20: arm64_dotnet_macos
+    0xfd1d: amd64_dotnet_linux
+    0xd11d: arm64_dotnet_linux
   pe_format:
     0x107: rom
     0x10b: pe32

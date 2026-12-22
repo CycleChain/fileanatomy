@@ -50,7 +50,8 @@ export function diagnose(m: Model, b: Uint8Array, t: T): Diagnosis {
     const o = m.short;
     // at or past the end of the file no field covers o, so the last one is selected
     const i = m.fields.findIndex((f) => f.o + f.n > o);
-    out.push({ level: 'error', why: 'cut', title: t('The file ends before the format does', 'Dosya, format bitmeden sona eriyor'), detail: t(`More structure was expected at offset ${o}, such as its closing record.`, `${o} konumunda kapanış kaydı gibi başka bir yapı bekleniyordu.`), f: i < 0 ? last : i, o });
+    if (m.soft) out.push({ level: 'warn', why: 'cut', title: t('The closing record is missing', 'Kapanış kaydı yok'), detail: t(`Readers accept this, but nothing shows whether the file was cut at offset ${o}.`, `Okuyucular bunu kabul eder, ama dosyanın ${o} konumunda kesilip kesilmediği anlaşılamaz.`), f: i < 0 ? last : i, o });
+    else out.push({ level: 'error', why: 'cut', title: t('The file ends before the format does', 'Dosya, format bitmeden sona eriyor'), detail: t(`More structure was expected at offset ${o}, such as its closing record.`, `${o} konumunda kapanış kaydı gibi başka bir yapı bekleniyordu.`), f: i < 0 ? last : i, o });
   }
   m.fields.forEach((f, i) => {
     const name = f.name + where(f);
@@ -60,7 +61,7 @@ export function diagnose(m: Model, b: Uint8Array, t: T): Diagnosis {
     else if (f.bad) {
       const chk = f.k === 'chk' || f.k === 'dat';
       out.push({
-        level: chk ? 'error' : 'warn',
+        level: chk && f.bad !== 'warn' ? 'error' : 'warn',
         why: chk ? 'chk' : 'value',
         title: chk ? t(`Checksum does not match: ${name}`, `Sağlama tutmuyor: ${name}`) : t(`Unexpected value: ${name}`, `Beklenmeyen değer: ${name}`),
         detail: f.val + at(f),
@@ -91,7 +92,7 @@ export function diagnose(m: Model, b: Uint8Array, t: T): Diagnosis {
       ? m.raw
         ? t('Unknown format: nothing to check.', 'Bilinmeyen format: denetlenecek bir şey yok.')
         : m.full
-          ? t(`No problems in the first ${MAX_FIELDS.toLocaleString('en-US')} fields; the rest of the file was not checked.`, `İlk ${MAX_FIELDS.toLocaleString('tr-TR')} alanda sorun yok; dosyanın kalanı denetlenmedi.`)
+          ? m.err && m.fields.length < MAX_FIELDS ? t('No problems in the mapped part; the rest of the file was not checked.', 'Eşlenen kısımda sorun yok; dosyanın kalanı denetlenmedi.') : t(`No problems in the first ${MAX_FIELDS.toLocaleString('en-US')} fields; the rest of the file was not checked.`, `İlk ${MAX_FIELDS.toLocaleString('tr-TR')} alanda sorun yok; dosyanın kalanı denetlenmedi.`)
           : t('The structure is complete and its checks pass.', 'Yapı eksiksiz ve denetimleri geçiyor.')
       : status === 'suspicious'
         ? t(`Opens, but ${warns} thing${warns > 1 ? 's look' : ' looks'} off.`, `Açılıyor ama ${warns} şey tuhaf görünüyor.`)

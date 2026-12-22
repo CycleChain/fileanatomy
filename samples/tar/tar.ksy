@@ -36,6 +36,12 @@ types:
       - id: header
         size: 512
         type: header
+      - id: sparse_maps
+        type: sparse_map
+        repeat: until
+        repeat-until: _.is_extended == 0 or _io.size - _io.pos < 512
+        if: header.type_flag == type_flag::gnu_sparse and header.is_gnu and header.gnu_sparse[113] != 0
+        doc: The sparse map goes on here when byte 482 of the header is not zero; the size field does not count these blocks.
       - id: body
         size: body_size
         if: not is_end and body_size > 0
@@ -56,6 +62,7 @@ types:
         doc: An all-zero block (no name, no checksum) marks the end of the archive.
       has_data:
         value: >-
+          header.type_flag != type_flag::hard_link and
           header.type_flag != type_flag::symlink and
           header.type_flag != type_flag::char_device and
           header.type_flag != type_flag::block_device and
@@ -66,6 +73,16 @@ types:
         value: 'has_data ? header.size : 0'
       padded_size:
         value: (body_size + 511) / 512 * 512
+  sparse_map:
+    seq:
+      - id: entries
+        size: 504
+        doc: 21 pairs of offset and length, 12 octal bytes each.
+      - id: is_extended
+        type: u1
+        doc: Not zero when another block follows.
+      - id: padding
+        size: 7
   header:
     seq:
       - id: name

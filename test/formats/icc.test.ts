@@ -126,4 +126,39 @@ describe('icc', () => {
       for (const c of mutations(b, 300)) expectCoverage(run(icc, c), c.length);
     }
   });
+
+  /** A version 2 profile of the given tags: signature, offset, size, data bytes at that offset. */
+  const make = (size: number, tags: [string, number, number, string][]) => {
+    const b = new Uint8Array(size);
+    const v = new DataView(b.buffer);
+    const put = (o: number, s: string) => b.set(Uint8Array.from(s, (c) => c.charCodeAt(0)), o);
+    v.setUint32(0, size);
+    b[8] = 2;
+    put(36, 'acsp');
+    v.setUint32(128, tags.length);
+    for (const [i, [sig, o, n, data]] of tags.entries()) {
+      put(132 + i * 12, sig);
+      v.setUint32(136 + i * 12, o);
+      v.setUint32(140 + i * 12, n);
+      put(o, data);
+    }
+    return b;
+  };
+
+  test('a tag that lies inside another gets its own fields, and no covered byte is called unreferenced', () => {
+    const b = make(0x100, [['desc', 0x9c, 95, 'desc\0\0\0\0\0\0\0\x05uCMY\0'], ['cprt', 0xb8, 12, 'text\0\0\0\0CC0\0']]);
+    b.fill(7, 0xfb);
+    const m = run(icc, b);
+    expectCoverage(m, b.length);
+    expect(m.fields.find((f) => f.o === 0xb8)).toMatchObject({ name: 'Type signature', val: 'text (textType)' });
+    expect(field(m, 'Text')?.val).toBe('CC0');
+    expect(m.fields.find((f) => f.o === 0xc4)).toMatchObject({ name: 'Tag data', n: 0xfb - 0xc4 });
+    expect(m.fields.filter((f) => f.name === 'Unreferenced bytes').map((f) => [f.o, f.n])).toEqual([[0xfb, 5]]);
+  });
+
+  test('bytes left after a decoded type are not called an undecoded type', () => {
+    const last = (data: string) => run(icc, make(0xa0, [['kTRC', 0x90, 16, data]])).fields.at(-1)!;
+    expect(last('curv\0\0\0\0\0\0\0\x01\x01\0\0\0')).toMatchObject({ o: 0x9e, n: 2, name: 'Unused bytes' });
+    expect(last('ncl2\0\0\0\0\0\0\0\x01\x01\0\0\0').desc).toContain('not decoded');
+  });
 });

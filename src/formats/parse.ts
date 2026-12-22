@@ -23,9 +23,9 @@ export function fields(formats: Carvable[], b: Uint8Array, lang: Lang): Model {
       err = t('Parsing stopped early: ', 'Ayrıştırma yarıda kaldı: ') + (e instanceof Error ? e.message : String(e));
     }
   }
-  const { fields: list, groups, full, short, traits, tour, raster } = B.done(b);
-  if (full && !err) err = t(`Only the first ${MAX_FIELDS.toLocaleString('en-US')} fields are shown; the rest is marked unmapped.`, `Yalnızca ilk ${MAX_FIELDS.toLocaleString('tr-TR')} alan gösteriliyor; kalanı tanımsız işaretlendi.`);
-  return { fmt: name === '?' ? t('Unknown', 'Tanınmadı') : name, err, fields: list, groups, ...(format ? {} : { raw: true as const }), full, ...(short === undefined ? {} : { short }), ...(traits ? { traits } : {}), ...(tour ? { tour } : {}), ...(raster ? { raster } : {}) };
+  const { fields: list, groups, full, partial, short, soft, traits, tour, raster } = B.done(b);
+  if (full && !err) err = partial || t(`Only the first ${MAX_FIELDS.toLocaleString('en-US')} fields are shown; the rest is marked unmapped.`, `Yalnızca ilk ${MAX_FIELDS.toLocaleString('tr-TR')} alan gösteriliyor; kalanı tanımsız işaretlendi.`);
+  return { fmt: name === '?' ? t('Unknown', 'Tanınmadı') : name, err, fields: list, groups, ...(format ? {} : { raw: true as const }), full, ...(short === undefined ? {} : { short }), ...(soft ? { soft } : {}), ...(traits ? { traits } : {}), ...(tour ? { tour } : {}), ...(raster ? { raster } : {}) };
 }
 
 /** Adds the overlay, embedded files and installer markers to `m`: found in what the parser left unmapped, for every format. */

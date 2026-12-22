@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { deb, debEntries, debMatch } from '../../src/formats/deb';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
 const ar = (members: [string, Uint8Array][]) => {
@@ -72,5 +74,13 @@ describe('deb', () => {
       expectCoverage(m, c.length);
       debEntries(c);
     }
+  });
+
+  test('a member header without its closing 60 0A is not healthy', async () => {
+    const b = (await load('deb/sample.deb')).slice();
+    const end = run(deb, b).fields.filter((f) => f.name === 'Header end').at(-1)!;
+    b[end.o + 1] = 0x0b;
+    const m = run(deb, b);
+    expect(diagnose(m, b, translator('en'))).toMatchObject({ status: 'suspicious', findings: [{ why: 'value' }] });
   });
 });

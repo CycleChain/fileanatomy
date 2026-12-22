@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
 import { mo, moMatch } from '../../src/formats/mo';
 import { FORMATS } from '../../src/formats';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
@@ -78,6 +80,28 @@ describe('mo', () => {
     const m = run(mo, b);
     expectCoverage(m, b.length);
     expect(field(m, 'Translation 1')?.val).toBe('"Teşekkürler"');
+  });
+
+  test('an empty catalog is healthy: its table offsets may be the end of the file', () => {
+    const b = new Uint8Array(28);
+    const v = new DataView(b.buffer);
+    [0x950412de, 0, 0, 28, 28, 0, 0].forEach((x, i) => v.setUint32(i * 4, x, true));
+    const status = () => diagnose(run(mo, b), b, translator('en')).status;
+    expect(status()).toBe('healthy');
+    v.setUint32(8, 1, true);
+    expect(status()).toBe('broken');
+  });
+
+  test('a string cut at 256 bytes ends in an ellipsis, not in half a character', () => {
+    const str = new TextEncoder().encode('a' + 'é'.repeat(200));
+    const b = new Uint8Array(28 + 16 + 2 + str.length + 1);
+    const v = new DataView(b.buffer);
+    [0x950412de, 0, 1, 28, 36, 0, 0, 1, 44, str.length, 46].forEach((x, i) => v.setUint32(i * 4, x, true));
+    b[44] = 0x6b;
+    b.set(str, 46);
+    const m = run(mo, b);
+    expect(field(m, 'Translation 0')?.val).toBe(`"a${'é'.repeat(127)}…"`);
+    expect(JSON.stringify(m)).not.toContain('\ufffd');
   });
 
   test('matcher rejects look-alikes and every other sample', async () => {

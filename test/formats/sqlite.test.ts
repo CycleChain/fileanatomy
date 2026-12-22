@@ -112,4 +112,31 @@ describe('SQLite', () => {
     expect(performance.now() - t0).toBeLessThan(2000);
     expectCoverage(m, big.length);
   });
+
+  test('small holes between cells are fragments when the page header counts them', () => {
+    const b = new Uint8Array(512);
+    b.set(new TextEncoder().encode('SQLite format 3\0'));
+    b.set([2, 0, 1, 1, 0, 64, 32, 32], 16);
+    b[59] = 1;
+    // two table leaf cells of 4 bytes (payload 2, rowid, one constant column) with 2 free bytes between them
+    b.set([13, 0, 0, 0, 2, 502 >> 8, 502 & 255, 2, 508 >> 8, 508 & 255, 502 >> 8, 502 & 255], 100);
+    b.set([2, 1, 2, 9, 0, 0, 2, 2, 2, 9], 502);
+    const m = run(sqlite, b);
+    expectCoverage(m, b.length);
+    expect(field(m, 'Fragment')).toMatchObject({ o: 506, n: 2, k: 'dat' });
+    expect(m.fields.some((f) => f.k === 'gap')).toBe(false);
+    b[107] = 0;
+    expect(run(sqlite, b).fields.filter((f) => f.k === 'gap').map((f) => [f.o, f.n])).toEqual([[506, 2]]);
+  });
+
+  test('the byte that fills a 3-byte cell up to 4 is mapped', () => {
+    const db = new Database(':memory:');
+    db.run('PRAGMA page_size=512');
+    db.run('CREATE TABLE t(a PRIMARY KEY) WITHOUT ROWID');
+    db.run('INSERT INTO t VALUES (0), (1)');
+    const b = new Uint8Array(db.serialize());
+    const m = run(sqlite, b);
+    expectCoverage(m, b.length);
+    expect(m.fields.some((f) => f.k === 'gap')).toBe(false);
+  });
 });

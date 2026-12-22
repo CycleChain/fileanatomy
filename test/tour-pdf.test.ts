@@ -204,7 +204,11 @@ describe('PDF read-order tour', () => {
     const many = Array.from({ length: 10_500 }, (_, i): [number, string] => [100 + 2 * i, 'null']);
     const s = make([[1, '<< /Pages 2 0 R >>'], [2, '<< /Kids [] >>']]);
     expect(tour(bytes(make([[1, '<< /Pages 2 0 R >>'], ...many])))[3]!.say).toContain('10,501 subsections');
-    expect(tour(bytes(s.replaceAll(' n \n', ' n\n')))[3]!.say).toContain('Counting 20 bytes for each entry');
+    expect(tour(bytes(s.replaceAll(' n \n', ' n  x\n')))[3]!.say).toContain('Counting 20 bytes for each entry');
+    // 19-byte entries, a common flaw readers accept: the whole walk goes through them
+    const short = tour(bytes(make([[1, '<< /Pages 2 0 R >>'], [2, '<< /Kids [] >>']], '/Root 1 0 R', '%PDF-1.4\n').replaceAll(' n \n', ' n\n')));
+    expect(short.some((y) => y.say.includes('An entry is 19 bytes'))).toBe(true);
+    expect(short.some((y) => y.say.includes('+ 19 × (1 − 1)') && y.n === 19)).toBe(true);
     expect(tour(bytes(s.replace('%PDF-1.4', '%PDF-abc')))[0]!.say).toContain('No readable version');
     expect(tour(bytes(`${s}x`))[1]!.say).toContain('The 1 byte after it belongs to no finished save.');
     expect(tour(bytes(s.replace(/startxref\n/, 'startxref\n9999999999999'))).some((y) => y.say.startsWith('No usable offset'))).toBe(true);

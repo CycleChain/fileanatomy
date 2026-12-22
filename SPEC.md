@@ -25,6 +25,7 @@ Limits:
 - Markers and fill bytes; segment length
 - APP0 JFIF: version, density units and values, RGB thumbnail
 - APP1 Exif: byte order, TIFF magic, IFD0/IFD1 and Exif/GPS/Interop IFDs (tag, type, count, inline value or offset, out-of-line value), JPEG thumbnail
+- APP14 Adobe: identifier, version, two flag words, colour transform
 - Other APPn: null-terminated identifier and data
 - COM text, DQT tables (8- and 16-bit), DHT class/id, code counts and symbols
 - SOFn: precision, size, components with sampling factors and table ids
@@ -117,8 +118,8 @@ Mapped structures:
 
 Limits:
 - Gzip-compressed SVG (.svgz) is shown as gzip.
-- At most 20 000 tokens are mapped; the rest is one field.
-- Entities are not expanded, and attributes of elements other than the root stay in their tag's field.
+- At most 20 000 tokens are mapped; the rest is one field and is not checked.
+- Entities are not expanded, except one that gives the namespace; attributes of elements other than the root stay in their tag's field.
 
 ### TGA
 
@@ -229,6 +230,7 @@ Mapped structures:
 - 128-byte header: profile size, preferred CMM, version, device class, colour space, PCS, creation date, `acsp` signature, platform, flags (embedded, not independent), manufacturer, model, device attributes (transparency, matte, negative, black and white), rendering intent, PCS illuminant, creator, profile ID (MD5 checked), reserved bytes
 - Tag table: tag count and 12-byte entries (signature, offset, size); offsets past the end are flagged, entries that share one data element are noted
 - Tag data, one group per element (shared elements once, named after every tag that uses them): type signature and reserved bytes, then XYZType values, curveType (identity, gamma, sample table), parametricCurveType (function type, parameters), multiLocalizedUnicodeType (name records, UTF-16 text), version 2 textDescriptionType (ASCII, Unicode and ScriptCode parts), textType, s15Fixed16ArrayType, signatureType, dateTimeType
+- Tags that overlap: each gets its own fields up to the start of the next, and the rest of a longer one follows the tag inside it
 - Zero padding that aligns tag data to 4 bytes, unreferenced bytes inside the profile, and appended data past the declared profile size
 
 Limits:
@@ -355,9 +357,11 @@ Limits:
 Spec: [Microsoft RIFF / WAVE (Multimedia Programming Interface and Data Specifications 1.0)](https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/WAVE/Docs/riffmci.pdf), [WAVE_FORMAT_EXTENSIBLE](https://learn.microsoft.com/en-us/windows/win32/api/mmreg/ns-mmreg-waveformatextensible)
 
 - RIFF header: signature, RIFF size (compared with the file size), WAVE form type
-- Chunk header for every chunk: ID, size, odd-size pad byte
+- Chunk header for every chunk: ID, size, odd-size pad byte (a missing one is noticed when a known chunk starts right after the data)
+- Size 0xFFFFFFFF in the RIFF header or in `data`: a stream placeholder, not an error; the audio runs to the end of the file
+- Bytes past the RIFF size that form no whole chunk: trailing data
 - `fmt `: format tag, channels, sample rate, byte rate, block align, bits per sample, extension size; EXTENSIBLE valid bits, channel mask, sub-format GUID
-- `data`: one field with frame count and duration
+- `data`: one field with the frame count (PCM, float, A-law, µ-law) or block count (ADPCM), and the duration when the byte rate is set
 - `LIST`: list type, sub-chunks (INFO decoded as text: title, artist, software…), remaining list bytes
 - `fact`: sample length
 - Other chunks (cue, smpl, bext, iXML, id3, JUNK…): one described data field each
@@ -450,9 +454,9 @@ Mapped structures:
 - Box header: 32-bit size, type, 64-bit `largesize` (size 1), size 0 to end of parent, `uuid` extended type
 - Containers walked recursively: moov, trak, edts, mdia, minf, dinf, stbl, udta, mvex, moof, traf, mfra, meta, dref, stsd, sample entries
 - `ftyp`/`styp`: major brand, minor version, compatible brands
-- `mvhd`, `tkhd`, `mdhd` (version 0 and 1): times (1904 epoch), timescale, duration, rate, volume, matrix, track ID, width/height (16.16), language
-- `hdlr`, `vmhd`, `smhd` (signed balance), `url `, `pasp`, `btrt`
-- Visual (avc1, hvc1, av01, vp09…) and audio (mp4a, Opus, fLaC…) sample entries, including QuickTime sound description versions 1 and 2; `avcC` profile, level, NAL length size
+- `mvhd`, `tkhd`, `mdhd` (version 0 and 1): times (1904 epoch), timescale, duration, rate, volume, matrix, track ID, width/height (16.16), language (three letters or a Macintosh language code)
+- `hdlr` (QuickTime component type and counted name too), `vmhd`, `smhd` (signed balance), `url `, `pasp`, `btrt`
+- Visual (avc1, hvc1, av01, vp09…) and audio (mp4a, Opus, fLaC…) sample entries, including QuickTime sound description versions 1 (one field) and 2 (rate, channels and format field by field); `avcC` profile, level, NAL length size
 - Tables `stts`, `ctts`, `stss`, `stsc`, `stsz`, `stco`, `co64`, `elst` (signed media time): entry count plus one field with the first entries decoded
 - `mdat`, `free`/`skip`: one field each
 
@@ -470,7 +474,7 @@ Mapped structures:
 - RIFF and LIST chunk headers (id, size, form or list type) and pad bytes, recursively
 - avih main header: frame duration, flags, frame and stream counts, size
 - strh stream header: type, handler FourCC, scale, rate, length, sample size, frame rectangle
-- strf as BITMAPINFOHEADER for video and WAVEFORMAT(EX) for audio
+- strf as BITMAPINFOHEADER for video and WAVEFORMAT(EX) for audio, then the palette or codec data as one field
 - strn names, INFO text chunks, JUNK padding, vprp, indx and dmlh as blocks
 - movi data chunks named by stream number and type (dc, db, wb, pc, tx)
 - idx1 entries: chunk id, keyframe flag, offset, size
@@ -490,6 +494,7 @@ Mapped structures:
 - SeekID with the element it points to, Duration in seconds using TimestampScale, TrackType names
 - SimpleBlock and Block: track number, relative timestamp, flags (keyframe, invisible, lacing, discardable), frame data
 - Unknown-size Segments and Clusters, ended by the next level-1 element
+- Bytes after a known-size Segment that start no top-level element: trailing data
 
 Limits:
 - At most 20 000 elements are mapped; the rest of each element is one field.
@@ -526,7 +531,8 @@ Limits: as for MP4.
 Limits:
 - ZIP64 end records and extra fields (0x0001) are followed; split (multi-disk) archives are not.
 - Without an end of central directory record, local headers are walked in order.
-- At most 5000 entries.
+- Names that are not valid UTF-8 are read as CP437 when flag bit 11 is clear.
+- At most 5000 entries are mapped; past that the map is marked partial.
 
 ### gzip
 
@@ -561,7 +567,8 @@ Mapped structures:
 
 Limits:
 - Entries past 20000 show as trailing data.
-- Sparse files (GNU 'S') are shown as plain data; their extension blocks are not followed.
+- Sparse files (GNU 'S') are shown as plain data; their map extension blocks are mapped as one field each, not decoded.
+- V7 archives have no magic: the first header's checksum tells them.
 - Long names and PAX values are decoded up to 4096 bytes.
 
 ### 7-Zip
@@ -588,7 +595,7 @@ Mapped structures:
 - RAR 5 blocks: header CRC (checked), header size, type, flags, extra area size, data size
 - Main archive header flags; file and service headers: file flags, unpacked size, attributes, modification time, data CRC, compression (version, solid, method, dictionary), host OS, name; extra area; data
 - End of archive block; an encryption header stops the walk, as the rest is encrypted
-- RAR 4 blocks: CRC, type, flags, size, added size; file headers with sizes, CRC, DOS time, method and name
+- RAR 4 blocks: CRC (checked), type, flags, size, added size; file headers with sizes, CRC, DOS time, method and name; a main header with encrypted headers stops the walk
 - Contents tab: the file tree with sizes
 
 Limits:
@@ -603,12 +610,12 @@ Mapped structures:
 - System area (zeros, or an MBR on [hybrid images](https://wiki.syslinux.org/wiki/index.php?title=Isohybrid))
 - Volume descriptors: primary and supplementary (Joliet) with every field, boot record with the El Torito catalog pointer, terminator
 - L and M path tables, one entry per directory
-- Directory records of every directory in both trees: extent, length, time, flags, name, SUSP / Rock Ridge entries (PX, NM, TF, ER...)
+- Directory records of every directory in both trees: extent, length, time, flags, name, SUSP / Rock Ridge entries (PX, NM, TF, ER...), also in the continuation areas CE entries point to
 - File data and sector padding
 - Contents tab: the Joliet (or primary) tree with sizes
 
 Limits:
-- At most 50 000 directory records and 32 directory levels are read.
+- At most 50 000 directory records and 32 directory levels are read; a continuation area is read up to the end of its sector.
 - UDF structures and the boot images are not decoded.
 
 ## Executables
@@ -621,27 +628,28 @@ Limits:
 - ELF header: type, machine, entry point, table offsets and sizes
 - Program headers: type, flags (RWX), offsets, addresses, sizes, alignment (32- and 64-bit layouts)
 - Section headers with names from .shstrtab, and each section's contents
+- Notes (build ID, ABI tag, GNU properties) with the section's 4- or 8-byte alignment; the trap instructions LLD fills the last code page with
 
 Limits:
-- At most 256 program headers and 512 sections.
+- At most 256 program headers. The extended section count (`e_shnum` 0, the number in section 0) is not read.
+- The notes of at most 512 note sections are read one by one; further note sections are one field each.
 - Symbol and relocation tables are shown as one field per section.
 
 ### PE / EXE (Windows)
 
 Spec: [Microsoft PE Format](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)
 
-- DOS header (`e_magic` … `e_lfanew`); for plain MS-DOS files the relocation table and load module
+- DOS header (`e_magic` … `e_lfanew`); for plain MS-DOS files the relocation table and load module; for 16-bit and OS/2 files (`NE`, `LE`, `LX` at `e_lfanew`) also the signature and the rest as one field
 - DOS stub with its message, and the Rich header (DanS block, tool entries, “Rich” + XOR key, key verified as the Rich checksum)
 - PE signature and COFF file header (machine, sections, timestamp, characteristics)
-- Optional header, PE32 and PE32+, read only within `SizeOfOptionalHeader`; `CheckSum` verified (valid / MISMATCH / not set)
+- Optional header, PE32 and PE32+, read only within `SizeOfOptionalHeader`; `CheckSum` verified (valid / MISMATCH / not set); a wrong one is an error only for drivers (Subsystem 1), a warning elsewhere, and a wrong Rich key is a warning
 - 16 data directories (RVA + size; the certificate entry as a file offset)
-- Section table and each section's raw data
+- Section table and each section's raw data; long names (`/123`) are read from the COFF string table
 - Import directory: descriptors, DLL names, ILT/IAT entries (by name or ordinal), hint/name entries
 - Authenticode certificate table (WIN_CERTIFICATE headers + blob)
 - COFF symbol table and string table, overlay past the last section, zero alignment padding
 
 Limits:
-- Long section names (`/123` into the COFF string table) are shown as-is.
 - Exports, resources, base relocations and debug data are not decoded; they stay inside their section field.
 - The PE checksum assumes an even `e_lfanew` (CheckSum field 2-byte aligned).
 
@@ -652,7 +660,7 @@ Spec: [Apple `mach-o/loader.h`](https://github.com/apple-oss-distributions/xnu/b
 - Fat (universal) header and `fat_arch` / `fat_arch_64` records, then every slice as a Mach-O file of its own; `CA FE BA BE` is read as fat when the next 32-bit value is 1 to 44 (a Java class file has its version, 45 or more, there)
 - `mach_header_64` and the 32-bit `mach_header` (magic, cputype, filetype, ncmds, flags), little- or big-endian
 - Load commands: `cmd`/`cmdsize` for all; decoded bodies for LC_SEGMENT_64 and LC_SEGMENT (+ section headers), LC_SYMTAB, LC_DYSYMTAB, dylinker/dylib/rpath paths, LC_UUID, LC_BUILD_VERSION (+ tools), LC_VERSION_MIN_*, LC_SOURCE_VERSION, LC_MAIN, linkedit_data commands, LC_DYLD_INFO(_ONLY), LC_ENCRYPTION_INFO(_64)
-- Section contents (C strings shown as text; zero-fill sections skipped) and section relocation entries
+- Section contents (C strings shown as text; zero-fill sections skipped), section relocation entries, and the external and local ones of LC_DYSYMTAB
 - __LINKEDIT: chained fixups header, exports trie, function starts, data-in-code, rebase/bind opcode blobs
 - nlist_64 and nlist symbol entries (name, type, value) and the string table, indirect symbol table
 - Code signature SuperBlob: index with slot types, blob headers, CodeDirectory fields by version (up to 0x20600), identifier, hash slots
@@ -746,6 +754,8 @@ Specification: [UDIF format notes](https://newosxbook.com/DMG.html), [Keramics U
 
 Mapped structures:
 - Data fork: every chunk of every blkx table, with its compression (zlib, bzip2, LZFSE, LZMA, ADC, raw) and the sectors it expands to, grouped by partition
+- Bytes of the data fork that no chunk uses
+- Data checksum (up to 16 MiB) and master checksum recomputed, shown as valid/MISMATCH
 - XML property list, with the number of chunks and partitions
 - koly trailer: version, flags, data and resource fork offsets and lengths, segment fields, data and master checksums, XML offset and length, image variant, sector count
 
@@ -778,8 +788,8 @@ Specifications: [ISO 32000-2 (PDF 2.0)](https://pdfa.org/resource/iso-32000-pdf/
 - Header: %PDF- signature, version, binary marker comment
 - Indirect objects: N G obj header, dictionary or value, endobj; object type in the group name
 - Streams: stream keyword, raw data checked against a direct /Length, filter name, endstream
-- Cross-reference table: xref keyword, subsection headers, 20-byte entries checked against the object they point to
-- Trailer dictionary, startxref offset (checked), %%EOF; incremental updates appear as repeated sections
+- Cross-reference table: xref keyword, subsection headers, 20-byte entries (19 when the line end is one byte, which readers accept) checked against the object they point to; one that leads nowhere is flagged, except offset 0
+- Trailer dictionary, startxref offset (checked; the last one is flagged when it leads nowhere, the 0 in the first section of a linearized file is a placeholder), %%EOF; incremental updates appear as repeated sections
 - Comments and whitespace between tokens
 
 Limits:
@@ -824,14 +834,14 @@ Limits: as for DOCX.
 Specification: [Database File Format](https://www.sqlite.org/fileformat.html)
 
 - 100-byte database header: magic string, page size, reserved space, payload fractions, change counter, page count, freelist head, schema cookie, text encoding, user version, application id, version-valid-for, library version
-- B-tree pages (table/index, interior/leaf): page header, right-most child, cell pointer array, unallocated space, freeblock chain, reserved tail
+- B-tree pages (table/index, interior/leaf): page header, right-most child, cell pointer array, unallocated space, freeblock chain, fragments (small holes between cells), reserved tail
 - Cells: left child page, payload size and rowid varints (exact 64-bit, signed), first overflow page
 - Records: header with serial types, then each column value (integer, real, text, blob) decoded; sqlite_schema columns named, also when the schema spans interior pages
 - Overflow page chains, freelist trunk pages with leaf lists, freelist leaf pages, pointer-map pages (auto-vacuum)
 
 Limits:
 - Parsing of cells stops after 400 000 cells plus decoded columns (MAX_WORK); later cells stay unmapped.
-- Fragmented free bytes (1-3 byte holes) stay unmapped.
+- Holes between cells are named as fragments only when they add up to the count in the page header; otherwise they stay unmapped.
 - Column names are shown only for sqlite_schema rows; other tables show Column N. Schema pages numbered below their parent interior page get no names.
 - WAL and rollback journal files are not parsed; the lock-byte page at 1 GiB is not special-cased.
 
@@ -865,7 +875,7 @@ Specification: [The Format of GNU MO Files](https://www.gnu.org/software/gettext
 Limits:
 - Tables and the hash table are mapped entry by entry for the first 20 000 entries; the rest of each is one field.
 - System-dependent string tables (revision x.1) are not decoded; their bytes show as unreferenced.
-- Overlapping strings are shown once, at the first offset; strings are decoded as UTF-8 whatever the charset in the PO header.
+- Overlapping strings are shown once, at the first offset; strings are decoded in the charset the PO header names, UTF-8 when it names none, and only the first 256 bytes of each are shown.
 
 ### InfluxDB TSM
 
@@ -891,9 +901,11 @@ Limits:
 Specifications: [RFC 5280 – X.509 certificate profile](https://www.rfc-editor.org/rfc/rfc5280), [RFC 7468 – PEM textual encodings](https://www.rfc-editor.org/rfc/rfc7468), [ITU-T X.690 – DER](https://www.itu.int/rec/T-REC-X.690), [RFC 5958 – PKCS#8 private keys](https://www.rfc-editor.org/rfc/rfc5958), [RFC 8017 – PKCS#1 RSAPrivateKey](https://www.rfc-editor.org/rfc/rfc8017), [RFC 5915 – ECPrivateKey](https://www.rfc-editor.org/rfc/rfc5915), [RFC 8410 – Ed25519, Ed448, X25519 and X448 keys](https://www.rfc-editor.org/rfc/rfc8410), [RFC 8018 – PKCS#5 / PBES2](https://www.rfc-editor.org/rfc/rfc8018), [RFC 1421 – Proc-Type / DEK-Info headers](https://www.rfc-editor.org/rfc/rfc1421)
 
 Mapped structures:
-- PEM blocks (any label, up to 64 per file, so chains and key + certificate bundles): BEGIN and END lines, base64 body; each DER field is mapped back to the base64 characters that carry it
+- PEM blocks (any label except OpenPGP armour, up to 1,000 per file, so chains, key + certificate files and CA bundles): BEGIN and END lines, base64 body; each DER field is mapped back to the base64 characters that carry it
+- Text and blank lines before, between and after the blocks, which readers ignore (RFC 7468); text before the first BEGIN line does not hide the file
+- Bytes after the first DER element of a block: the OpenSSL trust settings of a TRUSTED CERTIFICATE, otherwise trailing data
 - PEM summary per block: key type and size (RSA modulus bits, EC curve, Ed25519...), signature algorithm and hash, cipher and KDF of an encrypted key
-- Binary DER certificates, mapped byte for byte, with trailing data after the outer SEQUENCE
+- Binary DER certificates (v1 to v3), certificate requests and public keys, mapped byte for byte, with trailing data after the outer SEQUENCE
 - Certificate: version, serial number, signature algorithm (both copies), issuer and subject attributes, validity (UTCTime/GeneralizedTime decoded), SubjectPublicKeyInfo (RSA modulus and exponent opened), signature value
 - Extensions with decoded values: Subject/Issuer alternative name, Key usage bits, Basic constraints, Extended key usage, Subject and Authority key identifiers; others walked as generic DER; critical flag shown
 - Other PEM objects (private keys, PKCS#8, encrypted PKCS#8 with PBES2/PBKDF2/scrypt, CSRs) as a generic ASN.1 walk with OIDs named
@@ -902,7 +914,10 @@ Mapped structures:
 Limits:
 - The signature is not verified and the validity dates are not compared with the current time.
 - Legacy (DEK-Info) encrypted keys are not decrypted; the base64 body is one field.
-- Binary DER is recognised only for certificates that start SEQUENCE, SEQUENCE, [0] version, so DER keys and v1 certificates (no version field) are not; a single DER element is read per file.
+- PEM after other text is recognised when the BEGIN line is in the first 8 KiB, its label is a known one and the file ends with an END line or inside a base64 body.
+- PEM blocks after the first 1,000 are one field and are not checked.
+- OpenSSH private keys use their own binary layout; the base64 body is one field.
+- Binary DER private keys and CRLs are not recognised; v1 certificates, requests and public keys only when the DER fills the file; a single DER element is read per file.
 - ASN.1 nesting deeper than 40 levels, length fields longer than 4 bytes and indefinite (BER) lengths are rejected.
 - Long strings are shown up to 200 characters (BMPString 100) and long byte values up to 32 bytes.
 
@@ -913,7 +928,8 @@ Limits:
 Specification: [Wavefront OBJ](https://paulbourke.net/dataformats/obj/)
 
 Mapped structures:
-- Every line: comments, v, vt, vn, vp (numbered), f, l, p (numbered faces), o and g (each object or group is its own region), s, mtllib, usemtl
+- Every line: comments, v, vt, vn, vp (numbered), f, l, p (numbered faces), o and g (each object or group is its own region), s, mtllib, usemtl; the other statements of the format, such as curves and surfaces, under one common name; a statement continued with a backslash is one field
+- Detection: the first 4 KiB must hold only OBJ statements and at least one v; when they hold only comments, the first 64 KiB
 
 Limits:
 - At most 20 000 lines are mapped one by one; the rest is one field.
@@ -926,7 +942,7 @@ Specification: [glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.h
 Mapped structures:
 - GLB header: magic, version, length
 - Chunks: length, type (JSON, BIN), data
-- JSON: one field per top-level member, with item counts and the asset fields; the same for a JSON .gltf file
+- JSON: one field per top-level member, with item counts and the asset fields; the same for a JSON .gltf file, told by a version in its top-level asset member within the first 16 MiB
 - BIN: every buffer view of buffer 0, named by the mesh attributes and indices whose accessors read it; uncovered bytes as buffer data
 
 Limits:

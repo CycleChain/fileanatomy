@@ -85,7 +85,7 @@ struct BmpImage {
 struct DirEntry {
     u8 width [[comment("0 means 256")]];
     u8 height [[comment("0 means 256")]];
-    u8 num_colors [[comment("0 = no palette")]];
+    u8 num_colors [[comment("0 = no palette, or 256 or more colours")]];
     u8 reserved;
     if (parent.file_type == FileType::Cursor) {
         u16 hotspot_x;

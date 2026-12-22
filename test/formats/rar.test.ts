@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { rar, rarEntries, rarMatch } from '../../src/formats/rar';
 import { archiveEntries } from '../../src/core/archive';
-import { FORMATS } from '../../src/formats';
+import { crc32js } from '../../src/core/bytes';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
+import { FORMATS, parse } from '../../src/formats';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
 describe('rar', () => {
@@ -63,5 +66,24 @@ describe('rar', () => {
       expectCoverage(run(rar, c), c.length);
       rarEntries(c);
     }
+  });
+
+  test('RAR 4: a header CRC that fails is damage; after encrypted headers nothing is read', async () => {
+    const b = await load('rar/presets/rar4.rar');
+    const check = (x: Uint8Array) => diagnose(parse(x), x, translator('en'));
+    expect(check(b).status).toBe('healthy');
+    const c = b.slice();
+    c[96] ^= 1;
+    expect(check(c)).toMatchObject({ status: 'broken', findings: [{ why: 'chk' }] });
+    const main = [0, 0, 0x73, 0x80, 0, 13, 0, 0, 0, 0, 0, 0, 0];
+    const sum = crc32js(new Uint8Array(main), 2, 13);
+    main[0] = sum & 255;
+    main[1] = (sum >> 8) & 255;
+    const enc = new Uint8Array([...new TextEncoder().encode('Rar!'), 0x1a, 0x07, 0x00, ...main, ...Array.from({ length: 90 }, (_, i) => (i * 73 + 41) & 255)]);
+    const m = run(rar, enc);
+    expectCoverage(m, enc.length);
+    expect(check(enc).status).toBe('healthy');
+    expect(field(m, 'Unread data')).toMatchObject({ o: 20, n: 90 });
+    expect(rarEntries(enc)).toEqual([]);
   });
 });

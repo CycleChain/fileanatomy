@@ -1,4 +1,5 @@
 import { by, hx, reader } from '../core/bytes';
+import { TAR_NO_DATA as NO_DATA, tarData, tarNum, tarSum } from '../core/listing';
 import type { T } from '../core/i18n';
 import { size as bytes } from '../core/model';
 import type { Builder, Kind } from '../core/model';
@@ -22,8 +23,6 @@ const types = (t: T): Record<string, string> => ({
   S: t('GNU sparse file', 'GNU seyrek dosya'),
   V: t('GNU volume label', 'GNU cilt etiketi'),
 });
-// these types carry no data blocks whatever the size field says (POSIX ustar)
-const NO_DATA = '23456';
 
 // shortcut: entries past MAX_ENTRIES show as trailing data, raise it if real archives hit the cap
 const MAX_ENTRIES = 20000;
@@ -35,7 +34,7 @@ const UTF8 = new TextDecoder();
 const TOUR_ENTRIES = 3;
 
 /** What the parser learned about one header, for the read-order tour. */
-interface Entry { p: number; tf: string; name: string; prefix: string; kind: string; via: string; link: string; lvia: string; hsize: number; size: number; stored: number; actual: number; lone: number; text?: string; recs?: string[]; nrec?: number }
+interface Entry { p: number; d: number; tf: string; name: string; prefix: string; kind: string; via: string; link: string; lvia: string; hsize: number; size: number; stored: number; actual: number; sum: '' | 'unsigned' | 'signed'; lone: number; text?: string; recs?: string[]; nrec?: number }
 
 export function tar(b: Uint8Array, B: Builder) {
   const { t } = B;
@@ -46,29 +45,12 @@ export function tar(b: Uint8Array, B: Builder) {
     while (z < o + n && b[z]) z++;
     return UTF8.decode(b.subarray(o, z));
   };
-  // octal ASCII, or GNU base-256 when the high bit of the first byte is set
-  const num = (o: number, n: number) => {
-    if (b[o]! & 0x80) {
-      let x = b[o]! & 0x3f;
-      for (let i = o + 1; i < o + n; i++) x = x * 256 + b[i]!;
-      return x;
-    }
-    let x = 0;
-    let i = o;
-    while (i < o + n && b[i] === 0x20) i++;
-    for (; i < o + n && b[i]! >= 0x30 && b[i]! <= 0x37; i++) x = x * 8 + b[i]! - 0x30;
-    return x;
-  };
+  const num = (o: number, n: number) => tarNum(b, o, n);
   const zero = (o: number) => {
     for (let i = o; i < o + 512; i++) if (b[i]) return false;
     return true;
   };
-  const sum = (o: number) => {
-    let s = 0;
-    for (let i = o; i < o + 512; i++) s += i >= o + 148 && i < o + 156 ? 0x20 : b[i]!;
-    return s;
-  };
-  const date = (x: number) => (x < 8.64e12 ? new Date(x * 1000).toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : String(x));
+  const date = (x: number) => (Math.abs(x) <= 8.64e12 ? new Date(x * 1000).toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : String(x));
 
   let p = 0;
   let longName = '';
@@ -89,14 +71,15 @@ export function tar(b: Uint8Array, B: Builder) {
       continue;
     }
     const stored = num(p + 148, 8);
-    const actual = sum(p);
+    const [actual, signed] = tarSum(b, p);
+    const sum = stored === actual ? 'unsigned' : stored > 0 && stored === signed ? 'signed' : '';
     const magic = r.str(p + 257, 8);
     const posix = magic.startsWith('ustar\0');
     // old GNU format (GNU tar's default): 'ustar  \0' with no prefix field
     const gnu = magic === 'ustar  \0';
     const ustar = posix || gnu;
     // past the first header, a block that is neither ustar nor checksums correctly is trailing data, not an entry
-    if (k > 0 && !ustar && stored !== actual) {
+    if (k > 0 && !ustar && !sum) {
       trailing = true;
       break;
     }
@@ -108,17 +91,17 @@ export function tar(b: Uint8Array, B: Builder) {
     const shortName = (prefix ? prefix + '/' : '') + cstr(p, 100);
     const name = longName || paxPath || shortName;
     const via = longName ? 'L' : paxPath ? 'x' : '';
-    // a K entry may come before the L entry of the same file, so only a real entry takes the link target
+    // K, L and x entries of one file come in any order, so only a real entry takes the name and the link target
     const meta = 'xgLK'.includes(tf);
     const link = meta ? '' : longLink || paxLink;
     const lvia = meta ? '' : longLink ? 'K' : paxLink ? 'x' : '';
-    longName = paxPath = '';
-    if (!meta) longLink = paxLink = '';
+    if (!meta) longName = paxPath = longLink = paxLink = '';
     B.group(t('Entry · ', 'Kayıt · ') + name);
-    const hsize = num(p + 124, 12);
-    const size = paxSize >= 0 ? paxSize : hsize;
-    paxSize = -1;
-    const e: Entry = { p, tf, name, prefix, kind: posix ? 'posix' : gnu ? 'gnu' : 'v7', via, link, lvia, hsize, size, stored, actual, lone };
+    const hsize = Math.max(0, num(p + 124, 12));
+    const size = !meta && paxSize >= 0 ? paxSize : hsize;
+    if (!meta) paxSize = -1;
+    const d = tarData(b, p);
+    const e: Entry = { p, d, tf, name, prefix, kind: posix ? 'posix' : gnu ? 'gnu' : 'v7', via, link, lvia, hsize, size, stored, actual, sum, lone };
     E.push(e);
     const f = (o: number, n: number, k: Kind, nm: string, val: unknown, desc = '') => B.add(p + o, n, k, nm, val, desc);
     const oct = t('Octal ASCII number, NUL or space terminated.', 'Sekizlik ASCII sayı, NUL ya da boşlukla biter.');
@@ -128,11 +111,11 @@ export function tar(b: Uint8Array, B: Builder) {
     f(116, 8, 'hdr', 'GID', num(p + 116, 8), oct);
     f(124, 12, 'len', t('Size', 'Boyut'), by(hsize) + (size !== hsize ? t(' · PAX size ', ' · PAX boyutu ') + size : ''), t('Length of the data that follows, in octal; base-256 if the high bit is set (GNU).', 'Ardından gelen verinin sekizlik uzunluğu; üst bit doluysa base-256 (GNU).'));
     f(136, 12, 'hdr', t('Modification time', 'Değişiklik zamanı'), date(num(p + 136, 12)), t('Unix time in octal.', 'Sekizlik Unix zamanı.'));
-    f(148, 8, 'chk', t('Header checksum', 'Başlık sağlaması'), stored + (stored === actual ? t(' · valid', ' · doğru') : t(' · MISMATCH', ' · UYUŞMUYOR')), t(
+    f(148, 8, 'chk', t('Header checksum', 'Başlık sağlaması'), stored + (sum === 'unsigned' ? t(' · valid', ' · doğru') : sum ? t(' · valid (signed sum)', ' · doğru (işaretli toplam)') : t(' · MISMATCH', ' · UYUŞMUYOR')), t(
       'Sum of all 512 header bytes, counting this field as spaces. This site recomputes and compares it.',
       '512 başlık byte’ının toplamı; bu alan boşluk sayılır. Bu site yeniden hesaplayıp karşılaştırır.',
     ));
-    if (stored !== actual) B.bad();
+    if (!sum) B.bad();
     f(156, 1, 'hdr', t('Type flag', 'Tür bayrağı'), JSON.stringify(tf).slice(1, -1) + ' · ' + (TY[tf] ?? t('unknown', 'bilinmiyor')));
     f(157, 100, 'str', t('Link name', 'Bağlantı adı'), cstr(p + 157, 100), t('Target of a hard or symbolic link.', 'Sabit ya da sembolik bağlantının hedefi.'));
     if (ustar) {
@@ -154,19 +137,23 @@ export function tar(b: Uint8Array, B: Builder) {
     }
     if (!ustar) f(257, 255, 'dat', t('Padding (pre-POSIX header)', 'Dolgu (POSIX öncesi başlık)'), by(255), t('Old V7 headers end at byte 257; the rest is zero.', 'Eski V7 başlıkları 257. byte’ta biter; gerisi sıfırdır.'));
 
-    const d = p + 512;
-    const n = NO_DATA.includes(tf) ? 0 : Math.min(size, b.length - d);
+    for (let q = p + 512; q < d; q += 512) B.add(q, 512, 'dat', t('GNU sparse map extension', 'GNU seyrek harita eki'), by(512), t('More entries of the sparse map: up to 21 pairs of offset and length, then at byte 504 a flag that says whether another block follows.', 'Seyrek haritanın devamı: en çok 21 konum ve uzunluk çifti, ardından 504. byte’ta başka bir blok gelip gelmediğini söyleyen bayrak.'));
+    const body = NO_DATA.includes(tf) ? 0 : size;
+    const n = Math.min(body, b.length - d);
     if (n > 0) {
       if (tf === 'x' || tf === 'g') {
         const o = pax(d, n);
         e.recs = o.recs;
         e.nrec = o.nrec;
-        paxPath = o.path;
-        paxLink = o.link;
-        if (tf === 'x') paxSize = o.size;
+        // a global header's path and size are not carried over to the entries
+        if (tf === 'x') {
+          if (o.path) [paxPath, longName] = [o.path, ''];
+          if (o.link) paxLink = o.link;
+          if (o.size >= 0) paxSize = o.size;
+        }
       } else if (tf === 'L' || tf === 'K') {
         const s = cstr(d, Math.min(n, MAX_TEXT));
-        if (tf === 'L') longName = s;
+        if (tf === 'L') [longName, paxPath] = [s, ''];
         else longLink = s;
         e.text = s;
         B.add(d, n, 'str', tf === 'L' ? t('Long name', 'Uzun ad') : t('Long link name', 'Uzun bağlantı adı'), s);
@@ -174,11 +161,11 @@ export function tar(b: Uint8Array, B: Builder) {
       const z = Math.min(d + Math.ceil(n / 512) * 512, b.length);
       if (z > d + n) B.add(d + n, z - d - n, 'dat', t('Block padding', 'Blok dolgusu'), by(z - d - n), t('Zeros up to the next 512-byte boundary.', 'Bir sonraki 512 byte sınırına kadar sıfırlar.'));
     }
-    p = d + (n > 0 ? Math.ceil(size / 512) * 512 : 0);
-    if (tf === 'g') paxPath = paxLink = '';
+    p = d + Math.ceil(body / 512) * 512;
   }
-  // POSIX ends an archive with two zero blocks; without them the last entry or the end was cut off
-  if (zeros < 2 && !trailing && p + 512 > b.length) B.short(Math.min(p, b.length));
+  // POSIX ends an archive with two zero blocks, but readers accept a file that ends after a whole entry without them
+  const soft = p === b.length && E.length > 0 && !'xgLK'.includes(E[E.length - 1]!.tf);
+  if (trailing ? !zeros : zeros < 2 && p + 512 > b.length) B.short(Math.min(p, b.length), soft);
   const end = p;
   const capped = !trailing && zeros < 2 && p + 512 <= b.length;
   if (zeros === 2) {
@@ -237,10 +224,9 @@ export function tar(b: Uint8Array, B: Builder) {
 
     const walk = (e: Entry, i: number) => {
       const { p, tf } = e;
-      const d = p + 512;
-      const ok = e.stored === e.actual;
-      // GNU tar also accepts the sum of signed bytes (old Sun tar)
-      const signed = !ok && e.stored === e.actual - 256 * b.subarray(p, p + 512).filter((x, j) => x > 127 && (j < 148 || j >= 156)).length;
+      const { d } = e;
+      const ok = e.sum === 'unsigned';
+      const signed = e.sum === 'signed';
       B.step(p, 512, (e.lone >= 0
         ? t(`After the single zero block at ${hx(e.lone)}, where GNU tar stops unless run with -i, read the header at ${hx(p)}`, `${hx(e.lone)} konumundaki tek sıfır bloktan sonra (GNU tar -i verilmedikçe orada durur) ${hx(p)} konumundaki başlığı oku`)
         : i === 0 ? t(`Read the first 512-byte header at ${hx(p)}`, `${hx(p)} konumundaki ilk 512 byte’lık başlığı oku`) : t(`Read the next header at ${hx(p)}`, `${hx(p)} konumundaki sonraki başlığı oku`)) + t(
@@ -279,6 +265,10 @@ export function tar(b: Uint8Array, B: Builder) {
           : t(`Read the link name at ${hx(p + 157)}: the entry points to “${lf}”.`, `${hx(p + 157)} konumundaki bağlantı adını oku: kayıt “${lf}” hedefini gösterir.`));
       }
 
+      const ext = (d - p) / 512 - 1;
+      const head = `${hx(p)} + 512${ext ? ` + ${num(ext)} × 512` : ''}`;
+      if (ext) B.step(p + 482, 1, t(`Byte 482 of the header, at ${hx(p + 482)}, is not zero: the sparse map goes on after the header in ${blocks(ext)}, up to ${hx(d)}. The size field does not count them.`, `Başlığın ${hx(p + 482)} konumundaki 482. byte’ı sıfır değil: seyrek harita başlıktan sonra ${blocks(ext)} boyunca, ${hx(d)} konumuna kadar sürer. Boyut alanı bunları saymaz.`));
+
       const lead = b[p + 124]! & 0x80
         ? t(`The size field at ${hx(p + 124)} starts with ${hx(b[p + 124]!)}, high bit set: GNU base-256, not octal, so the size is ${big(e.hsize)}.`, `${hx(p + 124)} konumundaki boyut alanı ${hx(b[p + 124]!)} ile başlıyor, üst bit dolu: sekizlik değil, GNU base-256; boyut ${big(e.hsize)}.`)
         : t(`The size field at ${hx(p + 124)} is octal ${digits(p + 124, 12)} = ${big(e.hsize)}.`, `${hx(p + 124)} konumundaki boyut alanı sekizlik ${digits(p + 124, 12)} = ${big(e.hsize)}.`);
@@ -287,10 +277,10 @@ export function tar(b: Uint8Array, B: Builder) {
       const next = d + nb * 512;
       lastCut = nb > 0 && d + e.size > len;
       B.step(p + 124, 12, lead + over + (!nb
-        ? t(` No data blocks, so the next header is at ${hx(p)} + 512 = ${hx(d)}.`, ` Veri bloğu yok; sonraki başlık ${hx(p)} + 512 = ${hx(d)} konumunda.`)
+        ? t(` No data blocks, so the next header is at ${head} = ${hx(d)}.`, ` Veri bloğu yok; sonraki başlık ${head} = ${hx(d)} konumunda.`)
         : lastCut
           ? t(` The data needs ${big(e.size)} from ${hx(d)}, but the file ends at ${hx(len)}: the entry is cut.`, ` Veri ${hx(d)} konumundan itibaren ${big(e.size)} ister, ama dosya ${hx(len)} konumunda bitiyor: kayıt yarıda kesilmiş.`)
-          : t(` The data takes ${num(e.size)} / 512, rounded up, = ${blocks(nb)}, so the next header is at ${hx(p)} + 512 + ${num(nb)} × 512 = ${hx(next)}.`, ` Veri ${num(e.size)} / 512, yukarı yuvarlanınca ${blocks(nb)} tutar; sonraki başlık ${hx(p)} + 512 + ${num(nb)} × 512 = ${hx(next)} konumunda.`)));
+          : t(` The data takes ${num(e.size)} / 512, rounded up, = ${blocks(nb)}, so the next header is at ${head} + ${num(nb)} × 512 = ${hx(next)}.`, ` Veri ${num(e.size)} / 512, yukarı yuvarlanınca ${blocks(nb)} tutar; sonraki başlık ${head} + ${num(nb)} × 512 = ${hx(next)} konumunda.`)));
       if (!nb || lastCut) return;
 
       const pad = e.size % 512;
@@ -316,7 +306,7 @@ export function tar(b: Uint8Array, B: Builder) {
     for (let i = 0; i <= last; i++) {
       if (i === TOUR_ENTRIES && last > TOUR_ENTRIES) {
         // the entries between are read the same way; only the last one is spelled out again
-        const bad = E.slice(i, last).filter((e) => e.stored !== e.actual).length;
+        const bad = E.slice(i, last).filter((e) => !e.sum).length;
         const lone = E.slice(i, last).find((e) => e.lone >= 0)?.lone ?? -1;
         B.step(E[i]!.p, E[last]!.p - E[i]!.p, (last - i === 1
           ? t(`Entry ${i + 1}, “${cut(E[i]!.name)}”, is read the same way: checksum, type, name, size, then on to the next header.`, `${i + 1}. kayıt (“${cut(E[i]!.name)}”) da aynı biçimde okunur: sağlama, tür, ad, boyut, ardından sonraki başlık.`)
@@ -332,8 +322,8 @@ export function tar(b: Uint8Array, B: Builder) {
       B.step(end - 1024, 1024, t(`Two blocks of zeros at ${hx(end - 1024)} and ${hx(end - 512)} mark the end of the archive: tar stops reading here.`, `${hx(end - 1024)} ve ${hx(end - 512)} konumlarındaki iki sıfır blok arşivin sonunu gösterir: tar okumayı burada bırakır.`));
       if (rest > end) B.step(end, rest - end, t(`The ${blocks((rest - end) / 512)} of zeros after them only pad the file to ${hx(rest)}; tar ignores them.`, `Ardından gelen ${blocks((rest - end) / 512)} sıfır, dosyayı yalnızca ${hx(rest)} konumuna dek doldurur; tar bunları yok sayar.`));
     } else if (zeros === 1) B.step(end - 512, 512, t(
-      `A single block of zeros at ${hx(end - 512)}, where POSIX asks for two: GNU tar stops here with a warning about a lone zero block.${end >= len ? ' The file ends right after it, so the archive was probably cut.' : ''}`,
-      `${hx(end - 512)} konumunda tek bir sıfır blok var, POSIX ise iki ister: GNU tar burada tek sıfır blok uyarısıyla durur.${end >= len ? ' Dosya hemen ardından bitiyor; arşiv büyük olasılıkla yarıda kesilmiş.' : ''}`,
+      `A single block of zeros at ${hx(end - 512)}, where POSIX asks for two: GNU tar stops here with a warning about a lone zero block.${end >= len ? ' The file ends right after it, so the archive may have been cut.' : ''}`,
+      `${hx(end - 512)} konumunda tek bir sıfır blok var, POSIX ise iki ister: GNU tar burada tek sıfır blok uyarısıyla durur.${end >= len ? ' Dosya hemen ardından bitiyor; arşiv yarıda kesilmiş olabilir.' : ''}`,
     ));
     else if (capped) B.step(end, 512, t(`This site reads at most ${num(MAX_ENTRIES)} headers and stops at ${hx(end)}.`, `Bu site en çok ${num(MAX_ENTRIES)} başlık okur ve ${hx(end)} konumunda durur.`));
     else if (trailing) B.step(end, len - end, t(
@@ -345,8 +335,8 @@ export function tar(b: Uint8Array, B: Builder) {
       `${hx(end)} konumunda yalnızca ${bytes(t, len - end)} kaldı; 512 byte’lık bir başlıktan az, arşivi kapatan sıfır bloklar da yok: arşiv yarıda kesilmiş.`,
     ));
     else if (E.length && !lastCut) B.step(E[last]!.p, len - E[last]!.p, t(
-      `The file ends at ${hx(len)} without the two zero blocks that close an archive${end > len ? ', before the last data block is filled to 512 bytes' : ''}: it was probably cut.`,
-      `Dosya, arşivi kapatan iki sıfır blok olmadan ${hx(len)} konumunda bitiyor${end > len ? '; son veri bloğu 512 byte’a tamamlanmadan' : ''}: büyük olasılıkla yarıda kesilmiş.`,
+      `The file ends at ${hx(len)} without the two zero blocks that close an archive${end > len ? ', before the last data block is filled to 512 bytes' : ''}: ${soft ? 'it may have been cut, though readers accept it' : 'it was probably cut'}.`,
+      `Dosya, arşivi kapatan iki sıfır blok olmadan ${hx(len)} konumunda bitiyor${end > len ? '; son veri bloğu 512 byte’a tamamlanmadan' : ''}: ${soft ? 'yarıda kesilmiş olabilir, ama okuyucular kabul eder' : 'büyük olasılıkla yarıda kesilmiş'}.`,
     ));
     if (zeros && rest < len) B.step(rest, len - rest, t(`The ${bytes(t, len - rest)} after the end of the archive are not tar blocks; tar does not read them.`, `Arşiv sonundan sonraki ${bytes(t, len - rest)} tar bloğu değil; tar bunları okumaz.`));
   }

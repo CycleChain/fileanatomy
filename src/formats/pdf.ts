@@ -101,7 +101,11 @@ export function pdf(b: Uint8Array, B: Builder) {
   const endstreamF = finder(b, 'endstream');
   const startxrefF = finder(b, 'startxref');
 
-  const pointsTo = (off: number) => off < n && (at(b, off, 'xref') || objHead(off) !== null);
+  /** Readers skip white space between an offset and what it points to. */
+  const skip = (off: number) => ws(off, off + MAX_HEAD_WS);
+  const pointsTo = (off: number) => off < n && (at(b, skip(off), 'xref') || objHead(skip(off)) !== null);
+  /** Bytes per xref entry of the subsection whose entries start at p: 20, or 19 when the line end is one byte, a flaw readers accept. */
+  const entrySize = (p: number) => ((b[p + 18] === 10 || b[p + 18] === 13) && (isDigit(b[p + 19]) || at(b, p + 19, 'trailer')) ? 19 : 20);
   const ok = (good: boolean) => (good ? t(' · valid', ' · doğru') : t(' · MISMATCH', ' · UYUŞMUYOR'));
 
   let p = 0;
@@ -215,25 +219,33 @@ export function pdf(b: Uint8Array, B: Builder) {
         const first = a[0];
         B.add(p, he - p, 'len', t('Subsection header', 'Alt bölüm başlığı'), t(`objects ${first}–${first + cnt[0] - 1} · ${cnt[0]} entries`, `nesne ${first}–${first + cnt[0] - 1} · ${cnt[0]} kayıt`), t('First object number and entry count of this subsection.', 'Bu alt bölümün ilk nesne numarası ve kayıt sayısı.'));
         p = he;
-        const m = Math.min(cnt[0], Math.floor((n - p) / 20));
+        const w = entrySize(p);
+        const m = Math.min(cnt[0], Math.floor((n - p) / w));
         // shortcut: entries past MAX_XREF_SHOWN in the file are one field, raise it if the viewer pages fields lazily
         const shown = Math.min(m, xrefBudget);
         xrefBudget -= shown;
-        for (let i = 0; i < shown; i++, p += 20) {
-          const off = Number(r.str(p, 10));
+        for (let i = 0; i < shown; i++, p += w) {
+          const digits = r.str(p, 10);
+          const off = Number(digits);
           const g = Number(r.str(p + 11, 5));
           const used = b[p + 17] === 110;
           const num = first + i;
           let v = t(`object ${num} · `, `nesne ${num} · `);
+          let good = true;
           if (used) {
-            const h = objHead(off);
-            v += t(`offset ${off} · gen ${g} · in use`, `ofset ${off} · nesil ${g} · kullanımda`) + ok(off < n && h !== null && h[0] === num && h[1] === g);
+            const h = objHead(skip(off));
+            // some writers list objects they never wrote at offset 0, and readers take those as missing
+            const none = digits === '0000000000';
+            good = none || (off < n && h !== null && h[0] === num && h[1] === g);
+            v += t(`offset ${off} · gen ${g} · in use`, `ofset ${off} · nesil ${g} · kullanımda`) + (none ? t(' · no such object', ' · böyle bir nesne yok') : ok(good));
           } else v += t(`free · next free ${off} · gen ${g}`, `boş · sonraki boş ${off} · nesil ${g}`);
-          B.add(p, 20, 'len', t(`Entry ${num}`, `Kayıt ${num}`), v, t('20 bytes: 10-digit offset, 5-digit generation, n (in use) or f (free), end-of-line.', '20 byte: 10 haneli ofset, 5 haneli nesil, n (kullanımda) ya da f (boş), satır sonu.'));
+          B.add(p, w, 'len', t(`Entry ${num}`, `Kayıt ${num}`), v, w === 20 ? t('20 bytes: 10-digit offset, 5-digit generation, n (in use) or f (free), end-of-line.', '20 byte: 10 haneli ofset, 5 haneli nesil, n (kullanımda) ya da f (boş), satır sonu.')
+            : t('10-digit offset, 5-digit generation, n (in use) or f (free), end-of-line. The specification asks for 20 bytes with a 2-byte end-of-line; this file uses 1 byte, so 19.', '10 haneli ofset, 5 haneli nesil, n (kullanımda) ya da f (boş), satır sonu. Belirtim 2 byte’lık satır sonuyla 20 byte ister; bu dosya 1 byte kullanır, yani 19.'));
+          if (!good) B.bad();
         }
         if (m > shown) {
-          B.add(p, (m - shown) * 20, 'len', t('More entries', 'Diğer kayıtlar'), t(`${m - shown} entries`, `${m - shown} kayıt`));
-          p += (m - shown) * 20;
+          B.add(p, (m - shown) * w, 'len', t('More entries', 'Diğer kayıtlar'), t(`${m - shown} entries`, `${m - shown} kayıt`));
+          p += (m - shown) * w;
         }
         if (m < cnt[0]) break;
       }
@@ -264,7 +276,11 @@ export function pdf(b: Uint8Array, B: Builder) {
       const v = int(ns);
       if (v) {
         p = ws(v[1]);
-        B.add(ns, p - ns, 'len', t('xref offset', 'xref ofseti'), v[0] + ok(pointsTo(v[0])), t('Byte offset of the last xref table or xref stream object.', 'Son xref tablosunun ya da xref akış nesnesinin byte ofseti.'));
+        const final = startxrefF(p) < 0;
+        const good = pointsTo(v[0]);
+        if (!v[0] && !final) B.add(ns, p - ns, 'len', t('xref offset', 'xref ofseti'), t('0 · placeholder, the last startxref counts', '0 · yer tutucu, geçerli olan son startxref'), t('A linearized file has 0 here in its first section; readers do not use it.', 'Doğrusallaştırılmış bir dosyanın ilk bölümünde burada 0 yazar; okuyucular bu değeri kullanmaz.'));
+        else B.add(ns, p - ns, 'len', t('xref offset', 'xref ofseti'), v[0] + ok(good), t('Byte offset of the last xref table or xref stream object.', 'Son xref tablosunun ya da xref akış nesnesinin byte ofseti.'));
+        if (final && !good) B.bad();
       }
       body = p;
       continue;
@@ -343,11 +359,11 @@ export function pdf(b: Uint8Array, B: Builder) {
   type Dict = NonNullable<ReturnType<typeof dict>>;
   const keys = (d: Dict, ks: string[]) => ks.filter((k) => d.v.has(k)).map((k) => `/${k} ${clip(d.get(k)!)}`).join(', ');
 
-  /** One cross-reference section: subs are [first object, entry count, offset of the entries], the last -1 in an xref stream. */
+  /** One cross-reference section: subs are [first object, entry count, offset of the entries, bytes per entry], the offset -1 in an xref stream. */
   interface Section {
     o: number;
     z: number;
-    subs: [number, number, number][];
+    subs: [number, number, number, number][];
     d: Dict | null;
     stream?: number;
   }
@@ -363,8 +379,9 @@ export function pdf(b: Uint8Array, B: Builder) {
         const c = a && int(gap(a[1]));
         if (!c) break;
         const e = gap(c[1]);
-        subs.push([a[0], c[0], e]);
-        p = gap(Math.min(n, e + c[0] * 20));
+        const w = entrySize(e);
+        subs.push([a[0], c[0], e, w]);
+        p = gap(Math.min(n, e + c[0] * w));
       }
       return { o, z: p, subs, d: at(b, p, 'trailer') ? dict(gap(p + 7)) : null };
     }
@@ -373,7 +390,7 @@ export function pdf(b: Uint8Array, B: Builder) {
     if (!d || d.get('Type') !== '/XRef') return null;
     const ix = d.get('Index');
     const list = ix === undefined ? ['0', String(Math.max(0, num(d.get('Size'))))] : /^\[[\d\s]+\]$/.test(ix) ? ix.match(/\d+/g)! : ['0', 'Infinity'];
-    for (let i = 0; i + 1 < list.length; i += 2) subs.push([Number(list[i]), Number(list[i + 1]), -1]);
+    for (let i = 0; i + 1 < list.length; i += 2) subs.push([Number(list[i]), Number(list[i + 1]), -1, 0]);
     return { o, z: d.o + d.n, subs, d, stream: h[0] };
   };
 
@@ -387,7 +404,7 @@ export function pdf(b: Uint8Array, B: Builder) {
       const sub = s.subs.find((x) => id >= x[0] && id < x[0] + x[1]);
       if (!sub) continue;
       if (s.stream !== undefined) return { k: 'packed', sec: i };
-      const e = sub[2] + 20 * (id - sub[0]);
+      const e = sub[2] + sub[3] * (id - sub[0]);
       const m = /^(\d{10}) \d{5} ([nf])/.exec(r.str(e, 18));
       const off = Number(m?.[1]);
       const o = ws(off, off + MAX_HEAD_WS);
@@ -423,7 +440,7 @@ export function pdf(b: Uint8Array, B: Builder) {
   const open = (id: number, from: Span, root = false) => {
     const h = find(id);
     if (h.k === 'free') {
-      B.step(h.e, 20, t(
+      B.step(h.e, h.sub[3]!, t(
         `The entry of object ${id} at ${hx(h.e)} marks it free (f), so the reference counts as null and the walk ends here.`,
         `${id} numaralı nesnenin ${hx(h.e)} konumundaki kaydı onu boş (f) gösterir; başvuru null sayılır ve okuma burada biter.`,
       ));
@@ -432,7 +449,7 @@ export function pdf(b: Uint8Array, B: Builder) {
     const want = Number(/^\d+\s+(\d+)/.exec(r.str(...from))?.[1] ?? 0);
     const gen = h.k === 'entry' ? Number(r.str(h.e + 11, 5)) : 0;
     if (h.k === 'entry' && want !== gen) {
-      B.step(h.e, 20, t(
+      B.step(h.e, h.sub[3]!, t(
         `The entry of object ${id} at ${hx(h.e)} has generation ${gen}, but the reference asks for generation ${want}. That object does not exist, so the reference counts as null and the walk ends here.`,
         `${id} numaralı nesnenin ${hx(h.e)} konumundaki kaydında nesil ${gen}, ama başvuru ${want} numaralı nesli istiyor. Böyle bir nesne yok; başvuru null sayılır ve okuma burada biter.`,
       ));
@@ -462,10 +479,10 @@ export function pdf(b: Uint8Array, B: Builder) {
     let via: string;
     if (h.k === 'entry') {
       if (root) {
-        const [first, , eo] = h.sub as Section['subs'][0];
-        B.step(h.e, 20, t(
-          `Look up object ${id}, the /Root. ${h.sec ? `The sections read before do not list it; the one at ${hx(secs[h.sec]!.o)} does. ` : ''}Its entry is at ${hx(eo)} + 20 × (${id} − ${first}) = ${hx(h.e)} and reads “${r.str(h.e, 18)}”: in use (n), offset ${h.off} (${hx(h.off)}).`,
-          `/Root olan ${id} numaralı nesneyi ara. ${h.sec ? `Önce okunan bölümlerde yok, ${hx(secs[h.sec]!.o)} konumundaki bölümde var. ` : ''}Kaydı ${hx(eo)} + 20 × (${id} − ${first}) = ${hx(h.e)} konumunda ve “${r.str(h.e, 18)}” yazıyor: kullanımda (n), ofset ${h.off} (${hx(h.off)}).`,
+        const [first, , eo, w] = h.sub as Section['subs'][0];
+        B.step(h.e, w, t(
+          `Look up object ${id}, the /Root. ${h.sec ? `The sections read before do not list it; the one at ${hx(secs[h.sec]!.o)} does. ` : ''}Its entry is at ${hx(eo)} + ${w} × (${id} − ${first}) = ${hx(h.e)} and reads “${r.str(h.e, 18)}”: in use (n), offset ${h.off} (${hx(h.off)}).`,
+          `/Root olan ${id} numaralı nesneyi ara. ${h.sec ? `Önce okunan bölümlerde yok, ${hx(secs[h.sec]!.o)} konumundaki bölümde var. ` : ''}Kaydı ${hx(eo)} + ${w} × (${id} − ${first}) = ${hx(h.e)} konumunda ve “${r.str(h.e, 18)}” yazıyor: kullanımda (n), ofset ${h.off} (${hx(h.off)}).`,
         ));
         via = t(`Jump to object ${id} at ${hx(o)}.`, `${hx(o)} konumundaki ${id} numaralı nesneye atla.`);
       } else via = t(`The entry of object ${id}, at ${hx(h.e)}, gives offset ${hx(h.off)}: jump there.`, `${id} numaralı nesnenin ${hx(h.e)} konumundaki kaydı ${hx(h.off)} ofsetini verir: oraya atla.`);
@@ -554,7 +571,7 @@ export function pdf(b: Uint8Array, B: Builder) {
         const x = hx(off);
         if (!key && !s?.d) {
           why = off >= n ? t(`Offset ${x} is past the end of the file.`, `${x} ofseti dosyanın sonundan ötede.`)
-            : s ? t(`Counting 20 bytes for each entry of the table at ${hx(s.o)}, no complete trailer follows it.`, `${hx(s.o)} konumundaki tabloda her kayıt 20 byte sayıldığında ardından tam bir trailer gelmiyor.`)
+            : s ? t(`Counting ${s.subs.at(-1)?.[3] ?? 20} bytes for each entry of the table at ${hx(s.o)}, no complete trailer follows it.`, `${hx(s.o)} konumundaki tabloda her kayıt ${s.subs.at(-1)?.[3] ?? 20} byte sayıldığında ardından tam bir trailer gelmiyor.`)
             : t(`At ${x} there is neither an xref table nor a complete xref stream.`, `${x} konumunda ne xref tablosu ne de tam bir xref akışı var.`);
           break;
         }
@@ -599,12 +616,12 @@ export function pdf(b: Uint8Array, B: Builder) {
           const sub = [...s.subs].reverse().find((y) => y[1] > 0);
           const names = s.subs.slice(0, 4).map((y) => `“${y[0]} ${y[1]}”`).join(', ') + (s.subs.length > 4 ? '…' : '');
           B.step(s.o, s.z - s.o, t(
-            `${go}: the word xref starts a cross-reference table${old}. ${!sub ? 'It lists no objects.' : `${s.subs.length > 1 ? `It has ${total(s.subs.length)} subsections (${names}). ` : ''}“${sub[0]} ${sub[1]}” announces ${sub[1] === 1 ? '1 entry, for' : `${total(sub[1])} entries, from`} object ${sub[0]}${sub[1] === 1 ? '' : ' on'}. An entry is 20 bytes, so that of object N is at ${hx(sub[2])} + 20 × (N − ${sub[0]}).`}`,
-            `${go}: xref sözcüğü bir çapraz başvuru tablosunu başlatır${old}. ${!sub ? 'Hiç nesne listelemez.' : `${s.subs.length > 1 ? `${total(s.subs.length)} alt bölümü var (${names}). ` : ''}“${sub[0]} ${sub[1]}”, ${sub[0]} numaralı nesne${sub[1] === 1 ? ' için 1' : `den başlayarak ${total(sub[1])}`} kayıt bildirir. Bir kayıt 20 byte’tır; N numaralı nesnenin kaydı ${hx(sub[2])} + 20 × (N − ${sub[0]}) konumundadır.`}`,
+            `${go}: the word xref starts a cross-reference table${old}. ${!sub ? 'It lists no objects.' : `${s.subs.length > 1 ? `It has ${total(s.subs.length)} subsections (${names}). ` : ''}“${sub[0]} ${sub[1]}” announces ${sub[1] === 1 ? '1 entry, for' : `${total(sub[1])} entries, from`} object ${sub[0]}${sub[1] === 1 ? '' : ' on'}. An entry is ${sub[3]} bytes, so that of object N is at ${hx(sub[2])} + ${sub[3]} × (N − ${sub[0]}).`}`,
+            `${go}: xref sözcüğü bir çapraz başvuru tablosunu başlatır${old}. ${!sub ? 'Hiç nesne listelemez.' : `${s.subs.length > 1 ? `${total(s.subs.length)} alt bölümü var (${names}). ` : ''}“${sub[0]} ${sub[1]}”, ${sub[0]} numaralı nesne${sub[1] === 1 ? ' için 1' : `den başlayarak ${total(sub[1])}`} kayıt bildirir. Bir kayıt ${sub[3]} byte’tır; N numaralı nesnenin kaydı ${hx(sub[2])} + ${sub[3]} × (N − ${sub[0]}) konumundadır.`}`,
           ));
         }
         if (!d) {
-          B.step(s.o, s.z - s.o, t('Counting 20 bytes for each entry, no complete trailer follows this table, so the chain of sections breaks here.', 'Her kayıt 20 byte sayıldığında bu tablonun ardından tam bir trailer gelmiyor, bölüm zinciri burada kopar.'));
+          B.step(s.o, s.z - s.o, t(`Counting ${s.subs.at(-1)?.[3] ?? 20} bytes for each entry, no complete trailer follows this table, so the chain of sections breaks here.`, `Her kayıt ${s.subs.at(-1)?.[3] ?? 20} byte sayıldığında bu tablonun ardından tam bir trailer gelmiyor, bölüm zinciri burada kopar.`));
           continue;
         }
         if (key === 'XRefStm') continue;

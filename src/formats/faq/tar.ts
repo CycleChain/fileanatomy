@@ -54,8 +54,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('Can I inspect a tar file on this site?', 'Bir tar dosyasını bu sitede inceleyebilir miyim?'),
     a: t(
-      'Yes: open an uncompressed .tar here and every header, data block, padding and end block is mapped, with each header checksum recomputed; the file never leaves your browser. The site detects archives only by the ustar magic, so V7 archives are not recognised; it does not follow GNU sparse extension blocks, and shows entries after the first 20000 as trailing data; a .tar.gz opens as gzip, since the site does not decompress it.',
-      'Evet: sıkıştırılmamış bir .tar dosyasını burada açtığınızda her başlık, veri bloğu, dolgu ve bitiş bloğu haritalanır, her başlığın sağlaması yeniden hesaplanır; dosya tarayıcınızdan hiç çıkmaz. Site arşivi yalnızca ustar imzasından tanıdığı için V7 arşivlerini tanımaz; GNU seyrek dosya uzantı bloklarını izlemez ve ilk 20000 kayıttan sonrasını artık veri olarak gösterir; site sıkıştırmayı açmadığı için .tar.gz dosyası gzip olarak açılır.',
+      'Yes: open an uncompressed .tar here and every header, data block, padding and end block is mapped, with each header checksum recomputed; the file never leaves your browser. The site detects archives by the ustar magic, or by a valid checksum in the first header for V7 archives, which have no magic; it shows entries after the first 20000 as trailing data; a .tar.gz opens as gzip, since the site does not decompress it.',
+      'Evet: sıkıştırılmamış bir .tar dosyasını burada açtığınızda her başlık, veri bloğu, dolgu ve bitiş bloğu haritalanır, her başlığın sağlaması yeniden hesaplanır; dosya tarayıcınızdan hiç çıkmaz. Site arşivi ustar imzasından, imzası olmayan V7 arşivlerini ise ilk başlığın geçerli sağlamasından tanır; ilk 20000 kayıttan sonrasını artık veri olarak gösterir; site sıkıştırmayı açmadığı için .tar.gz dosyası gzip olarak açılır.',
     ),
   },
 ];

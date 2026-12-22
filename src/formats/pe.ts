@@ -6,7 +6,9 @@ import type { Bit, Builder } from '../core/model';
 import { authenticode, debugDir, dotnet, entropy, imphash, ordName, packers, richEntry } from './pe-traits';
 import type { Sec } from './pe-traits';
 
-const MACHINE: Record<number, string> = { 0: 'unknown', 0x14c: 'i386', 0x1c0: 'ARM', 0x1c4: 'ARMv7 Thumb-2', 0x200: 'IA-64', 0x5064: 'RISC-V 64', 0x6264: 'LoongArch64', 0x8664: 'x64 (AMD64)', 0xaa64: 'ARM64', 0xa641: 'ARM64EC', 0xebc: 'EFI byte code' };
+const MACHINE: Record<number, string> = { 0: 'unknown', 0x14c: 'i386', 0x1c0: 'ARM', 0x1c4: 'ARMv7 Thumb-2', 0x200: 'IA-64', 0x5064: 'RISC-V 64', 0x6264: 'LoongArch64', 0x8664: 'x64 (AMD64)', 0xaa64: 'ARM64', 0xa641: 'ARM64EC', 0xebc: 'EFI byte code',
+  // .NET ReadyToRun images for other systems: the machine XORed with the system's number, 0x4644 for macOS, 0x7B79 for Linux
+  0xc020: 'x64 (.NET, macOS)', 0xec20: 'ARM64 (.NET, macOS)', 0xfd1d: 'x64 (.NET, Linux)', 0xd11d: 'ARM64 (.NET, Linux)' };
 const SUBSYSTEM: Record<number, string> = { 0: 'UNKNOWN', 1: 'NATIVE', 2: 'WINDOWS_GUI', 3: 'WINDOWS_CUI', 5: 'OS2_CUI', 7: 'POSIX_CUI', 8: 'NATIVE_WINDOWS', 9: 'WINDOWS_CE_GUI', 10: 'EFI_APPLICATION', 11: 'EFI_BOOT_SERVICE_DRIVER', 12: 'EFI_RUNTIME_DRIVER', 13: 'EFI_ROM', 14: 'XBOX', 16: 'WINDOWS_BOOT_APPLICATION' };
 const FILE_FLAGS: [number, string][] = [[1, 'RELOCS_STRIPPED'], [2, 'EXECUTABLE_IMAGE'], [4, 'LINE_NUMS_STRIPPED'], [8, 'LOCAL_SYMS_STRIPPED'], [0x10, 'AGGRESSIVE_WS_TRIM'], [0x20, 'LARGE_ADDRESS_AWARE'], [0x80, 'BYTES_REVERSED_LO'], [0x100, '32BIT_MACHINE'], [0x200, 'DEBUG_STRIPPED'], [0x400, 'REMOVABLE_RUN_FROM_SWAP'], [0x800, 'NET_RUN_FROM_SWAP'], [0x1000, 'SYSTEM'], [0x2000, 'DLL'], [0x4000, 'UP_SYSTEM_ONLY'], [0x8000, 'BYTES_REVERSED_HI']];
 const DLL_FLAGS: [number, string][] = [[0x20, 'HIGH_ENTROPY_VA'], [0x40, 'DYNAMIC_BASE'], [0x80, 'FORCE_INTEGRITY'], [0x100, 'NX_COMPAT'], [0x200, 'NO_ISOLATION'], [0x400, 'NO_SEH'], [0x800, 'NO_BIND'], [0x1000, 'APPCONTAINER'], [0x2000, 'WDM_DRIVER'], [0x4000, 'GUARD_CF'], [0x8000, 'TERMINAL_SERVER_AWARE']];
@@ -156,9 +158,10 @@ export function pe(b: Uint8Array, B0: Builder) {
   const B: Builder = {
     t,
     group: (n) => B0.group(n),
-    bad: (eof) => B0.bad(eof),
+    bad: (how) => B0.bad(how),
     bits: (spec, le) => B0.bits(spec, le),
-    short: (o) => B0.short(o),
+    short: (o, soft) => B0.short(o, soft),
+    partial: (say) => B0.partial(say),
     trait: (x) => B0.trait(x),
     trailing: () => B0.trailing(),
     step: (o, n, say) => B0.step(o, n, say),
@@ -200,12 +203,19 @@ export function pe(b: Uint8Array, B0: Builder) {
   B.add(60, 4, 'len', 'e_lfanew', hx(lfanew), t('File offset of the PE signature. Apart from the MZ signature, the only DOS header field that matters to Windows.', 'PE imzasının dosya ofseti. MZ imzası dışında Windows için önemli olan tek DOS başlığı alanı.'));
 
   const isPE = lfanew >= 64 && lfanew + 24 <= L && r.u32(lfanew) === 0x4550;
+  // e_lfarlc below 0x40 means the short DOS header, where offset 0x3C holds something else
+  const other = !isPE && lfanew >= 64 && lfanew + 2 <= L && Number(d.lfarlc) >= 0x40 ? ['NE', 'LE', 'LX'].find((s) => r.str(lfanew, 2) === s) : undefined;
+  B.step(0, 2, t('Check MZ (4D 5A) at offset 0: every PE file is also an MS-DOS executable.', '0. ofsetteki MZ’yi (4D 5A) denetle: her PE dosyası aynı zamanda bir MS-DOS çalıştırılabilir dosyasıdır.'));
+  B.step(60, 4, isPE || other
+    ? t(`Skip the rest of the DOS header and read e_lfanew at offset 0x3C: ${hx(lfanew)}. The DOS header fields in between do not matter to Windows, and the DOS stub is there for DOS.`, `DOS başlığının kalanını atla ve 0x3C ofsetindeki e_lfanew’i oku: ${hx(lfanew)}. Aradaki DOS başlığı alanlarının Windows için önemi yoktur, DOS saplaması da DOS içindir.`)
+    : t(`Read e_lfanew at offset 0x3C: ${hx(lfanew)} does not lead to a PE signature, so this is a plain MS-DOS program and the walk ends here.`, `0x3C ofsetindeki e_lfanew’i oku: ${hx(lfanew)} bir PE imzasına çıkmıyor; bu düz bir MS-DOS programı, okuma burada biter.`));
+  if (isPE) B.step(lfanew, 4, t(`Jump to ${hx(lfanew)} and check the signature PE\\0\\0 (50 45 00 00).`, `${hx(lfanew)} konumuna atla ve PE\\0\\0 (50 45 00 00) imzasını denetle.`));
   if (!isPE) {
     // plain MS-DOS executable: relocation table, then the load module
     const hdr = Number(d.cparhdr ?? 0) * 16;
     const pages = Number(d.cp ?? 0);
     const last = Number(d.cblp ?? 0);
-    const image = Math.min(L, pages ? (pages - 1) * 512 + (last || 512) : L);
+    const image = Math.min(other ? lfanew : L, pages ? (pages - 1) * 512 + (last || 512) : L);
     const rel = Number(d.lfarlc ?? 0);
     const nrel = Number(d.crlc ?? 0);
     if (rel >= 64 && nrel) {
@@ -215,6 +225,15 @@ export function pe(b: Uint8Array, B0: Builder) {
     if (hdr >= 64 && hdr < image) {
       B.group(t('DOS program', 'DOS programı'));
       B.add(hdr, image - hdr, 'dat', t('Load module', 'Yükleme modülü'), by(image - hdr), t('16-bit real-mode code and data.', '16-bit gerçek mod kodu ve verisi.'));
+    }
+    if (other) {
+      const what = other === 'NE' ? t('a 16-bit Windows or OS/2 program, library or font (New Executable)', '16 bitlik bir Windows ya da OS/2 programı, kitaplığı ya da yazı tipi (New Executable)') : t('an OS/2 program or an old Windows driver (Linear Executable)', 'bir OS/2 programı ya da eski bir Windows sürücüsü (Linear Executable)');
+      B.step(lfanew, 2, t(`Jump to ${hx(lfanew)}: the signature is ${other}, not PE, so this is ${what}. This page does not read that format further, and the walk ends here.`, `${hx(lfanew)} konumuna atla: imza PE değil ${other}; yani bu ${what}. Bu sayfa o biçimi daha fazla okumaz; okuma burada biter.`));
+      B.group(t(`${other} executable`, `${other} çalıştırılabiliri`));
+      B.add(lfanew, 2, 'sig', t('Signature', 'İmza'), other, t(`“${other}” marks ${what}.`, `“${other}” imzası: ${what}.`));
+      // all three headers are at least 64 bytes
+      if (lfanew + 64 > L) B.short(L);
+      B.add(lfanew + 2, L - lfanew - 2, 'dat', t(`${other} data`, `${other} verisi`), by(L - lfanew - 2), t('Headers, tables and contents of the older executable format; not mapped further.', 'Eski çalıştırılabilir biçimin başlıkları, tabloları ve içeriği; daha fazla eşlenmez.'));
     }
     fill(b, B, spans, []);
     return;
@@ -253,7 +272,8 @@ export function pe(b: Uint8Array, B0: Builder) {
       B.add(rich, 4, 'sig', t('“Rich” marker', '“Rich” işareti'), 'Rich', t('End marker of the Rich header, stored in clear text.', 'Rich başlığının bitiş işareti; açık metin olarak saklanır.'));
       const ok = good ? t(' · valid', ' · doğru') : t(' · MISMATCH', ' · UYUŞMUYOR');
       B.add(rich + 4, 4, 'chk', t('XOR key', 'XOR anahtarı'), hx(key) + ok, t('Checksum over the DOS header and the entries, also used as the XOR mask.', 'DOS başlığı ve kayıtlar üzerinden hesaplanan sağlama; aynı zamanda XOR maskesi olarak kullanılır.'));
-      if (!good) B.bad();
+      // no loader reads the Rich header
+      if (!good) B.bad('warn');
     }
   }
   B.group(t('DOS stub', 'DOS saplaması'));
@@ -262,12 +282,6 @@ export function pe(b: Uint8Array, B0: Builder) {
     const msg = (r.str(64, Math.min(stubEnd - 64, MAX_NAME)).match(/[\x20-\x23\x25-\x7e]{8,}/)?.[0] ?? '').replace(/^[^A-Za-z]+/, '');
     B.add(64, stubEnd - 64, 'dat', t('DOS stub program', 'DOS saplama programı'), msg || by(stubEnd - 64), t('Tiny real-mode program that prints a message when the file is run under MS-DOS.', 'Dosya MS-DOS altında çalıştırıldığında bir mesaj yazdıran küçük gerçek mod programı.'));
   }
-
-  B.step(0, 2, t('Check MZ (4D 5A) at offset 0: every PE file is also an MS-DOS executable.', '0. ofsetteki MZ’yi (4D 5A) denetle: her PE dosyası aynı zamanda bir MS-DOS çalıştırılabilir dosyasıdır.'));
-  B.step(60, 4, isPE
-    ? t(`Skip the rest of the DOS header and read e_lfanew at offset 0x3C: ${hx(lfanew)}. The DOS header fields in between do not matter to Windows, and the DOS stub is there for DOS.`, `DOS başlığının kalanını atla ve 0x3C ofsetindeki e_lfanew’i oku: ${hx(lfanew)}. Aradaki DOS başlığı alanlarının Windows için önemi yoktur, DOS saplaması da DOS içindir.`)
-    : t(`Read e_lfanew at offset 0x3C: ${hx(lfanew)} does not lead to a PE signature, so this is a plain MS-DOS program and the walk ends here.`, `0x3C ofsetindeki e_lfanew’i oku: ${hx(lfanew)} bir PE imzasına çıkmıyor; bu düz bir MS-DOS programı, okuma burada biter.`));
-  if (isPE) B.step(lfanew, 4, t(`Jump to ${hx(lfanew)} and check the signature PE\\0\\0 (50 45 00 00).`, `${hx(lfanew)} konumuna atla ve PE\\0\\0 (50 45 00 00) imzasını denetle.`));
 
   B.group(t('PE signature', 'PE imzası'));
   B.add(lfanew, 4, 'sig', t('Signature', 'İmza'), 'PE\\0\\0', t('“PE” followed by two zero bytes. The COFF file header follows.', '“PE” ardından iki sıfır byte. Ardından COFF dosya başlığı gelir.'));
@@ -336,7 +350,8 @@ export function pe(b: Uint8Array, B0: Builder) {
       const good = stored === 0 || peChecksum(b, ckAt) === stored;
       const state = stored === 0 ? t(' · not set', ' · ayarlanmamış') : good ? t(' · valid', ' · doğru') : t(' · MISMATCH', ' · UYUŞMUYOR');
       B.add(ckAt, 4, 'chk', 'CheckSum', hx(stored) + state, t('Image checksum; required only for drivers and boot-time DLLs, so often 0.', 'Görüntü sağlaması; yalnızca sürücüler ve önyüklemede yüklenen DLL’ler için zorunludur, bu yüzden çoğu zaman 0’dır.'));
-      if (!good) B.bad();
+      // Windows checks it for drivers (Subsystem 1, NATIVE); ordinary programs, DLLs and EFI files load with a wrong one
+      if (!good) B.bad(ckAt + 6 <= optEnd && r.u16(ckAt + 4) === 1 ? false : 'warn');
     }
     const sd = seq(ro, B, ckAt + 4, [
       ['sub', 2, 'hdr', 'Subsystem', named(SUBSYSTEM), t('Environment the image runs in, e.g. console (CUI) or GUI.', 'Görüntünün çalıştığı ortam, ör. konsol (CUI) ya da GUI.')],
@@ -366,6 +381,12 @@ export function pe(b: Uint8Array, B0: Builder) {
   // section table
   const st = optStart + optSize;
   const nsec = Math.min(Number(c.nsec ?? 0), MAX_SECTIONS);
+  // names over 8 bytes sit in the string table after the COFF symbols; the header then holds “/” and the offset
+  const symptr = Number(c.symptr ?? 0);
+  const nsym = Number(c.nsym ?? 0);
+  const strt = symptr + nsym * 18;
+  const strs = symptr && strt + 4 <= L && strt + r.u32(strt) <= L ? r.u32(strt) : 0;
+  let long = false;
   const secs: { name: string; va: number; vs: number; rp: number; rs: number }[] = [];
   const all: Sec[] = [];
   const SEC = sectionDesc(t);
@@ -374,8 +395,14 @@ export function pe(b: Uint8Array, B0: Builder) {
   let budget = L;
   for (let i = 0; i < nsec; i++) {
     const q = st + i * 40;
-    if (q + 40 > L) break;
-    const name = cstr(q).slice(0, 8);
+    if (q + 40 > L) {
+      B.short(L);
+      break;
+    }
+    const raw = cstr(q, 8);
+    const at = /^\/\d+$/.test(raw) ? Number(raw.slice(1)) : 0;
+    const name = (at >= 4 && at < strs && cstr(strt + at)) || raw;
+    if (name !== raw) long = true;
     const sa = r.u32(q + 20);
     const sz = sa < L ? Math.min(r.u32(q + 16), L - sa) : 0;
     let h = hs.get(sa + ':' + sz) ?? -1;
@@ -385,7 +412,7 @@ export function pe(b: Uint8Array, B0: Builder) {
     }
     all.push({ name, hdr: q, va: r.u32(q + 12), vs: r.u32(q + 8), rp: sa, rs: sz, ch: r.u32(q + 36), h });
     B.group(t(`Section header #${i}`, `Bölüm başlığı #${i}`) + (name ? ' · ' + name : ''));
-    B.add(q, 8, 'str', 'Name', name + (!sz ? '' : h < 0 ? t(' · entropy skipped (overlapping sections)', ' · entropi atlandı (örtüşen bölümler)') : t(` · entropy ${h.toFixed(2)}`, ` · entropi ${h.toFixed(2)}`)), t('Section name, NUL-padded to 8 bytes. The entropy of its data, in bits per byte, is shown after it: machine code is usually 5 to 6.5, compressed or encrypted data close to 8.', 'Bölüm adı; 8 byte’a NUL ile tamamlanır. Ardından verisinin byte başına bit cinsinden entropisi gösterilir: makine kodu genelde 5 ile 6,5 arası, sıkıştırılmış ya da şifrelenmiş veri 8’e yakındır.'));
+    B.add(q, 8, 'str', 'Name', (name === raw ? raw : raw + ' → ' + name) + (!sz ? '' : h < 0 ? t(' · entropy skipped (overlapping sections)', ' · entropi atlandı (örtüşen bölümler)') : t(` · entropy ${h.toFixed(2)}`, ` · entropi ${h.toFixed(2)}`)), t('Section name, NUL-padded to 8 bytes; “/” and a number give the offset of a longer name in the COFF string table. The entropy of its data, in bits per byte, is shown after it: machine code is usually 5 to 6.5, compressed or encrypted data close to 8.', 'Bölüm adı; 8 byte’a NUL ile tamamlanır; “/” ve bir sayı, daha uzun bir adın COFF string tablosundaki ofsetini verir. Ardından verisinin byte başına bit cinsinden entropisi gösterilir: makine kodu genelde 5 ile 6,5 arası, sıkıştırılmış ya da şifrelenmiş veri 8’e yakındır.'));
     const v = seq(r, B, q + 8, [
       ['vs', 4, 'len', 'VirtualSize', by, t('Size in memory; the part past SizeOfRawData is zero-filled.', 'Bellekteki boyut; SizeOfRawData’yı aşan kısım sıfırla doldurulur.')],
       ['va', 4, 'len', 'VirtualAddress', hx, t('RVA of the section once loaded.', 'Bölümün yüklendikten sonraki RVA’sı.')],
@@ -400,7 +427,6 @@ export function pe(b: Uint8Array, B0: Builder) {
     if ('ch' in v) B.bits(secBits(t));
     const rp = Number(v.rp);
     const rs = Number(v.rs);
-    // shortcut: long names (“/123” into the COFF string table) are shown as-is, upgrade when object files are supported
     // section data that the file does not hold in full: it was cut
     if (rs && rp + rs > L) B.short(L);
     if (rs && rp < L) {
@@ -550,12 +576,9 @@ export function pe(b: Uint8Array, B0: Builder) {
   }
 
   // COFF symbol table (object files and some MinGW images), then its string table
-  const symptr = Number(c.symptr ?? 0);
-  const nsym = Number(c.nsym ?? 0);
   // a table that would run past the end of the file is bogus; mapping it would hide the real structures under it
-  if (symptr && nsym && symptr + nsym * 18 <= L) {
-    B.group(t('COFF symbol table', 'COFF sembol tablosu'));
-    const strt = symptr + nsym * 18;
+  if (symptr && (nsym || long) && strt <= L) {
+    B.group(nsym ? t('COFF symbol table', 'COFF sembol tablosu') : t('COFF string table', 'COFF string tablosu'));
     B.add(symptr, nsym * 18, 'dat', t('Symbols', 'Semboller'), nsym + t(' × 18 byte', ' × 18 byte'), t('Deprecated debug symbols in COFF format.', 'COFF biçiminde kullanımdan kalkmış hata ayıklama sembolleri.'));
     if (strt + 4 <= L) {
       const sz = r.u32(strt);
@@ -565,7 +588,7 @@ export function pe(b: Uint8Array, B0: Builder) {
     }
   }
 
-  const containers = secs.map((s): Hole => [s.rp, s.rp + s.rs, t('Section data · ', 'Bölüm verisi · ') + s.name, s.name, SEC[s.name] ?? t('Section contents.', 'Bölüm içeriği.')]);
+  const containers = secs.map((s): Hole => [s.rp, s.rp + s.rs, t('Section data · ', 'Bölüm verisi · ') + s.name, s.name, Object.hasOwn(SEC, s.name) ? SEC[s.name]! : t('Section contents.', 'Bölüm içeriği.')]);
   const last = Math.min(L, Math.max(...ends));
   const overlay = (a: number, z: number): Hole => [a, z, t('Overlay', 'Ek veri (overlay)'), t('Overlay', 'Ek veri (overlay)'), t('Bytes past the last section that the loader ignores: installer payloads, signatures, appended archives.', 'Yükleyicinin yok saydığı, son bölümden sonraki byte’lar: kurulum verisi, imzalar, eklenmiş arşivler.'), true];
   if (preCert) containers.push(overlay(...preCert));

@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
 import { wav } from '../../src/formats/wav';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
 
@@ -40,6 +42,68 @@ describe('WAV', () => {
     expectCoverage(m, b.length);
     expect(m.fields.some((f) => f.k === 'gap')).toBe(false);
     expect(field(m, 'Remaining list data')?.val).toBe('8 byte');
+  });
+
+  const u32 = (x: number) => [x & 255, (x >>> 8) & 255, (x >>> 16) & 255, x >>> 24];
+  const chunk = (id: string, data: number[], size = data.length) => [...Buffer.from(id), ...u32(size), ...data];
+  const fmt = (tag: number, byteRate: number, align: number, ext: number[] = []) => chunk('fmt ', [tag & 255, tag >> 8, 1, 0, ...u32(8000), ...u32(byteRate), align & 255, align >> 8, 8, 0, ...ext]);
+  const file = (chunks: number[][], size?: number) => {
+    const body = chunks.flat();
+    return new Uint8Array([...Buffer.from('RIFF'), ...u32(size ?? body.length + 4), ...Buffer.from('WAVE'), ...body]);
+  };
+  const status = (b: Uint8Array) => diagnose(run(wav, b), b, translator('en')).status;
+
+  test('an odd chunk without its pad byte does not shift the chunks after it', () => {
+    const data = chunk('data', [1, 2, 3]);
+    const bext = chunk('bext', [65, 66]);
+    let b = file([fmt(1, 8000, 1), data, bext]);
+    let m = run(wav, b);
+    expectCoverage(m, b.length);
+    expect(m.fields.filter((f) => f.name === 'Chunk ID').map((f) => f.val)).toEqual(['fmt ', 'data', 'bext']);
+    expect(field(m, 'Pad byte')).toBeUndefined();
+    expect(m.fields.filter((f) => f.name === 'Chunk size')[1]!.val).toBe('3 byte · no pad byte');
+    expect(status(b)).toBe('healthy');
+    b = file([fmt(1, 8000, 1), data, [0], bext]);
+    m = run(wav, b);
+    expect(m.fields.filter((f) => f.name === 'Chunk ID')).toHaveLength(3);
+    expect(field(m, 'Pad byte')?.val).toBe('0x00');
+    expect(status(b)).toBe('healthy');
+  });
+
+  test('a size of 0xFFFFFFFF is a stream placeholder, another size past the end is not', () => {
+    const samples = [1, 2, 3, 4, 5, 6, 7, 8];
+    const b = file([fmt(1, 8000, 1), chunk('data', samples, 0xffffffff)], 0xffffffff);
+    const m = run(wav, b);
+    expectCoverage(m, b.length);
+    expect(field(m, 'RIFF size')?.val).toContain('not known (stream)');
+    expect(field(m, 'Sample data')).toMatchObject({ n: 8, val: '8 byte · 8 frames · 0.001 s' });
+    expect(diagnose(m, b, translator('en'))).toMatchObject({ status: 'healthy', findings: [] });
+    expect(status(file([fmt(1, 8000, 1), chunk('data', samples, 100)], 0xffffffff))).toBe('broken');
+  });
+
+  test('bytes past the RIFF end that form no chunk are trailing data', () => {
+    const whole = file([fmt(1, 8000, 1), chunk('data', [1, 2, 3, 4])]);
+    for (const tail of ['GARBAGE~GARBAGE~', 'end']) {
+      const b = new Uint8Array([...whole, ...Buffer.from(tail)]);
+      const m = run(wav, b);
+      expectCoverage(m, b.length);
+      expect(field(m, 'Trailing data')).toMatchObject({ o: whole.length, n: tail.length, tail: true });
+      expect(status(b)).toBe('suspicious');
+    }
+    // a whole chunk there is a common writer mistake and stays a chunk
+    const b = new Uint8Array([...whole, ...chunk('LIST', [...Buffer.from('INFO')])]);
+    expect(field(run(wav, b), 'List type')?.val).toBe('INFO');
+    // audio that runs past the end is a cut file whatever the RIFF size says
+    expect(status(file([fmt(1, 8000, 1), chunk('data', [1, 2], 100)], 28))).toBe('broken');
+  });
+
+  test('sample data counts frames, blocks or neither, by codec', () => {
+    const val = (...c: number[][]) => field(run(wav, file(c)), 'Sample data')?.val;
+    expect(val(fmt(0x55, 0, 1152), chunk('data', new Array(2304).fill(1)))).toBe('2304 byte');
+    expect(val(fmt(0x55, 1000, 1), chunk('data', new Array(2000).fill(1)))).toBe('2000 byte · 2.000 s');
+    expect(val(fmt(0x11, 4000, 4), chunk('data', new Array(8).fill(0)))).toBe('8 byte · 2 blocks · 0.002 s');
+    const guid = [22, 0, 8, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71];
+    expect(val(fmt(0xfffe, 8000, 1, guid), chunk('data', [1, 2]))).toBe('2 byte · 2 frames · 0.000 s');
   });
 
   test('Turkish: same offsets, Turkish names', async () => {

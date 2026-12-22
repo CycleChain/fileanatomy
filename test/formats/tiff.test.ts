@@ -114,4 +114,11 @@ describe('tiff', () => {
       for (const c of mutations(b, 300)) expectCoverage(run(tiff, c), c.length);
     }
   });
+
+  test('an inline NewSubfileType value names its bits', () => {
+    const b = Uint8Array.from([0x49, 0x49, 42, 0, 8, 0, 0, 0, 1, 0, 0xfe, 0, 4, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]);
+    const m = run(tiff, b);
+    clean(m, b.length);
+    expect(field(m, 'Value')?.bits?.map((x) => x.name)).toEqual(['Reduced resolution', 'Page', 'Transparency mask']);
+  });
 });

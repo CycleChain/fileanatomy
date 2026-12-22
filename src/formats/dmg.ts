@@ -69,8 +69,14 @@ interface Run {
   len: number;
 }
 
-/** Records how a UDIF reader walks the image: the koly trailer at the end, the XML property list it names, each partition's mish table, the chunks in the data fork, then the checksums. */
-function tour(b: Uint8Array, B: Builder) {
+/** Whether each checksum matches; absent when it was not checked. */
+interface Checks {
+  data?: boolean;
+  master?: boolean;
+}
+
+/** Records how a UDIF reader walks the image: the koly trailer at the end, the XML property list it names, each partition's mish table, the chunks in the data fork, then the checksums, whose results go to `ok`. */
+function tour(b: Uint8Array, B: Builder, ok: Checks = {}) {
   const { t } = B;
   const len = b.length;
   const k = len - 512;
@@ -214,6 +220,7 @@ function tour(b: Uint8Array, B: Builder) {
     : dfl > CK_MAX ? dh + t(`, covers the ${size(t, dfl)} data fork; this walk does not compute it over 16 MiB.`, `, ${size(t, dfl)}’lık veri çatalını kapsıyor; bu okuma 16 MiB’ın üstünde hesaplamaz.`)
     : (() => {
       const c = crc32(b, dfo, dfe);
+      ok.data = c === ds;
       return t(`Check the data checksum: the CRC-32 of the data fork, ${hx(dfo)} to ${hx(dfe)}, is ${hx(c)}, and the trailer holds ${hx(ds)}: ${c === ds ? 'they match.' : 'they differ, so the data fork is damaged.'}`, `Veri sağlamasını denetle: veri çatalının (${hx(dfo)}–${hx(dfe)}) CRC-32’si ${hx(c)}, kapanışta ${hx(ds)} yazıyor: ${c === ds ? 'eşleşiyorlar.' : 'eşleşmiyorlar; veri çatalı bozuk.'}`);
     })());
   const [mt, mb, ms] = [u(352), u(356), u(360)];
@@ -222,6 +229,7 @@ function tour(b: Uint8Array, B: Builder) {
   const all = new Uint8Array(sums.length * 4);
   sums.forEach((s, i) => new DataView(all.buffer).setUint32(i * 4, s));
   const c = crc32(all, 0, all.length);
+  ok.master = c === ms;
   B.step(k + 352, 136, t(
     `Check the master checksum: the CRC-32 of the ${num(sums.length)} partition checksums from the mish tables, end to end, is ${hx(c)}, and the trailer holds ${hx(ms)}: ${c === ms ? 'they match.' : 'they differ.'}`,
     `Ana sağlamayı denetle: mish tablolarındaki ${num(sums.length)} bölüm sağlamasının uç uca CRC-32’si ${hx(c)}, kapanışta ${hx(ms)} yazıyor: ${c === ms ? 'eşleşiyorlar.' : 'eşleşmiyorlar.'}`,
@@ -238,6 +246,9 @@ export function dmg(b: Uint8Array, B: Builder) {
     tour(b, B);
     return;
   }
+  // first, as it computes the checksums the fields show
+  const ok: Checks = {};
+  tour(b, B, ok);
   const dfo = Number(r.big(k + 24));
   const dfl = Number(r.big(k + 32));
   const xo = Number(r.big(k + 216));
@@ -248,16 +259,30 @@ export function dmg(b: Uint8Array, B: Builder) {
   const xmlOk = xl > 0 && xo + xl <= k;
   const list = xmlOk ? chunks(new TextDecoder().decode(b.subarray(xo, xo + xl))) : [];
   let mapped = 0;
+  const used: [number, number][] = xmlOk ? [[xo, xo + xl]] : [];
   for (const c of list) {
     if (!c.len) continue;
     const o = dfo + c.off;
     if (o < 0 || o >= k) continue;
+    used.push([o, o + c.len]);
     B.group(t(`Partition ${c.part}`, `Bölüm ${c.part}`));
     B.add(o, Math.min(c.len, k - o), 'dat', t(`Chunk · ${C[c.type] ?? hx(c.type)}`, `Parça · ${C[c.type] ?? hx(c.type)}`), t(`${by(c.len)} → sectors ${c.sector}–${c.sector + c.sectors - 1} (${by(c.sectors * 512)})`, `${by(c.len)} → ${c.sector}–${c.sector + c.sectors - 1}. sektörler (${by(c.sectors * 512)})`), mapped++ ? '' : t('One run of the disk image: its compression, the 512-byte sectors it expands to, and its bytes in the data fork.', 'Disk kalıbının bir parçası: sıkıştırması, açıldığı 512 byte’lık sektörler ve veri çatalındaki byte’ları.'));
   }
   if (!mapped && dfl > 0 && dfo < k) {
     B.group(t('Data fork', 'Veri çatalı'));
     B.add(dfo, Math.min(dfl, k - dfo), 'dat', t('Data fork', 'Veri çatalı'), by(dfl), t('The disk image itself, compressed chunk by chunk.', 'Parça parça sıkıştırılmış disk kalıbının kendisi.'));
+  }
+
+  // past MAX_CHUNKS the rest of the fork does belong to chunks
+  if (mapped && list.length < MAX_CHUNKS) {
+    B.group(t('Data fork', 'Veri çatalı'));
+    const end = Math.min(dfo + dfl, k);
+    let p = dfo;
+    for (const [a, z] of [...used.sort((x, y) => x[0] - y[0]), [end, end] as const]) {
+      const o = Math.min(a, end);
+      if (o > p) B.add(p, o - p, 'dat', t('Bytes no chunk uses', 'Hiçbir parçanın kullanmadığı byte’lar'), by(o - p), t('Inside the data fork the trailer declares, but no chunk table points here; readers skip these bytes. They are usually left over from when the image was written.', 'Kapanışın bildirdiği veri çatalının içinde, ama hiçbir parça tablosu burayı göstermiyor; okuyucular bu byte’ları atlar. Çoğunlukla kalıp yazılırken arta kalmışlardır.'));
+      p = Math.max(p, z);
+    }
   }
 
   if (xmlOk) {
@@ -285,21 +310,21 @@ export function dmg(b: Uint8Array, B: Builder) {
   s(56, 4, 'hdr', t('Segment number', 'Bölüt numarası'), r.u32(q(56)));
   s(60, 4, 'hdr', t('Segment count', 'Bölüt sayısı'), r.u32(q(60)));
   s(64, 16, 'hdr', t('Segment ID', 'Bölüt kimliği'), Array.from(b.subarray(q(64), q(80)), (x) => x.toString(16).padStart(2, '0')).join(''));
-  const ck = (o: number, name: string) => {
+  const ck = (o: number, name: string, good?: boolean) => {
     const ty = r.u32(q(o));
     const bits = r.u32(q(o + 4));
     s(o, 8, 'hdr', t(`${name} type`, `${name} türü`), `${ty} · ${{ 0: t('none', 'yok'), 2: 'CRC-32' }[ty] ?? '?'}, ${bits} bit`);
-    s(o + 8, 128, 'chk', name, ty === 2 ? hx(r.u32(q(o + 8))) : t('not set', 'ayarlanmamış'));
+    s(o + 8, 128, 'chk', name, ty === 2 ? hx(r.u32(q(o + 8))) + (good === undefined ? '' : good ? t(' · valid', ' · doğru') : t(' · MISMATCH', ' · UYUŞMUYOR')) : t('not set', 'ayarlanmamış'));
+    if (good === false) B.bad();
   };
-  ck(80, t('Data checksum', 'Veri sağlaması'));
+  ck(80, t('Data checksum', 'Veri sağlaması'), ok.data);
   s(216, 8, 'hdr', t('XML offset', 'XML konumu'), hx(xo));
   s(224, 8, 'len', t('XML length', 'XML uzunluğu'), by(xl));
   s(232, 120, 'hdr', t('Reserved', 'Ayrılmış'), '120 byte');
-  ck(352, t('Master checksum', 'Ana sağlama'));
+  ck(352, t('Master checksum', 'Ana sağlama'), ok.master);
   const v = r.u32(q(488));
   s(488, 4, 'hdr', t('Image variant', 'Kalıp türü'), `${v} · ${VARIANT[v] ?? '?'}`);
   const sc = Number(r.big(q(492)));
   s(492, 8, 'len', t('Sector count', 'Sektör sayısı'), t(`${sc} sectors (${by(sc * 512)} uncompressed)`, `${sc} sektör (sıkıştırılmamış ${by(sc * 512)})`));
   s(500, 12, 'hdr', t('Reserved', 'Ayrılmış'), '12 byte');
-  tour(b, B);
 }

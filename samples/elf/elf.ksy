@@ -280,16 +280,20 @@ enums:
     4: core
   machine:
     0: none
+    2: sparc
     3: x86
     8: mips
     20: powerpc
     21: powerpc64
+    22: s390
     40: arm
+    43: sparcv9
     62: x86_64
     183: aarch64
     243: riscv
     247: bpf
     258: loongarch
+    0x9026: alpha
   ph_type:
     0: null_type
     1: load

@@ -48,8 +48,8 @@ export interface Field {
   gi: number;
   /** The size the parser declared, when the file ends inside the field and it was clipped to n. */
   cut?: number;
-  /** The parser found this value wrong: a checksum that does not match, a size or offset out of bounds; 'eof' when it points past the end of the file. */
-  bad?: 'eof' | 'value';
+  /** The parser found this value wrong: a checksum that does not match, a size or offset out of bounds; 'eof' when it points past the end of the file, 'warn' when readers accept the file all the same. */
+  bad?: 'eof' | 'value' | 'warn';
   /** The field is a flags integer; these name its bits. */
   bits?: Bit[];
   /** Byte order of a multi-byte flags integer: true for little-endian. */
@@ -99,7 +99,9 @@ export interface Model {
   note?: string;
   /** Offset where the file ends although the format needs more (e.g. a missing end record). */
   short?: number;
-  /** The field cap was reached; the rest of the file is unmapped on purpose. */
+  /** The end at `short` only may be a cut: common writers leave the end record out and readers accept that. */
+  soft?: true;
+  /** The field cap or a parser's own cap was reached; the rest of the file is unmapped on purpose, and `err` says so. */
   full?: boolean;
   /** Toolchain, packer, signature and embedded-file findings, each pointing at its evidence. */
   traits?: Trait[];
@@ -122,7 +124,7 @@ interface Draft {
   desc: string;
   g: { name: string };
   cut?: number;
-  bad?: 'eof' | 'value';
+  bad?: 'eof' | 'value' | 'warn';
   bits?: Bit[];
   le?: boolean;
   tail?: true;
@@ -136,14 +138,16 @@ export interface Builder {
   t: T;
   group(name: string): void;
   add(o: number, n: number, k: Kind, name: string, val?: unknown, desc?: string): number;
-  /** Marks the field added last as wrong (failed checksum, size or offset out of bounds); `eof` when it reaches past the file end. */
-  bad(eof?: boolean): void;
+  /** Marks the field added last as wrong (failed checksum, size or offset out of bounds); `eof` when it reaches past the file end, `warn` when readers accept the file all the same. */
+  bad(how?: boolean | 'warn'): void;
   /** Names the bits of the field added last, a flags integer stored little-endian (`le`) or big-endian. */
   bits(spec: Bit[], le?: boolean): void;
   /** Marks the field added last as bytes past the end of the format (appended data); findings read it as the overlay. */
   trailing(): void;
-  /** The file ends at `o` but the format needs more there, e.g. its end record is missing. */
-  short(o: number): void;
+  /** The file ends at `o` but the format needs more there, e.g. its end record is missing; `soft` when readers accept the file without it. */
+  short(o: number, soft?: boolean): void;
+  /** The parser stopped at its own cap on purpose; `say` tells what is shown. What it leaves unmapped is then not reported as a fault. */
+  partial(say: string): void;
   /** Records a finding about how the file was made; the evidence range must hold the proof. */
   trait(t: Trait): void;
   /** Records the reader's next move for the read-order tour: it looks at bytes [o, o + n) and does what `say` tells. */
@@ -163,6 +167,8 @@ export function builder(t: T) {
   let cur = { name: '' };
   let full = false;
   let short: number | undefined;
+  let soft = false;
+  let partial = '';
   const traits: Trait[] = [];
   const tour: Step[] = [];
   let raster: Raster | undefined;
@@ -181,9 +187,9 @@ export function builder(t: T) {
       drafts.push({ o, n, k, name, val: v, desc, g: cur });
       return o + n;
     },
-    bad(eof = false) {
+    bad(how = false) {
       const d = drafts[drafts.length - 1];
-      if (d && !full) d.bad = eof ? 'eof' : 'value';
+      if (d && !full) d.bad = how === 'warn' ? 'warn' : how ? 'eof' : 'value';
     },
     bits(spec, le = true) {
       const d = drafts[drafts.length - 1];
@@ -195,8 +201,12 @@ export function builder(t: T) {
       const d = drafts[drafts.length - 1];
       if (d && !full) d.tail = true;
     },
-    short(o) {
+    short(o, maybe = false) {
+      if (short === undefined) soft = maybe;
       short ??= o;
+    },
+    partial(say) {
+      partial ||= say;
     },
     trait(x) {
       if (traits.length < 64 && !traits.some((y) => y.kind === x.kind && y.name === x.name && y.o === x.o)) traits.push(x);
@@ -209,7 +219,7 @@ export function builder(t: T) {
     },
   };
   /** Sorts fields, drops overlaps (earliest offset wins) and fills holes with gap fields. */
-  function done(b: Uint8Array): Pick<Model, 'fields' | 'groups' | 'short' | 'traits' | 'tour' | 'raster'> & { full: boolean } {
+  function done(b: Uint8Array): Pick<Model, 'fields' | 'groups' | 'short' | 'soft' | 'traits' | 'tour' | 'raster'> & { full: boolean; partial: string } {
     const sorted = drafts
       .filter((x) => x.n > 0 && x.o >= 0 && x.o < b.length)
       .map((x) => (x.o + x.n > b.length ? { ...x, n: b.length - x.o, cut: x.n } : x))
@@ -250,7 +260,7 @@ export function builder(t: T) {
     });
     // a step past the end (a pointer into nothing) is kept, clipped to the file, only when it still names bytes
     const steps = tour.filter((x) => x.o >= 0 && x.o < b.length).map((x) => ({ ...x, n: Math.max(1, Math.min(x.n, b.length - x.o)) }));
-    return { fields, groups, full, short, ...(traits.length ? { traits: traits.filter((x) => x.o >= 0 && x.o < b.length) } : {}), ...(steps.length ? { tour: steps } : {}), ...(raster && raster.w > 0 && raster.h > 0 && raster.o < b.length ? { raster } : {}) };
+    return { fields, groups, full: full || !!partial, partial, short, ...(soft ? { soft: true as const } : {}), ...(traits.length ? { traits: traits.filter((x) => x.o >= 0 && x.o < b.length) } : {}), ...(steps.length ? { tour: steps } : {}), ...(raster && raster.w > 0 && raster.h > 0 && raster.o < b.length ? { raster } : {}) };
   }
   return { ...api, done };
 }

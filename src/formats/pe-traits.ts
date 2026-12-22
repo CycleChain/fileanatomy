@@ -409,7 +409,7 @@ export function packers(b: Uint8Array, B: Builder, all: Sec[], imports: number, 
   const { t } = B;
   const named = new Set<string>();
   for (const s of all) {
-    const p = PACKER_SECTIONS[s.name];
+    const p = Object.hasOwn(PACKER_SECTIONS, s.name) ? PACKER_SECTIONS[s.name] : undefined;
     if (!p || named.has(p)) continue;
     named.add(p);
     B.trait({
@@ -434,6 +434,8 @@ export function packers(b: Uint8Array, B: Builder, all: Sec[], imports: number, 
     B.group(t('Packer marker', 'Paketleyici işareti'));
     if (ver) B.add(v, i - v, 'str', t('UPX version', 'UPX sürümü'), ver, t('Version of the packer, NUL-terminated, written just before its marker.', 'Paketleyicinin sürümü; NUL ile biter, işaretinden hemen önce yazılır.'));
     B.add(i, 4, 'sig', t('UPX marker', 'UPX işareti'), 'UPX!', t('Start of the header UPX keeps about the packed program.', 'UPX’in paketlenmiş program hakkında tuttuğu başlığın başlangıcı.'));
+    // the PE PackHeader is 32 bytes with its magic; what does not fit before the first section is left to that section
+    B.add(i + 4, Math.min(28, hdrEnd - i - 4), 'hdr', 'UPX PackHeader', by(Math.min(28, hdrEnd - i - 4)), t('Rest of the UPX header: version, format, method, sizes and checksums of the packed program.', 'UPX başlığının kalanı: paketlenmiş programın sürümü, biçimi, yöntemi, boyutları ve sağlamaları.'));
     B.trait({
       kind: 'packer',
       name: 'UPX',
@@ -549,11 +551,11 @@ export function dotnet(b: Uint8Array, B: Builder, r: Reader, q: number, rva: (x:
     B.group(t('.NET stream header · ', '.NET akış başlığı · ') + name);
     B.add(p, 4, 'len', 'Offset', hx(off), t('Offset of the stream from the metadata root.', 'Akışın metadata köküne göre ofseti.'));
     B.add(p + 4, 4, 'len', 'Size', by(size));
-    B.add(p + 8, nameLen, 'str', 'Name', name, STREAM(t)[name] ?? '');
+    B.add(p + 8, nameLen, 'str', 'Name', name, Object.hasOwn(STREAM(t), name) ? STREAM(t)[name] : '');
     const so = m + off;
     if (off && so < mdEnd) {
       B.group(t('.NET stream · ', '.NET akışı · ') + name);
-      B.add(so, Math.min(size, mdEnd - so), name === '#Strings' || name === '#US' ? 'str' : 'dat', name, by(size), STREAM(t)[name] ?? '');
+      B.add(so, Math.min(size, mdEnd - so), name === '#Strings' || name === '#US' ? 'str' : 'dat', name, by(size), Object.hasOwn(STREAM(t), name) ? STREAM(t)[name] : '');
     }
     streams.push(name);
     p += 8 + nameLen;
@@ -583,7 +585,7 @@ const STREAM = (t: T): Record<string, string> => ({
 
 // ---- debug directory ----
 
-const DEBUG_TYPE: Record<number, string> = { 0: 'UNKNOWN', 1: 'COFF', 2: 'CODEVIEW', 3: 'FPO', 4: 'MISC', 5: 'EXCEPTION', 6: 'FIXUP', 7: 'OMAP_TO_SRC', 8: 'OMAP_FROM_SRC', 9: 'BORLAND', 10: 'RESERVED10', 11: 'CLSID', 12: 'VC_FEATURE', 13: 'POGO', 14: 'ILTCG', 15: 'MPX', 16: 'REPRO', 17: 'EMBEDDED_PORTABLE_PDB', 19: 'PDBCHECKSUM', 20: 'EX_DLLCHARACTERISTICS' };
+const DEBUG_TYPE: Record<number, string> = { 0: 'UNKNOWN', 1: 'COFF', 2: 'CODEVIEW', 3: 'FPO', 4: 'MISC', 5: 'EXCEPTION', 6: 'FIXUP', 7: 'OMAP_TO_SRC', 8: 'OMAP_FROM_SRC', 9: 'BORLAND', 10: 'RESERVED10', 11: 'CLSID', 12: 'VC_FEATURE', 13: 'POGO', 14: 'ILTCG', 15: 'MPX', 16: 'REPRO', 17: 'EMBEDDED_PORTABLE_PDB', 19: 'PDBCHECKSUM', 20: 'EX_DLLCHARACTERISTICS', 21: 'R2R_PERFMAP' };
 const guid = (b: Uint8Array, o: number) => {
   const h = (a: number, z: number, rev: boolean) => {
     const x = Array.from(b.subarray(o + a, o + z), (v) => v.toString(16).padStart(2, '0').toUpperCase());

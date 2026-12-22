@@ -1,4 +1,4 @@
-import { by, H2, hx, reader } from '../core/bytes';
+import { at as is, by, H2, hx, reader } from '../core/bytes';
 import type { Reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { seq, size } from '../core/model';
@@ -69,7 +69,17 @@ const POINTERS: Record<number, string> = { 0x8769: 'Exif IFD', 0x8825: 'GPS IFD'
 
 /** Decodes the first few values of a TIFF entry; o..o+size is already bounds-checked. */
 export function tiffValue(b: Uint8Array, R: Reader, type: number, count: number, o: number) {
-  if (type === 2) return R.str(o, Math.min(count, 160)).replace(/\0+$/, '');
+  if (type === 2) {
+    // Exif says 7-bit ASCII, but common writers put UTF-8 here; other bytes are shown as Latin-1
+    let s: string;
+    try {
+      // stream: a character cut by the 160-byte limit is left out instead of being an error
+      s = new TextDecoder('utf-8', { fatal: true }).decode(b.subarray(o, o + Math.min(count, 160)), { stream: count > 160 });
+    } catch {
+      s = R.str(o, Math.min(count, 160));
+    }
+    return s.replace(/\0+$/, '');
+  }
   const n = Math.min(count, 8);
   if (type === 7) {
     const s = R.str(o, n);
@@ -168,13 +178,13 @@ function appSay(b: Uint8Array, s: Seg, t: T) {
     const unit = [t('(aspect ratio only)', '(yalnızca en-boy oranı)'), 'dpi', t('dots per cm', 'nokta/cm')][b[d + 7]!] ?? '?';
     const thumb = b[d + 12]! * b[d + 13]!;
     return t(
-      `JFIF ${b[d + 5]}.${String(b[d + 6]).padStart(2, '0')}, density ${r.u16(d + 8)} × ${r.u16(d + 10)} ${unit}, ${thumb ? `a ${b[d + 12]} × ${b[d + 13]} thumbnail` : 'no thumbnail'}. It also says the components are YCbCr.`,
-      `JFIF ${b[d + 5]}.${String(b[d + 6]).padStart(2, '0')}, yoğunluk ${r.u16(d + 8)} × ${r.u16(d + 10)} ${unit}, ${thumb ? `${b[d + 12]} × ${b[d + 13]} küçük resim` : 'küçük resim yok'}. Bileşenlerin YCbCr olduğunu da söyler.`,
+      `JFIF ${b[d + 5]}.${String(b[d + 6]).padStart(2, '0')}, density ${r.u16(d + 8)} × ${r.u16(d + 10)} ${unit}, ${thumb ? `a ${b[d + 12]} × ${b[d + 13]} thumbnail` : 'no thumbnail'}. It also fixes the colour model: one component is grey (Y), three are YCbCr.`,
+      `JFIF ${b[d + 5]}.${String(b[d + 6]).padStart(2, '0')}, yoğunluk ${r.u16(d + 8)} × ${r.u16(d + 10)} ${unit}, ${thumb ? `${b[d + 12]} × ${b[d + 13]} küçük resim` : 'küçük resim yok'}. Renk modelini de belirler: tek bileşen gridir (Y), üç bileşen YCbCr’dir.`,
     );
   }
   if (s.id === 'Exif') return t('Exif metadata in a TIFF structure; a viewer takes the Orientation tag from it to rotate the image.', 'TIFF yapısında Exif meta verisi; görüntüleyici görüntüyü döndürmek için buradan Orientation etiketini alır.');
   if (s.id === 'ICC_PROFILE') return t('an ICC colour profile, which the decoder hands to colour management. A profile over 64 KB is split across consecutive APP2 segments.', 'renk yönetimine verilen bir ICC renk profili. 64 KB’tan büyük profil ardışık APP2 segmentlerine bölünür.');
-  if (s.id === 'Adobe') return t('the Adobe segment; its last byte says whether the components are YCbCr, YCCK or plain RGB/CMYK.', 'Adobe segmenti; son byte’ı bileşenlerin YCbCr, YCCK ya da düz RGB/CMYK olduğunu söyler.');
+  if (s.id === 'Adobe') return t('the Adobe segment; its transform byte says whether the components are YCbCr, YCCK or plain RGB/CMYK.', 'Adobe segmenti; dönüşüm byte’ı bileşenlerin YCbCr, YCCK ya da düz RGB/CMYK olduğunu söyler.');
   if (s.id?.startsWith('http://ns.adobe.com/xap')) return t('XMP metadata as XML.', 'XML biçiminde XMP meta verisi.');
   return t('application metadata.', 'uygulama meta verisi.');
 }
@@ -377,6 +387,9 @@ export function jpeg(b: Uint8Array, B: Builder) {
       if (nul > 0) id = String.fromCharCode(...b.subarray(d, d + nul));
       if (!/^[\x20-\x7e]+$/.test(id)) id = '';
     }
+    // the name has no terminator: the 0 after it is the high byte of the version
+    const adobe = m === 0xee && d + 12 <= z && is(b, d, 'Adobe');
+    if (adobe) id = 'Adobe';
     B.group(t(`${mk} segment`, `${mk} segmenti`) + (id ? ' · ' + id : ''));
     marker();
     segs.push({ m, o: p, n: z - p, id });
@@ -398,6 +411,15 @@ export function jpeg(b: Uint8Array, B: Builder) {
       B.add(d, 6, 'sig', t('Identifier', 'Tanımlayıcı'), 'Exif\\0\\0', t('Marks an Exif APP1 segment; a TIFF structure follows.', 'Exif APP1 segmentini belirtir; ardından bir TIFF yapısı gelir.'));
       // shortcut: bytes no IFD entry points at (padding, MakerNote internals) stay as gaps, decode maker notes per vendor if users ask
       exif(b, B, d + 6, z);
+    } else if (adobe) {
+      seq(r, B, d, [
+        ['id', 5, 'sig', t('Identifier', 'Tanımlayıcı'), () => 'Adobe', t('Marks an Adobe APP14 segment; the name has no terminator.', 'Adobe APP14 segmentini belirtir; adın sonunda sonlandırıcı yoktur.')],
+        ['v', 2, 'hdr', t('Version', 'Sürüm'), String, t('Version of the segment, usually 100.', 'Segmentin sürümü, genellikle 100.')],
+        ['f0', 2, 'hdr', 'Flags 0', hx, t('Flags of the encoder; not needed to decode the image.', 'Kodlayıcının bayrakları; görüntüyü çözmek için gerekmez.')],
+        ['f1', 2, 'hdr', 'Flags 1', hx, t('Flags of the encoder; not needed to decode the image.', 'Kodlayıcının bayrakları; görüntüyü çözmek için gerekmez.')],
+        ['tr', 1, 'hdr', t('Transform', 'Dönüşüm'), (x) => x + ' · ' + ([t('none (RGB or CMYK)', 'yok (RGB ya da CMYK)'), 'YCbCr', 'YCCK'][Number(x)] ?? t('invalid', 'geçersiz')), t('Colour transform applied before compression.', 'Sıkıştırmadan önce uygulanan renk dönüşümü.')],
+      ]);
+      if (z > d + 12) B.add(d + 12, z - d - 12, 'dat', t('Extra data', 'Fazla veri'), by(z - d - 12));
     } else if (id) {
       B.add(d, id.length + 1, 'str', t('Identifier', 'Tanımlayıcı'), id, t('Null-terminated name of the application that owns this segment.', 'Bu segmentin sahibi olan uygulamanın sıfırla biten adı.'));
       if (z > d + id.length + 1) B.add(d + id.length + 1, z - d - id.length - 1, 'dat', t('Application data', 'Uygulama verisi'), by(z - d - id.length - 1));

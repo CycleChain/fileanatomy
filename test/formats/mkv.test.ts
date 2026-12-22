@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { diagnose } from '../../src/core/diagnose';
+import { translator } from '../../src/core/i18n';
 import { mkv, mkvMatch, webmMatch } from '../../src/formats/mkv';
 import { FORMATS } from '../../src/formats';
 import { expectCoverage, field, load, mutations, run } from '../helpers';
@@ -50,6 +52,30 @@ describe('mkv', () => {
     const m = run(mkv, many);
     expectCoverage(m, many.length);
     expect(field(m, 'More elements')).toBeDefined();
+  });
+
+  test('bytes after a known-size Segment that start no element of the format are trailing data', () => {
+    const whole = cat(ebml('matroska'), el([0x18, 0x53, 0x80, 0x67], el([0xec], [0, 0])));
+    for (const tail of [new TextEncoder().encode('GARBAGE~GARBAGE~'), new Uint8Array([0, 1, 2])]) {
+      const b = cat(whole, tail);
+      const m = run(mkv, b);
+      expectCoverage(m, b.length);
+      expect(field(m, 'Trailing data')).toMatchObject({ o: whole.length, n: tail.length, tail: true });
+      expect(diagnose(m, b, translator('en')).status).toBe('healthy');
+    }
+    for (const next of [el([0xec], [0, 0]), whole, el([0x1f, 0x43, 0xb6, 0x75], [0xe7, 0x81, 0])]) expect(field(run(mkv, cat(whole, next)), 'Trailing data')).toBeUndefined();
+  });
+
+  test('a Segment whose size ends inside a child, or that lies inside the EBML header, is not a healthy file with trailing data', () => {
+    const status = (b: Uint8Array) => diagnose(run(mkv, b), b, translator('en')).status;
+    const seg = el([0x18, 0x53, 0x80, 0x67], el([0xec], [0, 0, 0, 0, 0, 0]));
+    expect(status(cat(ebml('matroska'), seg))).toBe('healthy');
+    const small = seg.slice();
+    small[4]! -= 3;
+    expect(status(cat(ebml('matroska'), small))).toBe('suspicious');
+    const swallowed = cat(ebml('matroska'), seg, new Uint8Array(4));
+    swallowed[4]! += seg.length;
+    expect(status(swallowed)).toBe('broken');
   });
 
   test('matcher: Matroska only', async () => {

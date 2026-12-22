@@ -10,7 +10,11 @@ const PEEK = 400;
 /** How far the matcher looks for the root element past prolog, comments and a doctype. */
 const SNIFF = 4096;
 
-const PROLOG = /^(?:\xef\xbb\xbf)?(?:\s|<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>[]*(?:\[[\s\S]*?\])?\s*>)*<svg[\s>/]/;
+// no part can run past its own end marker: with a lazy [\s\S]*? every split of n comments is tried, 2^n steps
+const PROLOG = /^(?:\xef\xbb\xbf)?(?:\s|<\?(?:(?!\?>)[\s\S])*\?>|<!--(?:(?!-->)[\s\S])*-->|<!DOCTYPE[^>[]*(?:\[(?:(?!\]\s*>)[\s\S])*\]\s*)?>)*<svg[\s>/]/;
+
+/** One attribute: name and quoted value. A name is taken whole from its first character, so long data without quotes costs one pass, not one per character. */
+const ATTR = /(?<![^\s=/<>"'?])(?=([^\s=/<>"'?]+))\1\s*=\s*("[^"]*"|'[^']*')/g;
 
 const latin1 = (b: Uint8Array, n = b.length) => {
   let s = '';
@@ -74,8 +78,15 @@ export function svg(b: Uint8Array, B: Builder) {
   let rootSeen = false;
   const w: Walk = { bom: p, notes: [], els: [], ids: new Map(), last: 0, open: [] };
   const stack = w.open;
+  let extra = false;
+  /** Marks the first field after the closed root that is not whitespace, a comment or a processing instruction: a fatal XML error. */
+  const after = (closed: boolean) => {
+    if (closed && !extra) B.bad();
+    extra ||= closed;
+  };
   for (let k = 0; k < MAX_TOKENS && p < s.length; k++) {
     w.last = p;
+    const closed = rootSeen && !stack.length;
     if (s[p] !== '<') {
       // text between tags
       let e = s.indexOf('<', p);
@@ -85,6 +96,7 @@ export function svg(b: Uint8Array, B: Builder) {
       if (!blank && cap && !cap.text && TEXT.has(cap.local)) cap.text = utf(p, e - p).trim();
       if (blank) B.add(p, e - p, 'dat', t('Whitespace', 'Boşluk'), by(e - p), t('Line breaks and indentation between tags; kept by XML but not drawn.', 'Etiketler arasındaki satır sonları ve girinti; XML saklar ama çizilmez.'));
       else B.add(p, e - p, 'str', t('Text', 'Metin'), utf(p, e - p).trim(), t('Character data inside the enclosing element.', 'Kapsayan öğenin içindeki karakter verisi.'));
+      after(closed && !blank);
       p = e;
       continue;
     }
@@ -92,6 +104,7 @@ export function svg(b: Uint8Array, B: Builder) {
       const e = end(s, p, '-->');
       if (!rootSeen) w.notes.push([p, e]);
       B.add(p, e - p, 'str', t('Comment', 'Yorum'), utf(p + 4, e - p - 7).trim(), t('XML comment; ignored when the drawing is rendered.', 'XML yorumu; çizim oluşturulurken yok sayılır.'));
+      if (!s.startsWith('-->', e - 3)) B.short(b.length);
       p = e;
       continue;
     }
@@ -108,7 +121,10 @@ export function svg(b: Uint8Array, B: Builder) {
     if (s.startsWith('<!DOCTYPE', p)) {
       const sub = s.indexOf('[', p);
       const gt = s.indexOf('>', p);
-      const e = sub >= 0 && (gt < 0 || sub < gt) ? end(s, s.indexOf(']', sub) < 0 ? s.length : s.indexOf(']', sub), '>') : end(s, p, '>');
+      // a bracket inside an entity value does not close the subset
+      const close = /\]\s*>/g;
+      close.lastIndex = sub;
+      const e = sub >= 0 && (gt < 0 || sub < gt) ? (close.test(s) ? close.lastIndex : s.length) : end(s, p, '>');
       if (!rootSeen) w.doc ??= [p, e];
       B.add(p, e - p, 'hdr', t('Document type', 'Belge türü'), utf(p, e - p), t('The DOCTYPE; in SVG 1.1 files it usually points at the SVG 1.1 DTD. SVG 2 has no DTD. A DOCTYPE can also declare entities.', 'DOCTYPE; SVG 1.1 dosyalarında genellikle SVG 1.1 DTD’sine işaret eder. SVG 2’nin DTD’si yoktur. DOCTYPE varlık (entity) da tanımlayabilir.'));
       p = e;
@@ -117,21 +133,26 @@ export function svg(b: Uint8Array, B: Builder) {
     if (s.startsWith('<![CDATA[', p)) {
       const e = end(s, p, ']]>');
       B.add(p, e - p, 'str', 'CDATA', utf(p + 9, e - p - 12), t('Character data taken literally, often used around CSS or script.', 'Olduğu gibi alınan karakter verisi; genellikle CSS ya da betiğin çevresinde kullanılır.'));
+      after(closed);
       p = e;
       continue;
     }
     if (s[p + 1] === '/') {
       const e = end(s, p, '>');
-      const name = s.slice(p + 2, e - 1).trim();
+      const whole = s[e - 1] === '>';
+      const name = s.slice(p + 2, whole ? e - 1 : e).trim();
+      if (!whole) B.short(b.length);
       depth = Math.max(0, depth - 1);
       const top = stack.pop();
       if (top) top.el.end = p;
       // a complete end tag that names another element than the open one is a fatal XML error
-      const whole = s[e - 1] === '>';
-      if (top && !w.bad && whole && name !== top.el.name) w.bad = { o: p, e, open: top.el };
+      const bad = !!top && !w.bad && whole && name !== top.el.name;
+      if (bad) w.bad = { o: p, e, open: top.el };
       if (top && top.el === w.root && whole && !w.bad && !w.close) w.close = [p, e];
       if (name.replace(/^.*:/, '') === 'svg' && depth === 0) B.group(t('End of document', 'Belge sonu'));
-      B.add(p, e - p, 'hdr', t('End tag', 'Kapanış etiketi'), `</${name}>`, name === 'svg' && depth === 0 ? t('Closes the root element; nothing but comments and whitespace may follow.', 'Kök öğeyi kapatır; ardından yalnızca yorum ve boşluk gelebilir.') : '');
+      B.add(p, e - p, 'hdr', t('End tag', 'Kapanış etiketi'), `</${name}${whole ? '>' : ''}`, name === 'svg' && depth === 0 ? t('Closes the root element; nothing but comments and whitespace may follow.', 'Kök öğeyi kapatır; ardından yalnızca yorum ve boşluk gelebilir.') : '');
+      if (bad) B.bad();
+      after(closed);
       p = e;
       continue;
     }
@@ -161,27 +182,30 @@ export function svg(b: Uint8Array, B: Builder) {
       B.group(t('Root <svg> element', 'Kök <svg> öğesi'));
       B.add(p, 1 + name.length, 'sig', t('Root element', 'Kök öğe'), '<' + name, t('Every SVG document has an <svg> root element in the SVG namespace.', 'Her SVG belgesinin SVG ad alanında bir <svg> kök öğesi vardır.'));
       let q = p + 1 + name.length;
-      for (const a of tag.slice(name.length).matchAll(/\s*([^\s=/>]+)\s*=\s*("[^"]*"|'[^']*')/g)) {
+      for (const a of tag.slice(name.length).matchAll(ATTR)) {
         const ao = p + 1 + name.length + a.index!;
-        const lead = a[0].length - a[0].trimStart().length;
-        if (ao + lead > q) B.add(q, ao + lead - q, 'dat', t('Whitespace', 'Boşluk'), by(ao + lead - q));
-        const n = a[0].length - lead;
-        B.add(ao + lead, n, a[1] === 'viewBox' || a[1] === 'width' || a[1] === 'height' ? 'len' : 'hdr', a[1]!, utf(ao + lead + a[1]!.length, n - a[1]!.length).replace(/^\s*=\s*/, '').slice(1, -1), RA[a[1]!] ?? '');
-        q = ao + a[0].length;
+        if (ao > q) B.add(q, ao - q, 'dat', t('Whitespace', 'Boşluk'), by(ao - q));
+        const n = a[0].length;
+        B.add(ao, n, a[1] === 'viewBox' || a[1] === 'width' || a[1] === 'height' ? 'len' : 'hdr', a[1]!, utf(ao + a[1]!.length, n - a[1]!.length).replace(/^\s*=\s*/, '').slice(1, -1), RA[a[1]!] ?? '');
+        q = ao + n;
       }
       if (q < e) B.add(q, e - q, 'hdr', t('Tag end', 'Etiket sonu'), empty ? '/>' : '>');
     } else {
       if (depth === 1 && rootSeen) B.group(`<${name}>`);
-      const attrs = [...tag.slice(name.length).matchAll(/([^\s=/>]+)\s*=\s*("[^"]*"|'[^']*')/g)].map((a) => a[1]).join(' ');
+      const attrs = [...tag.slice(name.length).matchAll(ATTR)].map((a) => a[1]).join(' ');
       B.add(p, e - p, 'hdr', `<${name}>`, utf(p, e - p).replace(/\s+/g, ' '), (ED[local] ?? '') + (attrs ? (ED[local] ? ' ' : '') + t(`Attributes: ${attrs}.`, `Öznitelikler: ${attrs}.`) : ''));
     }
+    after(closed);
     if (!empty) depth++;
     p = e;
   }
   // the text ran out before the root element closed (or before it began): a cut file
   if (p >= b.length && (!rootSeen || depth > 0)) B.short(b.length);
   if (p < b.length) B.add(p, b.length - p, 'dat', t('Rest of the document', 'Belgenin geri kalanı'), by(b.length - p), t(`Only the first ${MAX_TOKENS} tokens are mapped.`, `Yalnızca ilk ${MAX_TOKENS} parça gösterilir.`));
-  if (p < b.length) w.cut = p;
+  if (p < b.length) {
+    w.cut = p;
+    B.partial(t(`Only the first ${MAX_TOKENS.toLocaleString('en')} tokens are mapped; the rest of the document was not read.`, `Yalnızca ilk ${MAX_TOKENS.toLocaleString('tr')} parça eşlendi; belgenin kalanı okunmadı.`));
+  }
   tour(b, s, B, w);
 }
 
@@ -252,7 +276,7 @@ const NUM = /[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi;
 function attrs(s: string, o: number, e: number) {
   const m = new Map<string, { o: number; n: number; vo: number; vn: number }>();
   // a name starts only after a char that cannot be part of one and is taken whole, so a long run costs one pass
-  for (const a of s.slice(o, e).matchAll(/(?<![^\s=/<>"'?])(?=([^\s=/<>"'?]+))\1\s*=\s*("[^"]*"|'[^']*')/g)) {
+  for (const a of s.slice(o, e).matchAll(ATTR)) {
     const ao = o + a.index!;
     if (!m.has(a[1]!)) m.set(a[1]!, { o: ao, n: a[0].length, vo: ao + a[0].length - a[2]!.length + 1, vn: a[2]!.length - 2 });
   }
@@ -327,9 +351,17 @@ function tour(b: Uint8Array, s: string, B: Builder, w: Walk) {
     + (selfClosed ? t(' It closes itself with />, so it holds nothing to draw.', ' Kendini /> ile kapatır; içinde çizilecek bir şey yok.') : ''));
   const nsKey = r.name.includes(':') ? 'xmlns:' + r.name.slice(0, r.name.indexOf(':')) : 'xmlns';
   const ns = a.get(nsKey);
-  const nv = val(ns);
+  // the first declaration of an entity wins, as in XML
+  const ents = new Map([...(w.doc ? s.slice(w.doc[0], w.doc[1]) : '').matchAll(/<!ENTITY\s+([^\s%"'>]+)\s+("[^"]*"|'[^']*')/g)].map((m) => [m[1]!, m[2]!.slice(1, -1)] as const).reverse());
+  /** A namespace value; older Illustrator files give it as one entity. */
+  const nsVal = (x?: { vo: number; vn: number }) => {
+    const v = val(x);
+    return ents.get(/^&([^;]+);$/.exec(v)?.[1] ?? '') ?? v;
+  };
+  const nv = nsVal(ns);
+  const raw = val(ns);
   if (!ns) B.step(r.o, 1 + r.name.length, t(`The root has no ${nsKey} attribute. A standalone SVG file needs ${nsKey}="${SVGNS}"; without it the elements are in no namespace and are not SVG.`, `Kökte ${nsKey} özniteliği yok. Tek başına bir SVG dosyası ${nsKey}="${SVGNS}" ister; o olmadan öğeler hiçbir ad alanında olmaz ve SVG sayılmaz.`));
-  else B.step(ns.o, ns.n, nv === SVGNS ? t(`${nsKey} is ${SVGNS}, the SVG namespace: the elements are read as SVG.`, `${nsKey} değeri ${SVGNS}, yani SVG ad alanı: öğeler SVG olarak okunur.`)
+  else B.step(ns.o, ns.n, nv === SVGNS ? t(`${nsKey} is ${raw === nv ? '' : `${raw}, which the DOCTYPE declares as `}${SVGNS}, the SVG namespace: the elements are read as SVG.`, `${nsKey} değeri ${raw === nv ? '' : `${raw}; DOCTYPE bunu şöyle tanımlar: `}${SVGNS}, yani SVG ad alanı: öğeler SVG olarak okunur.`)
     : t(`${nsKey} is “${nv}”, not ${SVGNS}: the elements are not in the SVG namespace and are not drawn as SVG.`, `${nsKey} değeri “${nv}”, ${SVGNS} değil: öğeler SVG ad alanında değil, SVG olarak çizilmez.`));
 
   // SVG lengths and numbers are single-precision floats: past that range they are not valid
@@ -375,7 +407,7 @@ function tour(b: Uint8Array, s: string, B: Builder, w: Walk) {
   /** Whether an element's name is in the SVG namespace, by its own declarations or the root's. */
   const inSvg = (name: string, ea: Map<string, { vo: number; vn: number }>) => {
     const k = name.includes(':') ? 'xmlns:' + name.slice(0, name.indexOf(':')) : 'xmlns';
-    return val(ea.get(k) ?? a.get(k)) === SVGNS;
+    return nsVal(ea.get(k) ?? a.get(k)) === SVGNS;
   };
   // a reader stops at the first mismatched end tag: nothing after it is read
   const els = w.bad ? w.els.filter((x) => x.o < w.bad!.o) : w.els;

@@ -54,12 +54,31 @@ export const MAGIC: [string, string, number][] = [
   ['md2', 'IDP2\x08\0\0\0', 0],
 ];
 
-/** A JPEG's first marker after SOI: APPn, DQT, DHT, SOF0-3 or COM. Three bytes alone are too common. */
-const jpegNext = (v: number) => (v >= 0xe0 && v <= 0xef) || v === 0xdb || v === 0xc4 || (v >= 0xc0 && v <= 0xc3) || v === 0xfe;
+/** Segments and fill bytes followed from a JPEG's start; its headers have far fewer. */
+const JPEG_STEPS = 1000;
+
+/** The segments after SOI lead by their lengths to a frame header and then a scan. Three signature bytes alone are too common in compressed data. */
+function jpegChain(b: Uint8Array, o: number) {
+  let frame = false;
+  for (let p = o + 2, k = 0; k < JPEG_STEPS && b[p] === 0xff; k++) {
+    const m = b[p + 1] ?? 0;
+    if (m === 0xff) {
+      p++;
+      continue;
+    }
+    if (m === 0xda) return frame;
+    const n = ((b[p + 2] ?? 0) << 8) | (b[p + 3] ?? 0);
+    // codes below C0 and D0-D9 do not stand between the segments of a header
+    if (m < 0xc0 || (m >= 0xd0 && m <= 0xd9) || n < 2) return false;
+    frame ||= m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc;
+    p += 2 + n;
+  }
+  return false;
+}
 
 /** Extra checks for signatures too short to trust: an MZ stub must point at a PE header, a header's fixed fields must hold valid values. */
 function plausible(key: string, b: Uint8Array, o: number) {
-  if (key === 'jpeg') return jpegNext(b[o + 3] ?? 0);
+  if (key === 'jpeg') return jpegChain(b, o);
   // ELF: EI_CLASS and EI_DATA are 1 or 2, EI_VERSION is 1
   if (key === 'elf') return (b[o + 4] === 1 || b[o + 4] === 2) && (b[o + 5] === 1 || b[o + 5] === 2) && b[o + 6] === 1;
   // 64-bit little-endian Mach-O: a CPU type and at least one load command

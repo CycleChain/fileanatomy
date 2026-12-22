@@ -13,7 +13,8 @@ export const ARCH_ID: Record<Arch, number> = { 'x86-64': 0, 'x86-32': 1, arm64: 
 /** A place where code starts: its address, its file offset and the file offset where its bytes end. */
 export interface Fn {
   name: string;
-  addr: number;
+  /** A bigint: a double keeps steps of 2048 at the addresses of 64-bit kernels. */
+  addr: bigint;
   o: number;
   end: number;
   /** The file's entry point rather than a symbol. */
@@ -32,11 +33,11 @@ export interface Insn {
   /** File offset and length of the instruction's bytes. */
   o: number;
   n: number;
-  addr: number;
+  addr: bigint;
   text: string;
   /** 0 ordinary (or a jump within the function), 1 return, 2 jump out of the function, 3 indirect jump, 4 not an instruction, 5 trap. */
   flow: number;
-  target?: number;
+  target?: bigint;
 }
 
 /** Instructions decoded per function at most. */
@@ -102,7 +103,7 @@ function pe(b: Uint8Array): Code | null {
   const nsec = v.getUint16(h + 6, true);
   const opt = h + 24;
   const plus = v.getUint16(opt, true) === 0x20b;
-  const base = plus ? Number(v.getBigUint64(opt + 24, true)) : v.getUint32(opt + 28, true);
+  const base = plus ? v.getBigUint64(opt + 24, true) : BigInt(v.getUint32(opt + 28, true));
   const secs: { va: number; vs: number; ptr: number; raw: number; exec: boolean }[] = [];
   for (let i = 0, s = opt + v.getUint16(h + 20, true); i < nsec; i++, s += 40)
     secs.push({ vs: v.getUint32(s + 8, true), va: v.getUint32(s + 12, true), raw: v.getUint32(s + 16, true), ptr: v.getUint32(s + 20, true), exec: !!(v.getUint32(s + 36, true) & 0x20000000) });
@@ -114,7 +115,7 @@ function pe(b: Uint8Array): Code | null {
   };
   const fn = (name: string, rva: number, exec = false): Fn | null => {
     const p = at(rva, exec);
-    return p && { name, addr: base + rva, ...p };
+    return p && { name, addr: base + BigInt(rva), ...p };
   };
   const syms: Fn[] = [];
   const nd = v.getUint32(opt + (plus ? 108 : 92), true);
@@ -149,8 +150,9 @@ function elf(b: Uint8Array): Code | null {
   const mach = v.getUint16(18, true);
   const arch: Arch | null = mach === 62 ? 'x86-64' : mach === 3 ? 'x86-32' : mach === 183 ? 'arm64' : null;
   if (!arch) return null;
-  const u = (o: number) => (w ? Number(v.getBigUint64(o, true)) : v.getUint32(o, true));
-  const entry = u(24);
+  const va = (o: number) => (w ? v.getBigUint64(o, true) : BigInt(v.getUint32(o, true)));
+  const u = (o: number) => Number(va(o));
+  const entry = va(24);
   const phoff = u(w ? 32 : 28);
   const shoff = u(w ? 40 : 32);
   const phes = v.getUint16(w ? 54 : 42, true);
@@ -163,7 +165,7 @@ function elf(b: Uint8Array): Code | null {
     secs.push({
       type: v.getUint32(s + 4, true),
       flags: u(s + 8),
-      addr: u(w ? s + 16 : s + 12),
+      addr: va(w ? s + 16 : s + 12),
       off: u(w ? s + 24 : s + 16),
       size: u(w ? s + 32 : s + 20),
       link: v.getUint32(w ? s + 40 : s + 24, true),
@@ -174,14 +176,14 @@ function elf(b: Uint8Array): Code | null {
     const p = phoff + i * phes;
     if (v.getUint32(p, true) !== 1) continue; // PT_LOAD
     const off = u(w ? p + 8 : p + 4);
-    const va = u(w ? p + 16 : p + 8);
+    const at = va(w ? p + 16 : p + 8);
     const fs = u(w ? p + 32 : p + 16);
-    if (entry >= va && entry < va + fs) ent = { name: 'entry', addr: entry, o: off + entry - va, end: off + fs };
+    if (entry >= at && entry < at + BigInt(fs)) ent = { name: 'entry', addr: entry, o: off + Number(entry - at), end: off + fs };
   }
   // a narrower end from the section that holds the entry point, when the file has section headers
   // e_entry 0 means no entry point (an object file), even though its .text also starts at address 0
-  const es = entry ? secs.find((s) => s.type !== 8 && s.flags & 2 && entry >= s.addr && entry < s.addr + s.size) : undefined;
-  if (es) ent = { name: 'entry', addr: entry, o: es.off + entry - es.addr, end: es.off + es.size };
+  const es = entry ? secs.find((s) => s.type !== 8 && s.flags & 2 && entry >= s.addr && entry < s.addr + BigInt(s.size)) : undefined;
+  if (es) ent = { name: 'entry', addr: entry, o: es.off + Number(entry - es.addr), end: es.off + es.size };
   const syms: (Fn & { size: number })[] = [];
   for (const st of secs) {
     if (st.type !== 2 && st.type !== 11) continue; // SYMTAB, DYNSYM
@@ -193,10 +195,10 @@ function elf(b: Uint8Array): Code | null {
       const shndx = v.getUint16(w ? o + 6 : o + 14, true);
       const sec = secs[shndx];
       if ((info & 0xf) !== 2 || !sec || shndx >= 0xff00 || !(sec.flags & 4) || sec.type === 8) continue; // STT_FUNC in an executable section
-      const val = u(w ? o + 8 : o + 4);
+      const val = va(w ? o + 8 : o + 4);
       const size = u(w ? o + 16 : o + 8);
       // in an object file the value is an offset into the section; elsewhere an address
-      const off = sec.off + val - sec.addr;
+      const off = sec.off + Number(val - sec.addr);
       syms.push({ name: cstr(b, str.off + v.getUint32(o, true)), addr: val, o: off, end: sec.off + sec.size, size });
     }
   }
@@ -224,82 +226,84 @@ function macho(b: Uint8Array, w: boolean): Code | null {
   const arch: Arch | null = cpu === 0x01000007 ? 'x86-64' : cpu === 7 ? 'x86-32' : cpu === 0x0100000c ? 'arm64' : null;
   if (!arch) return null;
   const ncmds = v.getUint32(16, true);
-  const u = (o: number) => (w ? Number(v.getBigUint64(o, true)) : v.getUint32(o, true));
-  const segs: { va: number; vs: number; off: number; fs: number; text: boolean }[] = [];
-  const secs: { addr: number; size: number; off: number; code: boolean }[] = [];
-  let mainOff = -1;
-  let pc = -1;
+  const va = (o: number) => (w ? v.getBigUint64(o, true) : BigInt(v.getUint32(o, true)));
+  const u = (o: number) => Number(va(o));
+  const segs: { va: bigint; vs: number; off: number; fs: number; text: boolean }[] = [];
+  const secs: { addr: bigint; size: number; off: number; code: boolean }[] = [];
+  let mainOff: bigint | null = null;
+  let pc: bigint | null = null;
   let symtab: number[] | null = null;
   for (let i = 0, c = w ? 32 : 28; i < ncmds; i++) {
     const cmd = v.getUint32(c, true);
     const size = v.getUint32(c + 4, true);
     if (size < 8 || c + size > b.length) break; // a command is at least 8 bytes and inside the file; cmdsize 0 would loop ncmds times
     if (cmd === 0x19 || cmd === 1) {
-      segs.push({ va: u(c + 24), vs: u(w ? c + 32 : c + 28), off: u(w ? c + 40 : c + 32), fs: u(w ? c + 48 : c + 36), text: cstr(b, c + 8, 16) === '__TEXT' });
+      segs.push({ va: va(c + 24), vs: u(w ? c + 32 : c + 28), off: u(w ? c + 40 : c + 32), fs: u(w ? c + 48 : c + 36), text: cstr(b, c + 8, 16) === '__TEXT' });
       const ns = v.getUint32(w ? c + 64 : c + 48, true);
       for (let j = 0, s = c + (w ? 72 : 56); j < ns; j++, s += w ? 80 : 68)
-        secs.push({ addr: u(s + 32), size: u(w ? s + 40 : s + 36), off: v.getUint32(w ? s + 48 : s + 40, true), code: !!(v.getUint32(w ? s + 64 : s + 56, true) & 0x80000400) });
-    } else if (cmd === 0x80000028) mainOff = Number(v.getBigUint64(c + 8, true));
+        secs.push({ addr: va(s + 32), size: u(w ? s + 40 : s + 36), off: v.getUint32(w ? s + 48 : s + 40, true), code: !!(v.getUint32(w ? s + 64 : s + 56, true) & 0x80000400) });
+    } else if (cmd === 0x80000028) mainOff = v.getBigUint64(c + 8, true);
     else if (cmd === 5 || cmd === 4) {
       // LC_UNIXTHREAD / LC_THREAD: the start-up register state holds the first instruction's address
       const flavor = v.getUint32(c + 8, true);
       const st = c + 16;
-      if (arch === 'x86-64' && flavor === 4) pc = Number(v.getBigUint64(st + 16 * 8, true));
-      else if (arch === 'arm64' && flavor === 6) pc = Number(v.getBigUint64(st + 32 * 8, true));
-      else if (arch === 'x86-32' && flavor === 1) pc = v.getUint32(st + 10 * 4, true);
+      if (arch === 'x86-64' && flavor === 4) pc = v.getBigUint64(st + 16 * 8, true);
+      else if (arch === 'arm64' && flavor === 6) pc = v.getBigUint64(st + 32 * 8, true);
+      else if (arch === 'x86-32' && flavor === 1) pc = BigInt(v.getUint32(st + 10 * 4, true));
     } else if (cmd === 2) symtab = [v.getUint32(c + 8, true), v.getUint32(c + 12, true), v.getUint32(c + 16, true)];
     c += size;
   }
   const text = segs.find((s) => s.text);
-  if (mainOff >= 0 && text) pc = text.va + mainOff;
-  const fnAt = (name: string, addr: number): Fn | null => {
-    const s = secs.find((x) => x.code && addr >= x.addr && addr < x.addr + x.size);
-    if (s) return { name, addr, o: s.off + addr - s.addr, end: s.off + s.size };
-    const g = segs.find((x) => addr >= x.va && addr < x.va + x.fs);
-    return g ? { name, addr, o: g.off + addr - g.va, end: g.off + g.fs } : null;
+  if (mainOff !== null && text) pc = text.va + mainOff;
+  const fnAt = (name: string, addr: bigint): Fn | null => {
+    const s = secs.find((x) => x.code && addr >= x.addr && addr < x.addr + BigInt(x.size));
+    if (s) return { name, addr, o: s.off + Number(addr - s.addr), end: s.off + s.size };
+    const g = segs.find((x) => addr >= x.va && addr < x.va + BigInt(x.fs));
+    return g ? { name, addr, o: g.off + Number(addr - g.va), end: g.off + g.fs } : null;
   };
   const syms: Fn[] = [];
   if (symtab) {
     const [symoff, nsyms, stroff] = symtab as [number, number, number];
     const es = w ? 16 : 12;
-    for (let i = 0; i < Math.min(nsyms, MAX_FNS * 2); i++) {
+    for (let i = 0; i < nsyms && syms.length < MAX_FNS * 2; i++) {
       const o = symoff + i * es;
+      if (o + es > b.length) break;
       const type = b[o + 4]!;
       const sect = b[o + 5]!;
       if (type & 0xe0 || (type & 0x0e) !== 0x0e || !secs[sect - 1]?.code) continue; // debug entries; only symbols defined in a code section
       const sec = secs[sect - 1]!;
-      const addr = u(o + 8);
-      if (addr < sec.addr || addr >= sec.addr + sec.size) continue;
-      syms.push({ name: cstr(b, stroff + v.getUint32(o, true)), addr, o: sec.off + addr - sec.addr, end: sec.off + sec.size });
+      const addr = va(o + 8);
+      if (addr < sec.addr || addr >= sec.addr + BigInt(sec.size)) continue;
+      syms.push({ name: cstr(b, stroff + v.getUint32(o, true)), addr, o: sec.off + Number(addr - sec.addr), end: sec.off + sec.size });
     }
   }
-  return finish('macho', arch, pc >= 0 ? fnAt('entry', pc) : null, syms, b.length);
+  return finish('macho', arch, pc !== null ? fnAt('entry', pc) : null, syms, b.length);
 }
 
 /** Reads the decoder's lines for `fn` and stops at a return, an indirect jump, bytes that are not an
  * instruction, or a jump that leaves the function. */
 export function readListing(raw: string, fn: Fn): Insn[] {
   const out: Insn[] = [];
-  const last = fn.addr + (fn.end - fn.o);
+  const last = fn.addr + BigInt(fn.end - fn.o);
   let addr = fn.addr;
   for (const line of raw.split('\n')) {
     const m = /^(\d+) (\d) (-|[0-9a-f]+) (.*)$/.exec(line);
     if (!m) continue;
     const n = Number(m[1]);
     const flow = Number(m[2]);
-    const target = m[3] === '-' ? undefined : parseInt(m[3]!, 16);
+    const target = m[3] === '-' ? undefined : BigInt('0x' + m[3]!);
     // AArch64 PC-relative operands come relative ($+0x10); show the address they reach
     const text = target === undefined ? m[4]! : m[4]!.replace(/\$[+-]0x[0-9a-f]+/, '0x' + target.toString(16));
     const leaves = flow !== 2 || target === undefined || target < fn.addr || target >= last;
     // a jump that stays inside the function is followed by more of it, so it does not end the listing
-    out.push({ o: fn.o + (addr - fn.addr), n, addr, text, flow: leaves ? flow : 0, target });
-    addr += n;
+    out.push({ o: fn.o + Number(addr - fn.addr), n, addr, text, flow: leaves ? flow : 0, target });
+    addr += BigInt(n);
     if (out.length >= MAX_INSNS || (flow > 0 && leaves)) break;
   }
   return out;
 }
 
-const ah = (x: number) => x.toString(16).padStart(8, '0');
+const ah = (x: bigint) => x.toString(16).padStart(8, '0');
 
 /** The function picker's options. */
 export function fnOptions(c: Code, lang: Lang) {

@@ -1,5 +1,6 @@
 import { at, by, crc32, hx, pad, reader } from '../core/bytes';
 import type { Int } from '../core/bytes';
+import { zipText } from '../core/listing';
 import type { T } from '../core/i18n';
 import { seq, size } from '../core/model';
 import type { Bit, Builder, Spec } from '../core/model';
@@ -57,6 +58,7 @@ export function zip(b: Uint8Array, B: Builder) {
   };
   const method = (x: Int) => x + ' · ' + (M[Number(x)] ?? t('unknown', 'bilinmiyor'));
   const methodName = (m: number) => M[m] ?? t(`method ${m}`, `${m} numaralı yöntem`);
+  const text = (o: number, n: number, flags: number) => zipText(b.subarray(o, o + n), flags);
   let toured = 0;
   const unixMode = (x: Int) => {
     const m = Number(x) >>> 16;
@@ -198,7 +200,7 @@ export function zip(b: Uint8Array, B: Builder) {
   const local = (p: number, c?: { cs: Int; us: Int; crc: number }): number => {
     const nl = r.u16(p + 26);
     const xl = r.u16(p + 28);
-    const name = r.utf(p + 30, nl);
+    const name = text(p + 30, nl, r.u16(p + 6));
     B.group(t('Local file · ', 'Yerel dosya · ') + name);
     real = extra(p + 30 + nl, xl, [...(r.u32(p + 22) === MAX32 ? ['us'] : []), ...(r.u32(p + 18) === MAX32 ? ['cs'] : [])], true);
     const v = seq(r, S, p, [
@@ -207,7 +209,7 @@ export function zip(b: Uint8Array, B: Builder) {
       ...COMMON,
     ]);
     let q = v._end;
-    q = B.add(q, nl, 'str', t('File name', 'Dosya adı'), r.utf(q, nl));
+    q = B.add(q, nl, 'str', t('File name', 'Dosya adı'), name);
     q += xl;
     const m = Number(v.m);
     const bit3 = !!(Number(v.fl) & 8);
@@ -271,6 +273,7 @@ export function zip(b: Uint8Array, B: Builder) {
     return q;
   };
 
+  const CAP = t(`Only the first ${MAX_ENTRIES.toLocaleString('en')} entries are mapped; the rest of the archive is left unmapped.`, `Yalnızca ilk ${MAX_ENTRIES.toLocaleString('tr')} kayıt eşlendi; arşivin kalanı tanımsız bırakıldı.`);
   let e = -1;
   for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) {
     if (r.u32(i) === 0x06054b50) {
@@ -285,8 +288,11 @@ export function zip(b: Uint8Array, B: Builder) {
       'Son 64 KiB içinde merkezi dizin sonu kaydı yok: arşiv kesik ya da hiç tamamlanmamış. Bunun yerine yerel başlıkları 0. ofsetten başlayarak birbiri ardına oku.',
     ));
     let p = 0;
-    for (let k = 0; k < MAX_ENTRIES && p + 30 <= b.length && r.u32(p) === 0x04034b50; k++) p = local(p);
-    B.short(Math.min(p, b.length));
+    let k = 0;
+    for (; k < MAX_ENTRIES && p + 30 <= b.length && r.u32(p) === 0x04034b50; k++) p = local(p);
+    const capped = k === MAX_ENTRIES && p + 30 <= b.length && r.u32(p) === 0x04034b50;
+    if (capped) B.partial(CAP);
+    B.short(capped ? b.length : Math.min(p, b.length));
     return;
   }
 
@@ -305,17 +311,21 @@ export function zip(b: Uint8Array, B: Builder) {
     `Just before it sits a ZIP64 locator (PK 06 07). Follow it to the ZIP64 record at ${hx(z64)}, which holds the 64-bit entry count and directory offset.`,
     `Hemen önünde bir ZIP64 bulucusu (PK 06 07) durur. Onu izleyerek ${hx(z64)} konumundaki ZIP64 kaydına git; 64 bitlik kayıt sayısı ve dizin ofseti oradadır.`,
   ));
-  const cdSize = has64 && r.u32(e + 12) === 0xffffffff ? Number(r.big(z64 + 40)) : r.u32(e + 12);
+  const in64 = has64 && r.u32(e + 12) === MAX32;
+  const cdSize = in64 ? Number(r.big(z64 + 40)) : r.u32(e + 12);
   B.step(has64 ? z64 + 32 : e + 10, has64 ? 24 : 10, t(
     `It counts ${count} entries and says the central directory is ${size(t, cdSize)} long, at ${hx(p)}. Jump there: the file list comes from the central directory, not from the local headers.`,
     `${count} kayıt sayar ve merkezi dizinin ${hx(p)} konumunda, ${size(t, cdSize)} uzunluğunda olduğunu söyler. Oraya atla: dosya listesi yerel başlıklardan değil, merkezi dizinden gelir.`,
   ));
+  const dir = p;
   let rest = -1;
   for (let k = 0; k < count && k < MAX_ENTRIES && p + 46 <= b.length && r.u32(p) === 0x02014b50; k++) {
     const nl = r.u16(p + 28);
     const xl = r.u16(p + 30);
     const cl = r.u16(p + 32);
-    B.group(t('Central directory · ', 'Merkezi dizin · ') + r.utf(p + 46, nl));
+    const fl = r.u16(p + 8);
+    const name = text(p + 46, nl, fl);
+    B.group(t('Central directory · ', 'Merkezi dizin · ') + name);
     const full = [...(r.u32(p + 24) === MAX32 ? ['us'] : []), ...(r.u32(p + 20) === MAX32 ? ['cs'] : []), ...(r.u32(p + 42) === MAX32 ? ['off'] : []), ...(r.u16(p + 34) === 0xffff ? ['dk'] : [])];
     real = extra(p + 46 + nl, xl, full, false);
     const v = seq(r, S, p, [
@@ -329,26 +339,42 @@ export function zip(b: Uint8Array, B: Builder) {
       ['ea', 4, 'hdr', EA, unixMode, t('On Unix the high 16 bits hold the file mode (permissions).', 'Unix’te üst 16 bit dosya kipi (izinler) olur.')],
       ['off', 4, 'len', OFF, or64('off', hx), t('Distance of this file’s local header from the start of the archive.', 'Bu dosyanın yerel başlığının dosya başından uzaklığı.')],
     ]);
-    let q = B.add(v._end, nl, 'str', t('File name', 'Dosya adı'), r.utf(v._end, nl));
+    let q = B.add(v._end, nl, 'str', t('File name', 'Dosya adı'), name);
     q += xl;
-    if (cl) q = B.add(q, cl, 'str', t('File comment', 'Dosya yorumu'), r.utf(q, cl));
+    if (cl) q = B.add(q, cl, 'str', t('File comment', 'Dosya yorumu'), text(q, cl, fl));
     const { cs, us, off } = { cs: real.cs ?? v.cs!, us: real.us ?? v.us!, off: real.off ?? v.off! };
     locals.push({ off: Number(off), cs, us, crc: Number(v.crc) });
     if (k < TOUR_FILES) B.step(p, q - p, t(
-      `Central directory entry ${k + 1} of ${count}: “${r.utf(p + 46, nl)}”, ${methodName(Number(v.m))}, ${bytes(cs)} compressed and ${bytes(us)} uncompressed. Its local header is at ${hx(off)}.`,
-      `Merkezi dizin kaydı ${k + 1}/${count}: “${r.utf(p + 46, nl)}”, ${methodName(Number(v.m))}, sıkıştırılmış ${bytes(cs)}, açık ${bytes(us)}. Yerel başlığı ${hx(off)} konumunda.`,
+      `Central directory entry ${k + 1} of ${count}: “${name}”, ${methodName(Number(v.m))}, ${bytes(cs)} compressed and ${bytes(us)} uncompressed. Its local header is at ${hx(off)}.`,
+      `Merkezi dizin kaydı ${k + 1}/${count}: “${name}”, ${methodName(Number(v.m))}, sıkıştırılmış ${bytes(cs)}, açık ${bytes(us)}. Yerel başlığı ${hx(off)} konumunda.`,
     ) + from64(real));
     else if (k === TOUR_FILES) rest = p;
     p = q;
   }
-  if (rest >= 0) B.step(rest, p - rest, t(
+  const capped = locals.length === MAX_ENTRIES && count > MAX_ENTRIES;
+  if (capped) B.partial(CAP);
+  if (rest >= 0) B.step(rest, (capped ? Math.max(p, Math.min(dir + cdSize, e)) : p) - rest, t(
     `The other ${count - TOUR_FILES} entries are read the same way. That is the whole file list, read without touching any file data.`,
     `Kalan ${count - TOUR_FILES} kayıt aynı biçimde okunur. Bu, hiçbir dosya verisine dokunmadan okunan dosya listesinin tamamıdır.`,
+  ) + (capped ? ' ' + CAP : ''));
+  // only when the entries end right where the end records start is their length surely the directory's
+  const wrong = p === (has64 ? z64 : e) && p - dir !== cdSize;
+  if (wrong) B.step(dir, Math.max(p - dir, 1), t(
+    `The entries end at ${hx(p)}: they take ${size(t, p - dir)}, not the ${size(t, cdSize)} the end record gives as the directory size.`,
+    `Kayıtlar ${hx(p)} konumunda bitiyor: ${size(t, p - dir)} tutuyorlar; son kaydın dizin boyutu olarak verdiği ise ${size(t, cdSize)}.`,
   ));
+  const CS = t('Central directory size', 'Merkezi dizin boyutu');
+  // seq adds these fields, so the wrong size is marked as it is added
+  const W: Builder = !wrong ? B : { ...B, add: (o, n, k, name, val, desc) => {
+    if (name !== CS) return B.add(o, n, k, name, val, desc);
+    const q = B.add(o, n, k, name, val + t(' · the entries take ', ' · kayıtların tuttuğu yer ') + by(p - dir), desc);
+    B.bad();
+    return q;
+  } };
 
   if (has64) {
     B.group(t('ZIP64 end of central directory', 'ZIP64 merkezi dizin sonu'));
-    const w = seq(r, B, z64, [
+    const w = seq(r, in64 ? W : B, z64, [
       ['sig', 4, 'sig', t('Signature', 'İmza'), () => 'PK 06 06', t('ZIP64 end of central directory record (0x06064B50), for archives past the 16-bit and 32-bit limits or written to a stream.', 'ZIP64 merkezi dizin sonu kaydı (0x06064B50); 16 ve 32 bit sınırlarını aşan ya da bir akışa yazılan arşivler için.')],
       ['sz', 8, 'len', t('Record size', 'Kayıt boyutu'), by, t('Size of the rest of this record, without the first 12 bytes.', 'Bu kaydın ilk 12 byte dışındaki boyutu.')],
       ['mb', 2, 'hdr', t('Version made by', 'Oluşturan sürüm'), (x) => ver(Number(x) & 255)],
@@ -357,7 +383,7 @@ export function zip(b: Uint8Array, B: Builder) {
       ['cd', 4, 'hdr', t('Disk where the directory starts', 'Dizinin başladığı disk')],
       ['n1', 8, 'hdr', t('Entries on this disk', 'Bu diskteki kayıt sayısı')],
       ['n', 8, 'hdr', t('Total entries', 'Toplam kayıt sayısı')],
-      ['cs', 8, 'len', t('Central directory size', 'Merkezi dizin boyutu'), by],
+      ['cs', 8, 'len', CS, by],
       ['co', 8, 'len', t('Central directory offset', 'Merkezi dizin ofseti'), hx],
     ]);
     const ext = Math.min(Number(w.sz) + 12, l - z64) - 56;
@@ -372,18 +398,18 @@ export function zip(b: Uint8Array, B: Builder) {
   }
 
   B.group(t('End of central directory (EOCD)', 'Merkezi dizin sonu (EOCD)'));
-  const v = seq(r, B, e, [
+  const v = seq(r, in64 ? B : W, e, [
     ['sig', 4, 'sig', t('Signature', 'İmza'), () => 'PK 05 06', t('End of central directory record (0x06054B50). Readers search backwards from the end for it.', 'Merkezi dizin sonu kaydı (0x06054B50). Okuyucular dosyanın sonundan geriye bu imzayı arar.')],
     ['dn', 2, 'hdr', t('Disk number', 'Disk numarası')],
     ['cd', 2, 'hdr', t('Disk where the directory starts', 'Dizinin başladığı disk')],
     ['n1', 2, 'hdr', t('Entries on this disk', 'Bu diskteki kayıt sayısı')],
     ['n', 2, 'hdr', t('Total entries', 'Toplam kayıt sayısı')],
-    ['cs', 4, 'len', t('Central directory size', 'Merkezi dizin boyutu'), by],
+    ['cs', 4, 'len', CS, by],
     ['co', 4, 'len', t('Central directory offset', 'Merkezi dizin ofseti'), hx, t('0xFFFFFFFF means the real value is in the ZIP64 record.', '0xFFFFFFFF ise gerçek değer ZIP64 kaydındadır.')],
     ['cl', 2, 'len', t('Comment length', 'Yorum uzunluğu'), by],
   ]);
   const cl = Number(v.cl);
-  if (cl) B.add(v._end, cl, 'str', t('Archive comment', 'Arşiv yorumu'), r.utf(v._end, cl));
+  if (cl) B.add(v._end, cl, 'str', t('Archive comment', 'Arşiv yorumu'), text(v._end, cl, 0));
 
   // entries that point at the same local header share it, so it is read once
   const read = new Set<number>();

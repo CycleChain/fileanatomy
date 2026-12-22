@@ -136,18 +136,28 @@ struct PaxRecord {
     char record[n] [[comment("length key=value\\n; overrides the matching header field of the next entry (all entries for 'g')")]];
 };
 
+struct SparseMap {
+    u8 entries[504] [[comment("21 pairs of offset and length, 12 octal bytes each")]];
+    u8 is_extended [[comment("Not zero when another block follows")]];
+    padding[7];
+};
+
 struct Entry {
     auto base = $;
     Header header;
     auto t = header.type_flag;
     auto size = num_at(base + 124, 12);
     // these types carry no data blocks whatever the size field says
-    if (t == TypeFlag::Symlink || t == TypeFlag::CharDevice || t == TypeFlag::BlockDevice ||
+    if (t == TypeFlag::HardLink || t == TypeFlag::Symlink || t == TypeFlag::CharDevice || t == TypeFlag::BlockDevice ||
         t == TypeFlag::Directory || t == TypeFlag::FIFO)
         size = 0;
-    if (base + 512 + size > std::mem::size())
-        size = std::mem::size() - base - 512;
-    auto data_end = base + 512 + size;
+    // byte 482 of an old GNU sparse header, then byte 504 of each block, say that the map goes on
+    if (t == TypeFlag::GnuSparse && header.kind == 2 && std::mem::read_unsigned(base + 482, 1) != 0)
+        SparseMap sparse_maps[while($ == base + 512 || std::mem::read_unsigned($ - 8, 1) != 0)];
+    auto data = $;
+    if (data + size > std::mem::size())
+        size = std::mem::size() - data;
+    auto data_end = data + size;
     if (size > 0) {
         match (t) {
             (TypeFlag::PaxExtended | TypeFlag::PaxGlobal):
@@ -155,7 +165,7 @@ struct Entry {
             (TypeFlag::GnuLongName | TypeFlag::GnuLongLink):
                 char long_name[size] [[color("E0A030")]];
             (_):
-                u8 data[size] [[color("50B060")]];
+                u8 content[size] [[color("50B060")]];
         }
         auto pad = (512 - size % 512) % 512;
         if (data_end + pad > std::mem::size())

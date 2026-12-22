@@ -191,6 +191,23 @@ function block5(b: Uint8Array, p: number, B: Builder | null, t: T, R?: Read5): {
   }
 }
 
+/** The header CRC of the RAR4 block at p against the CRC-32 of its header, with the mismatches UnRAR accepts (arcread.cpp). */
+function crc4(b: Uint8Array, p: number) {
+  const r = reader(b, true);
+  const type = b[p + 2]!;
+  const flags = r.u16(p + 3);
+  const hs = r.u16(p + 5);
+  const calc = crc32(b, p + 2, p + hs) & 0xffff;
+  // old embedded comments are left out of HEAD_CRC, and old authenticity blocks do not set it reliably
+  const loose = type === 0x76 || type === 0x79 || (type === 0x73 && !!(flags & 2)) || ((type === 0x74 || type === 0x7a) && !!(flags & 8));
+  // the old Unix owners sub-block (UO_HEAD 0x101): its text fields count in HEAD_CRC but not in HEAD_SIZE
+  const owners = type === 0x77 && hs >= 13 && r.u16(p + 11) === 0x101;
+  // a volume rebuilt from a REV file: that file keeps its own record in the 7 reserved bytes
+  const rebuilt = type === 0x7b && (flags & 4) !== 0 && b.subarray(p + hs - 7, p + hs).every((x) => !x);
+  const same = calc === r.u16(p);
+  return { calc, same, loose, owners, rebuilt, damaged: !same && !loose && !owners && !rebuilt };
+}
+
 /** RAR4 block: CRC16, type, flags, header size, then ADD_SIZE when flag 0x8000 is set. */
 function block4(b: Uint8Array, p: number, B: Builder | null, t: T): { type: number; end: number; file?: ArchiveEntry } | null {
   const r = reader(b, true);
@@ -200,7 +217,9 @@ function block4(b: Uint8Array, p: number, B: Builder | null, t: T): { type: numb
   const hsize = r.u16(p + 5);
   if (hsize < 7 || p + hsize > b.length) return null;
   const add = (o: number, n: number, k: Parameters<Builder['add']>[2], name: string, val: unknown, desc = '') => B?.add(o, n, k, name, val, desc);
-  add(p, 2, 'chk', t('Header CRC', 'Başlık CRC’si'), hx(r.u16(p)), t('Low 16 bits of the CRC-32 of the header from the type byte.', 'Tür byte’ından itibaren başlığın CRC-32’sinin düşük 16 biti.'));
+  const crc = crc4(b, p);
+  add(p, 2, 'chk', t('Header CRC', 'Başlık CRC’si'), hx(r.u16(p)) + (crc.same ? ' · ' + t('valid', 'geçerli') : crc.damaged ? ' · ' + t('mismatch', 'uyuşmuyor') : ''), t('Low 16 bits of the CRC-32 of the header from the type byte.', 'Tür byte’ından itibaren başlığın CRC-32’sinin düşük 16 biti.'));
+  if (crc.damaged) B?.bad();
   add(p + 2, 1, 'sig', t('Header type', 'Başlık türü'), `${hx(type)} · ${TYPES4[type] ?? '?'}`);
   add(p + 3, 2, 'hdr', t('Header flags', 'Başlık bayrakları'), hx(flags));
   B?.bits(FLAGS4(t, type));
@@ -246,6 +265,9 @@ function block4(b: Uint8Array, p: number, B: Builder | null, t: T): { type: numb
   return { type, end: Math.max(end, p + hsize), file };
 }
 
+/** True when every header after the block at p is encrypted: a RAR5 encryption header, or a RAR4 main header with flag 0x80. */
+const encrypted = (b: Uint8Array, p: number, v5: boolean, type: number) => (v5 ? type === 4 : type === 0x73 && (b[p + 3]! & 0x80) !== 0);
+
 export function rar(b: Uint8Array, B: Builder) {
   const { t } = B;
   const v5 = at(b, 0, SIG5);
@@ -272,7 +294,10 @@ export function rar(b: Uint8Array, B: Builder) {
     seen.push({ p, R, blk });
     if (!blk || blk.end <= p) break;
     p = blk.end;
-    if ((ended = v5 && blk.type === 4)) break; // the rest is encrypted
+    if (encrypted(b, seen[n]!.p, v5, blk.type)) {
+      ended = p < b.length; // the rest is encrypted
+      break;
+    }
     if ((ended = blk.type === (v5 ? 5 : 0x7b))) break;
   }
   // RAR 3.0 and later close every archive with an end-of-archive block; a block cut at the end of the file has no end either
@@ -457,17 +482,11 @@ function tour(b: Uint8Array, B: Builder, v5: boolean, seen: Seen[], ended: boole
       : p + hs > len ? t(` The header would end at ${hx(p + hs)}, past the end of the file at ${hx(len)}: it is cut, and the archive with it.`, ` Başlık ${hx(p + hs)} konumunda bitmeli, ama dosya ${hx(len)} konumunda bitiyor: başlık kesilmiş, arşiv de onunla birlikte.`) : ''));
     if (!blk) return true;
 
-    const calc = crc32(b, p + 2, p + hs) & 0xffff;
-    // old embedded comments are left out of HEAD_CRC, and old authenticity blocks do not set it reliably (UnRAR arcread.cpp)
-    const loose = type === 0x76 || type === 0x79 || (type === 0x73 && flags & 2) || ((type === 0x74 || type === 0x7a) && flags & 8);
-    // the old Unix owners sub-block (UO_HEAD 0x101): its text fields count in HEAD_CRC but not in HEAD_SIZE (the same check)
-    const owners = type === 0x77 && hs >= 13 && r.u16(p + 11) === 0x101;
-    // a volume rebuilt from a REV file: that file keeps its own record in the 7 reserved bytes (the same check)
-    const rebuilt = type === 0x7b && (flags & 4) !== 0 && b.subarray(p + hs - 7, p + hs).every((x) => !x);
+    const { calc, same, loose, owners, rebuilt } = crc4(b, p);
     const S: [number, number, string][] = [[p + 2, hs - 2, t(
       `Take the CRC-32 of the header from the type byte at ${hx(p + 2)} to ${hx(p + hs - 1)}: its low 16 bits are ${hx(calc)}`,
       `Başlığın ${hx(p + 2)} konumundaki tür byte’ından ${hx(p + hs - 1)} konumuna kadar CRC-32’sini al: düşük 16 biti ${hx(calc)}`,
-    ) + (calc === crc ? t(', the same as HEAD_CRC: the header is intact.', '; HEAD_CRC ile aynı: başlık sağlam.') : owners ? t(`, not HEAD_CRC ${hx(crc)}. That does not prove damage here: the sub-block type at ${hx(p + 11)} is 0x101, the old Unix owners. Its text fields count in HEAD_CRC but not in HEAD_SIZE, so UnRAR accepts the mismatch.`, `; HEAD_CRC ise ${hx(crc)}. Bu, burada başlığın bozuk olduğunu kanıtlamaz: ${hx(p + 11)} konumundaki alt blok türü 0x101, yani eski Unix sahip bilgisi. Metin alanları HEAD_CRC’ye katılır ama HEAD_SIZE’a katılmaz; bu yüzden UnRAR uyuşmazlığı kabul eder.`) : rebuilt ? t(`, not HEAD_CRC ${hx(crc)}. That does not prove damage here: flag 0x0004 reserves the 7 bytes at ${hx(p + hs - 7)} and they are all zero. A volume rebuilt from a REV file can have zeros there, because the REV file keeps its own record in that place, so UnRAR accepts the mismatch.`, `; HEAD_CRC ise ${hx(crc)}. Bu, burada başlığın bozuk olduğunu kanıtlamaz: 0x0004 bayrağı ${hx(p + hs - 7)} konumundaki 7 byte’ı ayırır ve hepsi sıfır. REV dosyasından yeniden oluşturulan bir ciltte burada sıfırlar olabilir, çünkü REV dosyası bu yerde kendi kaydını tutar; bu yüzden UnRAR uyuşmazlığı kabul eder.`) : loose ? t(`, not HEAD_CRC ${hx(crc)}. That does not prove damage here: an old header with a comment inside it is summed only up to the comment, and old authenticity blocks do not keep a reliable CRC.`, `; HEAD_CRC ise ${hx(crc)}. Bu, burada başlığın bozuk olduğunu kanıtlamaz: içinde yorum taşıyan eski bir başlıkta yalnızca yorumdan önceki alanlar hesaba katılır, eski özgünlük bloklarının CRC’si de güvenilir değildir.`) : t(`, not HEAD_CRC ${hx(crc)}: the header is damaged.`, `; HEAD_CRC ise ${hx(crc)}: başlık bozuk.`))
+    ) + (same ? t(', the same as HEAD_CRC: the header is intact.', '; HEAD_CRC ile aynı: başlık sağlam.') : owners ? t(`, not HEAD_CRC ${hx(crc)}. That does not prove damage here: the sub-block type at ${hx(p + 11)} is 0x101, the old Unix owners. Its text fields count in HEAD_CRC but not in HEAD_SIZE, so UnRAR accepts the mismatch.`, `; HEAD_CRC ise ${hx(crc)}. Bu, burada başlığın bozuk olduğunu kanıtlamaz: ${hx(p + 11)} konumundaki alt blok türü 0x101, yani eski Unix sahip bilgisi. Metin alanları HEAD_CRC’ye katılır ama HEAD_SIZE’a katılmaz; bu yüzden UnRAR uyuşmazlığı kabul eder.`) : rebuilt ? t(`, not HEAD_CRC ${hx(crc)}. That does not prove damage here: flag 0x0004 reserves the 7 bytes at ${hx(p + hs - 7)} and they are all zero. A volume rebuilt from a REV file can have zeros there, because the REV file keeps its own record in that place, so UnRAR accepts the mismatch.`, `; HEAD_CRC ise ${hx(crc)}. Bu, burada başlığın bozuk olduğunu kanıtlamaz: 0x0004 bayrağı ${hx(p + hs - 7)} konumundaki 7 byte’ı ayırır ve hepsi sıfır. REV dosyasından yeniden oluşturulan bir ciltte burada sıfırlar olabilir, çünkü REV dosyası bu yerde kendi kaydını tutar; bu yüzden UnRAR uyuşmazlığı kabul eder.`) : loose ? t(`, not HEAD_CRC ${hx(crc)}. That does not prove damage here: an old header with a comment inside it is summed only up to the comment, and old authenticity blocks do not keep a reliable CRC.`, `; HEAD_CRC ise ${hx(crc)}. Bu, burada başlığın bozuk olduğunu kanıtlamaz: içinde yorum taşıyan eski bir başlıkta yalnızca yorumdan önceki alanlar hesaba katılır, eski özgünlük bloklarının CRC’si de güvenilir değildir.`) : t(`, not HEAD_CRC ${hx(crc)}: the header is damaged.`, `; HEAD_CRC ise ${hx(crc)}: başlık bozuk.`))
       + (type === 0x73 && flags & 0x80 ? t(' The encrypted headers flag is set: the headers after this one cannot be read without the password.', ' Şifreli başlıklar bayrağı dolu: bundan sonraki başlıklar parola olmadan okunamaz.') : '')]];
     let data = 0;
     let what = t('block data', 'blok verisi');
@@ -508,9 +527,6 @@ function tour(b: Uint8Array, B: Builder, v5: boolean, seen: Seen[], ended: boole
     return type === 0x7b || next > len;
   };
 
-  // headers after a RAR 4 main header with the encrypted headers flag are ciphertext, not blocks
-  const enc4 = v5 ? -1 : seen.findIndex((s) => s.blk && b[s.p + 2] === 0x73 && r.u16(s.p + 3) & 0x80);
-  if (enc4 >= 0) seen = seen.slice(0, enc4 + 1);
   const last = seen.length - 1;
   let stopped = false;
   for (let i = 0; i <= last; i++) {
@@ -518,12 +534,12 @@ function tour(b: Uint8Array, B: Builder, v5: boolean, seen: Seen[], ended: boole
       // the blocks between are read the same way; the last ones are spelled out again
       const mid = seen.slice(i, last - TOUR_TAIL + 1);
       const files = mid.filter((s) => s.blk?.type === (v5 ? 2 : 0x74)).length;
-      const bad = v5 ? mid.filter((s) => s.R.calc !== s.R.f.hcrc?.v).length : 0;
+      const bad = mid.filter((s) => (v5 ? s.R.calc !== s.R.f.hcrc?.v : s.blk && crc4(b, s.p).damaged)).length;
       const nx = seen[last - TOUR_TAIL + 1]!.p;
       B.step(mid[0]!.p, nx - mid[0]!.p, t(
         `The next ${num(mid.length)} blocks, ${num(files)} of them file headers, are read the same way: header CRC, size, fields, then past the data to the next block. The block after them starts at ${hx(nx)}.`,
         `Sonraki ${num(mid.length)} blok (${num(files)} tanesi dosya başlığı) aynı biçimde okunur: başlık CRC’si, boyut, alanlar, ardından veriyi atlayıp sonraki bloğa geçilir. Onlardan sonraki blok ${hx(nx)} konumunda başlar.`,
-      ) + (bad ? t(` In ${num(bad)} of them the header CRC-32 does not match.`, ` Bunların ${num(bad)} tanesinde başlık CRC-32’si eşleşmiyor.`) : ''));
+      ) + (bad ? t(` In ${num(bad)} of them the header CRC does not match.`, ` Bunların ${num(bad)} tanesinde başlık CRC’si eşleşmiyor.`) : ''));
       i = last - TOUR_TAIL + 1;
     }
     stopped = v5 ? walk5(seen[i]!) : walk4(seen[i]!);
@@ -531,10 +547,11 @@ function tour(b: Uint8Array, B: Builder, v5: boolean, seen: Seen[], ended: boole
   const L = seen[last];
   if (!L || !L.blk) return;
   const p = L.blk.end;
-  if ((ended || enc4 >= 0) && p < len) B.step(p, len - p, (v5 && L.blk.type === 4) || enc4 >= 0
+  const enc = encrypted(b, L.p, v5, L.blk.type);
+  if (ended && p < len) B.step(p, len - p, enc
     ? t(`The remaining ${size(t, len - p)} from ${hx(p)} are encrypted headers and data; this site stops here.`, `${hx(p)} konumundan itibaren kalan ${size(t, len - p)} şifreli başlık ve veri; bu site burada durur.`)
     : t(`${size(t, len - p)} follow the end of the archive at ${hx(p)}. They are not part of it, and this site does not read them.`, `${hx(p)} konumundaki arşiv sonundan sonra ${size(t, len - p)} geliyor. Arşivin parçası değiller; bu site onları okumaz.`));
-  else if (enc4 >= 0) return;
+  else if (enc) return;
   else if (capped && p < len) B.step(p, len - p, t(`This site reads at most ${num(MAX_BLOCKS)} blocks and stops at ${hx(p)}.`, `Bu site en çok ${num(MAX_BLOCKS)} blok okur ve ${hx(p)} konumunda durur.`));
   else if (!stopped) B.step(L.p, len - L.p, t(
     `The file ends at ${hx(len)} after this block, with no end of archive block: the archive was probably cut.`,
@@ -553,8 +570,8 @@ export function rarEntries(b: Uint8Array): ArchiveEntry[] {
     const blk = v5 ? block5(b, p, null, t) : block4(b, p, null, t);
     if (!blk || blk.end <= p) break;
     if (blk.file) out.push({ path: blk.file.path, size: blk.file.size, o: blk.file.o, dir: blk.file.dir });
+    if (blk.type === (v5 ? 5 : 0x7b) || encrypted(b, p, v5, blk.type)) break;
     p = blk.end;
-    if (blk.type === (v5 ? 5 : 0x7b) || (v5 && blk.type === 4)) break;
   }
   return out;
 }

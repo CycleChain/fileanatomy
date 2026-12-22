@@ -197,6 +197,7 @@ export function sqlite(b: Uint8Array, B: Builder) {
     if (q < z) B.add(q, z - q, 'dat', t('More columns', 'Diğer sütunlar'), by(z - q));
   };
 
+  /** Adds the fields of one cell and returns its end; undefined when the cell does not fit. */
   const cell = (pg: number, type: number, co: number, lim: number, i: number, schema: boolean) => {
     let q = co;
     const leaf = type === 10 || type === 13;
@@ -218,7 +219,7 @@ export function sqlite(b: Uint8Array, B: Builder) {
       if (!v) return;
       q = B.add(q, v[1], 'hdr', t(`Cell ${i} · rowid`, `Hücre ${i} · rowid`), varintText(q, v), t('Varint: the 64-bit integer key of the table row.', 'Varint: tablo satırının 64-bit tam sayı anahtarı.'));
     }
-    if (type === 5) return;
+    if (type === 5) return q;
     const local = localSize(P, table);
     const z = Math.min(q + local, lim);
     record(q, z, schema && table);
@@ -226,7 +227,9 @@ export function sqlite(b: Uint8Array, B: Builder) {
       const ovf = r.u32(z);
       B.add(z, 4, 'len', t(`Cell ${i} · first overflow page`, `Hücre ${i} · ilk taşma sayfası`), ovf, t('The rest of the payload continues on this chain of overflow pages.', 'Yükün kalanı bu taşma sayfası zincirinde devam eder.'));
       overflows.push([ovf, P - local, t(`page ${pg} cell ${i}`, `sayfa ${pg} hücre ${i}`)]);
+      return z + 4;
     }
+    return z;
   };
 
   const typeNames: Record<number, string> = {
@@ -276,15 +279,29 @@ export function sqlite(b: Uint8Array, B: Builder) {
     q += cnt * 2;
     const cs = base + (Number(hd.cs) || 65536);
     if (cs > q && cs <= pend) B.add(q, cs - q, 'dat', t('Unallocated space', 'Ayrılmamış alan'), by(cs - q), t('Free gap between the cell pointer array and the cell content area.', 'Hücre işaretçi dizisi ile hücre içerik alanı arasındaki boşluk.'));
+    const used: [number, number][] = [];
+    let whole = cnt === nc;
+    // free bytes: those the page header counts, and those that fill a cell shorter than 4 bytes up to 4
+    let spare = Number(hd.frag);
     for (let i = 0; i < cnt; i++) {
       const off = r.u16(hd._end + i * 2);
       const co = base + off;
-      if (co < q || co >= pend) continue;
+      if (co < q || co >= pend) {
+        whole = false;
+        continue;
+      }
       // shortcut: cells past MAX_WORK are left unmapped, raise it if the viewer gets a field budget per page
-      if (work++ >= MAX_WORK) break;
-      cell(pg, type, co, pend, i, schema);
+      if (work++ >= MAX_WORK) {
+        whole = false;
+        break;
+      }
+      const z = cell(pg, type, co, pend, i, schema);
+      if (z === undefined) whole = false;
+      else {
+        used.push([co, z]);
+        spare += Math.max(0, co + 4 - z);
+      }
     }
-    // shortcut: fragmented 1-3 byte holes stay unmapped, nothing points to them; fine while they stay tiny
     let fb = Number(hd.fb);
     for (let k = 0; k < MAX_FREEBLOCKS && fb && base + fb + 4 <= pend; k++) {
       const o = base + fb;
@@ -293,9 +310,20 @@ export function sqlite(b: Uint8Array, B: Builder) {
       B.add(o, 2, 'len', t('Freeblock · next', 'Serbest blok · sonraki'), next ? hx(next) : t('0 · last', '0 · son'));
       B.add(o + 2, 2, 'len', t('Freeblock · size', 'Serbest blok · boyut'), by(size));
       if (size > 4) B.add(o + 4, Math.min(size, pend - o) - 4, 'dat', t('Freeblock · free bytes', 'Serbest blok · boş byte'), by(size - 4), t('Space released by deleted cells; may still hold old data.', 'Silinen hücrelerden kalan alan; eski veri barındırabilir.'));
+      used.push([o, o + size]);
       if (next <= fb + 3) break;
       fb = next;
     }
+    if (!whole || !spare) return;
+    // holes are named only when they add up to the free bytes, so a damaged page keeps its unmapped regions
+    const holes: [number, number][] = [];
+    let end = Math.max(cs, q);
+    for (const [o, z] of [...used.sort((x, y) => x[0] - y[0]), [pend, pend]] as const) {
+      if (o > end) holes.push([end, o - end]);
+      end = Math.max(end, z);
+    }
+    if (holes.reduce((s, x) => s + x[1], 0) !== spare) return;
+    for (const [o, k] of holes) B.add(o, k, 'dat', t('Fragment', 'Parça'), by(k), t('Free bytes between cells, too few to be a freeblock.', 'Hücreler arasında, serbest blok olamayacak kadar az boş byte.'));
   };
 
   const reservedTail = (pg: number) => {

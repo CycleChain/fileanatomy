@@ -130,4 +130,28 @@ describe('JPEG', async () => {
     expect(m.groups.some((g) => g.name === 'APP2 segment')).toBe(true);
     expect(run(jpeg, c, 'tr').fields.find((f) => f.name === 'Etiket 0x9999')?.val).toBe('bilinmeyen tür');
   });
+
+  test('ASCII values that hold UTF-8 are read as UTF-8, others as Latin-1', () => {
+    const val = (text: number[]) => {
+      const tiff = [0x49, 0x49, 42, 0, 8, 0, 0, 0, 1, 0, 0x0e, 1, 2, 0, text.length & 255, text.length >> 8, 0, 0, 26, 0, 0, 0, 0, 0, 0, 0, ...text];
+      const L = tiff.length + 8;
+      const c = Uint8Array.from([0xff, 0xd8, 0xff, 0xe1, L >> 8, L & 255, ...[...'Exif\0\0'].map((x) => x.charCodeAt(0)), ...tiff, 0xff, 0xd9]);
+      return field(run(jpeg, c), 'ImageDescription')?.val;
+    };
+    expect(val([0xc2, 0xa9, 0x41, 0x42, 0x43, 0])).toBe('©ABC');
+    expect(val([0xa9, 0x41, 0x42, 0x43, 0])).toBe('©ABC');
+    // the 160-byte limit falls inside a two-byte character
+    expect(val([0x41, ...Array.from({ length: 100 }, () => [0xc2, 0xa9]).flat(), 0])).toBe('A' + '©'.repeat(79));
+  });
+
+  test('Adobe APP14: a 5-byte name, then version, flags and the colour transform', () => {
+    const c = (extra: number[]) => Uint8Array.from([0xff, 0xd8, 0xff, 0xee, 0, 14 + extra.length, 0x41, 0x64, 0x6f, 0x62, 0x65, 0, 0x64, 0xc0, 0, 0, 0, 1, ...extra, 0xff, 0xd9]);
+    const m = run(jpeg, c([]));
+    expectCoverage(m, 18 + 2);
+    expect(m.groups.map((g) => g.name)).toContain('APP14 segment · Adobe');
+    expect(field(m, 'Identifier')).toMatchObject({ n: 5, val: 'Adobe' });
+    expect(field(m, 'Version')?.val).toBe('100');
+    expect(field(m, 'Transform')?.val).toBe('1 · YCbCr');
+    expect(field(run(jpeg, c([7, 8])), 'Extra data')?.n).toBe(2);
+  });
 });

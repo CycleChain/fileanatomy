@@ -2,7 +2,7 @@
 // central directory, tar from its 512-byte headers (with GNU long names and pax paths) and a
 // gzip-compressed tar after inflating it. The other archives are listed next to their parsers.
 
-import { concat, gzipDataStart, inflate, INFLATE_MAX } from './bytes';
+import { at, concat, gzipDataStart, inflate, INFLATE_MAX } from './bytes';
 
 export interface ArchiveEntry {
   path: string;
@@ -25,6 +25,61 @@ const cstr = (b: Uint8Array, o: number, n: number) => {
   const z = s.indexOf(0);
   return utf.decode(z < 0 ? s : s.subarray(0, z));
 };
+
+const utfStrict = new TextDecoder('utf-8', { fatal: true });
+/** CP437 characters of bytes 0x80 to 0xFF. */
+const CP437 = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00a0';
+
+/** A ZIP name or comment. Without flag bit 11 it is CP437 (APPNOTE.TXT appendix D), but many writers put UTF-8 there and leave the bit clear, so UTF-8 goes first. */
+export function zipText(s: Uint8Array, flags: number) {
+  if (flags & 0x800) return utf.decode(s);
+  try {
+    return utfStrict.decode(s);
+  } catch {
+    return Array.from(s, (c) => (c < 128 ? String.fromCharCode(c) : CP437[c - 128])).join('');
+  }
+}
+
+/** A tar number field: octal ASCII after optional spaces, or GNU base-256 (two's complement) when the high bit of the first byte is set. */
+export function tarNum(b: Uint8Array, o: number, n: number) {
+  if (b[o]! & 0x80) {
+    let x = (b[o]! & 0x7f) - (b[o]! & 0x40 ? 0x80 : 0);
+    for (let i = o + 1; i < o + n; i++) x = x * 256 + b[i]!;
+    return x;
+  }
+  let x = 0;
+  let i = o;
+  while (i < o + n && b[i] === 0x20) i++;
+  for (; i < o + n && b[i]! >= 0x30 && b[i]! <= 0x37; i++) x = x * 8 + b[i]! - 0x30;
+  return x;
+}
+
+/** The sum of the tar header at `o` with its checksum field as spaces: of unsigned bytes, and of signed bytes as some old tars wrote it. */
+export function tarSum(b: Uint8Array, o: number): [unsigned: number, signed: number] {
+  let s = 0;
+  let high = 0;
+  for (let i = o; i < o + 512; i++) {
+    const c = i >= o + 148 && i < o + 156 ? 0x20 : b[i]!;
+    s += c;
+    if (c > 127) high++;
+  }
+  return [s, s - 256 * high];
+}
+
+/** The ustar magic, or for a V7 header, which has none, a checksum that matches; the field must hold an octal number, as the sums of other data can meet an empty one. */
+export const tarMatch = (b: Uint8Array) => at(b, 257, 'ustar') || (b.length >= 512 && /^ *[0-7]{3,}[ \0]/.test(utf.decode(b.subarray(148, 156))) && tarSum(b, 0).includes(tarNum(b, 148, 8)));
+
+/** Tar entry types with no data blocks whatever their size field says, as GNU tar, Go and Python read them. */
+export const TAR_NO_DATA = '123456';
+
+/** Where the data of the tar header at `p` starts: after the header and, for an old GNU sparse file, the 512-byte map blocks that byte 482 of the header, then byte 504 of each block, announce. */
+export function tarData(b: Uint8Array, p: number) {
+  let d = p + 512;
+  if (b[p + 156] !== 0x53 || !at(b, p + 257, 'ustar  \0') || !b[p + 482]) return d;
+  do d += 512;
+  while (d < b.length && b[d - 8]);
+  return d;
+}
 
 /** An entry's uncompressed size and local header offset: full (0xFFFFFFFF) 32-bit fields have their value in the ZIP64 extra record, in the order size, compressed size, offset. */
 function zipPlace(b: Uint8Array, p: number, q: number, end: number): [number, number] {
@@ -70,7 +125,7 @@ function zip(b: Uint8Array): ArchiveEntry[] {
   }
   for (let i = 0; i < count && out.length < ENTRIES_MAX && p + 46 <= b.length && u32(b, p) === 0x02014b50; i++) {
     const nl = u16(b, p + 28);
-    const path = utf.decode(b.subarray(p + 46, p + 46 + nl));
+    const path = zipText(b.subarray(p + 46, p + 46 + nl), u16(b, p + 8));
     const x = p + 46 + nl;
     const end = Math.min(b.length, x + u16(b, p + 30));
     const [size, o] = zipPlace(b, p, x, end);
@@ -84,23 +139,28 @@ function zip(b: Uint8Array): ArchiveEntry[] {
 function tar(b: Uint8Array, zeros = false): ArchiveEntry[] {
   const out: ArchiveEntry[] = [];
   let long = ''; // a GNU 'L' or pax 'path' record names the next entry
+  let paxSize = -1; // a pax 'size' record gives its data size
   for (let p = 0; p + 512 <= b.length && out.length < ENTRIES_MAX; ) {
     if (b[p] === 0) {
       if (!zeros) break; // end-of-archive blocks
       p += 512;
       continue;
     }
-    const n = parseInt(cstr(b, p + 124, 12).trim(), 8);
-    const size = n > 0 ? n : 0; // a negative or junk size must not move p backwards
     const type = String.fromCharCode(b[p + 156] || 48);
-    const body = p + 512;
+    const meta = 'xgLK'.includes(type);
+    const size = TAR_NO_DATA.includes(type) ? 0 : !meta && paxSize >= 0 ? paxSize : Math.max(0, tarNum(b, p + 124, 12)); // a negative size must not move p backwards
+    const body = tarData(b, p);
     if (type === 'L') long = cstr(b, body, size);
-    else if (type === 'x') long = /(?:^|\n)\d+ path=([^\n]*)\n/.exec(cstr(b, body, size))?.[1] ?? '';
-    else if (type !== 'g') {
+    else if (type === 'x') {
+      const recs = cstr(b, body, size);
+      long = /(?:^|\n)\d+ path=([^\n]*)\n/.exec(recs)?.[1] ?? long;
+      paxSize = Number(/(?:^|\n)\d+ size=(\d+)\n/.exec(recs)?.[1] ?? paxSize);
+    } else if (!meta) {
       const prefix = cstr(b, p + 345, 155);
       const name = long || (prefix ? prefix + '/' : '') + cstr(b, p, 100);
       long = '';
-      out.push({ path: name, size: type === '5' ? -1 : size, o: p, dir: type === '5' || name.endsWith('/') });
+      paxSize = -1;
+      out.push({ path: name, size: type === '5' ? -1 : body > p + 512 ? tarNum(b, p + 483, 12) : size, o: p, dir: type === '5' || name.endsWith('/') });
     }
     p = body + Math.ceil(size / 512) * 512;
   }
@@ -129,7 +189,7 @@ function tgz(b: Uint8Array): ArchiveEntry[] | null {
     q = p + r.used + 8;
   }
   const out = concat(parts, Math.min(n, INFLATE_MAX));
-  if (out.length < 512 || cstr(out, 257, 5) !== 'ustar') return null;
+  if (out.length < 512 || !tarMatch(out)) return null;
   // the tar offsets are inside the inflated data, so every entry points at the compressed data of the member it starts in
   const member = (o: number) => {
     let p = starts[1]!;

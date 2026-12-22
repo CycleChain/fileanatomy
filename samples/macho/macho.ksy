@@ -302,7 +302,7 @@ types:
 
       relocation_info:
         doc: |
-          Static relocation: r_address, then a word packing r_symbolnum (24 bits),
+          Relocation: r_address, then a word packing r_symbolnum (24 bits),
           r_pcrel, r_length (2), r_extern and r_type (4). The bit order follows the
           file's byte order, so the packed word is kept whole.
         seq:
@@ -431,6 +431,20 @@ types:
             repeat-expr: nindirectsyms
             if: nindirectsyms != 0
             doc: Symbol-table index for each stub and lazy or non-lazy pointer.
+          external_relocations:
+            io: _root._io
+            pos: extreloff
+            type: relocation_info
+            repeat: expr
+            repeat-expr: nextrel
+            if: nextrel != 0
+          local_relocations:
+            io: _root._io
+            pos: locreloff
+            type: relocation_info
+            repeat: expr
+            repeat-expr: nlocrel
+            if: nlocrel != 0
 
       lc_str_command:
         doc: LC_LOAD_DYLINKER, LC_ID_DYLINKER, LC_DYLD_ENVIRONMENT and LC_RPATH.

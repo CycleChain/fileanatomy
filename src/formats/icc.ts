@@ -229,14 +229,26 @@ export function icc(b: Uint8Array, B: Builder) {
     else B.add(a, z - a, 'dat', t('Unreferenced bytes', 'Başvurulmayan byte’lar'), by(z - a), t('Bytes inside the profile that no tag table entry points to.', 'Profilin içinde hiçbir etiket girdisinin göstermediği byte’lar.'));
   };
 
-  for (const g of regions.sort((x, y) => x.o - y.o)) {
-    if (g.o < p) continue;
-    fill(p, g.o);
+  // tags may overlap: each one runs up to the start of the next, and `far` is the furthest end so far, that of the tag `cover`
+  let far = p;
+  let cover = '';
+  const rest = (z: number) => {
+    const m = Math.min(far, z);
+    if (m > p) {
+      B.group(cover);
+      p = B.add(p, m - p, 'dat', t('Tag data', 'Etiket verisi'), by(m - p), t('The rest of this tag’s data, after another tag that lies inside it.', 'Bu etiketin verisinin, içinde duran başka bir etiketten sonraki kalanı.'));
+    }
+    fill(p, z);
+  };
+  regions.sort((x, y) => x.o - y.o || x.n - y.n);
+  for (const [i, g] of regions.entries()) {
+    rest(g.o);
     const name = g.sigs.length > 1 ? `${g.sigs.join(', ')} · ${tagName(g.sigs[0]!)} ${t('(shared)', '(paylaşılan)')}` : `${g.sigs[0]} · ${tagName(g.sigs[0]!)}`;
     B.group(name);
-    p = tagData(g.o, g.o + g.n);
+    p = tagData(g.o, Math.min(g.o + g.n, regions[i + 1]?.o ?? end));
+    if (g.o + g.n > far) [far, cover] = [g.o + g.n, name];
   }
-  fill(p, end);
+  rest(end);
   if (end < b.length) {
     B.group(t('Appended data', 'Eklenmiş veri'));
     B.add(end, b.length - end, 'dat', t('Data after the profile', 'Profilden sonraki veri'), by(b.length - end), t('Bytes past the profile size in the header.', 'Başlıktaki profil boyutundan sonraki byte’lar.'));
@@ -253,6 +265,7 @@ export function icc(b: Uint8Array, B: Builder) {
     const type = r.str(a, 4);
     put(4, 'hdr', t('Type signature', 'Tür imzası'), typeName(type), t('Names how the bytes after it are laid out.', 'Ardından gelen byte’ların nasıl dizildiğini adlandırır.'));
     put(4, 'hdr', t('Reserved', 'Ayrılmış'), hx(u32(a + 4)), t('Must be zero.', 'Sıfır olmalıdır.'));
+    const body = q;
     const strAt = (o: number, len: number) => printable(r.str(o, Math.min(len, z - o)).replace(/\0[\s\S]*$/, ''));
     const utf16 = (o: number, len: number) => new TextDecoder('utf-16be').decode(b.subarray(o, Math.min(o + len, z))).replace(/\0+$/, '');
     switch (type) {
@@ -318,7 +331,9 @@ export function icc(b: Uint8Array, B: Builder) {
         put(12, 'hdr', t('Date and time', 'Tarih ve saat'), [0, 1, 2, 3, 4, 5].map((i) => String(u16(q + i * 2)).padStart(2, '0')).join(' '));
         break;
     }
-    put(z - q, 'dat', t('Tag data', 'Etiket verisi'), by(z - q), t('The element’s body; this type is not decoded field by field.', 'Öğenin gövdesi; bu tür alan alan çözülmez.'));
+    // more than 64 XYZ values are left as one field, and those are not spare bytes
+    if (q > body && !(type === 'XYZ ' && z - q >= 12)) put(z - q, 'dat', t('Unused bytes', 'Kullanılmayan byte’lar'), by(z - q), t('Bytes after the last field of this type.', 'Bu türün son alanından sonraki byte’lar.'));
+    else put(z - q, 'dat', t('Tag data', 'Etiket verisi'), by(z - q), t('The element’s body; this type is not decoded field by field.', 'Öğenin gövdesi; bu tür alan alan çözülmez.'));
     return z;
   }
 

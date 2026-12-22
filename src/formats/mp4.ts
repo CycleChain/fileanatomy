@@ -94,6 +94,8 @@ const TABLES: Record<string, [number, number]> = { stts: [8, 8], ctts: [8, 8], s
 const MAX_BOXES = 50_000;
 const MAX_DEPTH = 16;
 const MAX_BRANDS = 64;
+/** An unused slot in the fixed-length brand list QuickTime writes. */
+const NO_BRAND = '\0\0\0\0';
 const MAC_EPOCH = 2082844800;
 // names are cut to 160 chars for display anyway; decoding a huge box body would only waste time
 const MAX_NAME = 512;
@@ -116,6 +118,8 @@ export function mp4(b: Uint8Array, B: Builder) {
   const timeDesc = t('Seconds since 1904-01-01 00:00 UTC (the classic Mac epoch).', '1904-01-01 00:00 UTC’den (klasik Mac başlangıcı) bu yana geçen saniye.');
   const lang = (x: Int) => {
     const v = Number(x);
+    if (v === 0x7fff) return hx(v) + t(' · unspecified', ' · belirtilmemiş');
+    if (v < 0x400) return hx(v) + t(` · Macintosh language code ${v}`, ` · Macintosh dil kodu ${v}`) + (v ? '' : t(' (English)', ' (İngilizce)'));
     return hx(v) + ' · ' + String.fromCharCode(((v >> 10) & 31) + 0x60, ((v >> 5) & 31) + 0x60, (v & 31) + 0x60);
   };
 
@@ -145,7 +149,9 @@ export function mp4(b: Uint8Array, B: Builder) {
         q += 8;
         const list: string[] = [];
         for (let i = 0; i < MAX_BRANDS && fits(4); i++, q += 4) list.push(r.str(q, 4));
-        if (list.length) B.add(q - list.length * 4, list.length * 4, 'str', t('Compatible brands', 'Uyumlu markalar'), list.join(', '), t('Four-character brands; a reader that supports any one of them can play the file.', 'Dört karakterli markalar; bunlardan birini destekleyen okuyucu dosyayı oynatabilir.'));
+        const named = list.filter((x) => x !== NO_BRAND).map((x) => x.trimEnd());
+        const empty = list.length - named.length;
+        if (list.length) B.add(q - list.length * 4, list.length * 4, 'str', t('Compatible brands', 'Uyumlu markalar'), [named.join(', '), empty && t(`${empty} empty`, `${empty} boş`)].filter(Boolean).join(' · '), t('Four-character brands; a reader that supports any one of them can play the file.', 'Dört karakterli markalar; bunlardan birini destekleyen okuyucu dosyayı oynatabilir.'));
       }
     } else if ((type === 'mvhd' || type === 'tkhd' || type === 'mdhd') && fits(4)) {
       const v = full(q);
@@ -200,10 +206,19 @@ export function mp4(b: Uint8Array, B: Builder) {
     } else if (type === 'hdlr' && fits(24)) {
       full(q);
       q += 4;
-      s([['pd', 4, 'hdr', t('Pre-defined', 'Önceden tanımlı')]]);
+      const pd = r.u32(q);
+      const ct = r.str(q, 4);
+      q = pd
+        ? B.add(q, 4, 'hdr', t('Component type', 'Bileşen türü'), /^[ -~]{4}$/.test(ct) ? ct + (ct === 'mhlr' ? t(' · media handler', ' · medya işleyicisi') : ct === 'dhlr' ? t(' · data handler', ' · veri işleyicisi') : '') : hx(pd), t('QuickTime names the kind of handler here; ISO files keep it 0.', 'QuickTime işleyicinin çeşidini buraya yazar; ISO dosyalarında 0’dır.'))
+        : B.add(q, 4, 'hdr', t('Pre-defined', 'Önceden tanımlı'), pd);
       B.add(q, 4, 'str', t('Handler type', 'İşleyici türü'), r.str(q, 4), t('vide video, soun audio, subt subtitles, meta metadata, hint hints.', 'vide video, soun ses, subt altyazı, meta meta veri, hint ipucu.'));
       q = B.add(q + 4, 12, 'hdr', t('Reserved', 'Ayrılmış'), '12 byte');
-      if (q < z) q = B.add(q, z - q, 'str', t('Name', 'Ad'), r.utf(q, Math.min(z - q, MAX_NAME)).replace(/\0+$/, ''), t('Human-readable, null-terminated track name.', 'İnsan tarafından okunabilir, null ile biten iz adı.'));
+      if (q < z) {
+        // QuickTime counts the name in its first byte; some MP4 writers do too, and then nothing follows it
+        const n = b[q]!;
+        const counted = pd ? n <= z - q - 1 : n > 0 && n === z - q - 1 && b[z - 1] !== 0;
+        q = B.add(q, z - q, 'str', t('Name', 'Ad'), (counted ? r.utf(q + 1, n) : r.utf(q, Math.min(z - q, MAX_NAME))).replace(/\0+$/, ''), counted ? t('Human-readable track name; the first byte is its length.', 'İnsan tarafından okunabilir iz adı; ilk byte uzunluğudur.') : t('Human-readable, null-terminated track name.', 'İnsan tarafından okunabilir, null ile biten iz adı.'));
+      }
     } else if (type === 'vmhd' && fits(12)) {
       full(q);
       q += 4;
@@ -271,18 +286,28 @@ export function mp4(b: Uint8Array, B: Builder) {
       return;
     } else if (AUDIO.has(type) && fits(28)) {
       q = B.add(q, 6, 'hdr', t('Reserved', 'Ayrılmış'), '6 byte');
+      // QuickTime sound descriptions version 1 and 2 (first 2 of the 8 reserved bytes) carry 16 or 36 more bytes before the child boxes
+      const qt = r.u16(q + 2);
+      const fixed = qt === 2 ? t(' · fixed value in version 2', ' · sürüm 2’de sabit değer') : '';
       s([
         ['dr', 2, 'hdr', t('Data reference index', 'Veri başvuru indeksi'), undefined, t('1-based index into dref.', 'dref içinde 1’den başlayan indeks.')],
         ['rs', 8, 'hdr', t('Reserved', 'Ayrılmış'), () => '8 byte', t('Zero in ISO files; QuickTime puts the sound description version (0, 1 or 2), revision and vendor here.', 'ISO dosyalarında sıfır; QuickTime buraya ses tanımı sürümünü (0, 1 ya da 2), revizyonu ve üreticiyi yazar.')],
-        ['ch', 2, 'hdr', t('Channel count', 'Kanal sayısı')],
-        ['ss', 2, 'hdr', t('Sample size', 'Örnek boyutu'), (x) => x + ' bit'],
-        ['pd', 4, 'hdr', t('Pre-defined / reserved', 'Önceden tanımlı / ayrılmış'), hx],
-        ['sr', 4, 'hdr', t('Sample rate', 'Örnekleme hızı'), (x) => (Number(x) >>> 16) + ' Hz', t('16.16 fixed point; the integer part is the rate.', '16.16 sabit noktalı; tam sayı kısmı hızdır.')],
+        ['ch', 2, 'hdr', t('Channel count', 'Kanal sayısı'), (x) => x + fixed],
+        ['ss', 2, 'hdr', t('Sample size', 'Örnek boyutu'), (x) => x + ' bit' + fixed],
+        ['pd', 4, 'hdr', t('Pre-defined / reserved', 'Önceden tanımlı / ayrılmış'), (x) => hx(x) + fixed],
+        ['sr', 4, 'hdr', t('Sample rate', 'Örnekleme hızı'), (x) => (qt === 2 ? hx(x) : (Number(x) >>> 16) + ' Hz') + fixed, t('16.16 fixed point; the integer part is the rate.', '16.16 sabit noktalı; tam sayı kısmı hızdır.')],
       ]);
-      // QuickTime sound descriptions version 1 and 2 (first 2 of the 8 reserved bytes) carry 16 or 36 more bytes before the child boxes
-      const qt = r.u16(q - 20);
-      const extra = qt === 1 ? 16 : qt === 2 ? 36 : 0;
-      if (extra && fits(extra)) q = B.add(q, extra, 'hdr', t('QuickTime sound fields', 'QuickTime ses alanları'), by(extra), t('Version 1 adds samples per packet and bytes per packet, frame and sample; version 2 adds a 64-bit float rate and the channel and format details.', 'Sürüm 1 paket başına örnek ile paket, kare ve örnek başına byte’ı ekler; sürüm 2 64 bit kayan noktalı hız ile kanal ve biçim ayrıntılarını ekler.'));
+      if (qt === 1 && fits(16)) q = B.add(q, 16, 'hdr', t('QuickTime sound fields', 'QuickTime ses alanları'), by(16), t('Version 1 adds samples per packet and bytes per packet, frame and sample.', 'Sürüm 1 paket başına örnek ile paket, kare ve örnek başına byte’ı ekler.'));
+      else if (qt === 2 && fits(36)) s([
+        ['st', 4, 'len', t('Description size', 'Tanım boyutu'), by, t('Bytes from the start of this box to its first child box.', 'Bu kutunun başından ilk alt kutusuna kadar olan byte sayısı.')],
+        ['fr', 8, 'hdr', t('Sample rate', 'Örnekleme hızı'), (x) => new Float64Array(BigUint64Array.of(BigInt(x)).buffer)[0] + ' Hz', t('64-bit float; the real rate in version 2.', '64 bit kayan nokta; sürüm 2’de gerçek hız.')],
+        ['fc', 4, 'hdr', t('Channel count', 'Kanal sayısı'), undefined, t('The real channel count in version 2.', 'Sürüm 2’de gerçek kanal sayısı.')],
+        ['f7', 4, 'hdr', t('Always 0x7F000000', 'Her zaman 0x7F000000'), hx],
+        ['bc', 4, 'hdr', t('Bits per channel', 'Kanal başına bit'), undefined, t('Set for uncompressed audio, otherwise 0.', 'Sıkıştırılmamış seste doludur, yoksa 0.')],
+        ['ff', 4, 'hdr', t('Format flags', 'Biçim bayrakları'), hx],
+        ['bp', 4, 'hdr', t('Bytes per packet', 'Paket başına byte'), undefined, t('0 when packets vary in size.', 'Paket boyutu değişiyorsa 0.')],
+        ['fp', 4, 'hdr', t('Frames per packet', 'Paket başına çerçeve'), undefined, t('0 when packets vary in length.', 'Paket uzunluğu değişiyorsa 0.')],
+      ]);
       walk(q, z, depth + 1, path);
       return;
     } else if (type === 'avcC' && fits(6)) {
@@ -483,11 +508,14 @@ export function mp4(b: Uint8Array, B: Builder) {
       let size = r.u32(p);
       const type = r.str(p + 4, 4);
       const cut = size > z - p ? t(' · TRUNCATED', ' · KESİK') : '';
-      const path = parent ? parent + ' › ' + type : type;
+      // QuickTime metadata numbers its items instead of naming them
+      const key = parent.endsWith('ilst') && !b[p + 4];
+      const name = key ? t(`key ${r.u32(p + 4)}`, `anahtar ${r.u32(p + 4)}`) : type;
+      const path = parent ? parent + ' › ' + name : name;
       B.group(t(`${path} box`, `${path} kutusu`));
       B.add(p, 4, 'len', t('Box size', 'Kutu boyutu'), size === 1 ? t('1 · 64-bit size follows', '1 · 64 bit boyut izliyor') : size === 0 ? t('0 · to end of file', '0 · dosya sonuna kadar') : by(size) + cut, t('Size of the whole box, header included (big-endian).', 'Başlık dahil tüm kutunun boyutu (big-endian).'));
       if (cut) B.bad(p + size > b.length);
-      B.add(p + 4, 4, 'hdr', t('Box type', 'Kutu türü'), type, D[type] ?? t('A box type this site does not describe yet.', 'Bu sitede henüz açıklaması olmayan kutu türü.'));
+      B.add(p + 4, 4, 'hdr', t('Box type', 'Kutu türü'), name, key ? t('Index of the key in the keys box, counted from 1.', 'Anahtarın keys kutusundaki sırası; 1’den başlar.') : D[type] ?? t('A box type this site does not describe yet.', 'Bu sitede henüz açıklaması olmayan kutu türü.'));
       let h = 8;
       if (size === 1) {
         if (p + 16 > z) {
@@ -602,7 +630,7 @@ function tour(b: Uint8Array, B: Builder) {
   const ftyp = (x: Box, more = '') => {
     const q = fld(x, 0);
     const brands: string[] = [];
-    for (let o = q + 8; o + 4 <= x.z && brands.length < MAX_BRANDS; o += 4) brands.push(r.str(o, 4).trimEnd());
+    for (let o = q + 8; o + 4 <= x.z && brands.length < MAX_BRANDS; o += 4) if (r.str(o, 4) !== NO_BRAND) brands.push(r.str(o, 4).trimEnd());
     const major = get(q, 4, x.z) === undefined ? '' : r.str(q, 4).trimEnd();
     B.step(0, Math.max(x.z, 8), t(
       `Read the first box: a 4-byte big-endian size, then the type ftyp. Every box starts this way. ${major ? `Major brand ${major}${brands.length ? `, compatible with ${brands.join(', ')}` : x.p + x.n > len ? ', and the file ends before any compatible brand' : ', no compatible brands'}.` : 'It is too short to hold a major brand.'} `,

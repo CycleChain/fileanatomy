@@ -247,4 +247,13 @@ describe('BMP read-order tour', () => {
       expect(performance.now() - start).toBeLessThan(500);
     }
   });
+
+  test('RLE data padded after its end marker is not told as cut short', () => {
+    const b = info(1, 1, 8, Array(1024).fill(0), [1, 0, 0, 1, 0, 0]);
+    put32(b, 30, 1);
+    put32(b, 34, 6);
+    expect(last(b)).toContain('00 01, the escape that ends the bitmap, and 2 bytes of padding follow it');
+    expect(last(b)).not.toContain('cut short');
+    same(b);
+  });
 });

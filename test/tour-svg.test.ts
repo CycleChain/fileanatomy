@@ -206,4 +206,14 @@ describe('SVG read-order tour', () => {
     expect(last(deep)).toContain('Only the first 20,000 tokens are walked; the remaining 30,003 bytes from 0xEA62 are not.');
     same(deep);
   });
+
+  test('a namespace given by an entity of the DOCTYPE is resolved, an unknown entity is not', () => {
+    const src = (name: string) => enc(`<!DOCTYPE svg [<!ENTITY ns_svg "http://www.w3.org/2000/svg">]><svg xmlns="&${name};"><path d="M0 0h9"/></svg>`);
+    const known = say(src('ns_svg')).join('\n');
+    expect(known).toContain('xmlns is &ns_svg;, which the DOCTYPE declares as http://www.w3.org/2000/svg, the SVG namespace');
+    expect(known).toContain('Draw <path>');
+    expect(known).not.toContain('not in the SVG namespace');
+    expect(say(src('other')).join('\n')).toContain('not in the SVG namespace');
+    same(src('ns_svg'));
+  });
 });

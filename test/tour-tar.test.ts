@@ -146,7 +146,7 @@ describe('tar read-order tour', () => {
     expect(last(b.slice(0, 0x300))).toContain('Only 256 bytes are left at 0x200, fewer than a 512-byte header');
     expect(last(b.slice(0, 0x810))).toContain('The data needs 26 bytes from 0x800, but the file ends at 0x810: the entry is cut');
     expect(last(b.slice(0, 0xe00))).toContain('A single block of zeros at 0xC00');
-    expect(last(b.slice(0, 0xe00))).toContain('the archive was probably cut');
+    expect(last(b.slice(0, 0xe00))).toContain('the archive may have been cut');
     expect(last(b.slice(0, 0xc00))).toContain('without the two zero blocks');
     for (let n = 262; n <= b.length; n += 7) same(b.slice(0, n));
   });

@@ -223,7 +223,8 @@ function slices(b: Uint8Array, B: Builder) {
         if (over) B.bad();
         return x + y;
       },
-      bad: (eof) => last && B.bad(eof),
+      bad: (how) => last && B.bad(how),
+      partial: (say) => B.partial(say),
       bits: (spec, le) => last && B.bits(spec, le),
       trailing: () => last && B.trailing(),
       // only a slice that the end of the file cuts makes the file short
@@ -260,9 +261,10 @@ function fields(b: Uint8Array, B0: Builder) {
   const B: Builder = {
     t,
     group: (n) => B0.group(n),
-    bad: (eof) => B0.bad(eof),
+    bad: (how) => B0.bad(how),
     bits: (spec, le) => B0.bits(spec, le),
-    short: (o) => B0.short(o),
+    short: (o, soft) => B0.short(o, soft),
+    partial: (say) => B0.partial(say),
     trailing: () => B0.trailing(),
     step: (o, n, say) => B0.step(o, n, say),
     trait(x) {
@@ -301,7 +303,7 @@ function fields(b: Uint8Array, B0: Builder) {
   const headers: [string, number][] = [];
   const blobs: [string, number, number][] = [];
   const segments: [number, number, string][] = [];
-  const relocs: [string, number, number][] = [];
+  const relocs: [name: string, o: number, n: number, dyn?: true][] = [];
   let symtab: number[] | null = null;
   let indirect: [number, number] | null = null;
   let p = H;
@@ -389,6 +391,11 @@ function fields(b: Uint8Array, B0: Builder) {
       const names = ['ilocalsym', 'nlocalsym', 'iextdefsym', 'nextdefsym', 'iundefsym', 'nundefsym', 'tocoff', 'ntoc', 'modtaboff', 'nmodtab', 'extrefsymoff', 'nextrefsyms', 'indirectsymoff', 'nindirectsyms', 'extreloff', 'nextrel', 'locreloff', 'nlocrel'];
       const v = seq(r, B, q, names.map((n): Spec[number] => [n, 4, 'len', n, n.includes('off') ? hx : undefined, n === 'indirectsymoff' ? t('File offset of the indirect symbol table used by stubs and GOT entries.', 'Stub’ların ve GOT kayıtlarının kullandığı dolaylı sembol tablosunun dosya ofseti.') : undefined]));
       if (Number(v.nindirectsyms)) indirect = [Number(v.indirectsymoff), Number(v.nindirectsyms)];
+      for (const [label, o, n] of [[t('external', 'dış'), v.extreloff, v.nextrel], [t('local', 'yerel'), v.locreloff, v.nlocrel]] as [string, Int, Int][]) {
+        if (!Number(n)) continue;
+        relocs.push(['LC_DYSYMTAB · ' + label, Number(o), Number(n), true]);
+        need = Math.max(need, Number(o) + Number(n) * 8);
+      }
     } else if (cmd === 0xe || cmd === 0xf || cmd === 0x27) {
       lcStr([], t('Path', 'Yol'));
     } else if (cmd === 0x8000001c) {
@@ -476,12 +483,12 @@ function fields(b: Uint8Array, B0: Builder) {
   for (const s of sections) {
     B.group(t('Section · ', 'Bölüm · ') + s.seg + ',' + s.name);
     const str = s.type === 2;
-    B.add(s.o, s.n, str ? 'str' : 'dat', s.name, str ? r.str(s.o, Math.min(s.n, 200)).split('\0').filter(Boolean).join(' · ') : by(s.n), SEC[s.name] ?? (SECT_TYPE[s.type] ?? '?') + t(' section.', ' türünde bölüm.'));
+    B.add(s.o, s.n, str ? 'str' : 'dat', s.name, str ? r.str(s.o, Math.min(s.n, 200)).split('\0').filter(Boolean).join(' · ') : by(s.n), Object.hasOwn(SEC, s.name) ? SEC[s.name] : (SECT_TYPE[s.type] ?? '?') + t(' section.', ' türünde bölüm.'));
   }
 
-  for (const [name, o, n] of relocs) {
+  for (const [name, o, n, dyn] of relocs) {
     B.group(t('Relocations · ', 'Yeniden konumlamalar · ') + name);
-    B.add(o, n * 8, 'dat', t('Relocation entries', 'Yeniden konumlama kayıtları'), n + ' × 8 byte', t('relocation_info records: address, symbol or section number, and type, applied by the static linker.', 'relocation_info kayıtları: adres, sembol ya da bölüm numarası ve tür; statik bağlayıcı uygular.'));
+    B.add(o, n * 8, 'dat', t('Relocation entries', 'Yeniden konumlama kayıtları'), n + ' × 8 byte', dyn ? t('relocation_info records: address, symbol or section number, and type, applied at load time by dyld, or by the loader of the kernel or a kernel extension.', 'relocation_info kayıtları: adres, sembol ya da bölüm numarası ve tür; yükleme sırasında dyld, çekirdek ve çekirdek uzantılarında ise onların yükleyicisi uygular.') : t('relocation_info records: address, symbol or section number, and type, applied by the static linker.', 'relocation_info kayıtları: adres, sembol ya da bölüm numarası ve tür; statik bağlayıcı uygular.'));
   }
 
   for (const [name, o, n] of blobs) {
