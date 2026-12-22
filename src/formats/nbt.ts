@@ -1,4 +1,4 @@
-import { by, hx } from '../core/bytes';
+import { by, hx, typed } from '../core/bytes';
 import { size } from '../core/model';
 import type { Builder, Kind } from '../core/model';
 
@@ -203,8 +203,8 @@ export function nbt(b: Uint8Array, B: Builder) {
       case 2: return String(v.getInt16(o, le));
       case 3: return String(v.getInt32(o, le));
       case 4: return String(v.getBigInt64(o, le));
-      case 5: return String(v.getFloat32(o, le));
-      default: return String(v.getFloat64(o, le));
+      case 5: return typed(t, v.getFloat32(o, le));
+      default: return typed(t, v.getFloat64(o, le));
     }
   };
   const SCALAR_DESC = [

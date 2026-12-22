@@ -1,4 +1,4 @@
-import { at, by, H2, hx, reader } from '../core/bytes';
+import { at, by, float, H2, hx, reader } from '../core/bytes';
 import type { Int, Reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { seq, size } from '../core/model';
@@ -105,7 +105,7 @@ function tour(b: Uint8Array, B: Builder, chunks: Chunk[], stop: number, top: Top
   const num = (x: number) => t(x.toLocaleString('en'), x.toLocaleString('tr')).replace('-', '−');
   const real = (x: number) => { const s = String(Number(x.toPrecision(4))).replace(/^-/, '−'); return t(s, s.replace('.', ',')); };
   /** “= x”, or “≈ x” when four digits do not hold it. */
-  const eq = (x: number) => `${Number(x.toPrecision(4)) === x || !Number.isFinite(x) ? '=' : '≈'} ${Number.isFinite(x) ? real(x) : t('not a usable number', 'kullanılabilir bir sayı değil')}`;
+  const eq = (x: number) => `${Number(x.toPrecision(4)) === x || !Number.isFinite(x) ? '=' : '≈'} ${float(t, x, '', real)}`;
   const secs = (n: number, rate: number) => `${num(n)} / ${num(rate)} ${eq(n / rate)} ${t('s', 'saniye')}`;
   const bytes = (o: number, n: number) => Array.from(b.subarray(o, o + n), (x) => x.toString(16).toUpperCase().padStart(2, '0')).join(' ');
   const chs = (n: number) => t(`${num(n)} channel${n === 1 ? '' : 's'}`, `${num(n)} kanal`);

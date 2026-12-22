@@ -180,7 +180,7 @@ describe('MDL read-order tour', () => {
   test('a NaN interval passes Quake’s interval<=0 check, so no refusal is claimed; sync covers skin groups too', () => {
     const g = load('presets/frame-group.mdl');
     new DataView(g.buffer).setFloat32(0x118, NaN, true);
-    expect(say(g)[9]).toContain('not a finite number s, 0.2 s');
+    expect(say(g)[9]).toContain('not a usable number, 0.2 s');
     expect(say(g)[9]).not.toContain('stops');
     expect(say(g)[4]).toContain('each copy starts its skin and frame groups at a random time');
     same(g);

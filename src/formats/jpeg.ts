@@ -1,4 +1,4 @@
-import { at as is, by, H2, hx, reader } from '../core/bytes';
+import { at as is, by, float, H2, hx, reader } from '../core/bytes';
 import type { Reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { seq, size } from '../core/model';
@@ -68,7 +68,7 @@ export const TAGS: Record<number, string> = {
 const POINTERS: Record<number, string> = { 0x8769: 'Exif IFD', 0x8825: 'GPS IFD', 0xa005: 'Interop IFD' };
 
 /** Decodes the first few values of a TIFF entry; o..o+size is already bounds-checked. */
-export function tiffValue(b: Uint8Array, R: Reader, type: number, count: number, o: number) {
+export function tiffValue(t: T, b: Uint8Array, R: Reader, type: number, count: number, o: number) {
   if (type === 2) {
     // Exif says 7-bit ASCII, but common writers put UTF-8 here; other bytes are shown as Latin-1
     let s: string;
@@ -95,8 +95,8 @@ export function tiffValue(b: Uint8Array, R: Reader, type: number, count: number,
     else if (type === 9) a.push(String(R.u32(o + i * 4) | 0));
     else if (type === 5) a.push(R.u32(o + i * 8) + '/' + R.u32(o + i * 8 + 4));
     else if (type === 10) a.push((R.u32(o + i * 8) | 0) + '/' + (R.u32(o + i * 8 + 4) | 0));
-    else if (type === 11) a.push(String(new Float32Array(Uint32Array.of(R.u32(o + i * 4)).buffer)[0]));
-    else if (type === 12) a.push(String(new Float64Array(BigUint64Array.of(R.big(o + i * 8)).buffer)[0]));
+    else if (type === 11) a.push(float(t, new Float32Array(Uint32Array.of(R.u32(o + i * 4)).buffer)[0]!));
+    else if (type === 12) a.push(float(t, new Float64Array(BigUint64Array.of(R.big(o + i * 8)).buffer)[0]!));
     else return '';
   }
   return a.join(', ') + (count > n ? ' …' : '');
@@ -135,7 +135,7 @@ function exif(b: Uint8Array, B: Builder, s: number, z: number) {
       const inline = size <= 4;
       const at = inline ? e + 8 : s + R.u32(e + 8);
       const ok = ts > 0 && at >= s && at + size <= z;
-      const v = !ts ? t('unknown type', 'bilinmeyen tür') : ok ? tiffValue(b, R, type, count, at) : t('out of bounds', 'sınır dışı');
+      const v = !ts ? t('unknown type', 'bilinmeyen tür') : ok ? tiffValue(t, b, R, type, count, at) : t('out of bounds', 'sınır dışı');
       const tagName = TAGS[tag] ?? t('Tag ', 'Etiket ') + hx(tag);
       B.add(e, 2, 'hdr', tagName, v, t(`Tag ${hx(tag)} in ${name}.`, `${name} içinde ${hx(tag)} etiketi.`));
       B.add(e + 2, 2, 'hdr', t('Type', 'Tür'), type + ' · ' + tn);

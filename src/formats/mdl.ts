@@ -1,4 +1,4 @@
-import { at, by, hx } from '../core/bytes';
+import { at, by, float, hx } from '../core/bytes';
 import type { Bit, Builder, Kind } from '../core/model';
 import { size } from '../core/model';
 import { nums } from './bmp';
@@ -24,7 +24,8 @@ export function mdl(b: Uint8Array, B: Builder) {
   const fits = (o: number, n: number) => o + n <= b.length;
   const i32 = (o: number) => v.getInt32(o, true);
   const f32 = (o: number) => v.getFloat32(o, true);
-  const vec = (o: number) => `(${fl(f32(o))}, ${fl(f32(o + 4))}, ${fl(f32(o + 8))})`;
+  const num = (x: number, unit = '') => float(t, x, unit, fl);
+  const vec = (o: number) => `(${num(f32(o))}, ${num(f32(o + 4))}, ${num(f32(o + 8))})`;
   const units = t('units', 'birim');
   /** Adds a field whose value is read only when the whole field is in the file; false (and the file marked short) when it is cut. */
   const put = (o: number, n: number, k: Kind, name: string, val: () => string, desc: string) => {
@@ -52,7 +53,7 @@ export function mdl(b: Uint8Array, B: Builder) {
   if (i32(4) !== 6) B.bad();
   if (!put(8, 12, 'hdr', t('Scale', 'Ölçek'), () => vec(8), t('Three floats: the size of one vertex step on x, y and z. A stored vertex coordinate (0-255) is multiplied by this…', 'Üç float: x, y ve z’de bir köşe adımının boyutu. Saklanan köşe koordinatı (0-255) bununla çarpılır…'))) return;
   if (!put(20, 12, 'hdr', t('Origin', 'Orijin'), () => `${vec(20)} ${units}`, t('…and this translation is added, giving the position in Quake units.', '…ve bu öteleme eklenir; sonuç Quake birimi cinsinden konumdur.'))) return;
-  if (!put(32, 4, 'hdr', t('Bounding radius', 'Sınır yarıçapı'), () => `${fl(f32(32))} ${units}`, t('Radius of a sphere around the model origin that holds every vertex of every frame.', 'Model orijini çevresinde her karenin her köşesini içeren kürenin yarıçapı.'))) return;
+  if (!put(32, 4, 'hdr', t('Bounding radius', 'Sınır yarıçapı'), () => num(f32(32), ` ${units}`), t('Radius of a sphere around the model origin that holds every vertex of every frame.', 'Model orijini çevresinde her karenin her köşesini içeren kürenin yarıçapı.'))) return;
   if (!put(36, 12, 'hdr', t('Eye position', 'Göz konumu'), () => `${vec(36)} ${units}`, t('Where the eyes are, relative to the model origin. Quake reads it but uses a fixed view height instead.', 'Gözlerin model orijinine göre konumu. Quake bunu okur ama yerine sabit bir bakış yüksekliği kullanır.'))) return;
   const nSkins = count(48, t('Skin count', 'Kaplama sayısı'), t('How many skins (textures) follow the header; each is a single image or a group of animated images.', 'Başlığı izleyen kaplama (doku) sayısı; her biri tek bir görüntü ya da canlandırılan görüntü grubudur.'));
   if (nSkins < 0) return;
@@ -84,7 +85,7 @@ export function mdl(b: Uint8Array, B: Builder) {
     return `${hx(f)}${on.length ? ' · ' + on.join(', ') : ''}`;
   }, t('Trail and rotation effects the engine draws for every entity using this model.', 'Motorun bu modeli kullanan her varlık için çizdiği iz ve dönme efektleri.'))) return;
   B.bits(FLAGS.map(([name, desc], k): Bit => ({ at: k, name: name!, desc })), true);
-  if (!put(80, 4, 'hdr', t('Size', 'Boyut'), () => fl(f32(80)), t('Average triangle size, written by the model compiler; Quake’s software renderer uses it to decide when a distant model can switch to its faster drawing path.', 'Model derleyicisinin yazdığı ortalama üçgen boyutu; Quake’in yazılım çizicisi, uzaktaki bir modelin daha hızlı çizim yoluna ne zaman geçeceğine bununla karar verir.'))) return;
+  if (!put(80, 4, 'hdr', t('Size', 'Boyut'), () => num(f32(80)), t('Average triangle size, written by the model compiler; Quake’s software renderer uses it to decide when a distant model can switch to its faster drawing path.', 'Model derleyicisinin yazdığı ortalama üçgen boyutu; Quake’in yazılım çizicisi, uzaktaki bir modelin daha hızlı çizim yoluna ne zaman geçeceğine bununla karar verir.'))) return;
 
   let p = HDR;
   const pix = sw * sh;
@@ -92,7 +93,7 @@ export function mdl(b: Uint8Array, B: Builder) {
   const pixDesc = t('One byte per pixel, row by row from the top: indexes into the 256-colour Quake palette, which lives in gfx/palette.lmp, not in the model.', 'Piksel başına bir byte, en üst satırdan başlayarak: 256 renkli Quake paletine dizinler; palet modelde değil gfx/palette.lmp içindedir.');
   /** Timing floats of a skin or frame group; false when cut. */
   const intervals = (n: number) => {
-    for (let k = 0; k < n; k++, p += 4) if (!put(p, 4, 'hdr', `${t('Interval', 'Aralık')} ${k}`, () => `${fl(f32(p))} s`, t('When this image or pose ends, in seconds from the start of the group’s cycle.', 'Bu görüntü ya da pozun grubun döngüsünün başından itibaren saniye cinsinden bittiği an.'))) return false;
+    for (let k = 0; k < n; k++, p += 4) if (!put(p, 4, 'hdr', `${t('Interval', 'Aralık')} ${k}`, () => num(f32(p), ' s'), t('When this image or pose ends, in seconds from the start of the group’s cycle.', 'Bu görüntü ya da pozun grubun döngüsünün başından itibaren saniye cinsinden bittiği an.'))) return false;
     return true;
   };
 
@@ -171,7 +172,7 @@ export function mdl(b: Uint8Array, B: Builder) {
     }, t('NUL-padded name of the pose, such as run1 or death3; QuakeC code refers to frames by number, the name is for tools.', 'Pozun NUL ile doldurulmuş adı, run1 ya da death3 gibi; QuakeC kodu karelere numarayla başvurur, ad araçlar içindir.'))) return false;
     p += 16;
     return table(nVerts, 4, t('vertices', 'köşe'), (o, k) => {
-      const pos = `(${fl(b[o]! * sx! + ox!)}, ${fl(b[o + 1]! * sy! + oy!)}, ${fl(b[o + 2]! * sz! + oz!)})`;
+      const pos = `(${num(b[o]! * sx! + ox!)}, ${num(b[o + 1]! * sy! + oy!)}, ${num(b[o + 2]! * sz! + oz!)})`;
       B.add(o, 4, 'dat', `${t('Frame vertex', 'Kare köşesi')} ${k}`, `${tv(o)} → ${pos} · ${t('normal', 'normal')} ${b[o + 3]}`, t('Packed x, y, z (one byte each, scaled by the header’s scale and origin into Quake units) and an index into the 162 precomputed normals used for lighting.', 'Paketlenmiş x, y, z (her biri bir byte; başlıktaki ölçek ve orijinle Quake birimine çevrilir) ve aydınlatmada kullanılan 162 hazır normale bir dizin.'));
     });
   };
@@ -221,7 +222,7 @@ function tour(b: Uint8Array, B: Builder) {
   if (len < HDR) return step(0, len, t(`The file is only ${size(t, len)} long; the header needs 84, so there is nothing more to read.`, `Dosya yalnızca ${size(t, len)}; başlık 84 byte gerektirir, okunacak başka bir şey yok.`));
   const v = new DataView(b.buffer, b.byteOffset, len);
   const i32 = (o: number) => v.getInt32(o, true);
-  const fr = (x: number) => Number.isFinite(x) ? t(fl(x), fl(x).replace('.', ',')) : t('not a finite number', 'sonlu bir sayı değil');
+  const fr = (x: number, unit = '') => float(t, x, unit, (y) => t(fl(y), fl(y).replace('.', ',')));
   const vec = (o: number) => `(${[0, 4, 8].map((k) => fr(v.getFloat32(o + k, true))).join(t(', ', '; '))})`;
   /** Says so when a section would run past the end of the file. */
   const ends = (e: number) => {
@@ -234,7 +235,7 @@ function tour(b: Uint8Array, B: Builder) {
   const ivs = (o: number, n: number, img: boolean) => {
     const xs: number[] = [];
     for (let k = 0; k < Math.min(n, 4) && o + 4 * k + 4 <= len; k++) xs.push(v.getFloat32(o + 4 * k, true));
-    const list = xs.length ? ': ' + xs.map((x) => fr(x) + t(' s', ' sn')).join(t(', ', '; ')) + (n > xs.length ? t(', …', '; …') : '') : '';
+    const list = xs.length ? ': ' + xs.map((x) => fr(x, t(' s', ' sn'))).join(t(', ', '; ')) + (n > xs.length ? t(', …', '; …') : '') : '';
     return t(`Read the ${num(n)} interval float${n === 1 ? '' : 's'}${list}; each is when its ${img ? 'image' : 'pose'} ends, in seconds from the start of the cycle.`, `${num(n)} aralık float’unu oku${list}; her biri ${img ? 'görüntüsünün' : 'pozunun'} döngü başından itibaren saniye cinsinden bittiği andır.`)
       + (xs.some((x) => x <= 0) ? t(' Quake’s loader stops on an interval of 0 or less.', ' Quake’in yükleyicisi 0 ya da daha küçük bir aralıkta durur.') : '') + ends(o + 4 * n);
   };
@@ -337,7 +338,10 @@ function tour(b: Uint8Array, B: Builder) {
     if (o + 4 <= len) {
       const ax = [0, 1, 2].map((k) => `${b[o + k]} × ${fr(v.getFloat32(8 + 4 * k, true))} + ${fr(v.getFloat32(20 + 4 * k, true))} = ${fr(b[o + k]! * v.getFloat32(8 + 4 * k, true) + v.getFloat32(20 + 4 * k, true))}`);
       const nrm = b[o + 3]!;
-      step(o, 4, t(`Decode vertex 0 as byte × scale + origin: x ${ax[0]}, y ${ax[1]}, z ${ax[2]}. Its fourth byte, ${nrm}, `, `Köşe 0’ı byte × ölçek + orijin olarak çöz: x ${ax[0]}, y ${ax[1]}, z ${ax[2]}. Dördüncü byte’ı, ${nrm}, `)
+      const fine = [0, 1, 2, 3, 4, 5].every((k) => Number.isFinite(v.getFloat32(8 + 4 * k, true)));
+      step(o, 4, (fine ? t(`Decode vertex 0 as byte × scale + origin: x ${ax[0]}, y ${ax[1]}, z ${ax[2]}.`, `Köşe 0’ı byte × ölçek + orijin olarak çöz: x ${ax[0]}, y ${ax[1]}, z ${ax[2]}.`)
+        : t('Read vertex 0. A scale or origin is not a usable number, so its position cannot be computed.', 'Köşe 0’ı oku. Bir ölçek ya da orijin değeri kullanılabilir bir sayı değil; konumu hesaplanamaz.'))
+        + t(` Its fourth byte, ${nrm}, `, ` Dördüncü byte’ı, ${nrm}, `)
         + (nrm < 162 ? t('picks one of the 162 precomputed normals for lighting.', 'aydınlatma için 162 hazır normalden birini seçer.') : t('is past the 162 precomputed normals.', '162 hazır normalin ötesinde.')));
     }
     step(o, 4 * V, t(`The ${num(V)} ${V === 1 ? 'vertex takes' : 'vertices take'} 4 bytes each (x, y, z, normal index), so the pose ends at ${sum} = ${hx(e)}`, `${num(V)} köşenin her biri 4 byte (x, y, z, normal dizini); poz ${sum} = ${hx(e)} konumunda biter`) + (e > len ? '.' + ends(e) : fin(e)));

@@ -1,4 +1,4 @@
-import { at, by, hx, reader } from '../core/bytes';
+import { at, by, hx, reader, typed } from '../core/bytes';
 import type { Int } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { size } from '../core/model';
@@ -69,7 +69,7 @@ export function fbx(b: Uint8Array, B: Builder) {
     if ('YCZIFDL'.includes(c)) {
       len = 1 + { Y: 2, C: 1, Z: 1, I: 4, F: 4, D: 8, L: 8 }[c as 'Y']!;
       if (o + len > z) return null;
-      val = c === 'Y' ? String((r.u16(o + 1) << 16) >> 16) : c === 'C' ? char(b[o + 1]!) : c === 'Z' ? String((b[o + 1]! << 24) >> 24) : c === 'I' ? String(r.u32(o + 1) | 0) : c === 'F' ? String(dv.getFloat32(o + 1, le)) : c === 'D' ? String(dv.getFloat64(o + 1, le)) : String(BigInt.asIntN(64, r.big(o + 1)));
+      val = c === 'Y' ? String((r.u16(o + 1) << 16) >> 16) : c === 'C' ? char(b[o + 1]!) : c === 'Z' ? String((b[o + 1]! << 24) >> 24) : c === 'I' ? String(r.u32(o + 1) | 0) : c === 'F' ? typed(t, dv.getFloat32(o + 1, le)) : c === 'D' ? typed(t, dv.getFloat64(o + 1, le)) : String(BigInt.asIntN(64, r.big(o + 1)));
       val = `${c} · ${val}`;
     } else if (c === 'S' || c === 'R') {
       if (o + 5 > z) return null;
@@ -525,7 +525,7 @@ function ascii(b: Uint8Array, B: Builder) {
     const raw = flat(x.v, x.ve);
     const a = x.name === 'Content' && x.size > 160 ? t(`base64 text, ${num(x.size)} characters`, `base64 metin, ${num(x.size)} karakter`)
       : x === ver && /^\d+$/.test(raw) ? `${raw} · FBX ${(Number(raw) / 1000).toFixed(1)}`
-        : x.dim >= 0 || x.n > 16 ? count(x.n, 'value', 'values', 'değer') + (x.dim >= 0 && x.dim !== x.n ? t(`, ${num(x.dim)} declared`, `, bildirilen ${num(x.dim)}`) : '')
+        : x.dim >= 0 || x.n > 16 ? count(x.n, 'value', 'values', 'değer') + (x.dim >= 0 && x.dim !== x.n ? (Number.isFinite(x.dim) ? t(`, ${num(x.dim)} declared`, `, bildirilen ${num(x.dim)}`) : t(', far more declared', ', bildirilen çok daha fazla')) : '')
           : raw;
     return [a, x.name === 'Vertices' && x.n && x.n % 3 === 0 ? count(x.n / 3, 'vertex', 'vertices', 'köşe') : '', x.name === 'PolygonVertexIndex' && x.neg ? count(x.neg, 'polygon', 'polygons', 'çokgen') : '', isLink(x) ? ends(x).join(' → ') : '', x.open ? inside(x) : ''].filter(Boolean).join(' · ');
   };

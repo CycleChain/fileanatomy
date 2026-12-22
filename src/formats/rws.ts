@@ -1,4 +1,4 @@
-import { by, hx, reader } from '../core/bytes';
+import { by, float, hx, reader } from '../core/bytes';
 import type { Reader } from '../core/bytes';
 import type { Bit, Builder } from '../core/model';
 import { size } from '../core/model';
@@ -105,7 +105,7 @@ export function rws(b: Uint8Array, B: Builder) {
   const r = reader(b, true);
   const names = NAMES(t);
   const nm = (x: number) => names[x] ?? `${t('Unknown chunk', 'Bilinmeyen parça')} ${hx(x)}`;
-  const f32 = (o: number) => +new DataView(b.buffer, b.byteOffset + o, 4).getFloat32(0, true).toFixed(4);
+  const f32 = (o: number) => float(t, new DataView(b.buffer, b.byteOffset + o, 4).getFloat32(0, true), '', (x) => String(+x.toFixed(4)));
   const i32 = (o: number) => r.u32(o) | 0;
 
   /** Adds the header words that fit before `lim` (the parent's end, clamped to the file); returns the chunk's type, size and version, or null when the header is cut. */

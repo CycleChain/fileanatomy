@@ -1,4 +1,4 @@
-import { by, hx, reader } from '../core/bytes';
+import { by, float, hx, reader } from '../core/bytes';
 import { MAX_STEPS, size } from '../core/model';
 import type { Bit, Builder } from '../core/model';
 
@@ -58,7 +58,7 @@ export function max3ds(b: Uint8Array, B: Builder) {
   const { t } = B;
   const r = reader(b, true);
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  const f = (o: number) => +dv.getFloat32(o, true).toFixed(4);
+  const f = (o: number, unit = '') => float(t, dv.getFloat32(o, true), unit, (x) => String(+x.toFixed(4)));
   // the face flags word is the record's last 2 bytes, so its bits sit 48 up in the little-endian record (3dsfile.txt, lib3ds)
   const edge = (at: number, e: string): Bit => ({ at, name: t(`${e} edge visible`, `${e} kenarı görünür`), desc: t(`The ${e} edge is drawn in wireframe views; 3ds Max hides edges shared inside a polygon.`, `${e} kenarı tel kafes görünümlerde çizilir; 3ds Max bir çokgenin içinde paylaşılan kenarları gizler.`) });
   // lib3ds face flags: VIS_AC = 1, VIS_BC = 2, VIS_AB = 4
@@ -173,11 +173,7 @@ export function max3ds(b: Uint8Array, B: Builder) {
   // The tour walks the tree again in file order, as a reader does, opening only the first chunk of each kind it explains.
   const len = b.length;
   const num = (x: number) => t(x.toLocaleString('en'), x.toLocaleString('tr'));
-  const fl = (o: number) => {
-    const v = dv.getFloat32(o, true);
-    return Number.isFinite(v) ? String(+v.toFixed(4)) : t('not a number', 'sayı değil');
-  };
-  const xyz = (o: number) => `${fl(o)}, ${fl(o + 4)}, ${fl(o + 8)}`;
+  const xyz = (o: number) => `${f(o)}, ${f(o + 4)}, ${f(o + 8)}`;
   const id4 = (id: number) => `0x${id.toString(16).toUpperCase().padStart(4, '0')}`;
   type C = { id: number; p: number; n: number; e: number; end: number };
   const S: [number, number, string][] = [];
@@ -326,7 +322,7 @@ export function max3ds(b: Uint8Array, B: Builder) {
           ? t(` Its first 12 bytes are the position x, y, z = ${xyz(d)}.`, ` İlk 12 byte’ı konumdur: x, y, z = ${xyz(d)}.`) + (k.e > d + 12 ? t(` Its subchunks follow, up to ${hx(k.e)}.`, ` Alt blokları ${hx(k.e)} konumuna kadar ardından gelir.`) : '')
           : t(' It is too short for its 12-byte position.', ' 12 byte’lık konumunu tutamayacak kadar kısa.'))));
         if (k.id === 0x4700) return once(k, () => step(k.p, Math.min(38, k.e - k.p), head(k, 'a camera', 'bir kamera') + (k.e - d >= 32
-          ? t(` Read 8 float32: position ${xyz(d)}, target ${xyz(d + 12)}, roll ${fl(d + 24)}°, lens ${fl(d + 28)} mm.`, ` 8 float32 oku: konum ${xyz(d)}, hedef ${xyz(d + 12)}, yuvarlanma ${fl(d + 24)}°, mercek ${fl(d + 28)} mm.`)
+          ? t(` Read 8 float32: position ${xyz(d)}, target ${xyz(d + 12)}, roll ${f(d + 24, '°')}, lens ${f(d + 28, ' mm')}.`, ` 8 float32 oku: konum ${xyz(d)}, hedef ${xyz(d + 12)}, yuvarlanma ${f(d + 24, '°')}, mercek ${f(d + 28, ' mm')}.`)
           : t(' It is too short for its 32 bytes of position, target, roll and lens.', ' Konum, hedef, yuvarlanma ve mercek için gereken 32 byte’ı tutamayacak kadar kısa.'))));
         return undefined;
       });
@@ -337,7 +333,7 @@ export function max3ds(b: Uint8Array, B: Builder) {
     step(c.p, 6, head(c, 'the 3D editor chunk', '3D editör bloğu') + t(` It holds the scene: materials and objects, up to ${hx(c.e)}.`, ` Sahneyi tutar: ${hx(c.e)} konumuna kadar malzemeler ve nesneler.`));
     kids(c.p + 6, c.e, c.p + c.n, (k) => {
       if (k.id === 0x3d3e) return once(k, () => leafVer(k, 'the mesh version', 'ağ sürümü'));
-      if (k.id === 0x0100) return once(k, () => step(k.p, k.e - k.p, head(k, 'the master scale', 'ana ölçek') + (k.e - k.p >= 10 ? t(` It holds one float32: ${fl(k.p + 6)}.`, ` Tek bir float32 tutar: ${fl(k.p + 6)}.`) : t(' It is too short for its float32.', ' float32 değerini tutamayacak kadar kısa.'))));
+      if (k.id === 0x0100) return once(k, () => step(k.p, k.e - k.p, head(k, 'the master scale', 'ana ölçek') + (k.e - k.p >= 10 ? t(` It holds one float32: ${f(k.p + 6)}.`, ` Tek bir float32 tutar: ${f(k.p + 6)}.`) : t(' It is too short for its float32.', ' float32 değerini tutamayacak kadar kısa.'))));
       if (k.id === 0xafff) return once(k, () => material(k));
       if (k.id === 0x4000) return object(k);
       return undefined;

@@ -1,4 +1,5 @@
 import { Unzlib } from 'fflate';
+import type { T } from './i18n';
 
 export type Int = number | bigint;
 
@@ -40,6 +41,10 @@ export const at = (b: Uint8Array, o: number, sig: string) => {
 export const hx = (x: Int) => '0x' + x.toString(16).toUpperCase();
 export const pad = (x: number) => String(x).padStart(2, '0');
 export const by = (x: Int) => x + ' byte';
+/** A stored float for showing; one that is infinite or not a number is said in words. */
+export const float = (t: T, x: number, unit = '', show: (x: number) => string = String) => (Number.isFinite(x) ? show(x) + unit : t('not a usable number', 'kullanılabilir bir sayı değil'));
+/** As `float`, for typed values where NaN and infinity are legal: they are named exactly. */
+export const typed = (t: T, x: number, show: (x: number) => string = String) => (Number.isFinite(x) ? show(x) : Number.isNaN(x) ? t('NaN (not a number)', 'NaN (sayı değil)') : (x < 0 ? '-' : '') + t('infinity', 'sonsuz'));
 export const H2 = Array.from({ length: 256 }, (_, i) => i.toString(16).toUpperCase().padStart(2, '0'));
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };

@@ -50,7 +50,7 @@ function sdna(b: Uint8Array, p: number, z: number, le: boolean, ptr: number): Dn
       q += 4;
       const fields = [];
       for (let f = 0; f < nf; f++, q += 4) fields.push({ type: types[r.u16(q)]!, name: names[r.u16(q + 2)]! });
-      structs.push({ type: types[t]!, fields });
+      structs.push({ type: types[t] ?? '', fields });
     }
     const size = (f: { type: string; name: string }) => {
       const dims = [...f.name.matchAll(/\[(\d+)\]/g)].reduce((a, m) => a * Number(m[1]), 1);
@@ -158,21 +158,21 @@ export function blend(b: Uint8Array, B: Builder) {
     const desc = first ? t(CODE[h.code] ?? 'A datablock; the two-letter code names its ID type (OB object, ME mesh, MA material, SC scene...).', CODE[h.code] ? '' : 'Bir veri bloğu; iki harfli kod ID türünü adlandırır (OB nesne, ME ağ, MA malzeme, SC sahne...).') : '';
     B.add(h.p, 4, 'sig', t('Block code', 'Blok kodu'), h.code, desc);
     if (big) {
-      B.add(h.p + 4, 4, 'hdr', t('SDNA index', 'SDNA dizini'), `${h.sdna}${s ? ' · ' + s.type : ''}`);
+      B.add(h.p + 4, 4, 'hdr', t('SDNA index', 'SDNA dizini'), `${h.sdna}${s ? ' · ' + (s.type || '?') : ''}`);
       B.add(h.p + 8, 8, 'hdr', t('Old address', 'Eski adres'), hx(r.big(h.p + 8)), first && h.code === 'GLOB' ? t('The block’s memory address when saved, or a 64-bit identifier in newer versions; pointers in other blocks refer to it.', 'Bloğun kaydedildiği andaki bellek adresi, yeni sürümlerde 64 bitlik bir kimlik; diğer bloklardaki işaretçiler buna başvurur.') : '');
       B.add(h.p + 16, 8, 'len', t('Length', 'Uzunluk'), by(h.len));
       B.add(h.p + 24, 8, 'len', t('Count', 'Sayı'), h.nr);
     } else {
       B.add(h.p + 4, 4, 'len', t('Length', 'Uzunluk'), by(h.len));
       B.add(h.p + 8, ptr, 'hdr', t('Old address', 'Eski adres'), ptr === 8 ? hx(r.big(h.p + 8)) : hx(r.u32(h.p + 8)));
-      B.add(h.p + 8 + ptr, 4, 'hdr', t('SDNA index', 'SDNA dizini'), `${h.sdna}${s ? ' · ' + s.type : ''}`);
+      B.add(h.p + 8 + ptr, 4, 'hdr', t('SDNA index', 'SDNA dizini'), `${h.sdna}${s ? ' · ' + (s.type || '?') : ''}`);
       B.add(h.p + 12 + ptr, 4, 'len', t('Count', 'Sayı'), h.nr);
     }
     if (e > d) {
       const what = h.code === 'DNA1' ? (dna ? t(`${dna.structs.length} structs`, `${dna.structs.length} yapı`) : by(h.len)) : h.code === 'REND' ? (() => {
         const z = b.indexOf(0, d + 8);
         return `${r.u32(d)}–${r.u32(d + 4)} · ${new TextDecoder().decode(b.subarray(d + 8, z < 0 || z > e ? e : z))}`;
-      })() : h.code === 'TEST' && e - d >= 8 ? `${r.u32(d)} × ${r.u32(d + 4)} RGBA` : `${s ? (h.nr > 1 ? `${s.type}[${h.nr}]` : s.type) : by(h.len)}${idn ? ' · ' + idn : ''}`;
+      })() : h.code === 'TEST' && e - d >= 8 ? `${r.u32(d)} × ${r.u32(d + 4)} RGBA` : `${s ? (h.nr > 1 ? `${s.type || '?'}[${h.nr}]` : s.type || '?') : by(h.len)}${idn ? ' · ' + idn : ''}`;
       B.add(d, e - d, h.code === 'DNA1' ? 'hdr' : 'dat', t('Block data', 'Blok verisi'), what);
     }
   }

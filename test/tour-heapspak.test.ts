@@ -135,7 +135,7 @@ describe('Heaps PAK read-order tour', () => {
     const nan = load('presets/wide.pak');
     nan.set([0, 0, 0, 0, 0, 0, 0xf8, 0x7f], 0x36);
     same(nan);
-    expect(say(nan)[6]).toContain('(bit 1): not a number, size 16 bytes');
+    expect(say(nan)[6]).toContain('(bit 1): not a usable number, size 16 bytes');
     expect(say(nan)[6]).toContain('That position is not a whole, non-negative number of bytes');
     const neg = load('presets/wide.pak');
     new DataView(neg.buffer).setFloat64(0x36, -5, true);

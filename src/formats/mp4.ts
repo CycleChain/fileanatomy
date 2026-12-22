@@ -1,4 +1,4 @@
-import { at, by, hx, reader } from '../core/bytes';
+import { at, by, float, hx, reader } from '../core/bytes';
 import type { Int } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { seq, size } from '../core/model';
@@ -366,7 +366,7 @@ export function mp4(b: Uint8Array, B: Builder, exif?: (b: Uint8Array, B: Builder
       if (qt === 1 && fits(16)) q = B.add(q, 16, 'hdr', t('QuickTime sound fields', 'QuickTime ses alanları'), by(16), t('Version 1 adds samples per packet and bytes per packet, frame and sample.', 'Sürüm 1 paket başına örnek ile paket, kare ve örnek başına byte’ı ekler.'));
       else if (qt === 2 && fits(36)) s([
         ['st', 4, 'len', t('Description size', 'Tanım boyutu'), by, t('Bytes from the start of this box to its first child box.', 'Bu kutunun başından ilk alt kutusuna kadar olan byte sayısı.')],
-        ['fr', 8, 'hdr', t('Sample rate', 'Örnekleme hızı'), (x) => new Float64Array(BigUint64Array.of(BigInt(x)).buffer)[0] + ' Hz', t('64-bit float; the real rate in version 2.', '64 bit kayan nokta; sürüm 2’de gerçek hız.')],
+        ['fr', 8, 'hdr', t('Sample rate', 'Örnekleme hızı'), (x) => float(t, new Float64Array(BigUint64Array.of(BigInt(x)).buffer)[0]!, ' Hz'), t('64-bit float; the real rate in version 2.', '64 bit kayan nokta; sürüm 2’de gerçek hız.')],
         ['fc', 4, 'hdr', t('Channel count', 'Kanal sayısı'), undefined, t('The real channel count in version 2.', 'Sürüm 2’de gerçek kanal sayısı.')],
         ['f7', 4, 'hdr', t('Always 0x7F000000', 'Her zaman 0x7F000000'), hx],
         ['bc', 4, 'hdr', t('Bits per channel', 'Kanal başına bit'), undefined, t('Set for uncompressed audio, otherwise 0.', 'Sıkıştırılmamış seste doludur, yoksa 0.')],

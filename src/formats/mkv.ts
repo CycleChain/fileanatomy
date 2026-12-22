@@ -1,4 +1,4 @@
-import { at, by, H2, hx } from '../core/bytes';
+import { at, by, float, H2, hx, typed } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { size } from '../core/model';
 import type { Builder } from '../core/model';
@@ -105,8 +105,11 @@ export function mkv(b: Uint8Array, B: Builder) {
       return v.toString();
     }
     if (ty === 'f') {
-      const f = n === 4 ? dv.getFloat32(o) : n === 8 ? dv.getFloat64(o) : NaN;
-      return name === 'Duration' ? `${f} (${((f * scale) / 1e9).toFixed(3)} s)` : String(f);
+      // a float element of any other size holds no value
+      if (n !== 4 && n !== 8) return float(t, NaN);
+      const f = n === 4 ? dv.getFloat32(o) : dv.getFloat64(o);
+      const s = (f * scale) / 1e9;
+      return typed(t, f) + (name === 'Duration' && Number.isFinite(s) ? ` (${s.toFixed(3)} s)` : '');
     }
     if (ty === 'd' && n === 8) return new Date(Date.UTC(2001, 0, 1) + Number(dv.getBigInt64(o) / 1_000_000n)).toISOString();
     if (ty === 's' || ty === '8') return new TextDecoder().decode(b.subarray(o, o + Math.min(n, 400))).replace(/\0+$/, '');
@@ -374,7 +377,9 @@ function tour(b: Uint8Array, B: Builder) {
       step(x.p, (ts ? ts.z : x.d) - x.p, `${head}. ${tsay}` + (du || cut(x) ? '' : t(' It has no Duration: the length is not given here.', ' Duration yok: süre burada verilmiyor.')) + cut(x));
       if (du) {
         const f = whole(du) ? du.size === 4 ? dv.getFloat32(du.d) : du.size === 8 ? dv.getFloat64(du.d) : undefined : undefined;
-        step(du.p, du.z - du.p, f === undefined || !Number.isFinite(f)
+        step(du.p, du.z - du.p, f !== undefined && !Number.isFinite(f)
+          ? t(`Duration, a ${du.size * 8}-bit float: ${typed(t, f)}. That gives no length.`, `Duration, ${du.size * 8} bitlik kayan nokta sayısı: ${typed(t, f)}. Bu, bir süre vermez.`)
+          : f === undefined
           ? t(`Duration is ${size(t, du.size)}${whole(du) ? '' : ', cut off'}: not a readable 4- or 8-byte float.`, `Duration ${size(t, du.size)}${whole(du) ? '' : ' ve kesik'}: okunabilir 4 ya da 8 byte’lık bir kayan nokta sayısı değil.`)
           : t(`Duration, a ${du.size * 8}-bit float: ${Number.isInteger(f) ? num(f) : real(f)} units × ${num(scale)} ns = ${secs(f)}.`, `Duration, ${du.size * 8} bitlik kayan nokta sayısı: ${Number.isInteger(f) ? num(f) : real(f)} birim × ${num(scale)} ns = ${secs(f)}.`));
       }

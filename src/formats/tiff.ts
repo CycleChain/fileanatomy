@@ -44,13 +44,15 @@ function meaning(t: T, tag: number, gps: boolean, v: string, R: ReturnType<typeo
   const code = (names: Record<number, string>) => (names[n] ? `${n} · ${names[n]}` : v);
   if (type === 5 && count === 1) {
     const den = R.u32(o + 4);
-    const q = den ? Math.round((R.u32(o) / den) * 1e6) / 1e6 : NaN;
+    const q = Math.round((R.u32(o) / den) * 1e6) / 1e6;
+    if (!den && [0x829a, 0x829d, 0x920a, 0x011a, 0x011b].includes(tag)) return `${v} (${t('no value', 'değer yok')})`;
     if (tag === 0x829a) return `${v} (${q} s)`;
     if (tag === 0x829d) return `${v} (f/${q})`;
     if (tag === 0x920a) return `${v} (${q} mm)`;
     if (tag === 0x011a || tag === 0x011b) return `${v} (${q})`;
     return v;
   }
+  if (!Number.isFinite(n)) return v; // text, or a float with no value: no code or unit fits it
   if (SUB[tag]) return `${hx(n)} · ${SUB[tag][0]}`;
   switch (tag) {
     case 0x0100: case 0x0101: case 0x0142: case 0x0143: case 0xa002: case 0xa003:
@@ -144,7 +146,7 @@ export function tiff(b: Uint8Array, B: Builder) {
       const inline = size <= 4;
       const p = inline ? e + 8 : s + R.u32(e + 8);
       const ok = ts > 0 && p >= s && p + size <= len;
-      const raw = !ts ? t('unknown type', 'bilinmeyen tür') : ok ? tiffValue(b, R, type === 13 ? 4 : type, count, p) : t('out of bounds', 'sınır dışı');
+      const raw = !ts ? t('unknown type', 'bilinmeyen tür') : ok ? tiffValue(t, b, R, type === 13 ? 4 : type, count, p) : t('out of bounds', 'sınır dışı');
       const v = ok ? meaning(t, tag, kind === 'gps', raw, R, type, count, p) : raw;
       const tagName = names[tag] ?? t('Tag ', 'Etiket ') + hx(tag);
       add(e, 2, 'hdr', tagName, v, t(`Tag ${hx(tag)} in ${name}.`, `${name} içinde ${hx(tag)} etiketi.`));

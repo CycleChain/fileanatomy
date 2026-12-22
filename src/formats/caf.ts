@@ -1,4 +1,4 @@
-import { by, hx, reader } from '../core/bytes';
+import { by, float, hx, reader } from '../core/bytes';
 import type { Int, Reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { seq, size } from '../core/model';
@@ -19,8 +19,6 @@ const TOUR_CH = 6;
 const scratch = new DataView(new ArrayBuffer(8));
 const f32 = (x: Int) => (scratch.setUint32(0, Number(x)), scratch.getFloat32(0));
 const f64 = (x: Int) => (scratch.setBigUint64(0, BigInt(x)), scratch.getFloat64(0));
-/** A stored float for showing; one that is infinite or not a number is said in words. */
-const float = (t: T, x: number, unit = '', show: (x: number) => string = String) => (Number.isFinite(x) ? show(x) + unit : t('not a usable number', 'kullanılabilir bir sayı değil'));
 const i64 = (x: Int) => Number(BigInt.asIntN(64, BigInt(x)));
 const i32 = (x: Int) => Number(x) | 0;
 /** The same number in full, for showing: a JS number rounds from 2^53 on. */

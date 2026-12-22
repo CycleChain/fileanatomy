@@ -1,4 +1,4 @@
-import { H2, by, hx, reader } from '../core/bytes';
+import { H2, by, float, hx, reader } from '../core/bytes';
 import { codePage } from '../core/codepage';
 import type { CodePage } from '../core/codepage';
 import type { T } from '../core/i18n';
@@ -201,9 +201,9 @@ function cell(t: T, c: Col, s: Uint8Array, page: CodePage) {
       return !jd ? empty : isNaN(d.getTime()) ? String(jd) : d.toISOString().replace('T', ' ').replace(/(\.000)?Z$/, '');
     }
     case 'O':
-      return s.length === 8 ? String(v.getFloat64(0, true)) : tr;
+      return s.length === 8 ? float(t, v.getFloat64(0, true)) : tr;
     case 'B':
-      if (s.length === 8) return String(v.getFloat64(0, true));
+      if (s.length === 8) return float(t, v.getFloat64(0, true));
     // falls through: a 10-byte B column is a dBASE binary memo
     case 'M':
     case 'G':

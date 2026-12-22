@@ -1,4 +1,4 @@
-import { at, by, hx, reader } from '../core/bytes';
+import { at, by, float, hx, reader } from '../core/bytes';
 import { size, type Builder } from '../core/model';
 
 const MAX_ITEMS = 2_000_000;
@@ -242,8 +242,8 @@ export function pdf(b: Uint8Array, B: Builder) {
             // some writers list objects they never wrote at offset 0, and readers take those as missing
             const none = digits === '0000000000';
             good = none || (off < n && h !== null && h[0] === num && h[1] === g);
-            v += t(`offset ${off} · gen ${g} · in use`, `ofset ${off} · nesil ${g} · kullanımda`) + (none ? t(' · no such object', ' · böyle bir nesne yok') : ok(good));
-          } else v += t(`free · next free ${off} · gen ${g}`, `boş · sonraki boş ${off} · nesil ${g}`);
+            v += t(`offset ${off} · gen ${float(t, g)} · in use`, `ofset ${off} · nesil ${float(t, g)} · kullanımda`) + (none ? t(' · no such object', ' · böyle bir nesne yok') : ok(good));
+          } else v += t(`free · next free ${off} · gen ${float(t, g)}`, `boş · sonraki boş ${off} · nesil ${float(t, g)}`);
           B.add(p, w, 'len', t(`Entry ${num}`, `Kayıt ${num}`), v, w === 20 ? t('20 bytes: 10-digit offset, 5-digit generation, n (in use) or f (free), end-of-line.', '20 byte: 10 haneli ofset, 5 haneli nesil, n (kullanımda) ya da f (boş), satır sonu.')
             : t('10-digit offset, 5-digit generation, n (in use) or f (free), end-of-line. The specification asks for 20 bytes with a 2-byte end-of-line; this file uses 1 byte, so 19.', '10 haneli ofset, 5 haneli nesil, n (kullanımda) ya da f (boş), satır sonu. Belirtim 2 byte’lık satır sonuyla 20 byte ister; bu dosya 1 byte kullanır, yani 19.'));
           if (!good) B.bad();
@@ -455,8 +455,8 @@ export function pdf(b: Uint8Array, B: Builder) {
     const gen = h.k === 'entry' ? Number(r.str(h.e + 11, 5)) : 0;
     if (h.k === 'entry' && want !== gen) {
       B.step(h.e, h.sub[3]!, t(
-        `The entry of object ${id} at ${hx(h.e)} has generation ${gen}, but the reference asks for generation ${want}. That object does not exist, so the reference counts as null and the walk ends here.`,
-        `${id} numaralı nesnenin ${hx(h.e)} konumundaki kaydında nesil ${gen}, ama başvuru ${want} numaralı nesli istiyor. Böyle bir nesne yok; başvuru null sayılır ve okuma burada biter.`,
+        `The entry of object ${id} at ${hx(h.e)} has generation ${float(t, gen)}, but the reference asks for generation ${float(t, want)}. That object does not exist, so the reference counts as null and the walk ends here.`,
+        `${id} numaralı nesnenin ${hx(h.e)} konumundaki kaydında nesil ${float(t, gen)}, ama başvuru ${float(t, want)} numaralı nesli istiyor. Böyle bir nesne yok; başvuru null sayılır ve okuma burada biter.`,
       ));
       return null;
     }

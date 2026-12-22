@@ -442,10 +442,10 @@ export function wasmCode(b: Uint8Array, o: number, z: number, B: Builder, fname:
     let a = leb();
     const parts: string[] = [];
     // bit 6 of the alignment field announces an explicit memory index (multi-memory)
-    if (a & 0x40) parts.push(String(leb())), (a &= ~0x40);
+    if (a & 0x40) parts.push(String(leb())), (a -= 0x40);
     const off = uleb64();
     if (off) parts.push('offset=' + off);
-    if (2 ** a !== natural(mn)) parts.push('align=' + 2 ** a);
+    if (2 ** a !== natural(mn)) parts.push('align=' + (a > 31 ? '2^' + a : 2 ** a));
     return parts.join(' ');
   };
 

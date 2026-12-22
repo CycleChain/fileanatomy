@@ -453,7 +453,7 @@ function walkDer(d: Uint8Array, B: Builder, at: Place, root: Node, isCert: boole
       if (x.tag === 0) {
         const v = children(d, x)[0];
         head(x, t('Version wrapper [0]', 'Sürüm sarmalayıcısı [0]'));
-        if (v) put(v.o, v.ve, 'hdr', t('Version', 'Sürüm'), `v${Number(integer(d, v)) + 1}`, t('0 means v1, 2 means v3; only v3 certificates carry extensions.', '0 v1, 2 v3 demektir; yalnızca v3 sertifikalar uzantı taşır.'));
+        if (v) put(v.o, v.ve, 'hdr', t('Version', 'Sürüm'), v.ve - v.vs > 6 ? integer(d, v) : `v${Number(integer(d, v)) + 1}`, t('0 means v1, 2 means v3; only v3 certificates carry extensions.', '0 v1, 2 v3 demektir; yalnızca v3 sertifikalar uzantı taşır.'));
       }
     }
     const [serial, alg, issuer, validity, subject, spki] = plain;

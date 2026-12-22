@@ -1,4 +1,4 @@
-import { at, by, hx } from '../core/bytes';
+import { at, by, float, hx } from '../core/bytes';
 import { size } from '../core/model';
 import type { Builder, Kind } from '../core/model';
 import { nums } from './bmp';
@@ -12,13 +12,13 @@ export function md2Match(b: Uint8Array) {
   return b.length >= 8 && at(b, 0, 'IDP2') && b[4] === 8 && !b[5] && !b[6] && !b[7];
 }
 
-const num = (x: number) => String(+x.toFixed(4));
 
 export function md2(b: Uint8Array, B: Builder) {
   const { t } = B;
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const i32 = (o: number) => (o >= 0 && o + 4 <= b.length ? dv.getInt32(o, true) : 0);
   const f32 = (o: number) => (o >= 0 && o + 4 <= b.length ? dv.getFloat32(o, true) : 0);
+  const num = (x: number) => float(t, x, '', (y) => String(+y.toFixed(4)));
   const u16 = (o: number) => (o >= 0 && o + 2 <= b.length ? dv.getUint16(o, true) : 0);
   const s16 = (o: number) => (o >= 0 && o + 2 <= b.length ? dv.getInt16(o, true) : 0);
   const cstr = (o: number, n: number) => {
@@ -168,12 +168,10 @@ export function md2(b: Uint8Array, B: Builder) {
   function tour() {
     const len = b.length;
     const n = nums(t);
-    const fl = (x: number) => {
-      if (Number.isNaN(x)) return t('not a number', 'sayı değil');
-      if (!Number.isFinite(x)) return t(`${x < 0 ? '−' : ''}infinite`, `${x < 0 ? 'eksi ' : ''}sonsuz`);
-      const s = String(+x.toPrecision(6));
+    const fl = (x: number) => float(t, x, '', (y) => {
+      const s = String(+y.toPrecision(6));
       return t(s, s.replace('.', ',')).replace(/-/g, '−');
-    };
+    });
     const pl = (x: number, en: string, ens = en + 's') => `${n(x)} ${x === 1 ? en : ens}`;
     /** An offset as hex; a negative one as a signed number, since it points before the file. */
     const off = (o: number) => (o < 0 ? n(o) : hx(o));

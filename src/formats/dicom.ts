@@ -1,4 +1,4 @@
-import { at, by, hx, reader } from '../core/bytes';
+import { at, by, hx, reader, typed } from '../core/bytes';
 import type { Reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import type { Builder } from '../core/model';
@@ -453,8 +453,8 @@ export function dicom(b: Uint8Array, B: Builder) {
           : vr === 'SS' ? String(dv.getInt16(q, le))
           : vr === 'UL' ? String(dv.getUint32(q, le))
           : vr === 'SL' ? String(dv.getInt32(q, le))
-          : vr === 'FL' ? String(+dv.getFloat32(q, le).toPrecision(7))
-          : vr === 'FD' ? String(dv.getFloat64(q, le))
+          : vr === 'FL' ? typed(t, dv.getFloat32(q, le), (x) => String(+x.toPrecision(7)))
+          : vr === 'FD' ? typed(t, dv.getFloat64(q, le))
           : vr === 'SV' ? String(dv.getBigInt64(q, le))
           : vr === 'UV' ? String(dv.getBigUint64(q, le))
           : tagText(dv.getUint16(q, le), dv.getUint16(q + 2, le)),

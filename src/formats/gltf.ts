@@ -1,4 +1,4 @@
-import { at, by, hx, reader } from '../core/bytes';
+import { at, by, float, hx, reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { size, type Builder } from '../core/model';
 import { nums } from './bmp';
@@ -124,7 +124,7 @@ function json(b: Uint8Array, p: number, z: number, B: Builder, cut: boolean, v1 
   for (const x of m.list) {
     const v = doc?.[x.key];
     const ids = one && DICT.includes(x.key) && !Array.isArray(v) ? Object.keys(obj(v)) : null;
-    const val = ids ? t(`${ids.length} item${ids.length === 1 ? '' : 's'}`, `${ids.length} öğe`) + (ids.length ? `: ${ids.slice(0, 20).join(', ')}` : '') : Array.isArray(v) ? t(`${v.length} item${v.length === 1 ? '' : 's'}`, `${v.length} öğe`) : v && typeof v === 'object' ? Object.entries(v).map(([k, w]) => `${k}: ${typeof w === 'object' ? '…' : w}`).join(', ') : v === undefined ? '' : String(v);
+    const val = ids ? t(`${ids.length} item${ids.length === 1 ? '' : 's'}`, `${ids.length} öğe`) + (ids.length ? `: ${ids.slice(0, 20).join(', ')}` : '') : Array.isArray(v) ? t(`${v.length} item${v.length === 1 ? '' : 's'}`, `${v.length} öğe`) : v && typeof v === 'object' ? Object.entries(v).map(([k, w]) => `${k}: ${word(t, w, '…')}`).join(', ') : v === undefined ? '' : word(t, v, 'null');
     B.add(x.o, x.e - x.o, 'str', x.key, val, Object.hasOwn(D, x.key) ? D[x.key] : '');
   }
   if (m.close < z) B.add(m.close, z - m.close, 'str', t('Object end', 'Nesne sonu'), '}' + (z - m.close > 1 ? t(' and padding', ' ve dolgu') : ''));
@@ -228,6 +228,9 @@ function glb1(b: Uint8Array, B: Builder) {
   glb1Tour(b, doc, B);
 }
 
+/** A JSON value in a few words: `or` stands for one that is missing or an object, and 1e999 reads as infinite. */
+const word = (t: T, v: unknown, or: string) => (v === undefined || v === null || typeof v === 'object' ? or : typeof v === 'number' ? float(t, v) : String(v));
+
 /** The binary buffer, a BIN chunk or a `v1` body: each buffer view in it named by what reads it. Collections are arrays in 2.0 and dictionaries in 1.0; both are read by key. */
 function bin(b: Uint8Array, d: number, e: number, doc: Obj | null, B: Builder, v1 = false) {
   const { t } = B;
@@ -242,12 +245,12 @@ function bin(b: Uint8Array, d: number, e: number, doc: Obj | null, B: Builder, v
   };
   const use = (acc: unknown, what: string) => {
     const a = acc === undefined ? undefined : accessors.get(String(acc));
-    if (a?.bufferView !== undefined) tag(a.bufferView, `${what} (${a.count ?? '?'} × ${a.type ?? '?'} ${COMPONENT[a.componentType as number] ?? '?'})`);
+    if (a?.bufferView !== undefined) tag(a.bufferView, `${what} (${word(t, a.count, '?')} × ${word(t, a.type, '?')} ${COMPONENT[a.componentType as number] ?? '?'})`);
   };
   for (const [id, m] of col(doc?.meshes))
     for (const pr of list(m.primitives).map(obj)) {
-      for (const [k, v] of Object.entries(obj(pr.attributes))) use(v, `${m.name ?? 'mesh ' + id} · ${k}`);
-      use(pr.indices, `${m.name ?? 'mesh ' + id} · ${t('indices', 'dizinler')}`);
+      for (const [k, v] of Object.entries(obj(pr.attributes))) use(v, `${word(t, m.name, 'mesh ' + id)} · ${k}`);
+      use(pr.indices, `${word(t, m.name, 'mesh ' + id)} · ${t('indices', 'dizinler')}`);
     }
   const code = new Set<string>();
   if (v1) {
@@ -259,7 +262,7 @@ function bin(b: Uint8Array, d: number, e: number, doc: Obj | null, B: Builder, v
       tag(ext(x).bufferView, `${id} · ${stage(x.type, t)}`);
       code.add(String(ext(x).bufferView));
     }
-    for (const [id, x] of col(doc?.images)) if (ext(x).bufferView !== undefined) tag(ext(x).bufferView, `${id} · ${ext(x).mimeType ?? t('image', 'görsel')}`);
+    for (const [id, x] of col(doc?.images)) if (ext(x).bufferView !== undefined) tag(ext(x).bufferView, `${id} · ${word(t, ext(x).mimeType, t('image', 'görsel'))}`);
   }
   let first = true;
   for (const [id, v] of views.slice(0, MAX_VIEWS)) {
@@ -290,6 +293,7 @@ const uint = (v: unknown) => (v === undefined ? 0 : Number.isSafeInteger(v) && (
 const clip = (s: string) => (s.length > 60 ? s.slice(0, 60) + '…' : s);
 const F_EN = new Intl.NumberFormat('en', { maximumSignificantDigits: 7 });
 const F_TR = new Intl.NumberFormat('tr', { maximumSignificantDigits: 7 });
+const coord = (t: T, x: number) => float(t, x, '', (y) => t(F_EN.format(y), F_TR.format(y)).replace('-', '−'));
 
 interface Bin {
   d: number;
@@ -391,7 +395,7 @@ function walk(b: Uint8Array, p: number, z: number, doc: Obj | null, bin: Bin | n
     for (const y of m!.list) if (y.key === key) x = y;
     B.step(x ? x.o : m!.open, x ? x.e - x.o : 1, tr === undefined ? en : t(en, tr));
   };
-  const show = (v: unknown) => (v === undefined ? t('missing', 'yok') : clip(JSON.stringify(v) ?? String(v)));
+  const show = (v: unknown) => (v === undefined ? t('missing', 'yok') : typeof v === 'number' ? float(t, v) : clip(JSON.stringify(v) ?? String(v)));
   const name = (v: unknown) => (typeof obj(v).name === 'string' ? ` (“${clip(obj(v).name as string)}”)` : '');
 
   const asset = obj(top.asset);
@@ -504,7 +508,7 @@ function walk(b: Uint8Array, p: number, z: number, doc: Obj | null, bin: Bin | n
   }
   const o = Number(oB);
   const dv = new DataView(b.buffer, b.byteOffset);
-  const [x, y, w] = [0, 4, 8].map((k) => t(F_EN.format(dv.getFloat32(o + k, true)), F_TR.format(dv.getFloat32(o + k, true))).replace('-', '−'));
+  const [x, y, w] = [0, 4, 8].map((k) => coord(t, dv.getFloat32(o + k, true)));
   const end = bin.d + vo + need;
   B.step(o, 12, t(`Jump to the BIN data start plus the view’s and the accessor’s byteOffset: ${sumO}. Read the first vertex as three float32 LE: x ${x}, y ${y}, z ${w}.`, `BIN verisinin başına görünümün ve erişimcinin byteOffset’ini ekleyip atla: ${sumO}. İlk köşeyi üç float32 LE olarak oku: x ${x}, y ${y}, z ${w}.`)
     + (n > 1 ? t(` The other ${n === 2 ? 'one follows' : `${num(n - 1)} follow`} ${stride} bytes apart, up to ${hx(end)}`, ` Kalan ${num(n - 1)} köşe ${stride} byte arayla ${hx(end)} konumuna kadar sürer`)
@@ -517,7 +521,7 @@ function walk(b: Uint8Array, p: number, z: number, doc: Obj | null, bin: Bin | n
 function walk1(b: Uint8Array, top: Obj, bin: Bin | null, step: (key: string, en: string, tr?: string) => void, B: Builder) {
   const { t } = B;
   const num = nums(t);
-  const q = (v: unknown) => (v === undefined ? t('missing', 'yok') : `“${clip(typeof v === 'string' ? v : (JSON.stringify(v) ?? String(v)))}”`);
+  const q = (v: unknown) => (v === undefined ? t('missing', 'yok') : v === Infinity || v === -Infinity ? float(t, v) : `“${clip(typeof v === 'string' ? v : (JSON.stringify(v) ?? String(v)))}”`);
   /** The object with this ID in a top-level dictionary, or null. */
   const get = (key: string, id: unknown): Obj | null => (typeof id === 'string' && Object.hasOwn(obj(top[key]), id) ? obj(obj(top[key])[id]) : null);
   const none = (key: string, id: unknown) => step(key, `${key} has no object with the ID ${q(id)}, so the lookup ends here.`, `${key} içinde kimliği ${q(id)} olan bir nesne yok; arama burada biter.`);
@@ -590,6 +594,6 @@ function walk1(b: Uint8Array, top: Obj, bin: Bin | null, step: (key: string, en:
   const o = bin.d + vo + ao;
   if (vo < 0 || o + 12 > bin.stop) return step('buffers', `Buffer “binary_glTF” is the body, but the first vertex would end past ${hx(bin.stop)}, where the body ends.`, `“binary_glTF” arabelleği gövdedir, ama ilk köşe gövdenin bittiği ${hx(bin.stop)} konumunu aşardı.`);
   const dv = new DataView(b.buffer, b.byteOffset);
-  const [x, y, w] = [0, 4, 8].map((k) => t(F_EN.format(dv.getFloat32(o + k, true)), F_TR.format(dv.getFloat32(o + k, true))).replace('-', '−'));
+  const [x, y, w] = [0, 4, 8].map((k) => coord(t, dv.getFloat32(o + k, true)));
   B.step(o, 12, t(`Buffer “binary_glTF” is the body, so jump to its start plus both offsets: ${hx(bin.d)} + ${num(vo)} + ${num(ao)} = ${hx(o)}. Read the first vertex as three float32 LE: x ${x}, y ${y}, z ${w}.`, `“binary_glTF” arabelleği gövdedir; başlangıcına iki konumu da ekleyip atla: ${hx(bin.d)} + ${num(vo)} + ${num(ao)} = ${hx(o)}. İlk köşeyi üç float32 LE olarak oku: x ${x}, y ${y}, z ${w}.`));
 }

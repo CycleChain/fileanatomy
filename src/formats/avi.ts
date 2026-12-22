@@ -21,11 +21,18 @@ const LISTS = (t: T): Record<string, string> => ({
   rec: t('A group of chunks meant to be read together.', 'Birlikte okunması amaçlanan parça grubu.'),
 });
 
+/** The stream number a chunk id starts with, “?” when it has no digits. */
+const streamNo = (id: string) => {
+  const k = parseInt(id.slice(0, 2), 10);
+  return Number.isNaN(k) ? '?' : k;
+};
+
 /** What a movi chunk id like 00dc or 01wb holds. */
 function dataKind(t: T, id: string) {
   const tw = id.slice(2);
+  const k = streamNo(id);
   const what = { dc: t('compressed video frame', 'sıkıştırılmış video karesi'), db: t('uncompressed video frame', 'sıkıştırılmamış video karesi'), wb: t('audio data', 'ses verisi'), pc: t('palette change', 'palet değişikliği'), tx: t('subtitle text', 'altyazı metni') }[tw];
-  return what ? t(`Stream ${parseInt(id.slice(0, 2), 10)} ${what}`, `${parseInt(id.slice(0, 2), 10)}. akış ${what}`) : '';
+  return what ? t(`Stream ${k} ${what}`, `${k}. akış ${what}`) : '';
 }
 
 export function avi(b: Uint8Array, B: Builder) {
@@ -454,16 +461,16 @@ function tour(b: Uint8Array, B: Builder) {
 
   /** What a stream's first chunk shows against its header: the raw frame size, or the JPEG start of an MJPG frame. */
   const note = (c: Ck) => {
-    const s = streams[parseInt(c.id.slice(0, 2), 10)];
+    const s = streams[+streamNo(c.id)];
     const d = c.p + 8;
     if (s?.frame !== undefined && /d[bc]$/.test(c.id)) return c.n === s.frame ? t(' That is the frame size the BITMAPINFOHEADER gives.', ' BITMAPINFOHEADER’ın verdiği kare boyutu da bu.') : t(` The BITMAPINFOHEADER gives ${num(s.frame)}.`, ` BITMAPINFOHEADER ${num(s.frame)} veriyor.`);
     if (s?.mjpg && c.n >= 2 && d + 2 <= len) return b[d] === 0xff && b[d + 1] === 0xd8 ? t(' It starts with FF D8, the start of a JPEG image.', ' FF D8 ile, yani bir JPEG görüntüsünün başlangıcıyla başlıyor.') : t(' It does not start with FF D8, the start of a JPEG image.', ' Bir JPEG görüntüsünün başlangıcı olan FF D8 ile başlamıyor.');
     return '';
   };
   for (const c of count > 1 ? firsts : []) {
-    const k = parseInt(c.id.slice(0, 2), 10);
+    const k = streamNo(c.id);
     // dc means compressed, but writers also store raw frames as dc
-    const kind = (/dc$/.test(c.id) && streams[k]?.frame !== undefined ? t(`Stream ${k} video frame`, `${k}. akış video karesi`) : dataKind(t, c.id)) || t(`Stream ${k} chunk`, `${k}. akış parçası`);
+    const kind = (/dc$/.test(c.id) && streams[+k]?.frame !== undefined ? t(`Stream ${k} video frame`, `${k}. akış video karesi`) : dataKind(t, c.id)) || t(`Stream ${k} chunk`, `${k}. akış parçası`);
     B.step(c.p, 8, t(`The first ${text(c.id)} is at ${hx(c.p)}. ${kind}, ${size(t, c.n)} of data; it ends at ${next(c)}.`, `İlk ${text(c.id)} ${hx(c.p)} konumunda. ${kind}, ${size(t, c.n)} veri; bitişi: ${next(c)}.`) + note(c));
   }
 

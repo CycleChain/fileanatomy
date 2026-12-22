@@ -1,4 +1,4 @@
-import { by, hx, reader } from '../core/bytes';
+import { by, hx, reader, typed } from '../core/bytes';
 import type { Int } from '../core/bytes';
 import { seq, size } from '../core/model';
 import type { Builder, Spec } from '../core/model';
@@ -142,7 +142,7 @@ export function sqlite(b: Uint8Array, B: Builder) {
   };
   const value = (s: number, p: number, sz: number) => {
     if (s >= 1 && s <= 6) return intAt(p, sz);
-    if (s === 7) return sz === 8 ? String(dv.getFloat64(p)) : '…';
+    if (s === 7) return sz === 8 ? typed(t, dv.getFloat64(p)) : '…';
     if (s & 1) return JSON.stringify(dec.decode(b.subarray(p, p + Math.min(sz, PREVIEW))));
     return by(sz);
   };

@@ -1,4 +1,4 @@
-import { at, by, hx, reader } from '../core/bytes';
+import { at, by, float, hx, reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { size } from '../core/model';
 import type { Builder } from '../core/model';
@@ -201,7 +201,7 @@ function tour(b: Uint8Array, B: Builder, { chunks, stop, form, end }: Walk, comm
   const num = (x: number) => t(x.toLocaleString('en'), x.toLocaleString('tr')).replace('-', '−');
   const real = (x: number) => { const s = String(Number(x.toPrecision(4))).replace(/^-/, '−'); return t(s, s.replace('.', ',')); };
   /** “= x”, or “≈ x” when four digits do not hold it. */
-  const eq = (x: number) => `${Number(x.toPrecision(4)) === x || !Number.isFinite(x) ? '=' : '≈'} ${Number.isFinite(x) ? real(x) : t('not a usable number', 'kullanılabilir bir sayı değil')}`;
+  const eq = (x: number) => `${Number(x.toPrecision(4)) === x || !Number.isFinite(x) ? '=' : '≈'} ${float(t, x, '', real)}`;
   const bytes = (o: number, n: number) => Array.from(b.subarray(o, o + n), (x) => x.toString(16).toUpperCase().padStart(2, '0')).join(' ');
   const chs = (n: number) => t(`${num(n)} channel${n === 1 ? '' : 's'}`, `${num(n)} kanal`);
   const label = (p: number) => { const id = r.str(p, 4); return /^[ -~]{4}$/.test(id) && id.trim() ? id.trim() : bytes(p, 4); };
@@ -431,7 +431,7 @@ export function aiff(b: Uint8Array, B: Builder) {
         // for compressed sound the field only remembers the original, and writers leave 0 there
         if (['NONE', 'twos', 'sowt'].includes(m.type) && !m.codec.w) B.bad();
         const fine = Number.isFinite(m.rate) && m.rate > 0;
-        B.add(d + 8, 10, 'hdr', t('Sample rate', 'Örnekleme hızı'), Number.isFinite(m.rate) ? HZ(m.rate) + ' Hz' : t('not a usable number', 'kullanılabilir bir sayı değil'), t('Sample frames per second, as an 80-bit extended float: a sign bit, a 15-bit exponent and a 64-bit mantissa.', 'Saniyedeki örnek çerçevesi; 80 bitlik genişletilmiş kayan noktalı sayı: bir işaret biti, 15 bitlik üs ve 64 bitlik mantis.'));
+        B.add(d + 8, 10, 'hdr', t('Sample rate', 'Örnekleme hızı'), float(t, m.rate, ' Hz', HZ), t('Sample frames per second, as an 80-bit extended float: a sign bit, a 15-bit exponent and a 64-bit mantissa.', 'Saniyedeki örnek çerçevesi; 80 bitlik genişletilmiş kayan noktalı sayı: bir işaret biti, 15 bitlik üs ve 64 bitlik mantis.'));
         if (!fine) B.bad();
         let q = d + 18;
         if (r.str(8, 4) === 'AIFC' && q + 4 <= z) {
@@ -568,7 +568,7 @@ export function aiff(b: Uint8Array, B: Builder) {
         B.add(d + 4, 4, 'hdr', t('Time', 'Zaman'), date(r.u32(d + 4)), t('Seconds since 1970-01-01 00:00 UTC.', '1970-01-01 00:00 UTC’den bu yana geçen saniye.'));
         const v = new DataView(b.buffer, b.byteOffset, len);
         for (let q = d + 8; q < z; q += 8) {
-          B.add(q, 4, 'hdr', t('Peak', 'Tepe değeri'), Number(v.getFloat32(q).toPrecision(6)), t('Loudest sample of the channel; 1 is full scale.', 'Kanalın en yüksek örneği; 1 tam ölçektir.'));
+          B.add(q, 4, 'hdr', t('Peak', 'Tepe değeri'), float(t, v.getFloat32(q), '', (x) => String(Number(x.toPrecision(6)))), t('Loudest sample of the channel; 1 is full scale.', 'Kanalın en yüksek örneği; 1 tam ölçektir.'));
           B.add(q + 4, 4, 'hdr', t('Peak position', 'Tepe konumu'), r.u32(q + 4), t('Sample frame where the peak is.', 'Tepe değerinin bulunduğu örnek çerçevesi.'));
         }
         return true;

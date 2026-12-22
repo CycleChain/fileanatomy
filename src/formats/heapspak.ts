@@ -1,4 +1,4 @@
-import { at, by, hx, reader } from '../core/bytes';
+import { at, by, float, hx, reader } from '../core/bytes';
 import type { Builder } from '../core/model';
 import { size } from '../core/model';
 import { adler32 } from '../site/decode';
@@ -145,7 +145,7 @@ export function heapspak(b: Uint8Array, B: Builder) {
     }
     const pos = wide ? v.getFloat64(p, true) : r.u32(p);
     const okPos = Number.isInteger(pos) && pos >= 0;
-    B.add(p, wide ? 8 : 4, 'hdr', t('Data position', 'Veri konumu'), okPos ? t(`${pos} (file offset ${hs + pos})`, `${pos} (dosya konumu ${hs + pos})`) : String(pos), t('Offset of the file’s bytes from the end of the header (header size), not from the start of the file.', 'Dosya byte’larının dosyanın başından değil, başlığın bitişinden (başlık boyutu) itibaren konumu.'));
+    B.add(p, wide ? 8 : 4, 'hdr', t('Data position', 'Veri konumu'), okPos ? t(`${pos} (file offset ${hs + pos})`, `${pos} (dosya konumu ${hs + pos})`) : float(t, pos), t('Offset of the file’s bytes from the end of the header (header size), not from the start of the file.', 'Dosya byte’larının dosyanın başından değil, başlığın bitişinden (başlık boyutu) itibaren konumu.'));
     if (!okPos) B.bad();
     p += wide ? 8 : 4;
     const size = r.u32(p);
@@ -224,7 +224,7 @@ function tour(b: Uint8Array, B: Builder, hs: number, ds: number, mark: number, e
 
   // past 2^53 a double no longer prints as its exact integer
   const num = (x: number) => Number.isSafeInteger(x) ? String(x) : t(`about ${x.toExponential(3)}`, `yaklaşık ${x.toExponential(3)}`);
-  const raw = (f: Entry) => Number.isFinite(f.raw) ? num(f.raw) : f.raw ? t(`${f.raw < 0 ? '-' : ''}infinity`, `${f.raw < 0 ? '-' : ''}sonsuz`) : t('not a number', 'sayı değil');
+  const raw = (f: Entry) => float(t, f.raw, '', num);
   const stop = lim === len ? t('the file ends', 'dosya bitiyor') : t('the tree ends', 'ağaç bitiyor');
   const entry = (e: Ent) => {
     const name = e.n ? `“${e.name}”` : e === ents[0] ? t('no name (the root)', 'ad yok (kök)') : t('an empty name', 'boş ad');

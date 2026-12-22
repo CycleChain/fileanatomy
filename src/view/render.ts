@@ -1,6 +1,6 @@
 // HTML for every panel of the viewer. Runs at build time (static pages) and in the
 // browser (after a file is opened), so both produce the same markup.
-import { by, esc, H2, hx } from '../core/bytes';
+import { by, esc, H2, hx, typed } from '../core/bytes';
 import { locale, translator } from '../core/i18n';
 import type { Lang } from '../core/i18n';
 import { KIND_ORDER, kindLabel } from '../core/model';
@@ -313,7 +313,7 @@ export function details(m: Model, b: Uint8Array, sel: number, lang: Lang) {
 }
 
 /** Numbers a 1–8 byte selection can be read as. */
-export function readings(b: Uint8Array): [string, string][] {
+export function readings(b: Uint8Array, lang: Lang): [string, string][] {
   const n = b.length;
   if (n < 1 || n > 8) return [];
   let le = 0n;
@@ -329,8 +329,8 @@ export function readings(b: Uint8Array): [string, string][] {
   ];
   if (n > 1) out.push([`u${8 * n} BE`, be.toString()], [`i${8 * n} BE`, signed(be).toString()]);
   const v = new DataView(b.buffer, b.byteOffset, n);
-  if (n === 4) out.push(['f32 LE', String(v.getFloat32(0, true))]);
-  if (n === 8) out.push(['f64 LE', String(v.getFloat64(0, true))]);
+  if (n === 4) out.push(['f32 LE', typed(translator(lang), v.getFloat32(0, true))]);
+  if (n === 8) out.push(['f64 LE', typed(translator(lang), v.getFloat64(0, true))]);
   return out;
 }
 
@@ -344,7 +344,7 @@ export function rangeDetails(m: Model, b: Uint8Array, lo: number, hi: number, la
   const shown = [...bytes.subarray(0, 24)].map((v) => H2[v]).join(' ') + (n > 24 ? ' …' : '');
   const text = [...bytes.subarray(0, 64)].map((v) => (v >= 32 && v < 127 ? String.fromCharCode(v) : '·')).join('') + (n > 64 ? '…' : '');
   const fields = first === last ? esc(m.fields[first]!.name) : `${last - first + 1} · ${esc(m.fields[first]!.name)} → ${esc(m.fields[last]!.name)}`;
-  const rows = readings(bytes).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  const rows = readings(bytes, lang).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
   const region = m.groups.find((g) => g.o === lo && g.n === n);
   return `<div class=dh><span><span class="dot rg"></span>${region ? t('Region', 'Bölge') : t('Byte range', 'Byte aralığı')}</span><button class=cp type=button cw-action="viewer#copy">${t('Copy hex', 'Hex’i kopyala')}</button></div>
 <h2>${region ? esc(region.name) : by(n)}</h2><p class=gn>${hx(lo)} – ${hx(hi)}${region ? ' · ' + by(n) : ''}</p>
