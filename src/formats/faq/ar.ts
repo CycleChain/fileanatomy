@@ -12,8 +12,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('How do I see which object files a static library holds?', 'Bir statik kütüphanede hangi nesne dosyaları olduğunu nasıl görürüm?'),
     a: t(
-      'Open it on this page and go to the Contents tab: it lists every object file, and Open shows one of them; an ELF or Mach-O object appears with its headers and sections, and the Disassembly panel shows its x86 or AArch64 code. In a terminal, ar t libfoo.a lists the names, ar x libfoo.a takes the files out and nm libfoo.a prints their symbols.',
-      'Dosyayı bu sayfada açıp İçerik sekmesine geçin: sekme bütün nesne dosyalarını listeler; Aç düğmesi birini gösterir; ELF ve Mach-O nesneleri başlıkları ve bölümleriyle görünür, x86 ve AArch64 kodları da Disassembly panelinde okunur. Terminalde ar t libfoo.a adları listeler, ar x libfoo.a dosyaları çıkarır, nm libfoo.a sembollerini yazar.',
+      'Open it on this page and go to the Contents tab: it lists every object file, and Open shows one of them; an ELF, Mach-O or COFF object appears with its headers and sections, and the Disassembly panel shows its x86 or AArch64 code. In a terminal, ar t libfoo.a lists the names, ar x libfoo.a takes the files out and nm libfoo.a prints their symbols.',
+      'Dosyayı bu sayfada açıp İçerik sekmesine geçin: sekme bütün nesne dosyalarını listeler; Aç düğmesi birini gösterir; ELF, Mach-O ve COFF nesneleri başlıkları ve bölümleriyle görünür, x86 ve AArch64 kodları da Disassembly panelinde okunur. Terminalde ar t libfoo.a adları listeler, ar x libfoo.a dosyaları çıkarır, nm libfoo.a sembollerini yazar.',
     ),
   },
   {
@@ -33,8 +33,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('What is the difference between a .lib and a .a file?', '.lib ile .a dosyası arasındaki fark nedir?'),
     a: t(
-      'Both are ar archives with the same signature. A Windows .lib has two symbol tables, both named “/”: the second one is little-endian and sorted by name. Its members are COFF objects, which this site names but does not read further. A .lib may also be an import library, which has no code and only says which functions come from which DLL.',
-      'İkisi de aynı imzayı taşıyan ar arşivleridir. Windows .lib dosyasında ikisi de “/” adlı iki sembol tablosu bulunur: ikincisi little-endian ve ada göre sıralıdır. Üyeleri COFF nesneleridir; bu site onları tanır, ama içlerini okumaz. Bir .lib içe aktarma kütüphanesi de olabilir; o zaman kod taşımaz, yalnızca hangi fonksiyonun hangi DLL’den geldiğini söyler.',
+      'Both are ar archives with the same signature. A Windows .lib has two symbol tables, both named “/”: the second one is little-endian and sorted by name. Its members are COFF objects, and each of them opens from the Contents tab. A .lib may also be an import library, which has no code and only says which functions come from which DLL.',
+      'İkisi de aynı imzayı taşıyan ar arşivleridir. Windows .lib dosyasında ikisi de “/” adlı iki sembol tablosu bulunur: ikincisi little-endian ve ada göre sıralıdır. Üyeleri COFF nesneleridir ve her biri İçerik sekmesinden açılır. Bir .lib içe aktarma kütüphanesi de olabilir; o zaman kod taşımaz, yalnızca hangi fonksiyonun hangi DLL’den geldiğini söyler.',
     ),
   },
   {

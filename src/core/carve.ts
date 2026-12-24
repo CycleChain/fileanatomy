@@ -350,7 +350,8 @@ export function carve(m: Model, b: Uint8Array, formats: Carvable[], lang: Lang, 
       o: h.o,
       n: h.z - h.o,
     });
-    if (exe && inOverlay && ARCHIVE.has(h.f.key))
+    // in a signed program the certificate table follows the archive, so the overlay does not run to the end of the file
+    if (exe && (inOverlay || trailing(host)) && ARCHIVE.has(h.f.key))
       out.push({
         kind: 'installer',
         name: t('Self-extracting archive', 'Kendi kendini açan arşiv'),

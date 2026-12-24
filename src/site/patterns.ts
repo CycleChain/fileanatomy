@@ -59,7 +59,7 @@ export const PATTERNS: Pattern[] = [
       'Çökme dökümlerinde ve bir programın önce değer vermeden dışarı yazdığı verilerde görülür. Bunu içeren bir dosya genellikle temizlenmesi gereken bellekten üretilmiştir.'),
   },
   {
-    slug: 'int3-padding', name: (t) => t('CC int3 padding', 'CC int3 dolgusu'), hex: ['cccccccc'], keys: ['pe', 'elf'], terms: ['padding', 'alignment', 'section'],
+    slug: 'int3-padding', name: (t) => t('CC int3 padding', 'CC int3 dolgusu'), hex: ['cccccccc'], keys: ['pe', 'elf', 'coff'], terms: ['padding', 'alignment', 'section'],
     what: (t) => t(
       'A run of CC bytes (CC CC CC CC …) is a run of x86 INT3 breakpoint instructions (opcode CC), the filler compilers put in the gaps between functions. A jump into the padding stops in the debugger instead of running on; MSVC debug builds also fill uninitialised stack memory with 0xCC.',
       'Ardışık CC byte’ları (CC CC CC CC …) ardışık x86 INT3 kesme noktası komutlarıdır (işlem kodu CC); derleyiciler fonksiyonlar arasındaki boşlukları bununla doldurur. Dolguya yapılan bir atlama çalışmaya devam etmek yerine hata ayıklayıcıda durur. MSVC hata ayıklama derlemeleri başlatılmamış yığın belleğini de 0xCC ile doldurur.'),

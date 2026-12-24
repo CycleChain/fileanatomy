@@ -7,6 +7,7 @@ import { faq as flac } from './flac';
 import { faq as gif } from './gif';
 import { faq as gzip } from './gzip';
 import { faq as xz } from './xz';
+import { faq as lzma } from './lzma';
 import { faq as ico } from './ico';
 import { faq as jpeg } from './jpeg';
 import { faq as macho } from './macho';
@@ -28,6 +29,7 @@ import { faq as x509 } from './x509';
 import { faq as zip } from './zip';
 import { faq as deb } from './deb';
 import { faq as ar } from './ar';
+import { faq as coff } from './coff';
 import { faq as svg } from './svg';
 import { faq as tga } from './tga';
 import { faq as dds } from './dds';
@@ -90,7 +92,7 @@ import { faq as rws } from './rws';
 export type { Faq };
 
 const ALL: Record<string, (t: T) => Faq[]> = {
-  bmp, class: cls, elf, flac, gif, gzip, xz, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, rf64, aiff, caf, webp, x509, zip, deb, ar, svg, tga, dds, aac, avi, mkv, webm, avif, heic, mov, sevenzip, rar, iso, docx, xlsx, pptx, apk, dmg, udf, msi, obj, gltf, fbx, blend, max3ds, gr2, dicom, tiff, gbr, icc, nitf, pcx, dcx, pif, tim, wmf, xwd, dbf, mo, tsm, wad, quakepak, heapspak, gtvol, vpp, allegro, md2, mdl, pud, nbt, mca, homm2bmp, dune2pak, agg, fallout1dat, fallout2dat, ftldat, rws,
+  bmp, class: cls, elf, flac, gif, gzip, xz, lzma, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, rf64, aiff, caf, webp, x509, zip, deb, ar, coff, svg, tga, dds, aac, avi, mkv, webm, avif, heic, mov, sevenzip, rar, iso, docx, xlsx, pptx, apk, dmg, udf, msi, obj, gltf, fbx, blend, max3ds, gr2, dicom, tiff, gbr, icc, nitf, pcx, dcx, pif, tim, wmf, xwd, dbf, mo, tsm, wad, quakepak, heapspak, gtvol, vpp, allegro, md2, mdl, pud, nbt, mca, homm2bmp, dune2pak, agg, fallout1dat, fallout2dat, ftldat, rws,
 };
 
 /** The FAQ of a format in the translator's language; empty when it has none. */

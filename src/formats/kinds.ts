@@ -7,6 +7,7 @@ import { avifMatch, heicMatch, movMatch } from './mp4';
 import { x509Match } from './x509';
 import { debMatch } from './deb';
 import { arMatch } from './ar';
+import { coffMatch } from './coff';
 import { svgMatch } from './svg';
 import { tgaMatch } from './tga';
 import { ddsMatch } from './dds';
@@ -51,6 +52,7 @@ import { allegroMatch } from './allegro';
 import { md2Match } from './md2';
 import { mdlMatch } from './mdl';
 import { pudMatch } from './pud';
+import { lzmaMatch } from './lzma';
 import { nbtMatch } from './nbt';
 import { mcaMatch } from './mca';
 import { homm2bmpMatch } from './homm2bmp';
@@ -105,6 +107,7 @@ export const KINDS = [
   kind('x509', 'X.509 / PEM', 'security', x509Match),
   kind('deb', 'Debian package', 'executables', debMatch),
   kind('ar', 'ar archive', 'archives', arMatch),
+  kind('coff', 'COFF object', 'executables', coffMatch),
   kind('svg', 'SVG', 'images', svgMatch),
   kind('tga', 'TGA', 'images', tgaMatch),
   kind('dds', 'DDS', 'images', ddsMatch),
@@ -145,6 +148,8 @@ export const KINDS = [
   kind('md2', 'Quake II MD2', 'games', md2Match),
   kind('mdl', 'Quake MDL', 'games', mdlMatch),
   kind('pud', 'Warcraft II PUD', 'games', pudMatch),
+  // No magic: the header must hold what xz accepts. Before NBT, whose test an .lzma file with lc 1, lp 1 and pb 0 (0A) can meet.
+  kind('lzma', 'LZMA', 'archives', lzmaMatch),
   kind('nbt', 'Minecraft NBT', 'games', nbtMatch),
   kind('homm2bmp', 'Heroes of Might and Magic BMP', 'games', homm2bmpMatch),
   // Last: DBF has no magic, only a version byte and header lengths, so every magic-based format goes first.

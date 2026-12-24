@@ -2,8 +2,9 @@
 title: Statik kütüphanenin içi, .a ve .lib byte byte
 description: Statik kütüphane, başında sembol tablosu olan bir ar arşividir. Bir fonksiyonu tablodan nesne dosyasına Linux, macOS ve Windows’ta izliyoruz.
 date: 2026-12-22
+updated: 2026-12-24
 tags: statik kütüphane, ar arşivi, bağlayıcı, sembol tablosu
-formats: ar, elf, macho
+formats: ar, elf, macho, coff
 ---
 
 Statik kütüphane, nesne dosyalarıyla dolu bir kutudur. Bağlayıcı kutuyu açar, programın gereksindiği fonksiyonları bulur ve ilgili nesne dosyalarını programa kopyalar. Kutunun kendisi bir Unix `ar` arşividir; [Debian paketini](/tr/blog/inside-a-deb-package/) tutan kapsayıcıyla aynıdır. İlk üyesi sembollerin dizinidir ve her sistem bu dizini kendine göre yazar.
@@ -111,7 +112,7 @@ Bir derleme sistemi, bir kez kullanılacak bir kütüphaneye binlerce nesne dosy
 
 Terminalde `ar t libfoo.a` üyeleri listeler, `ar x libfoo.a` dışarı çıkarır; GNU ve LLVM araçlarındaki `nm --print-armap libfoo.a` ise sembol tablosunu yazar.
 
-Dosyayı [ar arşivi sayfasında](/tr/ar/) da açabilirsiniz. Sayfa, sembol tablosundaki her kaydın gerçek bir üye başlığını gösterip göstermediğini denetler. İçerik sekmesi nesne dosyalarını listeler; Aç düğmesi birini gösterir: [ELF](/tr/elf/) ve [Mach-O](/tr/macho/) nesnelerini alan alan, Windows kütüphanelerindeki COFF nesnelerini ham byte olarak. Birden çok işlemci için olan bir macOS kütüphanesi Mach-O olarak açılır ve İçerik sekmesinde her işlemci için bir kütüphane bulunur. Hiçbir şey yüklenmez.
+Dosyayı [ar arşivi sayfasında](/tr/ar/) da açabilirsiniz. Sayfa, sembol tablosundaki her kaydın gerçek bir üye başlığını gösterip göstermediğini denetler. İçerik sekmesi nesne dosyalarını listeler; Aç düğmesi birini gösterir: [ELF](/tr/elf/), [Mach-O](/tr/macho/) ve [COFF](/tr/coff/) nesnelerini alan alan. Birden çok işlemci için olan bir macOS kütüphanesi Mach-O olarak açılır ve İçerik sekmesinde her işlemci için bir kütüphane bulunur. Hiçbir şey yüklenmez.
 
 ## Sık sorulan sorular
 

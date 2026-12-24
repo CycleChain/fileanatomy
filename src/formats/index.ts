@@ -17,6 +17,7 @@ import { flac } from './flac';
 import { ogg } from './ogg';
 import { gzip } from './gzip';
 import { xz } from './xz';
+import { lzma } from './lzma';
 import { wasm } from './wasm';
 import { javaClass } from './javaClass';
 import { sqlite } from './sqlite';
@@ -33,6 +34,7 @@ import { zip } from './zip';
 import { x509 } from './x509';
 import { deb } from './deb';
 import { ar } from './ar';
+import { coff } from './coff';
 import { svg } from './svg';
 import { tga } from './tga';
 import { dds } from './dds';
@@ -222,6 +224,11 @@ const ABOUT: Record<FormatKey, About> = {
     summary: (t) => t('LZMA2-compressed data in streams of blocks: each block has a header with its filters, a row of LZMA2 chunks and a check such as CRC-64, and an index of all blocks and a footer close the stream. A .tar.xz holds a whole tar archive.', 'Bloklardan oluşan akışlarda LZMA2 ile sıkıştırılmış veri: her blokta filtrelerini sayan bir başlık, art arda LZMA2 parçaları ve CRC-64 gibi bir sağlama bulunur; akışı bütün blokların dizini ve bir kapanış bitirir. Bir .tar.xz bütün bir tar arşivini tutar.'),
     sampleNote: (t) => t('Sample: two lines of text packed by xz with two threads, so that the block header gives both sizes; made for this project (200 bytes)', 'Örnek: xz’nin iki iş parçacığıyla paketlediği iki satır metin; bu yüzden blok başlığı iki boyutu da veriyor; bu proje için üretildi (200 byte)'),
   },
+  lzma: {
+    parser: lzma, sample: 'lzma/sample.txt.lzma', exts: ['lzma', 'tlz'], mime: 'application/x-lzma',
+    summary: (t) => t('The older LZMA file format, also called LZMA alone: a 13-byte header with the coder settings, the dictionary size and the unpacked size, then one stream of range-coded data. It has no signature and no checksum. A .tar.lzma holds a whole tar archive.', '“LZMA alone” diye de anılan eski LZMA dosya formatı: kodlayıcı ayarlarını, sözlük boyutunu ve açık boyutu veren 13 byte’lık bir başlık, ardından aralık kodlamalı tek bir veri akışı. İmzası ve sağlaması yoktur. Bir .tar.lzma bütün bir tar arşivini tutar.'),
+    sampleNote: (t) => t('Sample: two lines of text packed by xz --format=lzma, which leaves the size open and ends the data with a marker; made for this project (141 bytes)', 'Örnek: xz --format=lzma ile paketlenmiş iki satır metin; boyut boş bırakılmış ve veri bir işaretle bitiyor; bu proje için üretildi (141 byte)'),
+  },
   wasm: {
     parser: wasm, sample: 'wasm/anatomy.wasm', exts: ['wasm'], mime: 'application/wasm',
     summary: (t) => t('WebAssembly binary module: the \\0asm header, then every section (type, import, function, table, memory, global, export, start, element, datacount, code, data, tag, custom) with its id and LEB128 size, decoded entries, function signatures, typed references, constant init expressions, function bodies and the debug name section.', 'WebAssembly ikili modülü: \\0asm başlığı, ardından kimliği ve LEB128 boyutuyla her bölüm (type, import, function, table, memory, global, export, start, element, datacount, code, data, tag, custom); çözülmüş kayıtlar, fonksiyon imzaları, türlü referanslar, sabit başlangıç ifadeleri, fonksiyon gövdeleri ve hata ayıklama ad bölümü.'),
@@ -316,6 +323,11 @@ const ABOUT: Record<FormatKey, About> = {
     parser: ar, sample: 'ar/sample.a', exts: ['a', 'lib', 'rlib', 'ar'], mime: 'application/x-archive',
     summary: (t) => t('Static library or other Unix ar archive: object files one after another, each behind a 60-byte text header, with a symbol table that says which member defines each symbol. GNU, BSD and macOS, and Windows .lib tables are decoded and every entry is checked against the member headers; thin archives are read too.', 'Statik kütüphane ya da başka bir Unix ar arşivi: her biri 60 byte’lık bir metin başlığının ardında art arda duran nesne dosyaları ve her sembolü hangi üyenin tanımladığını söyleyen bir sembol tablosu. GNU, BSD ve macOS ile Windows .lib tabloları çözülür, her kayıt üye başlıklarıyla karşılaştırılır; ince (thin) arşivler de okunur.'),
     sampleNote: (t) => t('Sample: three small x86-64 ELF object files packed by llvm-ar in the GNU layout, one with a name too long for its header; made for this project (2 390 bytes).', 'Örnek: llvm-ar ile GNU düzeninde paketlenmiş üç küçük x86-64 ELF nesne dosyası; birinin adı başlığına sığmayacak kadar uzun; bu proje için üretildi (2 390 byte).'),
+  },
+  coff: {
+    parser: coff, sample: 'coff/sample.obj', exts: ['obj', 'o'], mime: 'application/x-coff',
+    summary: (t) => t('COFF object file (.obj): what a compiler for Windows writes before linking, with sections, relocations, a symbol table and a string table. Import records and /bigobj objects are read too, section checksums are compared, and the Disassembly panel shows x86 and ARM64 code. It is not the Wavefront OBJ 3D model, which has the same extension.', 'COFF nesne dosyası (.obj): Windows derleyicisinin bağlamadan önce yazdığı, bölümler, yeniden konumlamalar, sembol tablosu ve string tablosu taşıyan dosya. İçe aktarma kayıtları ve /bigobj nesneleri de okunur, bölüm sağlamaları karşılaştırılır, Disassembly paneli x86 ve ARM64 kodunu gösterir. Aynı uzantıyı kullanan Wavefront OBJ 3D modeliyle ilgisi yoktur.'),
+    sampleNote: (t) => t('Sample: a small C file compiled by clang for 64-bit Windows, with two functions, four relocations and a #pragma for the linker; made for this project (777 bytes).', 'Örnek: clang ile 64 bit Windows için derlenmiş küçük bir C dosyası; iki fonksiyon, dört yeniden konumlama ve bağlayıcı için bir #pragma içerir; bu proje için üretildi (777 byte).'),
   },
   svg: {
     parser: svg, sample: 'svg/sample.svg', exts: ['svg'], mime: 'image/svg+xml',

@@ -39,7 +39,7 @@ async function fill(fi?: number) {
   const sel = $('dis-fn') as HTMLSelectElement;
   if (!s) {
     sel.disabled = true;
-    return note(t('Open a PE, ELF or Mach-O file to see its code.', 'Kodunu görmek için bir PE, ELF ya da Mach-O dosyası açın.'));
+    return note(t('Open a PE, COFF, ELF or Mach-O file to see its code.', 'Kodunu görmek için bir PE, COFF, ELF ya da Mach-O dosyası açın.'));
   }
   if (shown?.b !== s.b) {
     const codes = findCodes(s.b);
@@ -52,14 +52,14 @@ async function fill(fi?: number) {
   const code = shown.code;
   if (!code)
     return note(
-      esc(/^(PE|ELF|Mach-O)/.test(s.m.fmt)
+      esc(/^(PE|COFF|ELF|Mach-O)/.test(s.m.fmt)
         ? t(
           `No x86 or AArch64 code found in this ${s.m.fmt} file. The panel does not decode other processors.`,
           `Bu ${s.m.fmt} dosyasında x86 ya da AArch64 kodu bulunamadı. Panel başka işlemcilerin kodunu çözmez.`,
         )
         : t(
-          `The panel reads the code of PE, ELF and Mach-O files, and this file is ${s.m.fmt}.`,
-          `Panel PE, ELF ve Mach-O dosyalarının kodunu okur; bu dosya ${s.m.fmt}.`,
+          `The panel reads the code of PE, COFF, ELF and Mach-O files, and this file is ${s.m.fmt}.`,
+          `Panel PE, COFF, ELF ve Mach-O dosyalarının kodunu okur; bu dosya ${s.m.fmt}.`,
         )),
     );
   if (fi !== undefined) sel.value = String(fi);
@@ -70,7 +70,7 @@ async function fill(fi?: number) {
     if (shown?.code !== code) return; // another file arrived while the decoder loaded
     // at most 15 bytes per x86 instruction, so this is enough for MAX_INSNS of them
     const bytes = s.b.subarray(fn.o, Math.min(fn.end, fn.o + MAX_INSNS * 15));
-    const ins = readListing(dec(code.arch, bytes, fn.addr, MAX_INSNS), fn);
+    const ins = readListing(dec(code.arch, bytes, fn.addr, MAX_INSNS), fn, code.refs);
     $('dis-l').innerHTML = listingHtml(code, ins, s.b, lang());
     $('dis-l').querySelector('tbody tr')?.setAttribute('tabindex', '0');
     status(`${sel.selectedOptions[0]?.textContent ?? fn.name}: ${t(`${ins.length} instructions.`, `${ins.length} komut.`)} ${$('dis-l').querySelector('.dnote')?.textContent ?? ''}`);

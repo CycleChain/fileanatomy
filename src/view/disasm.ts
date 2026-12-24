@@ -1,4 +1,4 @@
-// Disassembly panel: where the code of a PE, ELF or Mach-O file starts (entry point and named functions),
+// Disassembly panel: where the code of a PE, COFF, ELF or Mach-O file starts (entry point and named functions),
 // read straight from the headers, and the listing the lazily loaded decoder returns, as HTML.
 // Nothing here runs or emulates code: the bytes are only decoded, linearly, from one start address.
 import { esc } from '../core/bytes';
@@ -23,11 +23,13 @@ export interface Fn {
 }
 
 export interface Code {
-  fmt: 'pe' | 'elf' | 'macho';
+  fmt: 'pe' | 'coff' | 'elf' | 'macho';
   arch: Arch;
   fns: Fn[];
   /** The processor a slice of a fat Mach-O file is for. */
   cpu?: string;
+  /** Only in an object file, where every section has addresses of its own: the symbol the linker writes into the code at a file offset (read for COFF, not for ELF). */
+  refs?: (o: number) => string | undefined;
 }
 
 export interface Insn {
@@ -53,13 +55,14 @@ export function findCodes(b: Uint8Array): Code[] {
   return c ? [c] : [];
 }
 
-/** Code locations of an x86 or AArch64 PE, ELF or thin Mach-O file; null for anything else or malformed headers. */
+/** Code locations of an x86 or AArch64 PE, COFF, ELF or thin Mach-O file; null for anything else or malformed headers. */
 export function findCode(b: Uint8Array): Code | null {
   try {
     if (b[0] === 0x4d && b[1] === 0x5a) return pe(b);
     if (b[0] === 0x7f && b[1] === 0x45 && b[2] === 0x4c && b[3] === 0x46) return elf(b);
     const m = b.length >= 4 ? new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(0, true) : 0;
     if (m === 0xfeedfacf || m === 0xfeedface) return macho(b, m === 0xfeedfacf);
+    return coff(b, m === 0xffff0000);
   } catch {
     // a header points past the end of the file
   }
@@ -144,6 +147,60 @@ function pe(b: Uint8Array): Code | null {
   return finish('pe', arch, ep ? fn('entry', ep) : null, syms, b.length);
 }
 
+/** Relocations read for their names at most. */
+const MAX_REFS = 200_000;
+
+/** An object file for Windows; `big` when it starts like one with an extended header. */
+function coff(b: Uint8Array, big: boolean): Code | null {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (big ? v.getUint16(4, true) < 2 || v.getUint32(12, true) !== 0xd1baa1c7 : v.getUint16(18, true) & 0x3042) return null;
+  const mach = v.getUint16(big ? 6 : 0, true);
+  const arch: Arch | null = mach === 0x8664 ? 'x86-64' : mach === 0x14c ? 'x86-32' : mach === 0xaa64 || mach === 0xa641 ? 'arm64' : null;
+  if (!arch) return null;
+  const [nsec, sp, ns] = big ? [v.getUint32(44, true), v.getUint32(48, true), v.getUint32(52, true)] : [v.getUint16(2, true), v.getUint32(8, true), v.getUint32(12, true)];
+  const st = big ? 56 : 20 + v.getUint16(16, true);
+  const each = big ? 20 : 18;
+  const strs = sp + ns * each;
+  if (!sp || st + nsec * 40 > b.length || strs > b.length) return null;
+  const secs: { va: number; size: number; ptr: number; code: boolean }[] = [];
+  for (let i = 0, s = st; i < nsec; i++, s += 40) {
+    const ptr = v.getUint32(s + 20, true);
+    secs.push({ va: v.getUint32(s + 12, true), size: v.getUint32(s + 16, true), ptr, code: !!ptr && !!(v.getUint32(s + 36, true) & 0x20) });
+  }
+  const name = (o: number) => (v.getUint32(o, true) ? cstr(b, o, 8) : cstr(b, strs + v.getUint32(o + 4, true)));
+  const syms: Fn[] = [];
+  for (let i = 0; i < ns && syms.length < MAX_FNS * 2; ) {
+    const o = sp + i * each;
+    const aux = b[o + each - 1]!;
+    i += 1 + aux;
+    const sec = secs[(big ? v.getInt32(o + 12, true) : v.getUint16(o + 12, true)) - 1];
+    const cls = b[o + each - 2]!;
+    const isFn = v.getUint16(o + each - 4, true) >> 4 === 2;
+    const val = v.getUint32(o + 8, true);
+    // assemblers do not mark functions; a static symbol with an auxiliary record is the section itself, one with “$” a label
+    if (!sec?.code || val < sec.va || val - sec.va >= sec.size || (cls !== 2 && cls !== 3) || (!isFn && cls === 3 && (aux || b[o] === 0x24))) continue;
+    syms.push({ name: name(o), addr: BigInt(val), o: sec.ptr + val - sec.va, end: sec.ptr + sec.size });
+  }
+  // place in the code → symbol record; a name is read when it is shown, as hundreds of thousands of long ones take seconds
+  const refs = new Map<number, number>();
+  for (let i = 0; i < nsec && refs.size < MAX_REFS; i++) {
+    const sec = secs[i]!;
+    if (!sec.code) continue;
+    const rel = v.getUint32(st + i * 40 + 24, true);
+    const n = v.getUint16(st + i * 40 + 32, true);
+    // past 65,535 the real count is in the first record
+    const over = n === 0xffff && v.getUint32(st + i * 40 + 36, true) & 0x1000000 ? v.getUint32(rel, true) : 0;
+    for (let k = over ? 1 : 0; k < (over || n) && refs.size < MAX_REFS; k++) {
+      const p = rel + k * 10;
+      const sym = v.getUint32(p + 4, true);
+      if (p + 10 > b.length || sym >= ns) break;
+      refs.set(sec.ptr + v.getUint32(p, true) - sec.va, sp + sym * each);
+    }
+  }
+  const c = finish('coff', arch, null, syms, b.length);
+  return c && { ...c, refs: (o) => (refs.has(o) ? name(refs.get(o)!) : undefined) };
+}
+
 function elf(b: Uint8Array): Code | null {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const w = b[4] === 2;
@@ -202,7 +259,8 @@ function elf(b: Uint8Array): Code | null {
       syms.push({ name: cstr(b, str.off + v.getUint32(o, true)), addr: val, o: off, end: sec.off + sec.size, size });
     }
   }
-  return finish('elf', arch, ent, syms, b.length);
+  const c = finish('elf', arch, ent, syms, b.length);
+  return c && v.getUint16(16, true) === 1 ? { ...c, refs: () => undefined } : c;
 }
 
 function fat(b: Uint8Array): Code[] {
@@ -280,9 +338,16 @@ function macho(b: Uint8Array, w: boolean): Code | null {
   return finish('macho', arch, pc !== null ? fnAt('entry', pc) : null, syms, b.length);
 }
 
+/** The symbol the linker puts into the instruction at [o, o + n), if any. */
+const refIn = (refs: Code['refs'], o: number, n: number) => {
+  let s: string | undefined;
+  for (let i = o; refs && s === undefined && i < o + n; i++) s = refs(i);
+  return s;
+};
+
 /** Reads the decoder's lines for `fn` and stops at a return, an indirect jump, bytes that are not an
- * instruction, or a jump that leaves the function. */
-export function readListing(raw: string, fn: Fn): Insn[] {
+ * instruction, or a jump that leaves the function; one the linker still has to fill in (`refs`) leaves it too. */
+export function readListing(raw: string, fn: Fn, refs?: Code['refs']): Insn[] {
   const out: Insn[] = [];
   const last = fn.addr + BigInt(fn.end - fn.o);
   let addr = fn.addr;
@@ -294,7 +359,7 @@ export function readListing(raw: string, fn: Fn): Insn[] {
     const target = m[3] === '-' ? undefined : BigInt('0x' + m[3]!);
     // AArch64 PC-relative operands come relative ($+0x10); show the address they reach
     const text = target === undefined ? m[4]! : m[4]!.replace(/\$[+-]0x[0-9a-f]+/, '0x' + target.toString(16));
-    const leaves = flow !== 2 || target === undefined || target < fn.addr || target >= last;
+    const leaves = flow !== 2 || target === undefined || refIn(refs, fn.o + Number(addr - fn.addr), n) !== undefined || target < fn.addr || target >= last;
     // a jump that stays inside the function is followed by more of it, so it does not end the listing
     out.push({ o: fn.o + Number(addr - fn.addr), n, addr, text, flow: leaves ? flow : 0, target });
     addr += BigInt(n);
@@ -316,10 +381,14 @@ export function fnOptions(c: Code, lang: Lang) {
 /** The listing rows; each carries its byte range for the hex view. */
 export function listingHtml(c: Code, ins: Insn[], b: Uint8Array, lang: Lang) {
   const t = translator(lang);
-  const names = new Map(c.fns.map((f) => [f.addr, f.name]));
+  // in an object file functions of several sections share an address; what is not left to the linker stays in its own section
+  const names = new Map<bigint | number, string>(c.fns.map((f) => [c.refs ? f.o : f.addr, f.name]));
+  const named = (x: Insn) => (x.target === undefined ? undefined : names.get(c.refs ? x.o + Number(x.target - x.addr) : x.target));
   const rows = ins.map((x) => {
     const bytes = Array.from(b.subarray(x.o, Math.min(x.o + x.n, x.o + 8)), (y) => y.toString(16).padStart(2, '0')).join(' ') + (x.n > 8 ? ' …' : '');
-    const sym = x.target !== undefined && names.has(x.target) ? ` <span class=dsym>&lt;${esc(names.get(x.target))}&gt;</span>` : '';
+    // the address in a place the linker still has to fill in is not the real one
+    const to = refIn(c.refs, x.o, x.n) ?? named(x);
+    const sym = to !== undefined ? ` <span class=dsym>&lt;${esc(to)}&gt;</span>` : '';
     const sp = x.text.indexOf(' ');
     const mn = sp < 0 ? x.text : x.text.slice(0, sp);
     const ops = sp < 0 ? '' : x.text.slice(sp + 1);

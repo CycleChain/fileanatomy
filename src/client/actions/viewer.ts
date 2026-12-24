@@ -806,7 +806,7 @@ export async function enter({ element }: Context) {
   const path = e.path || unnamed(shown.name) || t('unpacked file', 'açılmış dosya');
   const from = shown.name;
   const num = (n: number) => n.toLocaleString(locale(l));
-  const how = x.coders?.[0]?.[0] === '21' ? 'LZMA2' : CODEC[x.codec];
+  const how = x.how ?? CODEC[x.codec];
   const packed = num(x.runs.reduce((n, r) => n + r[1], 0));
   await goIn(s, path.split('/').filter(Boolean).pop() ?? path, async () => gather(s.b, x), (n) =>
     t(`${path} in ${from}: `, `${from} içindeki ${path}: `)

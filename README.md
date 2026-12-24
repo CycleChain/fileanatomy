@@ -11,7 +11,7 @@ Built by [CycleChain](https://github.com/CycleChain). Site: [fileanatomy.com](ht
 Early preview, with a hand-written parser for every format below.
 
 <details>
-<summary><b>Supported formats (86)</b></summary>
+<summary><b>Supported formats (88)</b></summary>
 
 | Format | Category | What is mapped |
 |---|---|---|
@@ -52,7 +52,8 @@ Early preview, with a hand-written parser for every format below.
 | [QuickTime](SPEC.md#quicktime) | Video | Atoms: ftyp qt, wide, mdat, moov with track headers, sample descriptions and sample tables. |
 | [ZIP](SPEC.md#zip) | Archives | Local headers, file data with CRC check, central directory, end record. |
 | [gzip](SPEC.md#gzip) | Archives | Single compressed file (RFC 1952): a small header with optional name, comment and extra field, a DEFLATE stream and a CRC-32/size trailer. |
-| [XZ](SPEC.md#xz) | Archives | LZMA2-compressed streams of blocks: block headers with their filters, every LZMA2 chunk, CRC-32 and CRC-64 checks, index and footer; a .tar.xz lists its files. |
+| [XZ](SPEC.md#xz) | Archives | LZMA2-compressed streams of blocks: block headers with their filters, every LZMA2 chunk, CRC-32, CRC-64 and SHA-256 checks, index and footer; a .tar.xz lists its files. |
+| [LZMA](SPEC.md#lzma) | Archives | The older .lzma format without signature or checksum: settings, dictionary size, unpacked size and the range-coded data, which is unpacked to find damage; a .tar.lzma lists its files. |
 | [tar](SPEC.md#tar-posix-ustar--pax--gnu) | Archives | Uncompressed archive of 512-byte blocks: a header per entry with octal fields and a checksum, followed by the file data. |
 | [7-Zip](SPEC.md#7-zip) | Archives | Signature header with checked CRCs, packed streams, plain header (pack info, coder chains, substreams, names, times, attributes); an encoded header is unpacked and checked for the file list; contents tree. |
 | [RAR](SPEC.md#rar) | Archives | RAR 5 blocks with checked header CRCs, file headers (flags, sizes, times, compression, names), data, end block; RAR 4 blocks; contents tree. |
@@ -65,6 +66,7 @@ Early preview, with a hand-written parser for every format below.
 | [Java class](SPEC.md#java-class) | Executables | Java class file: magic, version (mapped to the Java release), every constant pool entry with resolved references, class flags, this/super class and interfaces, each field and method with its access flags and descriptor, and attributes such as Code, ConstantValue, LineNumberTable and SourceFile. |
 | [Debian package](SPEC.md#debian-package-deb) | Executables | ar archive members with their 60-byte headers, debian-binary, control and data tars with their compression named. |
 | [ar archive](SPEC.md#ar-archive) | Archives | Static libraries (.a, .lib, .rlib) and thin archives: member headers, GNU, BSD/macOS and Windows symbol tables checked against the members, long names, and the kind of each object file; contents tree. |
+| [COFF object](SPEC.md#coff-object) | Executables | Windows .obj files: sections, relocations with type names for x64, x86, ARM and ARM64, line numbers, symbols with their auxiliary records and checksums, string table, /bigobj, import records; x86 and AArch64 disassembly. |
 | [APK](SPEC.md#apk) | Executables | Android package: ZIP records with manifest, DEX and resources named, APK Signing Block pairs (v2, v3, padding); contents tree. |
 | [DMG](SPEC.md#dmg) | Executables | Apple disk image: compressed chunks per partition and sector range, XML property list, koly trailer with checksums. |
 | [MSI](SPEC.md#msi) | Executables | Compound File Binary: header, FAT, directory, streams; MSI names, summary information, string pool, tables and properties decoded; contents tree. |
@@ -109,7 +111,7 @@ Details and limits per format: [SPEC.md](SPEC.md).
 - Formats are grouped by category: images, audio, video, archives, executables, documents, databases, certificates and keys, 3D models, game data.
 - Each format page shows a sample; open or drop your own file on any page. Files never leave the browser.
 - Click a byte, a field or a block in the structure ribbon to see its offset, size, value and description. Click a region's name in the ribbon to select the whole region.
-- The Contents tab lists the files inside an archive, and Open shows one of them in place of the archive, nested archives included: ZIP, DOCX, XLSX, PPTX, APK, tar, tar.gz, tar.xz, gzip, XZ, deb, static libraries (.a, .lib), ISO, UDF, MSI, Minecraft region chunks, RAR entries that are stored, and 7-Zip entries that are stored or packed with LZMA, LZMA2, Deflate or Zstandard. A compressed file may unpack to 64 MB; encrypted data and other methods are not opened, and the row says why.
+- The Contents tab lists the files inside an archive, and Open shows one of them in place of the archive, nested archives included: ZIP, DOCX, XLSX, PPTX, APK, tar, tar.gz, tar.xz, tar.lzma, gzip, XZ, LZMA, deb, static libraries (.a, .lib), ISO, UDF, MSI, Minecraft region chunks, RAR entries that are stored, and 7-Zip entries that are stored or packed with LZMA, LZMA2, BZip2, PPMd, Deflate, Deflate64 or Zstandard, also behind BCJ2 and the other filters. A compressed file may unpack to 64 MB; encrypted data and other methods are not opened, and the row says why.
 - Unrecognised formats are shown as raw hex with a best-guess format name.
 - English by default (`/`), Turkish under `/tr/`. Light, dark or system theme.
 - Search formats by name or extension (`.dll`, `jar`, `image/webp`) from the header.

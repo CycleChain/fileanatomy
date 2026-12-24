@@ -94,7 +94,10 @@ describe('7z read-order tour', () => {
     expect(at(enc)).toEqual([...SIG, [0xd0, 46], [0xd0, 1], [0xd1, 6], [0xd7, 38], [0x60, 112]]);
     expect(says(enc)[7]).toContain('AES-256 (method ID 06 F1 07 01), 106 bytes unpacked');
     expect(last(enc)).toContain('AES-256 encrypted: without the password not even the file names can be read');
-    for (const b of [copy, empty, encoded, enc]) same(b);
+    const bcj2 = load('presets/bcj2.7z');
+    expect(says(bcj2)[7]).toContain('There are 4 packed streams, 230 + 10 + 70 + 8 = 318 bytes');
+    expect(says(bcj2)[8]).toContain('BCJ2 (method ID 03 03 01 1B), 1,481 bytes unpacked. BCJ2 unpacks from four streams');
+    for (const b of [copy, empty, encoded, enc, bcj2]) same(b);
   });
 
   test('an empty archive: NextHeaderSize 0 ends the tour', () => {
@@ -193,7 +196,7 @@ describe('7z read-order tour', () => {
   });
 
   test('every cut and a byte flip in each header byte keep both languages on the same bytes', () => {
-    for (const f of ['sample.7z', 'presets/copy.7z', 'presets/empty.7z', 'presets/encoded.7z', 'presets/encrypted.7z']) {
+    for (const f of ['sample.7z', 'presets/copy.7z', 'presets/empty.7z', 'presets/encoded.7z', 'presets/encrypted.7z', 'presets/bcj2.7z']) {
       const b0 = load(f);
       const hs = 32 + Number(new DataView(b0.buffer, b0.byteOffset).getBigUint64(12, true));
       for (let i = hs; i < b0.length; i++) {

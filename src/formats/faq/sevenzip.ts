@@ -26,15 +26,22 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('Can I open the files in a 7z archive here?', 'Bir 7z arşivindeki dosyaları burada açabilir miyim?'),
     a: t(
-      'Yes, when they are packed with LZMA2 or LZMA, as most 7z archives are, or with Deflate or Zstandard, or stored. Press Open next to a file in the Contents tab; your browser unpacks it and checks its CRC-32. In a solid archive everything before the file in its folder has to be unpacked too, so the file must end within the first 64 MB of it. Encrypted files and files packed with BCJ2, PPMd or BZip2 do not open, and the list says so.',
-      'Evet: çoğu 7z arşivinde olduğu gibi LZMA2 ya da LZMA ile, Deflate ya da Zstandard ile sıkıştırıldılarsa veya sıkıştırılmadan saklandılarsa. İçerik sekmesinde dosyanın yanındaki Aç düğmesine basın; tarayıcınız dosyayı açar ve CRC-32’sini denetler. Katı (solid) arşivde dosyanın klasöründe ondan önce gelen her şeyin de açılması gerekir; bu yüzden dosya bunun ilk 64 MB’ı içinde bitmelidir. Şifreli dosyalar ve BCJ2, PPMd ya da BZip2 ile sıkıştırılanlar açılmaz; liste nedenini söyler.',
+      'Yes, when they are packed with LZMA2 or LZMA, as most 7z archives are, or with BZip2, PPMd, Deflate, Deflate64 or Zstandard, or stored. The filters for program code, such as BCJ and BCJ2, and Delta are undone too. Press Open next to a file in the Contents tab; your browser unpacks it and checks its CRC-32. In a solid archive everything before the file in its folder has to be unpacked too, so the file must end within the first 64 MB of it. Encrypted files do not open, nor do files packed with a method from outside 7-Zip, such as Brotli or LZ4, or with PPMd set to more than 256 MB of memory; the list gives the reason.',
+      'Evet: çoğu 7z arşivinde olduğu gibi LZMA2 ya da LZMA ile veya BZip2, PPMd, Deflate, Deflate64 ya da Zstandard ile sıkıştırıldılarsa ya da sıkıştırılmadan saklandılarsa. BCJ ve BCJ2 gibi program kodu filtreleri ile Delta da geri alınır. İçerik sekmesinde dosyanın yanındaki Aç düğmesine basın; tarayıcınız dosyayı açar ve CRC-32’sini denetler. Katı (solid) arşivde dosyanın klasöründe ondan önce gelen her şeyin de açılması gerekir; bu yüzden dosya bunun ilk 64 MB’ı içinde bitmelidir. Şifreli dosyalar, Brotli ya da LZ4 gibi 7-Zip’in kendisinde bulunmayan bir yöntemle sıkıştırılanlar ve 256 MB’tan fazla bellek isteyen PPMd verileri açılmaz; liste nedenini söyler.',
+    ),
+  },
+  {
+    q: t('What is BCJ2, and why do some 7z archives have four packed streams for one file?', 'BCJ2 nedir ve bazı 7z arşivlerinde bir dosya için neden dört paketli akış var?'),
+    a: t(
+      'BCJ2 is a filter for x86 programs. A call or a jump in x86 code holds the distance to its target, so two calls of the same function look different. BCJ2 takes these targets out of the code, turns them into addresses and splits the data into four streams: the code, the targets of calls (opcode E8), the targets of jumps (E9 and 0F 80 to 0F 8F), and bits that say where a target was taken out. The first three are then packed, usually with LZMA or LZMA2. BCJ does the same change in place and keeps one stream.',
+      'BCJ2, x86 programları için bir filtredir. x86 kodunda bir çağrı ya da atlama, hedefine olan uzaklığı tutar; bu yüzden aynı fonksiyona yapılan iki çağrı farklı görünür. BCJ2 bu hedefleri koddan çıkarır, adrese çevirir ve veriyi dört akışa böler: kod, çağrıların (E8 işlem kodu) hedefleri, atlamaların (E9 ve 0F 80–0F 8F) hedefleri ve bir hedefin nereden çıkarıldığını söyleyen bitler. Sonra ilk üçü genellikle LZMA ya da LZMA2 ile sıkıştırılır. BCJ aynı dönüşümü yerinde yapar ve tek akış bırakır.',
     ),
   },
   {
     q: t('What is a folder in 7z?', '7z’de klasör nedir?'),
     a: t(
-      'Not a directory: a folder is one chain of coders (for example BCJ then LZMA2) that turns one packed stream into one unpacked stream. In a solid archive many files share a folder, so their sizes are listed in SubStreamsInfo and the last one is implied.',
-      'Dizin değil: klasör, bir paketli akışı bir açılmış akışa dönüştüren tek bir kodlayıcı zinciridir (örneğin önce BCJ sonra LZMA2). Katı (solid) arşivde birçok dosya bir klasörü paylaşır; bu yüzden boyutları SubStreamsInfo içinde listelenir ve sonuncusu çıkarımla bulunur.',
+      'Not a directory: a folder is one chain of coders (for example BCJ then LZMA2) that turns one packed stream, or four with BCJ2, into one unpacked stream. In a solid archive many files share a folder, so their sizes are listed in SubStreamsInfo and the last one is implied.',
+      'Dizin değil: klasör, bir paketli akışı (BCJ2 ile dört akışı) bir açılmış akışa dönüştüren tek bir kodlayıcı zinciridir (örneğin önce BCJ sonra LZMA2). Katı (solid) arşivde birçok dosya bir klasörü paylaşır; bu yüzden boyutları SubStreamsInfo içinde listelenir ve sonuncusu çıkarımla bulunur.',
     ),
   },
   {

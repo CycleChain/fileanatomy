@@ -51,7 +51,18 @@ describe('xz', () => {
   test('presets: filters, blocks, streams, stored data and the verdicts xz -t gives', async () => {
     const f = parse(await load('xz/presets/filters.xz'));
     expect([1, 2, 3].map((i) => [field(f, `Filter ${i}: ID`)!.val, field(f, `Filter ${i}: properties`)!.val])).toEqual([['0x4 · BCJ x86', 'start offset 4096'], ['0x3 · Delta', 'distance 2 byte'], ['0x21 · LZMA2', 'dictionary of 65536 byte']]);
-    expect(field(f, 'SHA-256')!.val).toMatch(/^8A 24 FE D7 B1 72 .* · not checked, this page does not compute it$/);
+    expect(field(f, 'SHA-256')!.val).toMatch(/^8A 24 FE D7 B1 72 .* · valid$/);
+    // one bit of the SHA-256, then one of the data under it
+    for (const o of [field(f, 'SHA-256')!.o + 9, field(f, 'Chunk 1: LZMA data')!.o + 30]) {
+      const c = await load('xz/presets/filters.xz');
+      c[o]! ^= 1;
+      expect(field(parse(c), 'SHA-256')).toMatchObject({ bad: 'value', val: expect.stringContaining('MISMATCH') });
+      expect(field(parse(c, 'tr'), 'SHA-256')!.val).toContain('UYUŞMUYOR');
+      expect(verdict(c)).toBe('broken');
+      expect(parse(c).tour!.some((s) => s.say.includes('The SHA-256 at') && s.say.includes('does not match: the data is damaged'))).toBe(true);
+      const e = archiveEntries('XZ', c)![0]!;
+      expect((await unpack(new Uint8Array(gather(c, e.data!)), e.data!, 'en')).warn).toMatch(/damaged/);
+    }
     const b = parse(await load('xz/presets/blocks.xz'));
     expect(b.groups.map((g) => g.name)).toEqual(['Stream header', 'Block 1: header', 'Block 1: data', 'Block 1: check', 'Block 2: header', 'Block 2: data', 'Block 2: check', 'Index', 'Stream footer', 'Stream padding', 'Stream header 2', 'Block 3: header', 'Block 3: data', 'Index 2', 'Stream footer 2']);
     expect(field(b, 'Block 3: unpacked size')?.val).toBe('16 byte');

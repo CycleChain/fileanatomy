@@ -356,13 +356,30 @@ browser('an archive in an archive opens, and Back goes up one level at a time', 
   await until(v, `${NAME} === 'sample.deb' && !document.querySelector('${BACK}')`);
 });
 
-browser('a file that cannot be opened leaves the archive and its Back button in place', async (engine) => {
+browser('BZip2 in a 7z and a COFF object in a .lib open; the decoder and the format load when they are needed', async (engine) => {
   await using v = await visit(engine, '/sevenzip/');
   release();
   await give(v, 'bz.7z', Uint8Array.from(Buffer.from('N3q8ryccAARhRrpkNgAAAAAAAABWAAAAAAAAAHOBp3JCWmg5MUFZJlNZ2FyJHAAAC9GAABBAAAIBhIAgADEMAFU1GF/JVkNMrJU04XckU4UJDYXIkcABBAYAAQk2AAcLAQABAwQCAgwgAAgNAgkQCgHeFu8w3gUrzwAABQIZBAAAAAARGQBhAC4AdAB4AHQAAABiAC4AdAB4AHQAAAAVCgEAIICkgSCApIEAAA==', 'base64')));
   await until(v, `${NAME} === 'bz.7z'`);
   await tab(v, 'arc');
-  await until(v, `document.querySelector('#arc').innerText.includes('compressed with BZip2')`);
+  await click(v, enter('b.txt'));
+  await until(v, `${NAME} === 'b.txt'`);
+  expect(await v.evaluate<string>(READ)).toContain('b.txt in bz.7z: compressed with BZip2 as part of a longer stream, 16 byte unpacked.');
+  await give(v, 'windows.lib', new Uint8Array(await Bun.file('samples/ar/presets/windows.lib').arrayBuffer()));
+  await until(v, `${NAME} === 'windows.lib'`);
+  await tab(v, 'arc');
+  await click(v, '#arc .to[aria-label$=".obj"]');
+  await until(v, `${NAME}?.endsWith('.obj')`);
+  expect(await v.evaluate<string>(`document.querySelector('#read').innerText`)).toContain('COFF object');
+});
+
+browser('a file that cannot be opened leaves the archive and its Back button in place', async (engine) => {
+  await using v = await visit(engine, '/sevenzip/');
+  release();
+  await give(v, 'ppmd.7z', Uint8Array.from(Buffer.from('N3q8ryccAARAltzUCAAAAAAAAABWAAAAAAAAALr5MFYAYKmJ4znsJgEEBgABCQgABwsBAAEjAwQBBQYAAAAgDAQACA0CCQIKAQeh6t3E8sf2AAAFAhEZAGEALgB0AHgAdAAAAGIALgB0AHgAdAAAABUKAQAggKSBIICkgQAA', 'base64')));
+  await until(v, `${NAME} === 'ppmd.7z'`);
+  await tab(v, 'arc');
+  await until(v, `document.querySelector('#arc').innerText.includes('needs more than 256 MB of memory')`);
   expect(await v.evaluate<number>(`document.querySelectorAll('#arc .to').length`)).toBe(0);
   // the reason wraps before a short name is cut
   await v.evaluate(`document.querySelector('#arc').style.width = '327px'`);

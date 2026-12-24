@@ -1,9 +1,11 @@
 // The LZMA, LZMA2 and .xz decoder on tiny files made with Python's lzma, xz and 7-Zip, which are the reference for what comes out.
 import { expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import { archiveEntries } from '../src/core/archive';
+import { crc32 } from '../src/core/bytes';
 import { gather, held } from '../src/core/listing';
 import type { Coder, EntryData } from '../src/core/listing';
-import { canUnlzma, crc64, unlzma, unxz } from '../src/core/lzma';
+import { canUncode, crc64, sha256, uncode, unxz } from '../src/core/lzma';
 import type { Unpacked } from '../src/core/lzma';
 import { unpack } from '../src/core/unpack';
 
@@ -46,7 +48,7 @@ const ZIPS = {
 const whole = { end: true, err: false, over: false };
 const how = ({ end, err, over }: Unpacked) => ({ end, err, over });
 const join = (...p: Uint8Array[]) => new Uint8Array(Buffer.concat(p));
-const lzmaOf = (b: Uint8Array, size?: number, upTo?: number, cap?: number) => unlzma(b.subarray(b === ALONE ? 13 : 5), [['030101', [...b.subarray(0, 5)]]], size, upTo, cap);
+const lzmaOf = (b: Uint8Array, size?: number, upTo?: number, cap?: number) => uncode([b.subarray(b === ALONE ? 13 : 5)], [['030101', [...b.subarray(0, 5)]]], size, upTo, cap)!;
 /** The LZMA2 data of the first block. */
 const lzma2Of = (b: Uint8Array) => b.subarray(unxz(b).starts[1]);
 
@@ -57,16 +59,16 @@ test('every filter is undone', () => {
     expect([name, Buffer.from(r.out).toString('hex')]).toEqual([name, Buffer.from(CODE).toString('hex')]);
     expect(r).toMatchObject({ ...whole, used: b.length, wrong: '', unchecked: '', no: '' });
     // the filter did have something to undo
-    expect(unlzma(lzma2Of(b), [['21', [0]]]).out, name).not.toEqual(CODE);
+    expect(uncode([lzma2Of(b)], [['21', [0]]])!.out, name).not.toEqual(CODE);
   }
   const x86 = lzma2Of(bin(FILTERED.x86));
-  for (const id of ['04', '03030103']) expect(unlzma(x86, [['21', [0]], [id, []]], CODE.length).out).toEqual(CODE);
+  for (const id of ['04', '03030103']) expect(uncode([x86], [['21', [0]], [id, []]], CODE.length)!.out).toEqual(CODE);
 });
 
 test('a part of a filtered stream is the same as in the whole', () => {
   for (const [id, name] of [['04', 'x86'], ['06', 'ia64'], ['08', 'thumb'], ['0a', 'arm64']] as const) {
     const b = lzma2Of(bin(FILTERED[name]));
-    for (let n = 1; n < CODE.length; n++) expect(unlzma(b, [['21', [0]], [id, []]], CODE.length, n)).toMatchObject({ ...whole, out: CODE.subarray(0, n) });
+    for (let n = 1; n < CODE.length; n++) expect(uncode([b], [['21', [0]], [id, []]], CODE.length, n)).toMatchObject({ ...whole, out: CODE.subarray(0, n) });
   }
 });
 
@@ -74,7 +76,7 @@ test('.xz: checks, blocks, streams and padding', () => {
   for (const [name, s] of Object.entries(XZ)) {
     const r = unxz(bin(s));
     expect(r.out, name).toEqual(TEXT);
-    expect(r).toMatchObject({ ...whole, wrong: '', unchecked: name === 'sha' ? 'SHA-256' : '' });
+    expect(r).toMatchObject({ ...whole, wrong: '', unchecked: '', checks: r.checks.map(() => (name === 'none' ? null : true)) });
   }
   expect(unxz(bin(XZ.blocks)).starts.filter((_, i) => !(i & 1))).toEqual([0, 300, 600]);
   const two = join(bin(XZ.crc64), new Uint8Array(8), bin(XZ.none), new Uint8Array(4));
@@ -113,7 +115,7 @@ test('cut data gives what came before the cut', () => {
 });
 
 test('a changed byte in an .xz file is noticed', () => {
-  for (const s of [XZ.crc64, XZ.blocks, FILTERED.two]) {
+  for (const s of [XZ.crc64, XZ.sha, XZ.blocks, FILTERED.two]) {
     const b = bin(s);
     for (let i = 0; i < b.length; i++) {
       const c = b.slice();
@@ -136,14 +138,93 @@ test('nonsense never throws and stays within the size asked for', () => {
     if (k & 1) b[0] = 0;
     const chain: Coder[] = [[k & 2 ? '21' : '030101', rnd(9) ? [rnd(256)] : []], [ids[rnd(8)]!, rnd(2) ? [] : [rnd(256), 2, 3, 255]]];
     const size = rnd(3) ? rnd(3000) : -1;
-    const r = unlzma(b, chain, size);
+    const r = uncode([b], chain, size)!;
     if (size >= 0) expect(r.out.length).toBeLessThanOrEqual(size);
     expect(r.used).toBeLessThanOrEqual(b.length);
     expect(+r.end + +r.err + +r.over).toBeLessThanOrEqual(1);
   }
-  for (const chain of [[], [['04', []]], [['030101', [93]], ['0303011b', []]]] as Coder[][]) {
-    expect(canUnlzma(chain)).toBe(false);
-    expect(unlzma(RAW, chain, 5)).toMatchObject({ err: true, end: false, used: 0 });
+  for (const chain of [[], [['0b', []]], [['030101', [93]], ['0303011b', []]], [['030101', [93]], ['21', [0]]], Array(6).fill(['03', []])] as Coder[][]) {
+    expect(canUncode(chain)).toBe(false);
+    expect(uncode([RAW], chain, 5)).toMatchObject({ err: true, end: false, used: 0 });
+  }
+});
+
+/** XZ.sha with check ID 11 in its header and footer, an ID the format reserves for another check of 32 byte. */
+function reserved() {
+  const b = bin(XZ.sha);
+  const v = new DataView(b.buffer);
+  b[7] = b[b.length - 3] = 11;
+  v.setUint32(8, crc32(b, 6, 8), true);
+  v.setUint32(b.length - 12, crc32(b, b.length - 8, b.length - 2), true);
+  return b;
+}
+
+test('SHA-256 as node has it, at every length around a block', () => {
+  for (const n of [...Array(130).keys(), 100_000]) {
+    const b = Uint8Array.from({ length: n }, (_, i) => (i * 7) >> 3);
+    expect([n, Buffer.from(sha256(b)).toString('hex')]).toEqual([n, createHash('sha256').update(b).digest('hex')]);
+  }
+});
+
+/** Packs with BCJ2 as its specification has it: the four streams, with `moved` deciding which targets are taken out. `late` also writes a bit for an opcode the data ends on. */
+function bcj2(b: Uint8Array, moved: (i: number) => boolean, late: boolean): Uint8Array[] {
+  const [main, call, jump, rc] = [[], [], [], []] as number[][] as [number[], number[], number[], number[]];
+  const probs = Array(258).fill(1024) as number[];
+  let low = 0n;
+  let range = 0xffffffff;
+  let shifts = 0;
+  let prev = 0;
+  const bit = (i: number, x: boolean) => {
+    const bound = (range >>> 11) * probs[i]!;
+    if (x) {
+      low += BigInt(bound);
+      range -= bound;
+      probs[i]! -= probs[i]! >> 5;
+    } else {
+      range = bound;
+      probs[i]! += (2048 - probs[i]!) >> 5;
+    }
+    if (range < 2 ** 24) {
+      range = (range * 256) >>> 0;
+      low <<= 8n;
+      shifts++;
+    }
+  };
+  for (let i = 0; i < b.length; i++) {
+    const c = b[i]!;
+    main.push(c);
+    const k = c === 0xe8 ? prev : c === 0xe9 ? 256 : prev === 15 && c >> 4 === 8 ? 257 : -1;
+    prev = c;
+    if (k < 0 || (i + 1 === b.length && !late)) continue;
+    const take = i + 5 <= b.length && moved(i);
+    bit(k, take);
+    if (!take) continue;
+    const to = (b[i + 1]! | (b[i + 2]! << 8) | (b[i + 3]! << 16) | (b[i + 4]! << 24)) + i + 5;
+    (c === 0xe8 ? call : jump).push((to >> 24) & 255, (to >> 16) & 255, (to >> 8) & 255, to & 255);
+    prev = b[(i += 4)]!;
+  }
+  // the whole of `low`, after a zero byte
+  rc.push(0);
+  for (let n = shifts + 3; n >= 0; n--) rc.push(Number((low >> BigInt(8 * n)) & 255n));
+  return [main, call, jump, rc].map((x) => Uint8Array.from(x));
+}
+
+test('BCJ2: raw streams of random code, whatever was taken out and wherever the data ends', () => {
+  let v = 7;
+  const rnd = (n: number) => (v = (v * 48271) % 0x7fffffff) % n;
+  const graph: Coder[] = [['0303011b', [], [~0, ~1, ~2, ~3]]];
+  for (let k = 0; k < 2000; k++) {
+    const b = Uint8Array.from({ length: rnd(300) }, () => [0xe8, 0xe9, 0x0f, 0x80, 0x8f, 0, 255, rnd(256)][rnd(8)]!);
+    const odds = rnd(5);
+    const s = bcj2(b, () => rnd(4) < odds, !(k & 1));
+    expect(uncode(s, graph, b.length)).toMatchObject({ ...whole, out: b });
+    const n = rnd(b.length + 1);
+    expect(uncode(s, graph, b.length, n)).toMatchObject({ ...whole, out: b.subarray(0, n) });
+    // a byte too many in a stream, or one too few
+    const i = rnd(3);
+    const more = s.map((x, j) => (j === i ? join(x, Uint8Array.of(1)) : x));
+    expect(uncode(more, graph, b.length)!.end).toBe(false);
+    if (s[i]!.length) expect(uncode(s.map((x, j) => (j === i ? x.subarray(1) : x)), graph, b.length)!.end).toBe(false);
   }
 });
 
@@ -169,7 +250,11 @@ test('ZIP entries packed with LZMA or XZ open', async () => {
 test('what unpack() says about LZMA and .xz data', async () => {
   const xz = bin(XZ.sha);
   const all: EntryData = { codec: 'xz', runs: [[0, xz.length]], size: -1 };
-  expect(await unpack(xz, all, 'en')).toEqual({ b: TEXT, warn: 'The archive has a SHA-256 checksum for this data, which this page did not check.' });
+  expect(await unpack(xz, all, 'en')).toEqual({ b: TEXT, warn: '' });
+  const sha = xz.slice();
+  sha[xz.length - 40]! ^= 1; // the last of its 32 byte stands before 16 byte of index and 12 of footer
+  expect(await unpack(sha, all, 'en')).toEqual({ b: TEXT, warn: 'Its SHA-256 does not match the one in the XZ data, so the data is damaged.' });
+  expect((await unpack(reserved(), all, 'en')).warn).toBe('The archive has a #11 checksum for this data, which this page did not check.');
   // a CRC-32 the archive has was compared, so nothing is left to say
   const crc = archiveEntries('ZIP', bin(ZIPS.xz))![0]!.data!.crc!;
   expect((await unpack(xz, { ...all, crc }, 'en')).warn).toBe('');

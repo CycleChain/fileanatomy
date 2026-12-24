@@ -317,7 +317,8 @@ export function richTool(prod: number, build: number): RichTool {
   return { tool, role, vs: FAMILY.find(([z]) => build < z)![1], exact: false };
 }
 
-const TOOL_NAME = (tool: string) =>
+/** The name a finding gives a tool of `richTool`, '' for one that is no compiler or linker. */
+export const TOOL_NAME = (tool: string) =>
   tool === 'Linker' ? 'Microsoft linker' : tool === 'Masm' ? 'Microsoft Macro Assembler' : tool.endsWith('C++') ? 'MSVC C++ compiler' : tool.endsWith('C') ? 'MSVC C compiler' : tool === 'LTCG MSIL' ? 'MSVC (C++/CLI)' : '';
 
 /** The decoded value of one Rich entry and, for compilers and the linker, a trait pointing at its 8 bytes. */

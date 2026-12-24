@@ -113,6 +113,9 @@ describe('code locations from the headers', () => {
     const c = findCode(await bytesOf(DIR + 'x86_64.o'))!;
     expect(c.fns.some((f) => f.entry)).toBe(false);
     expect(c.fns.map((f) => f.name)).toContain('mix');
+    // sections of an object file share addresses, so its jumps are named by file offset; those of a program by address
+    expect(c.refs).toBeDefined();
+    expect(findCode(await bytesOf('samples/elf/exit42.elf'))!.refs).toBeUndefined();
   });
 
   test('addresses above 2^53 stay exact', () => {

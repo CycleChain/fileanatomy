@@ -1,0 +1,18 @@
+[
+  { "id": "sample", "file": "sample.txt.lzma", "en": "Text, end marker", "tr": "Metin, bitiş işareti" },
+  { "id": "known", "file": "presets/known-size.lzma", "en": "Size in the header", "tr": "Boyutu başlıkta",
+    "note_en": "The same text, but the header gives its size, 138 bytes, and no end marker follows: 136 bytes instead of 141. The dictionary is 4 KiB, more than the text needs.",
+    "note_tr": "Aynı metin, ama başlık boyutu veriyor, 138 byte, ve sonda bitiş işareti yok: 141 yerine 136 byte. Sözlük 4 KiB; metne fazlasıyla yeter." },
+  { "id": "tar", "file": "presets/archive.tar.lzma", "en": ".tar.lzma archive", "tr": ".tar.lzma arşivi",
+    "note_en": "A tar with a folder and two files, 10,240 bytes, in 217 bytes. The Contents tab unpacks it and lists the files, each with an Open button.",
+    "note_tr": "Bir klasör ve iki dosya tutan 10.240 byte’lık tar, 217 byte içinde. İçerik sekmesi onu açar ve dosyaları listeler; her birinin Aç düğmesi vardır." },
+  { "id": "numbers", "file": "presets/numbers.bin.lzma", "en": "Other settings", "tr": "Başka ayarlar",
+    "note_en": "256 numbers of four bytes, packed with lc 0, lp 2 and pb 2, so the first byte is 6C: the coder looks at the position within four bytes, not at the byte before. The dictionary is 4 KiB, the smallest an encoder writes.",
+    "note_tr": "Dörder byte’lık 256 sayı, lc 0, lp 2 ve pb 2 ile paketlenmiş; bu yüzden ilk byte 6C: kodlayıcı önceki byte’a değil, dört byte içindeki konuma bakar. Sözlük, bir kodlayıcının yazdığı en küçük boyut olan 4 KiB." },
+  { "id": "damaged", "file": "presets/damaged.lzma", "en": "Damaged data", "tr": "Bozuk veri",
+    "note_en": "The sample with one bit changed at offset 0x40. The first 55 bytes still come out right, then 28 wrong ones, and only then does the data stop making sense. Nothing in the file says which bytes are wrong, as there is no checksum.",
+    "note_tr": "0x40 konumunda tek biti değiştirilmiş örnek. İlk 55 byte hâlâ doğru çıkar, ardından 28 yanlış byte gelir ve veri ancak o zaman anlamını yitirir. Sağlama olmadığı için hangi byte’ların yanlış olduğunu dosyadaki hiçbir şey söylemez." },
+  { "id": "unnoticed", "file": "presets/unnoticed.lzma", "en": "Changed, no error", "tr": "Değişmiş, hatasız",
+    "note_en": "The sample with one bit changed at offset 0x0E. It unpacks to its end and xz -t finds nothing wrong, but the text now starts with “Dile Anatomy” instead of “File Anatomy”. Without a checksum no program can tell.",
+    "note_tr": "0x0E konumunda tek biti değiştirilmiş örnek. Sonuna kadar açılır ve xz -t bir sorun bulmaz, ama metin artık “File Anatomy” yerine “Dile Anatomy” ile başlar. Sağlama olmadan bunu hiçbir program anlayamaz." }
+]

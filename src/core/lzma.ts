@@ -1,5 +1,5 @@
-// LZMA, LZMA2 and whole .xz files, with the branch and Delta filters 7z and xz put in front of them. Loaded only with a file that needs it.
-import { at, crc32, INFLATE_MAX } from './bytes';
+// LZMA, LZMA2 and whole .xz files, with the branch and Delta filters 7z and xz put in front of them, and the coder graphs of 7z. Loaded only with a file that needs it.
+import { at, crc32, inflate, INFLATE_MAX, inflateJs } from './bytes';
 import type { Coder } from './listing';
 
 export interface Unpacked {
@@ -9,7 +9,7 @@ export interface Unpacked {
   used: number;
   /** Everything that was asked for came out, and the data ended as it should. */
   end: boolean;
-  /** The data is corrupt, not merely cut short. */
+  /** The data is corrupt, not merely cut short; with `end`, a checksum of its own (BZip2) does not match. */
   err: boolean;
   /** More would have come out than the cap allows. */
   over: boolean;
@@ -29,6 +29,8 @@ class Lzma {
   n = 0;
   /** Where the dictionary starts: after a reset, matches reach no further back. */
   base = 0;
+  /** The size of the dictionary: no copy may come from further back. */
+  far = Infinity;
   private probs = new Uint16Array(0);
   private lc = 0;
   private lp = 0;
@@ -82,7 +84,7 @@ class Lzma {
     const b = this.b;
     if (p + 5 > z) return { p: z, stop: 'cut', clean: false };
     const P = this.probs;
-    const base = this.base, lc = this.lc, lpm = (1 << this.lp) - 1, pbm = (1 << this.pb) - 1;
+    const base = this.base, far = this.far, lc = this.lc, lpm = (1 << this.lp) - 1, pbm = (1 << this.pb) - 1;
     let out = this.out, n = this.n, st = this.st;
     let [r0, r1, r2, r3] = this.reps as [number, number, number, number];
     let range = 0xffffffff;
@@ -227,7 +229,7 @@ class Lzma {
           st = st < 7 ? 8 : 11;
         }
       }
-      if (r0 >= n - base) {
+      if (r0 >= n - base || r0 >= far) {
         stop = p > z ? 'cut' : 'bad';
         break;
       }
@@ -333,14 +335,12 @@ const ia64: Filter = (b, at) => {
     for (let slot = 0; slot < 3; slot++) {
       if (!((mask >> slot) & 1)) continue;
       const o = i + ((5 + slot * 41) >> 3);
-      const sh = BigInt((5 + slot * 41) & 7);
-      let w = 0n;
-      for (let k = 5; k >= 0; k--) w = (w << 8n) | BigInt(b[o + k]!);
-      const v = w >> sh;
-      if (((v >> 37n) & 15n) !== 5n || (v >> 9n) & 7n) continue;
-      const to = (Number((v >> 13n) & 0xfffffn) + Number((v >> 36n) & 1n) * 0x100000) - ((at + i) >>> 4);
-      w = (w & ~(0x8fffffn << (13n + sh))) | (BigInt(to & 0xfffff) << (13n + sh)) | (BigInt((to >> 20) & 1) << (36n + sh));
-      for (let k = 0; k < 6; k++) b[o + k] = Number((w >> BigInt(8 * k)) & 255n);
+      const sh = (5 + slot * 41) & 7;
+      // the slot is bits sh to sh + 40 of the 6 bytes at o; what changes, and the opcode, is in the last 4 of them
+      const v = u32(b, o + 2);
+      if (((v >>> (21 + sh)) & 15) !== 5 || ((b[o + 1]! | (b[o + 2]! << 8)) >>> (1 + sh)) & 7) continue;
+      const to = (((v >>> (sh - 3)) & 0xfffff) | (((v >>> (20 + sh)) & 1) << 20)) - ((at + i) >>> 4);
+      put(b, o + 2, (v & ~(0x8fffff << (sh - 3))) | ((to & 0xfffff) << (sh - 3)) | (((to >> 20) & 1) << (20 + sh)));
     }
   }
 };
@@ -390,37 +390,173 @@ function unfilter(b: Uint8Array, filters: Coder[]) {
   }
 }
 
-const isFilter = ([id]: Coder) => id === '03' || id in BRANCH;
+/** Delta and the branch filters: they change bytes in place. */
+export const isFilter = ([id]: Coder) => id === '03' || id in BRANCH;
 
-/** Whether unlzma() knows every coder of a chain: LZMA (030101) or LZMA2 (21) first, then only filters. */
-export const canUnlzma = (coders: Coder[]) => (coders[0]?.[0] === '030101' || coders[0]?.[0] === '21') && coders.slice(1).every(isFilter);
+const BCJ2 = '0303011b';
+/**
+ * Undoes BCJ2, which moved the targets of x86 calls (E8) and of jumps (E9, 0F 80 to 0F 8F) into two streams of their own, big-endian and absolute;
+ * a range-coded bit after each such opcode in the main stream says whether its target was moved. Gives `limit` of `all` bytes, or what comes before the input runs out.
+ */
+function unbcj2([main, call, jump, rc]: Unpacked[], all: number, limit: number): Unpacked {
+  const [b, to, r] = [main!.out, [call!.out, jump!.out], rc!.out];
+  const out = new Uint8Array(Math.min(limit, b.length + to[0]!.length + to[1]!.length));
+  // by the byte before an E8; then one for E9 and one for the conditional jumps
+  const probs = new Uint16Array(258).fill(1024);
+  const pos = [0, 0];
+  let range = 0xffffffff;
+  let code = r.length < 5 ? 0 : be32(r, 1) >>> 0;
+  let p = 0;
+  let q = 5;
+  let n = 0;
+  let prev = 0;
+  /** The output ends on an opcode, whose bit nobody needs: encoders may leave it out. */
+  let open = false;
+  let stop: Stop = r.length < 5 ? 'cut' : r[0] || code === 0xffffffff ? 'bad' : 'full';
+  while (stop === 'full' && n < limit) {
+    if (p >= b.length) {
+      stop = 'cut';
+      break;
+    }
+    const c = b[p++]!;
+    out[n++] = c;
+    const near = (c & 0xfe) === 0xe8;
+    if (!near && (prev !== 0x0f || (c & 0xf0) !== 0x80)) {
+      prev = c;
+      continue;
+    }
+    if ((open = n === limit)) break;
+    const i = c === 0xe8 ? prev : near ? 256 : 257;
+    const v = probs[i]!;
+    const bound = (range >>> 11) * v;
+    const moved = code >= bound;
+    if (moved) {
+      range -= bound;
+      code -= bound;
+      probs[i] = v - (v >> 5);
+    } else {
+      range = bound;
+      probs[i] = v + ((2048 - v) >> 5);
+    }
+    if (range < 0x1000000) {
+      range = (range << 8) >>> 0;
+      code = ((code << 8) | r[q++]!) >>> 0;
+    }
+    if (q > r.length) stop = 'cut';
+    else if (!moved) prev = c;
+    else {
+      const k = c === 0xe8 ? 0 : 1;
+      if (pos[k]! + 4 > to[k]!.length) stop = 'cut';
+      else {
+        const d = be32(to[k]!, pos[k]!) - (n + 4);
+        pos[k]! += 4;
+        // the last target may be cut by the end of the output, which drops what is written past it
+        put(out, n, d);
+        n = Math.min(limit, n + 4);
+        prev = d >>> 24;
+      }
+    }
+  }
+  // all of the input belongs to all of the output, and the range coder ends on zero
+  const left = limit === all && (p < b.length || pos.some((x, k) => x !== to[k]!.length) || (!open && (q !== r.length || !!code)));
+  // an input stream that is all there and still too short is as wrong as one with too much
+  const short = stop === 'cut' && [main, call, jump, rc].every((x) => x!.end);
+  return { out: out.subarray(0, n), used: 0, end: stop === 'full' && !left, err: stop === 'bad' || (stop === 'full' && left) || short, over: false };
+}
+
+/** Unpacks one stream to `size` byte, Infinity when unknown, or to the first `limit` of them. Null when it cannot run here. */
+export type Decoder = (b: Uint8Array, props: number[], size: number, limit: number) => Unpacked | null;
+
+const lzma = (two: boolean): Decoder => (b, props, size, limit) => {
+  const d = new Lzma(b, limit);
+  // no encoder goes below 4 KiB, and readers take a smaller number for that
+  if (!two && props.length >= 5) d.far = Math.max(4096, u32(Uint8Array.from(props), 1));
+  const { p, stop, clean } = two ? { ...d.lzma2(0, limit), clean: true }
+    : d.props(props[0] ?? 255) ? d.run(0, b.length, limit, limit === size ? 'may' : size === Infinity ? 'must' : '')
+    : { p: 0, stop: 'bad' as const, clean: false };
+  // the range coder ends on zero after a marker too
+  const mark = stop === 'mark' && clean;
+  const end = size === Infinity ? mark : d.n === size && (mark || stop === 'full');
+  const over = !end && (stop === 'long' || (stop === 'full' && size > limit));
+  return { out: d.out.subarray(0, d.n), used: Math.min(p, b.length), end, err: !end && !over && stop !== 'cut', over };
+};
+const inflated = (codec: 'deflate' | 'zstd'): Decoder => (b, _, size, limit) => {
+  // one byte more tells a stream that is too long from one that ends there
+  const cap = limit + 1;
+  let r = inflate(b, 0, b.length, codec, cap);
+  // the WASM core drops the last piece before the damage
+  if (r?.err) r = inflateJs(b, 0, b.length, codec, cap) ?? r;
+  return r && { ...r, out: r.out.subarray(0, limit), over: r.out.length > limit };
+};
+const DECODERS: Record<string, Decoder> = { '030101': lzma(false), '21': lzma(true), '040108': inflated('deflate'), '04f71101': inflated('zstd') };
+/** The decoders with a file of their own, which the caller of uncode() loads and hands over: PPMd, Deflate64 and BZip2. */
+export const LAZY = ['030401', '040109', '040202'];
+
+/** More coders than any archive needs; each may go over all of the output once more. */
+const CODERS_MAX = 5;
+/** Where a coder reads from: a packed stream k as ~k, or the output of an earlier coder of the list. */
+const inputs = ([, , from]: Coder, k: number) => from ?? [k ? k - 1 : ~0];
+/** Whether uncode() can undo these coders, with the LAZY ones or without: every packing method reads a packed stream itself, and what reads the output of others is a filter or BCJ2. */
+export const canUncode = (coders: Coder[], lazy = true) => coders.length > 0 && coders.length <= CODERS_MAX && coders.every((c, k) => {
+  const from = inputs(c, k);
+  if (c[0] === BCJ2) return from.length === 4;
+  return from.length === 1 && (isFilter(c) || (from[0]! < 0 && (c[0] in DECODERS || (lazy && LAZY.includes(c[0])))));
+});
 
 /**
- * Undoes a chain of coders in the order of unpacking: LZMA or LZMA2 first, then its filters. `size` is what all of b unpacks to, -1 when unknown.
- * `upTo`: only the first so many bytes are needed. A chain that canUnlzma() refuses gives nothing, with `err`.
+ * Undoes a graph of coders, listed in the order of unpacking; the output of the last is the result. `size` is what comes out, -1 when unknown.
+ * `upTo`: only the first so many bytes are needed. Null when a decoder is not there; coders that canUncode() refuses give nothing, with `err`.
  */
-export function unlzma(b: Uint8Array, coders: Coder[], size = -1, upTo = size, cap = INFLATE_MAX): Unpacked {
-  if (!canUnlzma(coders)) return { out: new Uint8Array(), used: 0, end: false, err: true, over: false };
-  const all = size < 0 ? Infinity : size;
-  // a branch filter looks at up to 16 bytes at once
-  const limit = Math.min(all, upTo < 0 ? Infinity : upTo + 16, cap);
-  const d = new Lzma(b, limit);
-  const [[id, props], ...filters] = coders as [Coder, ...Coder[]];
-  const { p, stop } = id === '21' ? d.lzma2(0, limit)
-    : d.props(props[0] ?? 255) ? d.run(0, b.length, limit, limit === size ? 'may' : limit === cap ? 'must' : '')
-    : { p: 0, stop: 'bad' as const };
-  unfilter(d.out.subarray(0, d.n), filters);
-  const end = (upTo >= 0 && upTo < all && d.n >= upTo) || (size < 0 ? stop === 'mark' : d.n === size && (stop === 'mark' || stop === 'full'));
-  const over = !end && d.n === cap && all > cap && (stop === 'long' || stop === 'full');
-  return { out: d.out.subarray(0, upTo < 0 ? d.n : Math.min(d.n, upTo)), used: Math.min(p, b.length), end, err: !end && !over && stop !== 'cut', over };
+export function uncode(streams: Uint8Array[], coders: Coder[], size = -1, upTo = size, cap = INFLATE_MAX, more: Record<string, Decoder> = {}): Unpacked | null {
+  if (!canUncode(coders)) return { out: new Uint8Array(), used: 0, end: false, err: true, over: false };
+  const run = (k: number, need: number): Unpacked | null => {
+    if (k < 0) {
+      const b = streams[~k];
+      return b ? { out: b, used: b.length, end: true, err: false, over: false } : { out: new Uint8Array(), used: 0, end: false, err: false, over: false };
+    }
+    const c = coders[k]!;
+    const [id, props, , own = size] = c;
+    const all = own < 0 ? Infinity : own;
+    const limit = Math.min(all, need, cap);
+    const from = inputs(c, k);
+    let r: Unpacked | null;
+    if (id === BCJ2) {
+      // each byte these give is one of the output
+      const x = from.map((i) => run(i, limit));
+      if (x.includes(null)) return null;
+      const ins = x as Unpacked[];
+      r = unbcj2(ins, all, limit);
+      r = { ...r, used: ins.reduce((n, i) => n + i.used, 0), end: r.end && ins.every((i) => i.end), err: r.err || ins.some((i) => i.err) };
+    } else if (isFilter(c)) {
+      // a branch filter looks at up to 16 bytes at once
+      r = run(from[0]!, limit + 16);
+      if (!r) return null;
+      // a packed stream may be part of the file itself
+      if (from[0]! < 0) r.out = r.out.slice(0, limit + 16);
+      unfilter(r.out, [c]);
+      r = { ...r, out: r.out.subarray(0, limit) };
+    } else {
+      const f = DECODERS[id] ?? more[id];
+      r = f ? f(run(from[0]!, Infinity)!.out, props, all, limit) : null;
+      if (!r) return null;
+    }
+    // what follows the part that is needed does not matter
+    if (need === limit && limit < all && r.out.length === limit) return { ...r, end: true, err: false, over: false };
+    const over = r.over && limit === cap && all > cap;
+    const end = r.end && (all === Infinity || r.out.length === all);
+    return { ...r, end, over, err: end ? r.err : !over && (r.err || r.over || (r.end && r.out.length !== all)) };
+  };
+  return run(coders.length - 1, upTo < 0 ? Infinity : upTo);
 }
 
 export interface Unxz extends Unpacked {
   /** For each block, where its output begins and the offset of its compressed data. */
   starts: number[];
+  /** For each block that came out whole, whether its check matches; null when it was not compared, as its ID is reserved, or has none. */
+  checks: (boolean | null)[];
   /** The kind of a check that does not match, such as CRC-64; `err` is then set too, though the data may have ended well. */
   wrong: string;
-  /** The kind of a check that was not compared, such as SHA-256. */
+  /** The kind of a check that was not compared, as its ID is reserved. */
   unchecked: string;
   /** The kind of the check of the block that went past the cap, which was not compared either. */
   late: string;
@@ -459,13 +595,76 @@ export function crc64(b: Uint8Array): [lo: number, hi: number] {
   return [~lo >>> 0, ~hi >>> 0];
 }
 
+// the round constants of FIPS 180-4
+const K = Uint32Array.of(
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+);
+/** SHA-256, as the browser's own is asynchronous and a parser is not. */
+export function sha256(b: Uint8Array): Uint8Array {
+  const h = Int32Array.of(0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19);
+  const w = new Int32Array(64);
+  const whole = b.length & ~63;
+  // the last bytes, a 1 bit, zeros, and the length in bits as 64 bits
+  const tail = new Uint8Array(b.length - whole < 56 ? 64 : 128);
+  tail.set(b.subarray(whole));
+  tail[b.length - whole] = 0x80;
+  putBe(tail, tail.length - 8, Math.floor(b.length / 2 ** 29));
+  putBe(tail, tail.length - 4, b.length << 3);
+  const over = (s: Uint8Array, z: number) => {
+    for (let o = 0; o < z; o += 64) {
+      for (let i = 0; i < 16; i++) w[i] = be32(s, o + i * 4);
+      for (let i = 16; i < 64; i++) {
+        const x = w[i - 15]!;
+        const y = w[i - 2]!;
+        w[i] = w[i - 16]! + w[i - 7]! + (((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3)) + (((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10));
+      }
+      // one by one, as a list here would be made for every 64 bytes
+      let a = h[0]!, c = h[1]!, d = h[2]!, e = h[3]!, f = h[4]!, g = h[5]!, j = h[6]!, k = h[7]!;
+      for (let i = 0; i < 64; i++) {
+        const t = (k + (((f >>> 6) | (f << 26)) ^ ((f >>> 11) | (f << 21)) ^ ((f >>> 25) | (f << 7))) + ((f & g) ^ (~f & j)) + K[i]! + w[i]!) | 0;
+        const u = ((((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10))) + ((a & c) ^ (a & d) ^ (c & d))) | 0;
+        k = j;
+        j = g;
+        g = f;
+        f = (e + t) | 0;
+        e = d;
+        d = c;
+        c = a;
+        a = (t + u) | 0;
+      }
+      h[0]! += a;
+      h[1]! += c;
+      h[2]! += d;
+      h[3]! += e;
+      h[4]! += f;
+      h[5]! += g;
+      h[6]! += j;
+      h[7]! += k;
+    }
+  };
+  over(b, whole);
+  over(tail, tail.length);
+  const out = new Uint8Array(32);
+  h.forEach((v, i) => putBe(out, i * 4, v));
+  return out;
+}
+
+/** Whether the check of a block at b[o..), of this XZ check ID, is that of `out`; null for the IDs the format reserves. */
+const xzCheck = (id: number, b: Uint8Array, o: number, out: Uint8Array): boolean | null =>
+  id === 1 ? crc32(out, 0, out.length) === u32(b, o)
+  : id === 4 ? crc64(out).every((v, i) => v === u32(b, o + i * 4))
+  : id === 10 ? sha256(out).every((v, i) => v === b[o + i]) : null;
+
 const XZ = '\xfd7zXZ\0';
 
 /** Unpacks an .xz file: every block of every stream, with its sizes, index and checks compared. Bytes that are no stream after the last one are left, so `used` is less than the file. */
 export function unxz(b: Uint8Array, cap = INFLATE_MAX): Unxz {
   const d = new Lzma(b, cap);
   const len = b.length;
-  const r = { starts: [] as number[], wrong: '', unchecked: '', late: '', no: '' };
+  const r = { starts: [] as number[], checks: [] as (boolean | null)[], wrong: '', unchecked: '', late: '', no: '' };
   let p = 0;
   let err = false;
   /** A number of 7 bits per byte, low ones first, that ends before z; -1 when it does not. */
@@ -526,8 +725,10 @@ export function unxz(b: Uint8Array, cap = INFLATE_MAX): Unxz {
         records.push(p - h + width, out.length);
         while ((p - h) & 3) if (b[p++]) return 'bad';
         if (p + width > len) return 'cut';
-        if (check === 1 ? crc32(out, 0, out.length) !== u32(b, p) : check === 4 && crc64(out).some((v, i) => v !== u32(b, p + i * 4))) r.wrong ||= kind;
-        else if (check && check !== 1 && check !== 4) r.unchecked = kind;
+        const right = xzCheck(check, b, p, out);
+        r.checks.push(right);
+        if (right === false) r.wrong ||= kind;
+        else if (right === null && check) r.unchecked = kind;
         p += width;
       }
       const index = p++;

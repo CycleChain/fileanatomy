@@ -1,9 +1,10 @@
 // The files inside any archive the site knows: 7-Zip from its header, unpacked when it is encoded, RAR from its file headers,
-// ISO 9660 and UDF from their directory records, MSI from its compound file directory, a Minecraft region from its location table, XZ after unpacking it, the rest from listing.ts.
+// ISO 9660 and UDF from their directory records, MSI from its compound file directory, a Minecraft region from its location table, XZ and LZMA after unpacking them, the rest from listing.ts.
 import { arEntries } from '../formats/ar';
 import { debEntries } from '../formats/deb';
 import { isoEntries } from '../formats/iso';
 import { fatEntries } from '../formats/macho';
+import { lzmaEntries } from '../formats/lzma';
 import { mcaEntries } from '../formats/mca';
 import { msiEntries } from '../formats/msi';
 import { rarEntries } from '../formats/rar';
@@ -25,5 +26,6 @@ export function archiveEntries(fmt: string, b: Uint8Array): ArchiveEntry[] | nul
   if (fmt === 'MSI') return msiEntries(b);
   if (fmt === 'Minecraft region') return mcaEntries(b);
   if (fmt === 'XZ') return xzEntries(b);
+  if (fmt === 'LZMA') return lzmaEntries(b);
   return listing(fmt, b);
 }

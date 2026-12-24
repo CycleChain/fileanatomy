@@ -113,6 +113,26 @@ describe('7z', () => {
     expect(last(encode([], [9, 9, 9], 1))).toContain('still not a header this page can follow');
   });
 
+  test('a header behind BCJ2 is unpacked too; one packed with a method that loads later is named', () => {
+    const head = [1, 5, 1, 0x0e, 1, 0x80, 0x0f, 1, 0x80, 0x11, 5, 0, ...name('a'), 0, 0];
+    // four stored streams: the header, no calls, no jumps, and a range coder that never decides anything
+    const folder = [1, 0x14, 3, 3, 1, 0x1b, 4, 1, 0, 1, 2, 3];
+    const b = seven([...head, 0, 0, 0, 0, 0], [0x17, 6, 0, 4, 9, head.length, 0, 0, 5, 0, 7, 11, 1, 0, ...folder, 12, head.length, 10, 1, ...le(crc32(Uint8Array.from(head), 0, head.length), 4), 0, 0]);
+    expect(sevenZipEntries(b).map((e) => e.path)).toEqual(['a']);
+    expect(field(parse(b), 'Packed header')).toMatchObject({ o: 32, n: head.length + 5, val: `${head.length + 5} byte → ${head.length} byte · CRC-32 valid` });
+    expect(status(b)).toBe('healthy');
+    const bz = seven([1, 2, 3], [0x17, 6, 0, 1, 9, 3, 0, 7, 11, 1, 0, 1, 3, 4, 2, 2, 12, 9, 0, 0]);
+    expect(last(bz)).toContain('does not unpack a header packed with BZip2');
+    expect(field(parse(bz), 'Packed header')!.val).toContain('not unpacked');
+  });
+
+  test('folders whose bind pairs lead nowhere, in a circle or twice to one coder are not opened', () => {
+    const file = [0, 5, 1, 0x11, 5, 0, ...name('a'), 0, 0];
+    const two = (...pairs: number[]) => seven([1, 2, 3], [1, 4, 6, 0, 1, 9, 3, 0, 7, 11, 1, 0, 2, 1, 4, 1, 3, ...pairs, 12, 3, 3, 0, ...file]);
+    expect(sevenZipEntries(two(0, 1))[0]).toMatchObject({ data: { coders: [['03', []], ['04', []]] } });
+    for (const pair of [[0, 0], [1, 1], [9, 1], [0, 9]]) expect(sevenZipEntries(two(...pair))[0]).toMatchObject({ no: 'x86 BCJ + Delta' });
+  });
+
   test('a property that comes twice ends the header, as a tiny archive could repeat it a million times', () => {
     // 20,000 folders with a CRC-32 each, then a CRC property that needs no bytes, over and over
     const n = 20_000;
@@ -122,6 +142,15 @@ describe('7z', () => {
     expect(sevenZipEntries(b)).toEqual([]);
     expect(performance.now() - t).toBeLessThan(2000);
     expect(last(b)).toContain('still not a header this page can follow');
+  });
+
+  test('BCJ2 is explained once, without a search through all the folders before', () => {
+    const n = 100_000;
+    const b = seven([], [1, 4, 7, 11, ...N(n), 0, ...Array(n).fill([1, 0x14, 3, 3, 1, 0x1b, 4, 1, 0, 1, 2, 3]).flat(), 12, ...Array(n).fill(1), 0, 0, 0]);
+    const t = performance.now();
+    const m = parse(b);
+    expect(performance.now() - t).toBeLessThan(2000);
+    expect(m.fields.filter((f) => f.desc?.includes('BCJ2 unpacks from four streams')).map((f) => f.name)).toEqual(['Folder 0']);
   });
 
   test('one folder per file: thousands of folders are all read', () => {
@@ -157,7 +186,7 @@ describe('7z', () => {
 
   test('truncation and mutations keep coverage', async () => {
     const b = await load('sevenzip/sample.7z');
-    for (const x of [b, await load('sevenzip/presets/encoded.7z')]) {
+    for (const x of [b, await load('sevenzip/presets/encoded.7z'), await load('sevenzip/presets/bcj2.7z')]) {
       for (let n = 0; n <= x.length; n++) expectCoverage(run(sevenZip, x.subarray(0, n)), n);
       for (const c of mutations(x, 500)) {
         expectCoverage(run(sevenZip, c), c.length);

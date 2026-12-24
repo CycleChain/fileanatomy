@@ -61,8 +61,15 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('How do I look inside a file in a ZIP without unpacking the archive?', 'ZIP’teki bir dosyanın içine arşivi çıkarmadan nasıl bakarım?'),
     a: t(
-      'Open the ZIP on this page, go to the Contents tab and press Open next to the file. The page unpacks only that file, in your browser, and shows it like any other: its format, its fields and, for an archive inside the archive, a Contents tab of its own. The button that starts with “← Back to” returns to the ZIP. Stored, Deflate, LZMA, XZ and Zstandard entries open, and a compressed one may unpack to at most 64 MB. An encrypted entry, or one packed with another method such as BZip2, has no button; its row gives the reason.',
-      'ZIP’i bu sayfada açın, İçerik sekmesine geçin ve dosyanın yanındaki Aç düğmesine basın. Sayfa yalnızca o dosyayı tarayıcınızda açar ve herhangi bir dosya gibi gösterir: formatı, alanları ve arşiv içindeki bir arşivse kendi İçerik sekmesi. “dosyasına dön” yazan düğme ZIP’e geri götürür. Stored, Deflate, LZMA, XZ ve Zstandard girdileri açılır; sıkıştırılmış bir girdi açılınca en çok 64 MB olabilir. Şifreli girdilerde ve BZip2 gibi başka bir yöntemle sıkıştırılmış olanlarda düğme yoktur; satırda nedeni yazar.'
+      'Open the ZIP on this page, go to the Contents tab and press Open next to the file. The page unpacks only that file, in your browser, and shows it like any other: its format, its fields and, for an archive inside the archive, a Contents tab of its own. The button that starts with “← Back to” returns to the ZIP. Stored, Deflate, Deflate64, BZip2, LZMA, XZ and Zstandard entries open, and a compressed one may unpack to at most 64 MB. An encrypted entry, or one packed with another method such as PPMd, has no button; its row gives the reason.',
+      'ZIP’i bu sayfada açın, İçerik sekmesine geçin ve dosyanın yanındaki Aç düğmesine basın. Sayfa yalnızca o dosyayı tarayıcınızda açar ve herhangi bir dosya gibi gösterir: formatı, alanları ve arşiv içindeki bir arşivse kendi İçerik sekmesi. “dosyasına dön” yazan düğme ZIP’e geri götürür. Stored, Deflate, Deflate64, BZip2, LZMA, XZ ve Zstandard girdileri açılır; sıkıştırılmış bir girdi açılınca en çok 64 MB olabilir. Şifreli girdilerde ve PPMd gibi başka bir yöntemle sıkıştırılmış olanlarda düğme yoktur; satırda nedeni yazar.'
+    ),
+  },
+  {
+    q: t('Why does an EXE file list files like a ZIP?', 'Bir EXE neden ZIP gibi dosya listeler?'),
+    a: t(
+      'A self-extracting archive is a program with a ZIP behind it. Windows loads only the program, and ZIP readers look for the end record from the end of the file, so both work. When the program is signed, the certificate table comes after the ZIP, with up to 7 zero bytes in between, or it stands inside the archive comment. This page finds the ZIP in all three cases and lists its files on the Contents tab of the EXE.',
+      'Kendi kendini açan arşiv, arkasında bir ZIP bulunan bir programdır. Windows yalnızca programı yükler, ZIP okuyucuları da son kaydı dosyanın sonundan başlayarak arar; bu yüzden ikisi de çalışır. Program imzalıysa sertifika tablosu ZIP’in ardından gelir ve araya en çok 7 sıfır byte’ı girer, ya da tablo arşiv yorumunun içinde durur. Bu sayfa ZIP’i üç durumda da bulur ve dosyalarını EXE’nin İçerik sekmesinde listeler.'
     ),
   },
 ];

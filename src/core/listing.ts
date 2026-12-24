@@ -20,13 +20,16 @@ export interface ArchiveEntry {
 /** Ranges of a file as [offset, length]; offset -1 is a hole, which reads as zeros. */
 export type Runs = [o: number, n: number][];
 
-/** A coder of a 7z folder: its ID in lower-case hex, as 7z writes it, and its property bytes. */
-export type Coder = [id: string, props: number[]];
+/**
+ * A coder of a 7z folder: its ID in lower-case hex, as 7z writes it, and its property bytes. `from` has what it reads: the output of an earlier coder
+ * of the list, or packed stream k as ~k; left out, it reads the coder before it, and the first one stream 0. `size` is what it gives, when that is not what the last one gives.
+ */
+export type Coder = [id: string, props: number[], from?: number[], size?: number];
 
 /** How to get an entry's bytes out of the archive. */
 export interface EntryData {
   runs: Runs;
-  /** 'lzma' is the chain in `coders`; 'xz' is a whole .xz file. */
+  /** 'lzma' is what `coders` says, LZMA or not; 'xz' is a whole .xz file. */
   codec: 'stored' | 'deflate' | 'zlib' | 'gzip' | 'zstd' | 'lzma' | 'xz';
   /** Unpacked size, -1 when the archive does not say. */
   size: number;
@@ -34,16 +37,20 @@ export interface EntryData {
   crc?: number;
   /** The entry is only this part of what the runs unpack to. */
   part?: Runs[number];
-  /** For 'lzma', in the order of unpacking: LZMA or LZMA2, then its filters. */
+  /** For 'lzma', in the order of unpacking, and each of `runs` is one packed stream. */
   coders?: Coder[];
   /** For 'lzma': what the runs unpack to in all, when that is not `size`; -1 when only an end marker tells. */
   full?: number;
+  /** For 'lzma': the names of the packing methods, for the person. */
+  how?: string;
+  /** The stream it is in is damaged or cut and has no checksum, so nothing tells whether these bytes are whole. */
+  torn?: true;
   /** The kind of a checksum the archive has for these bytes that this page does not compute. */
   unchecked?: string;
 }
 
 /** An entry's `data`, or why it has none. Stored data may be as large as the archive; ranges that add up to more overlap. */
-export function held(b: Uint8Array, codec: EntryData['codec'], runs: Runs, size: number, crc?: number, part?: Runs[number], more?: Pick<EntryData, 'coders' | 'full' | 'unchecked'>): Pick<ArchiveEntry, 'data' | 'no'> {
+export function held(b: Uint8Array, codec: EntryData['codec'], runs: Runs, size: number, crc?: number, part?: Runs[number], more?: Pick<EntryData, 'coders' | 'full' | 'how' | 'unchecked'>): Pick<ArchiveEntry, 'data' | 'no'> {
   const n = runs.reduce((a, r) => a + r[1], 0);
   if (!n || (!size && !crc)) return { no: 'empty' };
   if (runs.some(([o, k]) => o >= 0 && o + k > b.length)) return { no: 'cut' };
@@ -152,19 +159,21 @@ function zipPlace(b: Uint8Array, p: number, q: number, end: number): [size: numb
 }
 
 /** Method numbers of APPNOTE.TXT 4.4.5 that this page does not unpack. */
-const ZIP_METHOD: Record<number, string> = { 1: 'Shrink', 2: 'Reduce', 3: 'Reduce', 4: 'Reduce', 5: 'Reduce', 6: 'Implode', 9: 'Deflate64', 12: 'BZip2', 96: 'JPEG', 97: 'WavPack', 98: 'PPMd' };
+const ZIP_METHOD: Record<number, string> = { 1: 'Shrink', 2: 'Reduce', 3: 'Reduce', 4: 'Reduce', 5: 'Reduce', 6: 'Implode', 96: 'JPEG', 97: 'WavPack', 98: 'PPMd' };
 
 /** The data of the entry whose central record is at p: it starts after the local header, whose name and extra field have lengths of their own. */
 function zipData(b: Uint8Array, p: number, size: number, packed: number, o: number) {
   if (!size && !u32(b, p + 16)) return { no: 'empty' };
   if (u16(b, p + 8) & 1) return { no: 'encrypted' };
   const m = u16(b, p + 10);
-  const codec = m === 0 ? 'stored' : m === 8 ? 'deflate' : m === 14 ? 'lzma' : m === 93 ? 'zstd' : m === 95 ? 'xz' : null;
+  const codec = m === 0 ? 'stored' : m === 8 ? 'deflate' : m === 9 || m === 12 || m === 14 ? 'lzma' : m === 93 ? 'zstd' : m === 95 ? 'xz' : null;
   if (!codec) return { no: ZIP_METHOD[m] ?? '#' + m };
   if (o + 30 > b.length || u32(b, o) !== 0x04034b50) return { no: 'cut' };
   const q = o + 30 + u16(b, o + 26) + u16(b, o + 28);
   const crc = u32(b, p + 16);
   if (codec !== 'lzma') return held(b, codec, [[q, packed]], size, crc);
+  // both say themselves where they end
+  if (m !== 14) return held(b, codec, [[q, packed]], size, crc, undefined, { coders: [[m === 9 ? '040109' : '040202', []]], full: -1, how: m === 9 ? 'Deflate64' : 'BZip2' });
   // 5.8.8: a version (2 bytes), the length of the properties (2) and the properties come before the data; flag bit 1 says an end marker closes it
   const n = q + 4 <= b.length ? 4 + u16(b, q + 2) : 4;
   return held(b, codec, [[q + n, Math.max(0, packed - n)]], size, crc, undefined, { coders: [['030101', [...b.subarray(q + 4, q + Math.min(n, 9))]]], ...(u16(b, p + 8) & 2 ? { full: -1 } : {}) });
@@ -210,25 +219,46 @@ function zipAt(b: Uint8Array, e: number): ZipDir {
   return { e, z64, count, size, dir: moved ? real : dir, shift: moved ? real - dir : 0, ok: moved || ok(dir, 0) };
 }
 
+/** Where the certificate table of a signed Windows program starts, when the file ends with it; -1 otherwise. A signature is added last, so a ZIP behind the program is in front of it. */
+function peCert(b: Uint8Array) {
+  if (!at(b, 0, 'MZ') || b.length < 64) return -1;
+  const p = u32(b, 60);
+  const wide = b[p + 25] === 2;
+  const dirs = p + (wide ? 136 : 120);
+  if (dirs + 40 > b.length || !at(b, p, 'PE\0\0') || b[p + 24] !== 0x0b || (!wide && b[p + 25] !== 1) || u32(b, dirs - 4) < 5) return -1;
+  const o = u32(b, dirs + 32);
+  const n = u32(b, dirs + 36);
+  // the table has room for one certificate, whose first number is its length
+  return o > dirs && n >= 8 && o + n === b.length && u32(b, o) >= 8 && u32(b, o) <= n ? o : -1;
+}
+
+/** Whether nothing but the zeros that align the certificate table is left from p, where a ZIP ends, up to z. */
+const aligned = (b: Uint8Array, p: number, z: number) => p <= z && z - p < 8 && b.subarray(p, z).every((x) => !x);
+
 /**
  * The end record of a ZIP and its directory, or null: in the last 22 + 65535 bytes, as its comment is at most 64 KB. The comment may hold
  * the signature too, so the record whose comment ends with the file and whose directory is where it says goes first, then the last one.
+ * In a signed program the certificate table may stand where the file would end.
  */
 export function zipDir(b: Uint8Array): ZipDir | null {
   let last: ZipDir | null = null;
-  for (let i = b.length - 22; i >= Math.max(0, b.length - 22 - 0xffff); i--) {
-    if (u32(b, i) !== 0x06054b50) continue;
-    const d = zipAt(b, i);
-    if (i + 22 + u16(b, i + 20) === b.length && (d.dir === 0xffffffff || u32(b, d.dir) === 0x02014b50)) return d;
-    last ??= d;
+  for (const z of [b.length, peCert(b)]) {
+    for (let i = z - 22; i >= Math.max(0, z - 22 - 0xffff); i--) {
+      if (u32(b, i) !== 0x06054b50) continue;
+      const d = zipAt(b, i);
+      const end = i + 22 + u16(b, i + 20);
+      if ((z === b.length ? end === z : aligned(b, end, z)) && (d.dir === 0xffffffff || u32(b, d.dir) === 0x02014b50)) return d;
+      last ??= d;
+    }
   }
   return last;
 }
 
-/** A ZIP ends where the file ends, whatever is in front of it. */
+/** A ZIP ends where the file ends, or where the certificate table of a signed program starts, whatever is in front of it. */
 export const zipEnds = (b: Uint8Array) => {
   const d = zipDir(b);
-  return !!d?.ok && d.e + 22 + u16(b, d.e + 20) === b.length;
+  const end = d?.ok ? d.e + 22 + u16(b, d.e + 20) : -1;
+  return end === b.length || (end > 0 && aligned(b, end, peCert(b)));
 };
 
 function zip(b: Uint8Array): ArchiveEntry[] {
@@ -351,13 +381,13 @@ function gzipName(b: Uint8Array) {
 }
 
 /** The name gzip -d or xz -d gives the file in an archive of this name. */
-export const unnamed = (archive: string) => archive.replace(/\.t[gx]z$/i, '.tar').replace(/\.svgz$/i, '.svg').replace(/\.[gx]z$/i, '');
+export const unnamed = (archive: string) => archive.replace(/\.t[gxl]z$/i, '.tar').replace(/\.svgz$/i, '.svg').replace(/\.([gx]z|lzma)$/i, '');
 
 /**
  * The files of the tar a compressed file holds, or the one file it holds, whose path is '' when `name` is; from what it unpacked to:
  * `starts` has where the output of each member or block begins, with the offset of its compressed data, and `bad` says that the end is missing or wrong.
  */
-export function inside(b: Uint8Array, codec: 'gzip' | 'xz', { out, starts, bad, over }: { out: Uint8Array; starts: number[]; bad: unknown; over: boolean }, name = ''): ArchiveEntry[] {
+export function inside(b: Uint8Array, codec: 'gzip' | 'xz' | 'lzma', { out, starts, bad, over }: { out: Uint8Array; starts: number[]; bad: unknown; over: boolean }, name = ''): ArchiveEntry[] {
   if (out.length < 512 || !tarMatch(out)) return [{ path: name, size: bad || over ? -1 : out.length, o: 0, dir: false, ...(over ? { no: 'big' } : held(b, codec, [[0, b.length]], bad ? -1 : out.length)) }];
   // the tar offsets are inside the unpacked data, so every entry points at the compressed data of the member it starts in
   let i = 0;
@@ -384,7 +414,7 @@ export function listing(fmt: string, b: Uint8Array): ArchiveEntry[] | null {
   if (fmt === 'ZIP' || fmt === 'DOCX' || fmt === 'XLSX' || fmt === 'PPTX' || fmt === 'APK') return zip(b);
   if (fmt === 'tar') return tar(b);
   if (fmt === 'gzip') return gz(b);
-  // a self-extracting archive is a program that ends in a ZIP
+  // a self-extracting archive is a program that ends in a ZIP, though its signature may follow
   if ((fmt === 'PE / EXE' || fmt === 'ELF' || fmt === 'Mach-O') && zipEnds(b)) return zip(b);
   return null;
 }

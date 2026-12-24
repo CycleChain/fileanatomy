@@ -40,8 +40,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('How do I check whether an XZ file is damaged?', 'Bir XZ dosyasının bozuk olup olmadığı nasıl anlaşılır?'),
     a: t(
-      'xz -t file.xz unpacks it without writing anything and reports damage; xz -lvv file.xz lists the blocks. This page checks the CRC-32 of the headers, the index and the footer, compares the index with the blocks, and unpacks up to 64 MB to compare the CRC-32 or CRC-64 of each block. A SHA-256 check is shown but not computed. “Unexpected end of input” means that the file is cut short, most often by an incomplete download.',
-      'xz -t dosya.xz hiçbir şey yazmadan açar ve hasarı bildirir; xz -lvv dosya.xz blokları listeler. Bu sayfa başlıkların, dizinin ve kapanışın CRC-32 değerlerini denetler, dizini bloklarla karşılaştırır ve her bloğun CRC-32 ya da CRC-64 değerini karşılaştırmak için 64 MB’a kadar açar. SHA-256 sağlaması gösterilir, ama hesaplanmaz. “Unexpected end of input” dosyanın kesik olduğu anlamına gelir; en sık nedeni yarım kalmış bir indirmedir.',
+      'xz -t file.xz unpacks it without writing anything and reports damage; xz -lvv file.xz lists the blocks. This page checks the CRC-32 of the headers, the index and the footer, compares the index with the blocks, and unpacks up to 64 MB to compare the check of each block, a CRC-32, CRC-64 or SHA-256. “Unexpected end of input” means that the file is cut short, most often by an incomplete download.',
+      'xz -t dosya.xz hiçbir şey yazmadan açar ve hasarı bildirir; xz -lvv dosya.xz blokları listeler. Bu sayfa başlıkların, dizinin ve kapanışın CRC-32 değerlerini denetler, dizini bloklarla karşılaştırır ve her bloğun sağlamasını (CRC-32, CRC-64 ya da SHA-256) karşılaştırmak için 64 MB’a kadar açar. “Unexpected end of input” dosyanın kesik olduğu anlamına gelir; en sık nedeni yarım kalmış bir indirmedir.',
     ),
   },
   {

@@ -6,13 +6,13 @@ import type { Bit, Builder } from '../core/model';
 import { authenticode, debugDir, dotnet, entropy, imphash, ordName, packers, richEntry } from './pe-traits';
 import type { Sec } from './pe-traits';
 
-const MACHINE: Record<number, string> = { 0: 'unknown', 0x14c: 'i386', 0x1c0: 'ARM', 0x1c4: 'ARMv7 Thumb-2', 0x200: 'IA-64', 0x5064: 'RISC-V 64', 0x6264: 'LoongArch64', 0x8664: 'x64 (AMD64)', 0xaa64: 'ARM64', 0xa641: 'ARM64EC', 0xebc: 'EFI byte code',
+export const MACHINE: Record<number, string> = { 0: 'unknown', 0x14c: 'i386', 0x1c0: 'ARM', 0x1c4: 'ARMv7 Thumb-2', 0x200: 'IA-64', 0x5064: 'RISC-V 64', 0x6264: 'LoongArch64', 0x8664: 'x64 (AMD64)', 0xaa64: 'ARM64', 0xa641: 'ARM64EC', 0xebc: 'EFI byte code', 0x1c2: 'ARM Thumb', 0xa64e: 'ARM64X', 0x5032: 'RISC-V 32', 0x6232: 'LoongArch32', 0x166: 'MIPS R4000', 0x266: 'MIPS16', 0x366: 'MIPS with FPU', 0x466: 'MIPS16 with FPU', 0x184: 'Alpha', 0x1f0: 'PowerPC', 0x1f1: 'PowerPC with FPU', 0x1a2: 'SH3', 0x1a6: 'SH4', 0x1a8: 'SH5',
   // .NET ReadyToRun images for other systems: the machine XORed with the system's number, 0x4644 for macOS, 0x7B79 for Linux
   0xc020: 'x64 (.NET, macOS)', 0xec20: 'ARM64 (.NET, macOS)', 0xfd1d: 'x64 (.NET, Linux)', 0xd11d: 'ARM64 (.NET, Linux)' };
 const SUBSYSTEM: Record<number, string> = { 0: 'UNKNOWN', 1: 'NATIVE', 2: 'WINDOWS_GUI', 3: 'WINDOWS_CUI', 5: 'OS2_CUI', 7: 'POSIX_CUI', 8: 'NATIVE_WINDOWS', 9: 'WINDOWS_CE_GUI', 10: 'EFI_APPLICATION', 11: 'EFI_BOOT_SERVICE_DRIVER', 12: 'EFI_RUNTIME_DRIVER', 13: 'EFI_ROM', 14: 'XBOX', 16: 'WINDOWS_BOOT_APPLICATION' };
-const FILE_FLAGS: [number, string][] = [[1, 'RELOCS_STRIPPED'], [2, 'EXECUTABLE_IMAGE'], [4, 'LINE_NUMS_STRIPPED'], [8, 'LOCAL_SYMS_STRIPPED'], [0x10, 'AGGRESSIVE_WS_TRIM'], [0x20, 'LARGE_ADDRESS_AWARE'], [0x80, 'BYTES_REVERSED_LO'], [0x100, '32BIT_MACHINE'], [0x200, 'DEBUG_STRIPPED'], [0x400, 'REMOVABLE_RUN_FROM_SWAP'], [0x800, 'NET_RUN_FROM_SWAP'], [0x1000, 'SYSTEM'], [0x2000, 'DLL'], [0x4000, 'UP_SYSTEM_ONLY'], [0x8000, 'BYTES_REVERSED_HI']];
+export const FILE_FLAGS: [number, string][] = [[1, 'RELOCS_STRIPPED'], [2, 'EXECUTABLE_IMAGE'], [4, 'LINE_NUMS_STRIPPED'], [8, 'LOCAL_SYMS_STRIPPED'], [0x10, 'AGGRESSIVE_WS_TRIM'], [0x20, 'LARGE_ADDRESS_AWARE'], [0x80, 'BYTES_REVERSED_LO'], [0x100, '32BIT_MACHINE'], [0x200, 'DEBUG_STRIPPED'], [0x400, 'REMOVABLE_RUN_FROM_SWAP'], [0x800, 'NET_RUN_FROM_SWAP'], [0x1000, 'SYSTEM'], [0x2000, 'DLL'], [0x4000, 'UP_SYSTEM_ONLY'], [0x8000, 'BYTES_REVERSED_HI']];
 const DLL_FLAGS: [number, string][] = [[0x20, 'HIGH_ENTROPY_VA'], [0x40, 'DYNAMIC_BASE'], [0x80, 'FORCE_INTEGRITY'], [0x100, 'NX_COMPAT'], [0x200, 'NO_ISOLATION'], [0x400, 'NO_SEH'], [0x800, 'NO_BIND'], [0x1000, 'APPCONTAINER'], [0x2000, 'WDM_DRIVER'], [0x4000, 'GUARD_CF'], [0x8000, 'TERMINAL_SERVER_AWARE']];
-const SEC_FLAGS: [number, string][] = [[8, 'TYPE_NO_PAD'], [0x20, 'CODE'], [0x40, 'INITIALIZED_DATA'], [0x80, 'UNINITIALIZED_DATA'], [0x200, 'LNK_INFO'], [0x800, 'LNK_REMOVE'], [0x1000, 'LNK_COMDAT'], [0x8000, 'GPREL'], [0x1000000, 'LNK_NRELOC_OVFL'], [0x2000000, 'DISCARDABLE'], [0x4000000, 'NOT_CACHED'], [0x8000000, 'NOT_PAGED'], [0x10000000, 'SHARED'], [0x20000000, 'EXECUTE'], [0x40000000, 'READ'], [0x80000000, 'WRITE']];
+export const SEC_FLAGS: [number, string][] = [[8, 'TYPE_NO_PAD'], [0x20, 'CODE'], [0x40, 'INITIALIZED_DATA'], [0x80, 'UNINITIALIZED_DATA'], [0x200, 'LNK_INFO'], [0x800, 'LNK_REMOVE'], [0x1000, 'LNK_COMDAT'], [0x8000, 'GPREL'], [0x1000000, 'LNK_NRELOC_OVFL'], [0x2000000, 'DISCARDABLE'], [0x4000000, 'NOT_CACHED'], [0x8000000, 'NOT_PAGED'], [0x10000000, 'SHARED'], [0x20000000, 'EXECUTE'], [0x40000000, 'READ'], [0x80000000, 'WRITE']];
 const dirNames = (t: T) => [
   t('Export table', 'Dışa aktarım tablosu'),
   t('Import table', 'İçe aktarım tablosu'),
@@ -43,14 +43,14 @@ const sectionDesc = (t: T): Record<string, string> => ({
   '.tls': t('Thread-local storage template.', 'İş parçacığına özel depolama şablonu.'),
 });
 
-const flags = (table: [number, string][]) => (x: Int) => {
+export const flags = (table: [number, string][]) => (x: Int) => {
   const f = Number(x);
   const on = table.filter(([m]) => f & m).map(([, n]) => n);
   return hx(f) + (on.length ? ' · ' + on.join(' | ') : '');
 };
 /** Named bits from [mask, name, English, Turkish] rows; the bit index is the mask's position. */
 const bitsOf = (t: T, rows: [number, string, string, string][]): Bit[] => rows.map(([m, name, en, tr]) => ({ at: 31 - Math.clz32(m), name, desc: t(en, tr) }));
-const fileBits = (t: T) =>
+export const fileBits = (t: T) =>
   bitsOf(t, [
     [1, 'RELOCS_STRIPPED', 'No base relocations: the image must load at its preferred address.', 'Taban yeniden konumlama yok: görüntü tercih ettiği adrese yüklenmeli.'],
     [2, 'EXECUTABLE_IMAGE', 'The image is valid and can be run.', 'Görüntü geçerli ve çalıştırılabilir.'],
@@ -82,7 +82,7 @@ const dllBits = (t: T) =>
     [0x4000, 'GUARD_CF', 'Supports Control Flow Guard.', 'Control Flow Guard destekler.'],
     [0x8000, 'TERMINAL_SERVER_AWARE', 'Terminal Server aware.', 'Terminal Server farkında.'],
   ]);
-const secBits = (t: T): Bit[] => [
+export const secBits = (t: T): Bit[] => [
   ...bitsOf(t, [
     [8, 'TYPE_NO_PAD', 'Do not pad the section to the next boundary (objects only, obsolete).', 'Bölüm sonraki sınıra doldurulmaz (yalnızca nesneler, eskimiş).'],
     [0x20, 'CNT_CODE', 'Contains executable code.', 'Çalıştırılabilir kod içerir.'],
@@ -105,7 +105,7 @@ const secBits = (t: T): Bit[] => [
     [0x80000000, 'MEM_WRITE', 'Can be written.', 'Yazılabilir.'],
   ]),
 ];
-const named = (table: Record<number, string>) => (x: Int) => hx(x) + ' · ' + (table[Number(x)] ?? '?');
+export const named = (table: Record<number, string>) => (x: Int) => hx(x) + ' · ' + (table[Number(x)] ?? '?');
 const ver = (x: Int) => String(x);
 
 const MAX_RICH_SCAN = 4096;

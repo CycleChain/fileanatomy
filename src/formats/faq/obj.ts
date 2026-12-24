@@ -40,8 +40,8 @@ export const faq = (t: T): Faq[] => [
   {
     q: t('How do I tell a Wavefront OBJ from a compiled .obj object file?', 'Wavefront OBJ dosyasını derlenmiş bir .obj nesne dosyasından nasıl ayırırım?'),
     a: t(
-      'Look at the first bytes. A Wavefront OBJ is readable text that starts with # comments or mtllib, o or v lines. A Microsoft compiler object file is binary COFF and usually starts with the machine type, such as 64 86 for x64 or 4C 01 for 32-bit x86. If a text editor shows unreadable bytes, the file is a compiled object, not a model.',
-      'İlk byte’lara bakın. Wavefront OBJ, # yorumları ya da mtllib, o veya v satırlarıyla başlayan okunabilir bir metindir. Microsoft derleyicisinin nesne dosyası ikili COFF’tur ve genellikle makine türüyle başlar: x64 için 64 86, 32 bit x86 için 4C 01 gibi. Metin düzenleyici okunamayan byte’lar gösteriyorsa dosya bir model değil, derlenmiş bir nesnedir.',
+      'Look at the first bytes. A Wavefront OBJ is readable text that starts with # comments or mtllib, o or v lines. A Microsoft compiler object file is binary COFF and usually starts with the machine type, such as 64 86 for x64 or 4C 01 for 32-bit x86. If a text editor shows unreadable bytes, the file is a compiled object, not a model; this site opens it as a COFF object.',
+      'İlk byte’lara bakın. Wavefront OBJ, # yorumları ya da mtllib, o veya v satırlarıyla başlayan okunabilir bir metindir. Microsoft derleyicisinin nesne dosyası ikili COFF’tur ve genellikle makine türüyle başlar: x64 için 64 86, 32 bit x86 için 4C 01 gibi. Metin düzenleyici okunamayan byte’lar gösteriyorsa dosya bir model değil, derlenmiş bir nesnedir; bu site onu COFF nesnesi olarak açar.',
     ),
   },
   {

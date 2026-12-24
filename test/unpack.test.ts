@@ -5,6 +5,7 @@ import { archiveEntries } from '../src/core/archive';
 import { crc32 } from '../src/core/bytes';
 import { gather, held } from '../src/core/listing';
 import type { ArchiveEntry, EntryData } from '../src/core/listing';
+import { PPMD_MEM_MAX } from '../src/core/ppmd';
 import { unpack } from '../src/core/unpack';
 import { archiveTree } from '../src/view/render';
 import { parse } from '../src/formats';
@@ -38,6 +39,7 @@ const REF: Record<string, Record<string, [size: number, crc: string]>> = {
   'sevenzip/presets/encoded.7z': { 'alpha.txt': [68, '95af1e9b'], 'echo.txt': [67, '97875723'], 'hotel.txt': [68, 'ccd207d0'] },
   'sevenzip/presets/empty.7z': { 'docs/notes.md': [7, 'cd351bd0'] },
   'sevenzip/presets/copy.7z': { 'hello.txt': [132, '61e34da5'] },
+  'sevenzip/presets/bcj2.7z': { 'code.bin': [1481, 'a95c24b1'] },
   'udf/sample.udf': { 'hello.txt': [25, 'a84b1321'], 'docs/notes.md': [994, '28f64ce8'], 'docs/güneş.txt': [49, 'a15d7051'] },
   'udf/presets/metadata.udf': { 'hello.txt': [25, 'a84b1321'], 'docs/notes.md': [994, '28f64ce8'] },
   'udf/presets/v102.iso': { 'report.txt': [994, '28f64ce8'], 'holes.bin': [1636, 'b8e749e8'] },
@@ -280,12 +282,85 @@ test('an entry said to be empty that has data opens, with a note', async () => {
 
 test('7z: a chain of coders is undone in the order of its bind pairs, and one this page cannot undo is named', async () => {
   const sz = (s: string) => new Uint8Array(Buffer.from(s, 'base64'));
-  // made with 7z -mhc=off from two texts: Delta, BCJ and LZMA; BZip2; BCJ2 with three LZMA streams
+  // made with 7z -mhc=off from two texts: Delta, BCJ and LZMA
   const chain = sz('N3q8ryccAASnsdzZFwAAAAAAAAB2AAAAAAAAAB4M+7MAN5ua1MdRMYwNsSJxCMn8kMpGDq0AAAEEBgABCRcABwsBAAMjAwEBBV0AEAAABAMDAQMhAwEBAQACAQwgICAACA0CCRAKAd4W7zDeBSvPAAAFAhkPAAAAAAAAAAAAAAAAAAAAERkAYQAuAHQAeAB0AAAAYgAuAHQAeAB0AAAAFQoBACCApIEggKSBAAA=');
   expect(await files('7-Zip', chain)).toEqual([['a.txt', 'one one one one\n'], ['b.txt', 'two two two two\n']]);
   expect(archiveEntries('7-Zip', chain)![1]!.data).toMatchObject({ codec: 'lzma', part: [16, 16], full: 32, coders: [['030101', [0x5d, 0, 16, 0, 0]], ['03030103', []], ['03', [1]]] });
-  for (const [s, no] of [['N3q8ryccAARhRrpkNgAAAAAAAABWAAAAAAAAAHOBp3JCWmg5MUFZJlNZ2FyJHAAAC9GAABBAAAIBhIAgADEMAFU1GF/JVkNMrJU04XckU4UJDYXIkcABBAYAAQk2AAcLAQABAwQCAgwgAAgNAgkQCgHeFu8w3gUrzwAABQIZBAAAAAARGQBhAC4AdAB4AHQAAABiAC4AdAB4AHQAAAAVCgEAIICkgSCApIEAAA==', 'BZip2'], ['N3q8ryccAAQfbjFTIQAAAAAAAACGAAAAAAAAABqSUOEAN5uIzn4OMryEDmxyI4wCgMAAAAAAAAAAAAAAAAAAAAABBAYABAkSBQUFAAcLAQAEIwMBAQVdABAAACMDAQEFXQAQAAAjAwEBBV0AEAAAFAMDARsEAQUABAEDAgIGAQAMAAAgIAAIDQIJEAoB3hbvMN4FK88AAAUCGQMAAAARGQBhAC4AdAB4AHQAAABiAC4AdAB4AHQAAAAVCgEAIICkgSCApIEAAA==', 'LZMA + BCJ2']] as const)
-    expect(archiveEntries('7-Zip', sz(s))!.map((e) => [e.size, e.no, e.data])).toEqual([[16, no, undefined], [16, no, undefined]]);
+  // each made with 7z from the same texts
+  const made = {
+    bzip2: 'N3q8ryccAARhRrpkNgAAAAAAAABWAAAAAAAAAHOBp3JCWmg5MUFZJlNZ2FyJHAAAC9GAABBAAAIBhIAgADEMAFU1GF/JVkNMrJU04XckU4UJDYXIkcABBAYAAQk2AAcLAQABAwQCAgwgAAgNAgkQCgHeFu8w3gUrzwAABQIZBAAAAAARGQBhAC4AdAB4AHQAAABiAC4AdAB4AHQAAAAVCgEAIICkgSCApIEAAA==',
+    bcj2: 'N3q8ryccAAQfbjFTIQAAAAAAAACGAAAAAAAAABqSUOEAN5uIzn4OMryEDmxyI4wCgMAAAAAAAAAAAAAAAAAAAAABBAYABAkSBQUFAAcLAQAEIwMBAQVdABAAACMDAQEFXQAQAAAjAwEBBV0AEAAAFAMDARsEAQUABAEDAgIGAQAMAAAgIAAIDQIJEAoB3hbvMN4FK88AAAUCGQMAAAARGQBhAC4AdAB4AHQAAABiAC4AdAB4AHQAAAAVCgEAIICkgSCApIEAAA==',
+    ppmd: 'N3q8ryccAARUcJPiEQAAAAAAAABuAAAAAAAAAJVy7UYAbwIpqf3BmilgE9GQy9nMAAEEBgABCREABwsBAAEjAwQBBQQAAAEADCAACA0CCRAKAd4W7zDeBSvPAAAFAhEZAGEALgB0AHgAdAAAAGIALgB0AHgAdAAAABkCAAAUEgEAAACBkrF63AEAAIGSsXrcARUKAQAggKSBIICkgQAA',
+    deflate64: 'N3q8ryccAARsbwv+GgAAAAAAAABuAAAAAAAAAOU6wYVNw6ENAAAMAjDPFTw3OwwJ72NpUv1xwhEnCgEEBgABCRoABwsBAAEDBAEJDCAACA0CCRAKAd4W7zDeBSvPAAAFAhkEAAAAABEZAGEALgB0AHgAdAAAAGIALgB0AHgAdAAAABkCAAAUEgEAAACBkrF63AEAAIGSsXrcARUKAQAggKSBIICkgQAA',
+    deltaBzip2: 'N3q8ryccAASAFgycOAAAAAAAAAB+AAAAAAAAAKDv6sZCWmg5MUFZJlNZhKTZ0QAACPEBQrABAEAAAgGAECAAMQAMDQGhoTAZOKObyxDxdyRThQkISk2dEAEEBgABCTgABwsBAAIDBAICIQMBAwEADCAgAAgNAgkQCgHeFu8w3gUrzwAABQIZDQAAAAAAAAAAAAAAAAARGQBhAC4AdAB4AHQAAABiAC4AdAB4AHQAAAAZAgAAFBIBAAAAgZKxetwBAACBkrF63AEVCgEAIICkgSCApIEAAA==',
+    bcjPpmd: 'N3q8ryccAAQwxHbtEQAAAAAAAAB+AAAAAAAAAJrQw10AbwIpqf3BmilgE9GQy9nMAAEEBgABCREABwsBAAIjAwQBBQQAAAEABAMDAQMBAAwgIAAIDQIJEAoB3hbvMN4FK88AAAUCGQYAAAAAAAARGQBhAC4AdAB4AHQAAABiAC4AdAB4AHQAAAAZAgAAFBIBAAAAgZKxetwBAACBkrF63AEVCgEAIICkgSCApIEAAA==',
+    copyBcj: 'N3q8ryccAAQPZdfPIAAAAAAAAABuAAAAAAAAADn4UAtvbmUgb25lIG9uZSBvbmUKdHdvIHR3byB0d28gdHdvCgEEBgABCSAABwsBAAIEAwMBAwEAAQAMICAACA0CCRAKAd4W7zDeBSvPAAAFAhEZAGEALgB0AHgAdAAAAGIALgB0AHgAdAAAABkCAAAUEgEAAACBkrF63AEAAIGSsXrcARUKAQAggKSBIICkgQAA',
+  };
+  for (const [name, s] of Object.entries(made)) {
+    const b = sz(s);
+    for (const [i, e] of archiveEntries('7-Zip', b)!.entries()) expect([name, new TextDecoder().decode((await open(b, e)).b), (await open(b, e)).warn]).toEqual([name, ['one one one one\n', 'two two two two\n'][i]!, '']);
+  }
+  expect(archiveEntries('7-Zip', sz(made.bcj2))![0]!.data).toMatchObject({ how: 'LZMA + BCJ2', runs: { length: 4 } });
+  // BZip2 with one bit of its ID changed
+  const b = sz(made.bzip2);
+  b[Buffer.from(b).lastIndexOf(Buffer.from('040202', 'hex')) + 2]! ^= 1;
+  expect(archiveEntries('7-Zip', b)!.map((e) => [e.size, e.no, e.data])).toEqual([[16, '#040203', undefined], [16, '#040203', undefined]]);
+  // a PPMd model of 512 MB
+  const big = sz(made.ppmd);
+  const props = Buffer.from(big).lastIndexOf(Buffer.from('030401', 'hex')) + 4;
+  big.set(le(PPMD_MEM_MAX * 2, 4), props + 1);
+  expect(archiveEntries('7-Zip', big)!.map((e) => e.no)).toEqual(['memory', 'memory']);
+  big.set(le(PPMD_MEM_MAX, 4), props + 1);
+  expect(archiveEntries('7-Zip', big)!.map((e) => e.no)).toEqual([undefined, undefined]);
+});
+
+test('7z: damage in any of the four streams of BCJ2 is noticed', async () => {
+  const b = await load('sevenzip/presets/bcj2.7z');
+  const { runs } = archiveEntries('7-Zip', b)![0]!.data!;
+  expect(runs).toEqual([[32, 230], [262, 10], [272, 70], [342, 8]]);
+  for (let i = 32; i < 350; i++) {
+    const c = b.slice();
+    c[i]! ^= 0x10;
+    // without the CRC-32 the streams have to tell; a changed literal cannot be seen then
+    const e = archiveEntries('7-Zip', c)![0]!;
+    const r = await open(c, e).catch((x) => ({ b: null, warn: String(x) }));
+    expect([i, r.warn]).not.toEqual([i, '']);
+    if (i >= 342) expect((await open(c, { ...e, data: { ...e.data!, crc: undefined } })).warn, String(i)).not.toBe('');
+  }
+});
+
+test('ZIP: BZip2 and Deflate64 entries open, PPMd is another variant and does not', async () => {
+  // t.txt, 640 byte, by 7z -tzip
+  const zips = { bz: 'UEsDBC4DAAAMABCkmF1kTYQmMwAAAIACAAAFAAAAdC50eHRCWmg5MUFZJlNZWAryNQABLFEAABBAAAIBoAAwwMFKh6nQTwJgTCrCfF3JFOFCQWAryNRQSwECPwMuAwAADAAQpJhdZE2EJjMAAACAAgAABQAkAAAAAAAAACCApIEAAAAAdC50eHQKACAAAAAAAAEAGACAoefAzJPdAYCh58DMk90BgKHnwMyT3QFQSwUGAAAAAAEAAQBXAAAAVgAAAAAA', d64: 'UEsDBBUDAAAJABCkmF1kTYQmHQAAAIACAAAFAAAAdC50eHTlxyEBAAAMAjD/FC+Hhf4OSwIMYmIiPtz859+9AVBLAQI/AxUDAAAJABCkmF1kTYQmHQAAAIACAAAFACQAAAAAAAAAIICkgQAAAAB0LnR4dAoAIAAAAAAAAQAYAICh58DMk90BgKHnwMyT3QGAoefAzJPdAVBLBQYAAAAAAQABAFcAAABAAAAAAAA=' };
+  for (const [k, s] of Object.entries(zips)) {
+    const b = new Uint8Array(Buffer.from(s, 'base64'));
+    const [e] = archiveEntries('ZIP', b)!;
+    expect(e!.data!.how).toBe(k === 'bz' ? 'BZip2' : 'Deflate64');
+    expect(await open(b, e!)).toEqual({ b: text('one one one one\n'.repeat(40)), warn: '' });
+    b[e!.data!.runs[0]![0] + 20]! ^= 4;
+    expect((await open(b, e!).catch((x) => ({ warn: String(x) }))).warn).not.toBe('');
+  }
+  expect(archiveEntries('ZIP', new Uint8Array(Buffer.from('UEsDBD8DAABiABCkmF1kTYQmHAAAAIACAAAFAAAAdC50eHQHAG8CKXvc3gVtRyPEYkNnpzxRjjehZaIwg9kAUEsBAj8DPwMAAGIAEKSYXWRNhCYcAAAAgAIAAAUAJAAAAAAAAAAggKSBAAAAAHQudHh0CgAgAAAAAAABABgAgKHnwMyT3QGAoefAzJPdAYCh58DMk90BUEsFBgAAAAABAAEAVwAAAD8AAAAAAA==', 'base64')))![0]!.no).toBe('PPMd');
+});
+
+test('BZip2: a wrong checksum of its own is told when the archive has none', async () => {
+  const z = new Uint8Array(Buffer.from('QlpoOTFBWSZTWVgK8jUAASxRAAAQQAACAaAAMMDBSoep0E8CYEwqwnxdyRThQkFgK8jU', 'base64'));
+  const e: EntryData = { codec: 'lzma', runs: [[0, z.length]], size: -1, coders: [['040202', []]], full: -1 };
+  expect(await unpack(z.slice(), e, 'en')).toEqual({ b: text('one one one one\n'.repeat(40)), warn: '' });
+  z[z.length - 2]! ^= 4; // in the checksum of the stream; all the data still comes out
+  const r = await unpack(z, e, 'en');
+  expect([r.b.length, r.warn]).toEqual([640, 'A checksum inside its compressed data does not match, so the data is damaged.']);
+});
+
+test('7z: damage next to a file whose CRC-32 matches does not make that file damaged', async () => {
+  // the same BZip2 stream twice, as two files of a solid folder; the checksum of the first is wrong
+  const z = Buffer.from('QlpoOTFBWSZTWVgK8jUAASxRAAAQQAACAaAAMMDBSoep0E8CYEwqwnxdyRThQkFgK8jU', 'base64');
+  const b = new Uint8Array(Buffer.concat([z, z]));
+  b[z.length - 2]! ^= 4;
+  const want = text('one one one one\n'.repeat(40));
+  const e: EntryData = { codec: 'lzma', runs: [[0, b.length]], size: 640, coders: [['040202', []]], full: 1280, part: [640, 640], crc: crc32(want, 0, 640) };
+  expect(await unpack(b.slice(), e, 'en')).toEqual({ b: want, warn: 'The compressed data is damaged, but this file came out whole: its CRC-32 matches.' });
+  expect((await unpack(b, { ...e, crc: 1 }, 'en')).warn).toStartWith('Its CRC-32 does not match');
 });
 
 test('7z: a CRC-32 may stand with the folder, and stored data ends with its packed stream', async () => {

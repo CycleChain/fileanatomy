@@ -414,7 +414,7 @@ const EXT_KIND: [FileKind, string][] = [
   ['img', 'png jpg jpeg gif webp bmp svg ico tga dds tif tiff exif avif heic heif heics hif psd dcm dicom gbr icc icm ntf nitf nsf pcx pcc dcx pif tim wmf xwd'],
   ['aud', 'mp3 wav wave rf64 bw64 aif aiff aifc caf caff flac ogg opus aac m4a wma'],
   ['vid', 'mp4 mkv webm avi mov m4v wmv'],
-  ['arc', 'zip gz tgz tar xz txz bz2 zst 7z rar iso udf img dmg deb rpm jar apk'],
+  ['arc', 'zip gz tgz tar xz txz lzma tlz bz2 zst 7z rar iso udf img dmg deb rpm jar apk'],
   ['code', 'js ts jsx tsx c h cpp hpp cs java kt py rb go rs php sh swift css scss sql dex class wasm'],
   ['exe', 'exe dll so dylib msi bin elf o a lib rlib sys'],
   ['model', 'obj fbx gltf glb 3ds blend gr2 stl ply dae'],
@@ -447,6 +447,7 @@ const WHY = (t: T): Record<string, string> => ({
   empty: t('no data', 'veri yok'),
   cut: t('its data is not all in this file', 'verisinin tamamı bu dosyada değil'),
   big: t('needs more than 64 MB unpacked', '64 MB’tan fazlasını açmak gerekiyor'),
+  memory: t('needs more than 256 MB of memory', '256 MB’tan fazla bellek gerekiyor'),
   encrypted: t('encrypted', 'şifreli'),
   volume: t('split across volumes', 'ciltlere bölünmüş'),
   away: t('data in another file', 'verisi ayrı bir dosyada'),
@@ -461,7 +462,7 @@ export function archiveTree(list: ArchiveEntry[], lang: Lang, name = '') {
   const t = translator(lang);
   const why = WHY(t);
   const entries = list.map((e, i) => ({ ...e, i, path: e.path || unnamed(name) || t('unpacked file', 'açılmış dosya') }));
-  if (!entries.length) return `<p class="mu tnote">${t('No files to list: the archive is empty, or its file list is encrypted or damaged.', 'Listelenecek dosya yok: arşiv boş ya da dosya listesi şifreli veya bozuk.')}</p>`;
+  if (!entries.length) return `<p class="mu tnote">${t('No files to list: the archive is empty, or its file list is encrypted, damaged or packed with a method this page does not undo there.', 'Listelenecek dosya yok: arşiv boş ya da dosya listesi şifreli, bozuk veya bu sayfanın listelerde açmadığı bir yöntemle paketlenmiş.')}</p>`;
   const root: TreeNode = { dirs: new Map(), files: [] };
   for (const e of entries) {
     const parts = e.path.split('/').filter(Boolean);

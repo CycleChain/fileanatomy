@@ -1,0 +1,18 @@
+[
+  { "id": "sample", "file": "sample.obj", "en": "C for x64", "tr": "x64 için C" },
+  { "id": "arm64", "file": "presets/arm64.obj", "en": "C++ for ARM64", "tr": "ARM64 için C++",
+    "note_en": "A C++ class for ARM64: the inline functions and the table of virtual functions are COMDAT sections, which may be in many objects while the linker keeps one copy.",
+    "note_tr": "ARM64 için bir C++ sınıfı: inline fonksiyonlar ve sanal fonksiyon tablosu COMDAT bölümleridir; birçok nesnede bulunabilirler, bağlayıcı tek kopya tutar." },
+  { "id": "debug", "file": "presets/debug.obj", "en": "32-bit, with debug info", "tr": "32 bit, hata ayıklama bilgili",
+    "note_en": "The same C code for 32-bit x86, with CodeView debug information in .debug$S and .debug$T. Names get an underscore in front.",
+    "note_tr": "Aynı C kodu 32 bit x86 için; CodeView hata ayıklama bilgisi .debug$S ve .debug$T bölümlerinde. Adların başına alt çizgi gelir." },
+  { "id": "bigobj", "file": "presets/bigobj.obj", "en": "/bigobj", "tr": "/bigobj",
+    "note_en": "The sample with the extended header of /bigobj, rewritten byte by byte: it starts with 00 00 FF FF, counts sections in 32 bits and has symbol records of 20 bytes.",
+    "note_tr": "Örneğin, /bigobj seçeneğinin genişletilmiş başlığıyla byte byte yeniden yazılmış hâli: 00 00 FF FF ile başlar, bölümleri 32 bitle sayar, sembol kayıtları 20 byte’tır." },
+  { "id": "import", "file": "presets/import.obj", "en": "Import record", "tr": "İçe aktarma kaydı",
+    "note_en": "One member of an import library, 43 bytes: it only says that MessageBoxW is in user32.dll.",
+    "note_tr": "Bir içe aktarma kütüphanesinin tek üyesi, 43 byte: yalnızca MessageBoxW fonksiyonunun user32.dll içinde olduğunu söyler." },
+  { "id": "cut", "file": "presets/cut.obj", "en": "Cut short", "tr": "Yarım kalmış",
+    "note_en": "The first 560 bytes of the sample: the headers and the code are whole, but the symbol table ends early and the string table is missing.",
+    "note_tr": "Örneğin ilk 560 byte’ı: başlıklar ve kod tam, ama sembol tablosu yarıda bitiyor ve string tablosu yok." }
+]

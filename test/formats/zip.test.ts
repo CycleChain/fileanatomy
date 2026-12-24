@@ -4,6 +4,8 @@ import { archiveEntries } from '../../src/core/archive';
 import { crc32js } from '../../src/core/bytes';
 import { diagnose } from '../../src/core/diagnose';
 import { translator } from '../../src/core/i18n';
+import { gather } from '../../src/core/listing';
+import { unpack } from '../../src/core/unpack';
 import { listingOf } from '../../src/client/formats';
 import { FORMATS, parse } from '../../src/formats';
 import { zip } from '../../src/formats/zip';
@@ -425,6 +427,50 @@ describe('zip', () => {
         expect(m.traits!.find((x) => x.kind === 'embedded')).toMatchObject({ name: 'ZIP', o: exe.length, n: z.length });
       }
     }
+  });
+
+  /** hello.exe with `z` behind it, `pad` zeros and a certificate table of 64 bytes that data directory 4 points to. */
+  const signed = async (z: Uint8Array, { pad = -1, more = 0, comment = false } = {}) => {
+    const exe = await load('pe/hello.exe');
+    const o = exe.length + z.length + (pad < 0 ? (8 - ((exe.length + z.length) % 8)) % 8 : pad);
+    const b = cat(exe, z, new Uint8Array(o - exe.length - z.length), new Uint8Array([...le(64, 4), 0, 2, 2, 0, ...Array(56).fill(0x55)]), new Uint8Array(more));
+    const q = word(b, 60, 4);
+    put(b, q + (b[q + 25] === 2 ? 136 : 120) + 32, [...le(o, 4), ...le(64, 4)]);
+    if (comment) put(b, exe.length + z.length - 2, le(b.length - exe.length - z.length, 2));
+    return { b, at: exe.length, cert: o };
+  };
+
+  test('a signed program: the ZIP ends at the certificate table, or holds it in its comment', async () => {
+    for (const comment of [false, true]) for (const wide of [false, true]) {
+      const { b, at, cert } = await signed(two(wide), { comment });
+      const m = parse(b);
+      expectCoverage(m, b.length);
+      expect(m.fmt).toBe('PE / EXE');
+      const list = archiveEntries(m.fmt, b)!;
+      expect(list.map((x) => [x.path, x.size, x.o])).toEqual([['a.txt', 5, at], ['b.txt', 99, at + 40]]);
+      expect(await listingOf(m.fmt, b)).toEqual(list);
+      const r = await unpack(new Uint8Array(gather(b, list[1]!.data!)), list[1]!.data!, 'en');
+      expect([new TextDecoder().decode(r.b), r.warn]).toEqual(['b'.repeat(99), '']);
+      // the entries lie in the overlay, which ends where the certificate table starts
+      const over = m.fields.find((f) => f.name === 'Overlay')!;
+      expect([over.o <= at, over.o + over.n, over.tail]).toEqual([true, cert, true]);
+      expect(field(m, 'dwLength')?.o).toBe(cert);
+      expect(m.traits!.find((x) => x.kind === 'embedded')).toMatchObject({ name: 'ZIP', o: at });
+      expect(m.traits!.find((x) => x.kind === 'installer')).toMatchObject({ name: 'Self-extracting archive', detail: 'ZIP', o: at });
+    }
+  });
+
+  test('a signed program without a ZIP that ends at its certificate table lists nothing', async () => {
+    const z = two(false);
+    const none = async (x: Uint8Array, how?: Parameters<typeof signed>[1]) => expect(archiveEntries('PE / EXE', (await signed(x, how)).b)).toBeNull();
+    await none(new Uint8Array(40));
+    await none(z, { pad: 8 }); // more than aligns the table
+    await none(cat(z, 'x')); // other bytes in between
+    await none(z, { more: 8 }); // the table does not end the file
+    await none(z.subarray(z.length - 22)); // an end record without its directory
+    const { b, at } = await signed(z);
+    for (const x of mutations(b.slice(at - 400), 200)) archiveEntries('PE / EXE', cat(b.subarray(0, at - 400), x));
+    for (let n = 1; n < 400; n += 7) archiveEntries('PE / EXE', b.subarray(0, n));
   });
 
   test('a ZIP behind a cut Office file does not decide its kind', async () => {

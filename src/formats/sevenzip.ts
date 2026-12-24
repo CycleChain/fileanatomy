@@ -1,7 +1,7 @@
-import { at, by, crc32, hx, inflate, reader } from '../core/bytes';
-import type { ArchiveEntry, EntryData, Coder as Link } from '../core/listing';
+import { at, by, crc32, hx, reader } from '../core/bytes';
+import type { ArchiveEntry, EntryData, Coder as Link, Runs } from '../core/listing';
 import { ENTRIES_MAX, held } from '../core/listing';
-import { canUnlzma, unlzma } from '../core/lzma';
+import { canUncode, isFilter, uncode } from '../core/lzma';
 import type { T } from '../core/i18n';
 import type { Builder } from '../core/model';
 import { size } from '../core/model';
@@ -13,6 +13,8 @@ const MAX_ITEMS = 500_000;
 const MAX_MARKS = 1_000;
 /** Coders of a folder, and their inputs and outputs together, as 7-Zip limits them. */
 const MAX_CODERS = 64;
+/** A header behind filters may be this long; 7-Zip writes none, and each filter goes over all of it. */
+const FILTERED_MAX = 16 << 20;
 /** An encoded header may unpack to another one; 7-Zip never writes that. */
 const MAX_DEPTH = 4;
 
@@ -24,6 +26,9 @@ const CODERS: Record<string, string> = {
   '030401': 'PPMd', '040108': 'Deflate', '040109': 'Deflate64', '040202': 'BZip2', '06f10701': 'AES-256',
   '04f71101': 'Zstandard', '04f71102': 'Brotli', '04f71104': 'LZ4', '04f71105': 'LZ5', '04f71106': 'Lizard',
 };
+const AES = '06f10701';
+const BCJ2 = '0303011b';
+const four = (t: T) => t(' BCJ2 unpacks from four streams: the program code, the targets of its calls, the targets of its jumps, and bits that say where a target was taken out.', ' BCJ2 dört akıştan açar: program kodu, çağrıların hedefleri, atlamaların hedefleri ve bir hedefin nereden çıkarıldığını söyleyen bitler.');
 const PROP = (t: T): Record<number, string> => ({
   0: t('End', 'Son'), 1: t('Header', 'Başlık'), 2: t('Archive properties', 'Arşiv özellikleri'), 3: t('Additional streams info', 'Ek akış bilgisi'),
   4: t('Main streams info', 'Ana akış bilgisi'), 5: t('Files info', 'Dosya bilgisi'), 6: t('Pack info', 'Paket bilgisi'), 7: t('Unpack info', 'Açma bilgisi'),
@@ -34,6 +39,8 @@ const PROP = (t: T): Record<number, string> => ({
 });
 
 interface Coder { id: string; name: string; dict: number }
+/** What a coder reads or a folder gives: the output of a coder of the list, or packed stream k as ~k. */
+type Graph = { list: Link[]; root: number };
 /** One section or file property as read, with the values the read-order tour names. */
 interface Mark {
   k: number;
@@ -42,8 +49,8 @@ interface Mark {
   pos?: number;
   sizes?: number[];
   folders?: Coder[][];
-  /** each folder's coders in the order of unpacking, null when they are not one straight chain */
-  chains?: (Link[] | null)[];
+  /** each folder's coders in the order of unpacking, without those that only copy; null when they do not all lead to one output */
+  graphs?: (Graph | null)[];
   unpack?: number[];
   /** packed streams each folder takes */
   packs?: number[];
@@ -192,17 +199,22 @@ function header(b: Uint8Array, p: number, z: number, B: Builder | null, t: T, ou
         outPerFolder = [];
         mainOut = [];
         const folders: Coder[][] = [];
-        const chains: Mark['chains'] = [];
+        const graphs: (Graph | null)[] = [];
+        // the coder behind each entry of a graph's list, as the sizes come later
+        const whose: number[][] = [];
         const packs: number[] = [];
+        let told = false; // what BCJ2 is, once
         for (let f = 0; f < numFolders; f++) {
           const o = p;
           const nc = num();
-          if (nc > MAX_CODERS) throw new RangeError('coders');
+          if (nc > MAX_CODERS) throw new RangeError('lzma');
           const names: string[] = [];
           const coders: Coder[] = [];
           const links: Link[] = [];
           let outs = 0, ins = 0;
-          let straight = true;
+          /** the first input of each coder */
+          const heads: number[] = [];
+          let single = true; // every coder has one output
           for (let c = 0; c < nc; c++) {
             const flag = u8();
             need(flag & 15);
@@ -212,11 +224,12 @@ function header(b: Uint8Array, p: number, z: number, B: Builder | null, t: T, ou
             if (flag & 0x10) {
               ni = num();
               no = num();
-              straight &&= ni === 1 && no === 1;
+              single &&= no === 1;
             }
+            heads.push(ins);
             ins += ni;
             outs += no;
-            if (ins > MAX_CODERS || outs > MAX_CODERS) throw new RangeError('coders');
+            if (ins > MAX_CODERS || outs > MAX_CODERS) throw new RangeError('lzma');
             let dict = -1;
             const props: number[] = [];
             if (flag & 0x20) {
@@ -239,25 +252,57 @@ function header(b: Uint8Array, p: number, z: number, B: Builder | null, t: T, ou
           let main = 0;
           while (bound.has(main)) main++;
           mainOut.push(main);
-          const chain: Link[] = [];
-          for (let c: number | undefined = main; straight && c !== undefined && links[c] && chain.length < nc; c = from.get(c)) chain.unshift(links[c]!);
-          chains.push(straight && nc && chain.length === nc ? chain : null);
-          if (ins - (outs - 1) > 1) for (let i = 0; i < ins - (outs - 1); i++) num();
+          // the inputs no bind pair feeds read the packed streams, in this order
+          const packed: number[] = [];
+          const np = ins - (outs - 1);
+          if (np > 1) for (let i = 0; i < np; i++) packed.push(num());
+          else for (let i = 0; i < ins && !packed.length; i++) if (!from.has(i)) packed.push(i);
+          heads.push(ins);
+          const list: Link[] = [];
+          const own: number[] = [];
+          const seen = new Set<number>();
+          let good = single && nc > 0;
+          const place = (c: number): number => {
+            if (!links[c] || seen.has(c)) return (good = false), ~0;
+            seen.add(c);
+            const reads: number[] = [];
+            for (let i = heads[c]!; i < heads[c + 1]! && good; i++) {
+              const k = packed.indexOf(i);
+              good &&= from.has(i) || k >= 0;
+              reads.push(from.has(i) ? place(from.get(i)!) : ~k);
+            }
+            if (links[c]![0] === '00' && reads.length === 1) return reads[0]!;
+            own.push(c);
+            // the coder before it, or the first packed stream, goes without saying
+            const [id, props] = links[c]!;
+            return list.push(reads.length === 1 && reads[0] === (list.length ? list.length - 1 : ~0) ? [id, props] : [id, props, reads]) - 1;
+          };
+          const root = place(main);
+          graphs.push(good && seen.size === nc ? { list, root } : null);
+          whose.push(own);
           outPerFolder.push(outs);
-          packs.push(ins - (outs - 1));
+          packs.push(np);
           folders.push(coders);
-          add(o, p - o, 'hdr', t(`Folder ${f}`, `Klasör ${f}`), names.join(' → '), f ? '' : t('Coder count, then each coder: ID size and flags, method ID, properties (such as the dictionary size), then bind pairs.', 'Kodlayıcı sayısı, ardından her kodlayıcı: kimlik boyutu ve bayraklar, yöntem kimliği, özellikler (sözlük boyutu gibi), sonra bağlama çiftleri.'));
+          const explain: boolean = !told && coders.some((c) => c.id === BCJ2);
+          told ||= explain;
+          add(o, p - o, 'hdr', t(`Folder ${f}`, `Klasör ${f}`), names.join(' → '), (f ? '' : t('Coder count, then each coder: ID size and flags, method ID, properties (such as the dictionary size), then bind pairs.', 'Kodlayıcı sayısı, ardından her kodlayıcı: kimlik boyutu ve bayraklar, yöntem kimliği, özellikler (sözlük boyutu gibi), sonra bağlama çiftleri.')) + (explain ? four(t) : ''));
         }
         id(12);
         const us = list(t('Unpack sizes', 'Açılmış boyutlar'), cap(outPerFolder.reduce((a, c) => a + c, 0)));
         folderCrc = undefined;
         let base = 0;
-        folderSize = outPerFolder.map((n, f) => ((base += n), us[base - n + mainOut[f]!] ?? 0));
+        folderSize = outPerFolder.map((n, f) => {
+          const all = us[base + mainOut[f]!] ?? 0;
+          const g = graphs[f];
+          if (g) for (const [i, c] of whose[f]!.entries()) if (us[base + c] !== all) g.list[i] = [g.list[i]![0], g.list[i]![1], g.list[i]![2] ?? [i ? i - 1 : ~0], us[base + c] ?? 0];
+          base += n;
+          return all;
+        });
         for (const s of once()) {
           if (s === 10) folderCrc = digests(numFolders);
           else throw new RangeError('unpack info');
         }
-        out.marks.push({ k, o, z: p, folders, chains, packs, crcs: folderCrc, unpack: folderSize });
+        out.marks.push({ k, o, z: p, folders, graphs, packs, crcs: folderCrc, unpack: folderSize });
       } else if (k === 8) {
         let per = Array<number>(numFolders).fill(1);
         let sized = false;
@@ -430,7 +475,7 @@ function layout(b: Uint8Array, B: Builder, h: Parsed) {
   const data = (o: number, z: number) => {
     if (z <= o) return;
     B.group(t('Packed streams', 'Paketli akışlar'));
-    B.add(o, z - o, 'dat', t('Packed data', 'Paketli veri'), by(z - o), t('Compressed file contents, one packed stream per folder, in the order the header lists them.', 'Sıkıştırılmış dosya içerikleri; başlığın listelediği sırayla her klasör için bir paketli akış.'));
+    B.add(o, z - o, 'dat', t('Packed data', 'Paketli veri'), by(z - o), t('Compressed file contents, one packed stream per folder (four with BCJ2), in the order the header lists them.', 'Sıkıştırılmış dosya içerikleri; başlığın listelediği sırayla her klasör için bir paketli akış (BCJ2 ile dört).'));
   };
   const damaged = x && ['cut', 'short', 'crc'].includes(x.no);
   if (x?.n && x.o + x.n <= dataEnd) {
@@ -459,7 +504,6 @@ function layout(b: Uint8Array, B: Builder, h: Parsed) {
 const TOUR_MARKS = 24;
 /** Folders named one by one in the UnpackInfo step. */
 const TOUR_FOLDERS = 3;
-const AES = '06f10701';
 
 /** Records how a 7z reader works: the signature header, a jump to the header at the end, its properties in order, then the packed streams. */
 function tour(b: Uint8Array, B: Builder, h: Parsed) {
@@ -587,7 +631,7 @@ function tour(b: Uint8Array, B: Builder, h: Parsed) {
         `Folder ${i}: ${f.length ? and(f.map(coder)) : 'no coder'}, ${size(t, m.unpack![i] ?? 0)} unpacked`,
         `Klasör ${i}: ${f.length ? and(f.map(coder)) : 'kodlayıcı yok'}, açılınca ${size(t, m.unpack![i] ?? 0)}`,
       )).join('; ');
-      return t(`Read UnpackInfo: ${fs.length === 1 ? '1 folder, a chain of coders' : `${num(fs.length)} folders, each a chain of coders`} that rebuilds one unpacked stream. ${each}${fs.length > TOUR_FOLDERS ? `; and ${num(fs.length - TOUR_FOLDERS)} more` : ''}.`, `UnpackInfo bölümünü oku: ${fs.length === 1 ? '1 klasör, yani ' : `${num(fs.length)} klasör; her biri `}açılmış bir akışı yeniden kuran bir kodlayıcı zinciri. ${each}${fs.length > TOUR_FOLDERS ? `; ve ${num(fs.length - TOUR_FOLDERS)} klasör daha` : ''}.`);
+      return t(`Read UnpackInfo: ${fs.length === 1 ? '1 folder, a chain of coders' : `${num(fs.length)} folders, each a chain of coders`} that rebuilds one unpacked stream. ${each}${fs.length > TOUR_FOLDERS ? `; and ${num(fs.length - TOUR_FOLDERS)} more` : ''}.`, `UnpackInfo bölümünü oku: ${fs.length === 1 ? '1 klasör, yani ' : `${num(fs.length)} klasör; her biri `}açılmış bir akışı yeniden kuran bir kodlayıcı zinciri. ${each}${fs.length > TOUR_FOLDERS ? `; ve ${num(fs.length - TOUR_FOLDERS)} klasör daha` : ''}.`) + (fs.some((f) => f.some((c) => c.id === BCJ2)) ? four(t) : '');
     }
     // k === 8, SubStreamsInfo
     const per = m.per!;
@@ -623,7 +667,7 @@ function tour(b: Uint8Array, B: Builder, h: Parsed) {
     if (x.no === 'crc') return again + t(` The CRC-32 of what came out is ${hx(x.sum)}, but the streams info holds ${hx(x.crc!)}: the stream is damaged, so its file list cannot be trusted.`, ` Çıkan verinin CRC-32’si ${hx(x.sum)}, ama akış bilgisi ${hx(x.crc!)} tutuyor: akış bozuk, dosya listesine güvenilemez.`);
     const sound = again + (x.crc === undefined ? t(' The streams info has no CRC-32 to check it with.', ' Akış bilgisinde onu denetleyecek bir CRC-32 yok.') : t(` Its CRC-32 is ${hx(x.sum)}, the value the streams info holds.`, ` CRC-32’si ${hx(x.sum)}; akış bilgisindeki değerle aynı.`));
     if (x.no === 'shape') return sound + t(' It is still not a header this page can follow, so no file is listed.', ' Yine de bu sayfanın izleyebildiği bir başlık değil; hiçbir dosya listelenmez.');
-    if (!x.h) return again + t(` This page does not undo ${x.no.replace('#', '')}, so the file names and sizes are not shown.`, ` Bu sayfa ${x.no.replace('#', '')} yöntemini açamaz; dosya adları ve boyutları gösterilmez.`);
+    if (!x.h) return again + t(` This page does not unpack a header packed with ${x.no.replace('#', '')}, so the file names and sizes are not shown.`, ` Bu sayfa ${x.no.replace('#', '')} ile paketlenmiş bir başlığı açmaz; dosya adları ve boyutları gösterilmez.`);
     const ns = x.h.names;
     if (!ns.length) return sound + t(' It starts with property ID 0x01, Header, and names no file.', ' 0x01 (Header) özellik kimliğiyle başlar ve hiçbir dosya adı tutmaz.');
     const shown = ns.slice(0, 4).map((e) => `“${clip(e.name)}”`).join(', ');
@@ -691,11 +735,17 @@ function tour(b: Uint8Array, B: Builder, h: Parsed) {
     + cut + (aes ? t(' The data is AES-256 encrypted, so it needs the password; this page does not decrypt it.', ' Veri AES-256 ile şifreli; parola ister, bu sayfa şifreyi çözmez.') : ''));
 }
 
-/** How to undo a folder's chain, if this page can: Copy changes nothing, so it does not count. */
-function codecOf(chain: Link[]): EntryData['codec'] | undefined {
-  if (!chain.length) return 'stored';
-  if (canUnlzma(chain)) return 'lzma';
-  return chain.length === 1 ? ({ '040108': 'deflate', '04f71101': 'zstd' } as Record<string, EntryData['codec']>)[chain[0]![0]] : undefined;
+/** PPMd fills this much memory at the most: 7-Zip’s strongest preset asks for 192 MB, but an archive may ask for almost 4 GB. */
+const PPMD_MAX = 256 << 20;
+const namesOf = (ids: string[]) => [...new Set(ids.map((id) => CODERS[id] ?? '#' + id))].join(' + ');
+/** How to undo a folder's coders, or why this page does not. */
+function codecOf(g: Graph | null | undefined, all: Coder[]): { codec: EntryData['codec']; how: string } | { no: string } {
+  if (all.some((c) => c.id === AES)) return { no: 'encrypted' };
+  if (g && !g.list.length) return { codec: 'stored', how: '' };
+  if (!g || g.root !== g.list.length - 1 || !canUncode(g.list)) return { no: namesOf(all.map((c) => c.id)) || '?' };
+  return g.list.some(([id, p]) => id === '030401' && p.length === 5 && reader(Uint8Array.from(p), true).u32(1) > PPMD_MAX) ? { no: 'memory' }
+    // the filters say nothing a person needs to hear
+    : { codec: 'lzma', how: namesOf(g.list.map(([id]) => id).filter((id) => !isFilter([id, []]))) };
 }
 
 /** For each stream of the archive in order, how to unpack it. */
@@ -706,19 +756,24 @@ function streamsOf(b: Uint8Array, h: Parsed): Pick<ArchiveEntry, 'data' | 'no'>[
   let k = 0;
   let s = 0;
   fold?.folders!.forEach((all, f) => {
-    const coders = fold.chains![f]?.filter(([id]) => id !== '00');
-    const codec = coders && codecOf(coders);
-    const no = all.some((c) => c.id === AES) ? 'encrypted' : [...new Set(all.map((c) => CODERS[c.id] ?? '#' + c.id))].join(' + ');
+    const g = fold.graphs![f];
+    const how = codecOf(g, all);
     const full = fold.unpack![f]!;
-    const o = at;
-    const n = pack?.sizes?.[k] ?? 0;
-    for (let i = 0; i < fold.packs![f]!; i++) at += pack?.sizes?.[k++] ?? 0;
+    const runs: Runs = [];
+    for (let i = 0; i < fold.packs![f]!; i++) {
+      const n = pack?.sizes?.[k++] ?? 0;
+      runs.push([at, n]);
+      at += n;
+    }
     const per = sub?.per?.[f] ?? 1;
     let q = 0;
     for (let i = 0; i < per && s < ENTRIES_MAX; i++, s++) {
       const size = h.sizes[s] ?? -1;
       const crc = sub?.crcs?.[s] ?? (per === 1 ? fold.crcs?.[f] : undefined);
-      out.push(!codec ? { no } : size < 0 || (codec === 'stored' && q + size > n) ? { no: 'cut' } : codec === 'stored' ? held(b, codec, [[o + q, size]], size, crc) : held(b, codec, [[o, n]], size, crc, per > 1 ? [q, size] : undefined, codec === 'lzma' ? { coders, full } : undefined));
+      if ('no' in how) out.push(how);
+      else if (size < 0 || !runs.length) out.push({ no: 'cut' });
+      else if (how.codec === 'lzma') out.push(held(b, how.codec, runs, size, crc, per > 1 ? [q, size] : undefined, { coders: g!.list, full, how: how.how }));
+      else out.push(q + size > runs[0]![1] ? { no: 'cut' } : held(b, how.codec, [[runs[0]![0] + q, size]], size, crc));
       q += size;
     }
   });
@@ -750,7 +805,7 @@ let memo: { b: Uint8Array; r: Inner } | undefined;
 /** Unpacks the header that the encoded header `h` describes, and walks it. */
 function inner(b: Uint8Array, h: Parsed): Inner {
   const o = 32 + (mark(h, 6)?.pos ?? 0);
-  const n = mark(h, 6)?.sizes?.[0] ?? 0;
+  const n = (mark(h, 6)?.sizes ?? []).slice(0, mark(h, 7)?.packs?.[0] ?? 1).reduce((a, c) => a + c, 0);
   if (memo?.b === b && memo.r.o === o && memo.r.n === n) return memo.r;
   const r: Inner = { o, n, size: mark(h, 7)?.unpack?.[0] ?? 0, got: 0, sum: 0, deep: 1, no: '' };
   for (let e = h; ; r.deep++) {
@@ -759,15 +814,16 @@ function inner(b: Uint8Array, h: Parsed): Inner {
       r.no = x.no!;
       break;
     }
-    const { codec, coders, crc, size, runs } = x.data;
-    const s = b.subarray(runs[0]![0], runs[0]![0] + runs[0]![1]);
-    const d = codec === 'stored' ? { out: s } : codec === 'lzma' ? unlzma(s, coders!, size) : inflate(s, 0, s.length, codec as 'deflate', size);
+    const { codec, coders = [], crc, size, runs } = x.data;
+    const s = runs.map(([o, n]) => b.subarray(o, o + n));
+    const d = codec === 'stored' ? { out: s[0]!, end: true } : canUncode(coders, false) && (coders.length < 2 || size <= FILTERED_MAX) ? uncode(s, coders, size) : undefined;
     if (!d) {
-      r.no = 'Zstandard'; // it needs the WebAssembly core
+      // null: Zstandard needs the WebAssembly core; the rest are the decoders that load later, which no known packer uses for a header
+      r.no = d === null ? 'Zstandard' : namesOf(coders.map(([id]) => id));
       break;
     }
     Object.assign(r, { size, crc, got: d.out.length, sum: crc32(d.out, 0, d.out.length) });
-    r.no = r.got < size ? 'short' : crc !== undefined && crc !== r.sum ? 'crc' : '';
+    r.no = r.got < size || (crc === undefined && !d.end) ? 'short' : crc !== undefined && crc !== r.sum ? 'crc' : '';
     if (r.no) break;
     e = parsed();
     try {

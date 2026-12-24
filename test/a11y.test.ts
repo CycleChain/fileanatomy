@@ -140,7 +140,7 @@ test('the disassembly panel fills when opened by a real click or Enter, which ru
     const done = d.open({ element: { closest: () => details } } as never);
     details.open = true; // the browser toggles after the click handlers return
     await done;
-    expect(el('dis-l').innerHTML).toContain('Open a PE, ELF or Mach-O file');
+    expect(el('dis-l').innerHTML).toContain('Open a PE, COFF, ELF or Mach-O file');
   } finally {
     Object.assign(globalThis, saved);
   }

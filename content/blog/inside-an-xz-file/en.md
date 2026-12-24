@@ -2,8 +2,9 @@
 title: Inside an .xz file: streams, blocks and an index
 description: We read a 200-byte .xz file by hand: the stream flags, the block header, one LZMA2 chunk, the CRC-64, the index and the footer that points back at it.
 date: 2026-12-22
+updated: 2026-12-24
 tags: xz, lzma2, compression, tar.xz, crc-64
-formats: xz, tar
+formats: xz, lzma, tar
 ---
 
 Source archives and Linux packages often end in `.tar.xz`. The [XZ format](/xz/) around the data is small: a header, blocks, an index and a footer. All of its numbers can be read by hand, except for the compressed data itself.
@@ -90,6 +91,26 @@ Two .xz files joined with `cat` are still a valid .xz file: they are two streams
 ## Looking inside a .tar.xz
 
 An .xz file holds a single file and no name. Folders and names come from the [tar archive](/tar/) inside. On the [XZ page](/xz/), the Contents tab unpacks up to 64 MB in your browser and lists the files of the tar, each with an Open button. A `data.tar.xz` inside a [Debian package](/blog/inside-a-deb-package/) opens the same way.
+
+## The older .lzma file
+
+Before .xz there was .lzma: 13 bytes of header and the data, nothing else. This is the start of the sample on the [LZMA page](/lzma/), 141 bytes that hold 138 bytes of text:
+
+```
+00000000: 5d00 0080 00ff ffff ffff ffff ff00 231a  ].............#.
+00000010: 4986 6741 8ad2 f076 ff83 b787 779e 547e  I.gA...v....w.T~
+```
+
+- `5D` is the same settings byte as in the LZMA2 chunk above: lc 3, lp 0, pb 2.
+- `00 00 80 00` is the dictionary size, 8 MiB.
+- Eight FF bytes stand for an unpacked size that was not known when the header was written. An end marker then closes the data. A program that knows the size may write it here and leave the marker out.
+- `00` at 0x0D is the first byte of the range coder, which is always zero. Everything after it is data.
+
+There is no signature. A reader can only test whether the numbers make sense: `xz` wants a dictionary of 2^n or 2^n + 2^(n-1) bytes and a size below 256 GiB.
+
+There is no checksum either. In the sample, changing any single bit from 0x0D on gives 1,024 different files, and `xz` reports an error for 1,020 of them, because the data soon stops making sense. The other four unpack without a word: the text then starts with “Dile”, “Bile”, “Nile” or “Gile” instead of “File”. An .xz file has its check for that case.
+
+A `.tar.lzma` or `.tlz` is a tar packed this way. Its files are listed on the Contents tab too.
 
 ## Frequently asked questions
 

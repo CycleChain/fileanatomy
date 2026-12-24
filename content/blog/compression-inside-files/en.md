@@ -2,9 +2,9 @@
 title: Compression inside files: Deflate, zlib, gzip and more
 description: Where compressed bytes sit in PNG, PDF, ZIP, DOCX, gzip and 7z files, how to spot Deflate, zlib, gzip, LZMA2 and zstd by header, and what entropy tells you.
 date: 2026-12-11
-updated: 2026-12-22
+updated: 2026-12-24
 tags: compression, deflate, zlib, gzip, lzma, zstd, entropy
-formats: zip, gzip, png, pdf, docx, sevenzip, xz, blend
+formats: zip, gzip, png, pdf, docx, sevenzip, xz, lzma, blend
 ---
 
 Most file formats do not compress the whole file. They compress one part, such as the pixels of a PNG, the page content of a PDF or each entry of a ZIP archive, and keep the structure around it readable. The algorithm under PNG, PDF, ZIP, DOCX and gzip is the same one, [Deflate](/glossary/deflate/), wrapped three different ways: raw inside ZIP, with a two-byte zlib header inside PNG and PDF, and with a ten-byte gzip header in `.gz` files. Newer formats use LZMA2 (7-Zip, xz) or Zstandard. Each wrapper starts with recognisable bytes, and compressed data has a measurable signature of its own: its entropy is close to 8 bits per byte. This article shows each case with bytes from the samples on this site.
@@ -120,6 +120,7 @@ PHP's `gzcompress` writes zlib, not gzip. In Python, `zlib.decompress(data, 47)`
 | gzip (`.gz`, `.tgz`) | the whole input | Deflate | gzip | `1F 8B 08` |
 | 7-Zip | packed streams, often several files together | LZMA2, LZMA, others | 7z headers | coder ID in the header |
 | [XZ](/xz/) (`.xz`, `.txz`) | the whole input | LZMA2 | xz | `FD 37 7A 58 5A 00` |
+| [LZMA](/lzma/) (`.lzma`, `.tlz`) | the whole input | LZMA | a 13-byte header | none; often `5D 00 00` |
 | Zstandard (`.zst`, compressed `.blend`) | the whole input | zstd | zstd frame | `28 B5 2F FD` |
 | bzip2 | the whole input | Burrows-Wheeler | bzip2 | `42 5A 68` (`BZh`) |
 

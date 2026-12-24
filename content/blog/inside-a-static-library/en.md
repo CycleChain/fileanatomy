@@ -2,8 +2,9 @@
 title: Inside a static library, .a and .lib files byte by byte
 description: A static library is an ar archive with a symbol table in front. We follow one function from the table to its object file on Linux, macOS and Windows.
 date: 2026-12-22
+updated: 2026-12-24
 tags: static library, ar archive, linker, symbol table
-formats: ar, elf, macho
+formats: ar, elf, macho, coff
 ---
 
 A static library is a box of object files. A linker opens it, finds the functions the program needs and copies those object files into the program. The box is a Unix `ar` archive, the same container that holds a [Debian package](/blog/inside-a-deb-package/). Its first member is an index of symbols, and each system writes that index in its own way.
@@ -111,7 +112,7 @@ It has the symbol table and the headers, but no object files. The names in it ar
 
 On a terminal, `ar t libfoo.a` lists the members, `ar x libfoo.a` takes them out, and `nm --print-armap libfoo.a` prints the symbol table with GNU and LLVM tools.
 
-You can also open the file on the [ar archive page](/ar/). It checks that every entry of a symbol table leads to a real member header. The Contents tab lists the object files, and Open shows one of them: [ELF](/elf/) and [Mach-O](/macho/) objects field by field, the COFF objects of a Windows library as raw bytes. A macOS library for more than one CPU opens as Mach-O, and its Contents tab has one library per CPU. Nothing is uploaded.
+You can also open the file on the [ar archive page](/ar/). It checks that every entry of a symbol table leads to a real member header. The Contents tab lists the object files, and Open shows one of them: [ELF](/elf/), [Mach-O](/macho/) and [COFF](/coff/) objects field by field. A macOS library for more than one CPU opens as Mach-O, and its Contents tab has one library per CPU. Nothing is uploaded.
 
 ## Frequently asked questions
 

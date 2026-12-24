@@ -26,6 +26,7 @@ export const LOAD: Record<FormatKey, () => Promise<Parser>> = {
   ogg: () => import('./ogg').then((m) => m.ogg),
   gzip: () => import('./gzip').then((m) => m.gzip),
   xz: () => import('./xz').then((m) => m.xz),
+  lzma: () => import('./lzma').then((m) => m.lzma),
   wasm: () => import('./wasm').then((m) => m.wasm),
   class: () => import('./javaClass').then((m) => m.javaClass),
   sqlite: () => import('./sqlite').then((m) => m.sqlite),
@@ -45,6 +46,7 @@ export const LOAD: Record<FormatKey, () => Promise<Parser>> = {
   x509: () => import('./x509').then((m) => m.x509),
   deb: () => import('./deb').then((m) => m.deb),
   ar: () => import('./ar').then((m) => m.ar),
+  coff: () => import('./coff').then((m) => m.coff),
   svg: () => import('./svg').then((m) => m.svg),
   tga: () => import('./tga').then((m) => m.tga),
   dds: () => import('./dds').then((m) => m.dds),
@@ -107,4 +109,5 @@ export const LISTINGS: Record<string, () => Promise<(b: Uint8Array) => ArchiveEn
   MSI: () => import('./msi').then((m) => m.msiEntries),
   'Minecraft region': () => import('./mca').then((m) => m.mcaEntries),
   XZ: () => import('./xz').then((m) => m.xzEntries),
+  LZMA: () => import('./lzma').then((m) => m.lzmaEntries),
 };

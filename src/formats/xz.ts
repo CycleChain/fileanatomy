@@ -2,7 +2,7 @@ import { at, by, crc32, hx, H2, reader } from '../core/bytes';
 import type { T } from '../core/i18n';
 import { inside } from '../core/listing';
 import type { ArchiveEntry } from '../core/listing';
-import { crc64, unxz } from '../core/lzma';
+import { unxz } from '../core/lzma';
 import type { Unxz } from '../core/lzma';
 import { size } from '../core/model';
 import type { Bit, Builder } from '../core/model';
@@ -85,8 +85,6 @@ export function xz(b: Uint8Array, B: Builder) {
   const len = b.length;
   // where only the end of the file matters, its structure and CRC-32s tell enough
   const res = B.quick ? null : unpacked(b);
-  /** Whether each check has to be computed again: when all was well, unpacking compared them all. */
-  const doubt = !!res && (res.err || !res.end);
   const num = (x: number) => t(x.toLocaleString('en'), x.toLocaleString('tr'));
   let blocks = 0;
   let streams = 0;
@@ -388,8 +386,8 @@ export function xz(b: Uint8Array, B: Builder) {
     let bad = damaged;
     if (width) {
       B.group(t(`Block ${k}: check`, `Blok ${k}: sağlama`));
-      const known = id === 1 || id === 4;
-      const right = whole && known && p + width <= len && (!doubt || (id === 1 ? crc32(out, 0, out.length) === r.u32(p) : crc64(out).every((v, n) => v === r.u32(p + 4 * n))));
+      const known = id === 1 || id === 4 || id === 10;
+      const right = whole && p + width <= len && res!.checks[k - 1] === true;
       const wrong = damaged || (whole && known && !right);
       const why = !res ? '' : damaged ? t(' · MISMATCH, the LZMA2 data is damaged', ' · UYUŞMUYOR, LZMA2 verisi bozuk')
         : wrong ? t(' · MISMATCH', ' · UYUŞMUYOR') : right ? t(' · valid', ' · doğru')

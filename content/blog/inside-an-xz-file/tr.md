@@ -2,8 +2,9 @@
 title: .xz dosyasının içinde: akışlar, bloklar ve dizin
 description: 200 byte'lık bir .xz dosyasını elle okuyoruz: akış bayrakları, blok başlığı, bir LZMA2 parçası, CRC-64, dizin ve onu geriden gösteren kapanış.
 date: 2026-12-22
+updated: 2026-12-24
 tags: xz, lzma2, sıkıştırma, tar.xz, crc-64
-formats: xz, tar
+formats: xz, lzma, tar
 ---
 
 Kaynak arşivleri ve Linux paketleri çoğu zaman `.tar.xz` ile biter. Verinin çevresindeki [XZ formatı](/tr/xz/) küçüktür: bir başlık, bloklar, bir dizin ve bir kapanış. Sıkıştırılmış verinin kendisi dışında bütün sayıları elle okunabilir.
@@ -90,6 +91,26 @@ Formatın sondan okunabilmesini sağlayan budur. Okuyucu kapanışı alır, 12 b
 ## Bir .tar.xz dosyasının içine bakmak
 
 .xz dosyası tek bir dosya tutar ve adını saklamaz. Klasörler ve adlar içindeki [tar arşivinden](/tr/tar/) gelir. [XZ sayfasında](/tr/xz/) İçerik sekmesi en çok 64 MB'ı tarayıcınızda açar ve tar'daki dosyaları listeler; her birinin Aç düğmesi vardır. Bir [Debian paketinin](/tr/blog/inside-a-deb-package/) içindeki `data.tar.xz` de aynı biçimde açılır.
+
+## Daha eski .lzma dosyası
+
+.xz'den önce .lzma vardı: 13 byte başlık ve veri, başka hiçbir şey yok. [LZMA sayfasındaki](/tr/lzma/) örneğin başı şöyle; 141 byte'lık dosya 138 byte'lık bir metin tutar:
+
+```
+00000000: 5d00 0080 00ff ffff ffff ffff ff00 231a  ].............#.
+00000010: 4986 6741 8ad2 f076 ff83 b787 779e 547e  I.gA...v....w.T~
+```
+
+- `5D`, yukarıdaki LZMA2 parçasındaki ayar byte'ının aynısıdır: lc 3, lp 0, pb 2.
+- `00 00 80 00` sözlük boyutudur: 8 MiB.
+- Sekiz FF byte'ı, başlık yazılırken açılmış boyutun bilinmediğini anlatır. Veriyi o zaman bir bitiş işareti kapatır. Boyutu bilen bir program onu buraya yazıp işareti atlayabilir.
+- 0x0D'deki `00`, aralık kodlayıcısının her zaman sıfır olan ilk byte'ıdır. Ondan sonraki her şey veridir.
+
+İmza yoktur. Okuyucu yalnızca sayıların anlamlı olup olmadığına bakabilir: `xz`, 2^n ya da 2^n + 2^(n-1) byte'lık bir sözlük ve 256 GiB'tan küçük bir boyut ister.
+
+Sağlama da yoktur. Örnekte 0x0D'den başlayarak her seferinde tek bir biti değiştirmek 1.024 farklı dosya verir. `xz` bunların 1.020'sinde hata bildirir, çünkü veri kısa sürede anlamını yitirir. Kalan dördü sessizce açılır: metin “File” yerine “Dile”, “Bile”, “Nile” ya da “Gile” ile başlar. .xz dosyasındaki sağlama bu durum içindir.
+
+`.tar.lzma` ya da `.tlz`, bu biçimde paketlenmiş bir tar'dır. İçindeki dosyalar da İçerik sekmesinde listelenir.
 
 ## Sık sorulan sorular
 

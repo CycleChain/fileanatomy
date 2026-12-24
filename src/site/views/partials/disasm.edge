@@ -1,9 +1,9 @@
-@if(!src || /\/samples\/(pe|elf|macho|ar)\//.test(src))
+@if(!src || /\/samples\/(pe|coff|elf|macho|ar)\//.test(src))
 <section class="band disb" aria-labelledby="dis-h">
   <details class="mapw dis" id="dis">
     <summary class="mbar" cw-action="disasm#open">
       <h2 id="dis-h">{{ t('Disassembly', 'Disassembly') }}</h2>
-      <span class="mhint">{{ t('PE, ELF and Mach-O · x86 and AArch64 · loads when opened', 'PE, ELF ve Mach-O · x86 ve AArch64 · açılınca yüklenir') }}</span>
+      <span class="mhint">{{ t('PE, COFF, ELF and Mach-O · x86 and AArch64 · loads when opened', 'PE, COFF, ELF ve Mach-O · x86 ve AArch64 · açılınca yüklenir') }}</span>
     </summary>
     <div class="dbar">
       <span id="dis-sw" hidden><label for="dis-sl">{{ t('Slice', 'Dilim') }}</label> <select id="dis-sl" cw-on-change="disasm#slice"></select></span>
