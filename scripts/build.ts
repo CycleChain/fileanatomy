@@ -1,5 +1,6 @@
 // Builds the static site into dist/: home, category and format pages in every language,
 // the client bundle and the Rust/WASM core (run `bun run build:wasm` first).
+import { INDEXNOW_KEY } from './indexnow';
 import { cp, mkdir, rm } from 'node:fs/promises';
 import { LANGS, translator } from '../src/core/i18n';
 import { CATEGORIES, FORMATS } from '../src/formats';
@@ -150,15 +151,28 @@ const slugs = ['', ...CATEGORIES.map((c) => c.key), ...FORMATS.map((f) => f.key)
 const alt = (slug: string) =>
   LANGS.map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${SITE}${pathOf(l, slug)}"/>`).join('') +
   `<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}${pathOf('en', slug)}"/>`;
-// the date of the commit being built: every page is rebuilt from it
-const day = Bun.spawnSync(['git', 'log', '-1', '--format=%cs']).stdout.toString().trim();
-const lastmod = /^\d{4}-\d\d-\d\d$/.test(day) ? `<lastmod>${day}</lastmod>` : '';
+// a page's lastmod is the last commit to its own text or sample: search engines ignore dates that change on every build
+const changed = new Map<string, string>();
+for (const c of Bun.spawnSync(['git', '-c', 'core.quotePath=false', 'log', '--format=%x00%cs', '--name-only']).stdout.toString().split('\0').slice(1)) {
+  const [day, ...files] = c.split('\n').filter(Boolean);
+  for (const f of files) if (!changed.has(f)) changed.set(f, day!);
+}
+const newest = (...prefixes: string[]) => [...changed].filter(([f]) => prefixes.some((p) => f.startsWith(p))).map(([, d]) => d).sort().at(-1);
+const DICT_SOURCE = { magic: 'src/site/signatures.ts', pattern: 'src/site/patterns.ts', glossary: 'src/site/glossary.ts' };
+const lastmodOf = (slug: string, lang: string) => {
+  const mine = posts.filter((p) => p.lang === lang);
+  const [top] = slug.split('/') as [string];
+  if (top === 'blog') return (mine.find((p) => 'blog/' + p.slug === slug)?.updated) ?? mine.map((p) => p.updated).sort().at(-1);
+  if (top in DICT_SOURCE) return newest(DICT_SOURCE[top as keyof typeof DICT_SOURCE]);
+  if (top === 'compare') return newest('src/site/views/compare.edge');
+  return FORMATS.some((f) => f.key === top) ? newest(`src/formats/${top}.ts`, `src/formats/faq/${top}.ts`, `samples/${top}/`) : newest('src/formats/index.ts');
+};
 await Bun.write(`${OUT}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n` +
   slugs.flatMap((s) => LANGS.map((l) => {
-    // a post's lastmod is its own date, not the build's
-    const p = posts.find((x) => x.lang === l && 'blog/' + x.slug === s);
-    return `<url><loc>${SITE}${pathOf(l, s)}</loc>${p ? `<lastmod>${p.updated}</lastmod>` : lastmod}${alt(s)}</url>`;
+    const day = lastmodOf(s, l);
+    return `<url><loc>${SITE}${pathOf(l, s)}</loc>${day ? `<lastmod>${day}</lastmod>` : ''}${alt(s)}</url>`;
   })).join('\n') + '\n</urlset>\n');
+await Bun.write(`${OUT}/${INDEXNOW_KEY}.txt`, INDEXNOW_KEY);
 await Bun.write(`${OUT}/robots.txt`, `User-agent: *\nAllow: /\n\nSitemap: ${SITE}sitemap.xml\n`);
 
 // Search index for the header box, one per language

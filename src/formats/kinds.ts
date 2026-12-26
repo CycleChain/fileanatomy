@@ -62,6 +62,12 @@ import { fallout1datMatch } from './fallout1dat';
 import { fallout2datMatch } from './fallout2dat';
 import { ftldatMatch } from './ftldat';
 import { rwsMatch } from './rws';
+import { ggufMatch } from './gguf';
+import { parquetMatch } from './parquet';
+import { pcapMatch } from './pcap';
+import { psdMatch } from './psd';
+import { safetensorsMatch } from './safetensors';
+import { stlMatch } from './stl';
 
 export type CategoryKey = 'images' | 'audio' | 'video' | 'archives' | 'executables' | 'documents' | 'databases' | 'security' | 'models' | 'games';
 
@@ -92,6 +98,9 @@ export const KINDS = [
   kind('sqlite', 'SQLite', 'databases', (b) => at(b, 0, 'SQLite format 3\0')),
   kind('mo', 'gettext MO', 'databases', moMatch),
   kind('tsm', 'InfluxDB TSM', 'databases', tsmMatch),
+  kind('parquet', 'Parquet', 'databases', parquetMatch),
+  kind('gguf', 'GGUF', 'databases', ggufMatch),
+  kind('pcap', 'PCAP / pcapng', 'databases', pcapMatch),
   kind('pdf', 'PDF', 'documents', (b) => at(b, 0, '%PDF-')),
   kind('pe', 'PE / EXE', 'executables', (b) => at(b, 0, 'MZ')),
   kind('macho', 'Mach-O', 'executables', machoMatch),
@@ -109,10 +118,13 @@ export const KINDS = [
   kind('ar', 'ar archive', 'archives', arMatch),
   kind('coff', 'COFF object', 'executables', coffMatch),
   kind('svg', 'SVG', 'images', svgMatch),
+  // No magic: a length, then JSON with an object as its first member. Before TGA, whose header check some of these lengths can meet.
+  kind('safetensors', 'Safetensors', 'databases', safetensorsMatch),
   kind('tga', 'TGA', 'images', tgaMatch),
   kind('dds', 'DDS', 'images', ddsMatch),
   kind('dicom', 'DICOM', 'images', dicomMatch),
   kind('tiff', 'TIFF', 'images', tiffMatch),
+  kind('psd', 'PSD', 'images', psdMatch),
   kind('gbr', 'GIMP brush', 'images', gbrMatch),
   kind('icc', 'ICC profile', 'images', iccMatch),
   kind('nitf', 'NITF', 'images', nitfMatch),
@@ -139,6 +151,8 @@ export const KINDS = [
   kind('blend', 'Blender', 'models', blendMatch),
   kind('max3ds', '3DS', 'models', max3dsMatch),
   kind('gr2', 'Granny 3D', 'models', gr2Match),
+  // No magic: 84 + 50 × count is the file size, or the first normals fit their vertices. After the models that have one.
+  kind('stl', 'STL', 'models', stlMatch),
   kind('wad', 'Doom WAD', 'games', wadMatch),
   kind('quakepak', 'Quake PAK', 'games', quakepakMatch),
   kind('heapspak', 'Heaps PAK', 'games', heapspakMatch),

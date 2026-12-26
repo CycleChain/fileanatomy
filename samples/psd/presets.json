@@ -1,0 +1,18 @@
+[
+  { "id": "sample", "file": "sample.psd", "en": "PSD with layers", "tr": "Katmanlı PSD" },
+  { "id": "large", "file": "presets/large.psb", "en": "The same as PSB", "tr": "Aynısı, PSB olarak",
+    "note_en": "The same document in the Large Document Format: version 2, 8-byte lengths for the layers and their channels, 4-byte sizes for the compressed rows. 2,464 bytes.",
+    "note_tr": "Aynı belge büyük belge biçiminde: sürüm 2, katmanlar ve kanalları için 8 byte’lık uzunluklar, sıkıştırılmış satırlar için 4 byte’lık boyutlar. 2.464 byte." },
+  { "id": "layers-only", "file": "presets/layers-only.psd", "en": "No real merged image", "tr": "Gerçek birleşik görüntüsü yok",
+    "note_en": "The layers of the sample, but the merged image is only white and resource 1057 says so. A viewer that reads the last section alone shows an empty picture.",
+    "note_tr": "Örneğin katmanları duruyor, ama birleşik görüntü yalnızca beyaz ve 1057 numaralı kaynak bunu söylüyor. Yalnızca son bölümü okuyan bir görüntüleyici boş bir resim gösterir." },
+  { "id": "16-bit", "file": "presets/16-bit.psd", "en": "16 bits per channel", "tr": "Kanal başına 16 bit",
+    "note_en": "With 16 bits the layers move to a block with the key Lr16 at the end of the layer section. Their pixels are ZIP data with prediction.",
+    "note_tr": "16 bitte katmanlar, katman bölümünün sonundaki Lr16 anahtarlı bir bloğa taşınır. Pikselleri öngörülü ZIP verisidir." },
+  { "id": "indexed", "file": "presets/indexed.psd", "en": "Indexed colour, flat", "tr": "Dizinli renk, düz",
+    "note_en": "One channel of colour numbers and a table of 768 bytes for 256 colours, of which 8 are used. There are no layers, so the layer section is only a length of 0.",
+    "note_tr": "Renk numaralarından oluşan tek kanal ve 256 renk için 768 byte’lık bir tablo; 8 renk kullanılıyor. Katman yok; bu yüzden katman bölümü yalnızca 0 olan bir uzunluktan ibaret." },
+  { "id": "cut", "file": "presets/cut.psd", "en": "Cut short", "tr": "Yarım kalmış",
+    "note_en": "The first 1,600 bytes of the sample: all layer records are there, but the pixels end inside the third layer and the merged image is missing.",
+    "note_tr": "Örneğin ilk 1.600 byte’ı: bütün katman kayıtları yerinde, ama pikseller üçüncü katmanın içinde bitiyor ve birleşik görüntü yok." }
+]

@@ -4,7 +4,7 @@
     <p class="crumbs"><a href="{{ link(home) }}">File Anatomy</a> / <a href="{{ link(blog.path) }}">Blog</a></p>
     <h1>{{ post.title }}</h1>
     <p class="lede">{{ post.description }}</p>
-    <p class="pmeta"><time datetime="{{ post.date }}">{{ post.dateText }}</time>{{ post.updated ? ' · ' + t('updated', 'güncellendi') + ' ' + post.updated : '' }} · {{ post.minutes }} {{ t('min read', 'dk okuma') }} · <a href="{{ link(post.md) }}">Markdown</a> · <button type="button" class="psum" cw-action="ask#summary">{{ t('Summarise', 'Özetle') }}</button></p>
+    <p class="pmeta"><time datetime="{{ post.date }}">{{ post.dateText }}</time>{{ post.updated ? ' · ' + t('updated', 'güncellendi') + ' ' + post.updated : '' }} · {{ post.minutes }} {{ t('min read', 'dk okuma') }} · <a href="{{ link(post.md) }}" rel="nofollow">Markdown</a> · <button type="button" class="psum" cw-action="ask#summary">{{ t('Summarise', 'Özetle') }}</button></p>
   </header>
   <figure class="pfig">
     <img src="{{ link(post.og) }}" alt="{{ post.title }}" width="1200" height="630" fetchpriority="high" decoding="async">

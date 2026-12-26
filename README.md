@@ -11,7 +11,7 @@ Built by [CycleChain](https://github.com/CycleChain). Site: [fileanatomy.com](ht
 Early preview, with a hand-written parser for every format below.
 
 <details>
-<summary><b>Supported formats (88)</b></summary>
+<summary><b>Supported formats (94)</b></summary>
 
 | Format | Category | What is mapped |
 |---|---|---|
@@ -28,6 +28,7 @@ Early preview, with a hand-written parser for every format below.
 | [HEIC](SPEC.md#heic) | Images | HEIF photo coded with HEVC: ftyp brands, items (tiles, grid, thumbnail, Exif, XMP), their references, properties (hvcC with its parameter sets, ispe, colr, irot, clap) and places, the NAL units of each image, Exif tags. |
 | [DICOM](SPEC.md#dicom) | Images | Preamble, DICM prefix, File Meta Information, every data element (tag, VR, length, value) in explicit or implicit VR, sequences with undefined lengths, Pixel Data and encapsulated fragments. |
 | [TIFF](SPEC.md#tiff) | Images | Byte order and 42, the IFD chain with named baseline, Exif and GPS tags, out-of-line values, pixel strips or tiles; raw Exif blobs too. |
+| [PSD](SPEC.md#psd) | Images | Photoshop documents, PSD and PSB: header, colour table, named image resources, layer records with channels, blend modes, masks, Unicode names and groups, 16- and 32-bit layers, and the merged image with its PackBits rows and ZIP data checked. |
 | [GIMP brush](SPEC.md#gimp-brush) | Images | Big-endian header, GIMP magic and spacing (version 2), UTF-8 brush name, greyscale or RGBA pixels, trailing data. |
 | [ICC profile](SPEC.md#icc-profile) | Images | Colour profile: 128-byte header (version, device class, colour spaces, rendering intent, MD5 profile ID), tag table, typed tag data (mluc, desc, text, XYZ, curv, para, sf32), shared elements. |
 | [NITF](SPEC.md#nitf) | Images | ASCII file header, security block, segment length table, image subheader fields, pixel data, text and DES segments. |
@@ -74,10 +75,14 @@ Early preview, with a hand-written parser for every format below.
 | [DOCX](SPEC.md#docx) | Documents | Word package: ZIP records with each part named (document.xml, styles, relationships, properties); contents tree. |
 | [XLSX](SPEC.md#xlsx) | Documents | Excel package: ZIP records with workbook, worksheets, shared strings and styles named; contents tree. |
 | [PPTX](SPEC.md#pptx) | Documents | PowerPoint package: ZIP records with presentation, slides, layouts and masters named; contents tree. |
-| [SQLite](SPEC.md#sqlite-3) | Databases | SQLite 3 database: 100-byte header, b-tree pages with cell pointers, cells, records and column values, overflow chains, freelist trunk and leaf pages, pointer-map pages. |
-| [dBASE DBF](SPEC.md#dbase-dbf) | Databases | dBASE/FoxPro table: 32-byte header, column descriptors ended by 0x0D, Visual FoxPro backlink, records with deletion flag and typed values, 0x1A end marker. |
-| [gettext MO](SPEC.md#gettext-mo) | Databases | Compiled message catalog in either byte order: header, original and translation tables naming their strings, hash table slots, msgids and msgstrs with plural forms, PO header lines. |
-| [InfluxDB TSM](SPEC.md#influxdb-tsm) | Databases | InfluxDB TSM storage file: magic and version, data blocks with a checked CRC-32, block type and the encoding of each timestamp and value section, the key index with time ranges, and the footer. |
+| [SQLite](SPEC.md#sqlite-3) | Data files | SQLite 3 database: 100-byte header, b-tree pages with cell pointers, cells, records and column values, overflow chains, freelist trunk and leaf pages, pointer-map pages. |
+| [dBASE DBF](SPEC.md#dbase-dbf) | Data files | dBASE/FoxPro table: 32-byte header, column descriptors ended by 0x0D, Visual FoxPro backlink, records with deletion flag and typed values, 0x1A end marker. |
+| [gettext MO](SPEC.md#gettext-mo) | Data files | Compiled message catalog in either byte order: header, original and translation tables naming their strings, hash table slots, msgids and msgstrs with plural forms, PO header lines. |
+| [InfluxDB TSM](SPEC.md#influxdb-tsm) | Data files | InfluxDB TSM storage file: magic and version, data blocks with a checked CRC-32, block type and the encoding of each timestamp and value section, the key index with time ranges, and the footer. |
+| [Parquet](SPEC.md#parquet) | Data files | Column-oriented tables: Thrift footer with schema, row groups, column chunks and statistics, page headers with checksums, dictionaries and values of uncompressed pages, page index, Bloom filters, encrypted modules. |
+| [GGUF](SPEC.md#gguf) | Data files | AI models for llama.cpp, Ollama and LM Studio: metadata of all 13 value types, tensor list with quantization names, block sizes and offsets checked, versions 1 to 3, big-endian. |
+| [Safetensors](SPEC.md#safetensors) | Data files | AI model weights, checkpoints and LoRA files: header length, JSON header, metadata, every tensor with type, shape and offsets; holes, overlaps and wrong sizes are reported. |
+| [PCAP / pcapng](SPEC.md#pcap--pcapng) | Data files | Network captures: file header and packet records of pcap in both byte orders, micro- and nanoseconds; pcapng blocks with options; Ethernet, VLAN, ARP, IPv4, IPv6, TCP, UDP, ICMP and DNS headers with their checksums. |
 | [X.509 / PEM](SPEC.md#x509--pem) | Certificates & keys | X.509 certificates, CSRs and keys in PEM or DER: every ASN.1 element mapped back to its base64 characters, with the key type and size, curve, signature algorithm and private-key encryption (PBES2 or legacy DEK-Info) named. |
 | [OBJ](SPEC.md#obj) | 3D models | Text model: vertices, texture coordinates, normals and faces numbered line by line, objects, groups and materials. |
 | [glTF](SPEC.md#gltf) | 3D models | GLB header and chunks, JSON members, BIN buffer views named by mesh attribute (POSITION, NORMAL, indices); JSON .gltf too; glTF 1.0 as JSON and in its older binary container. |
@@ -85,6 +90,7 @@ Early preview, with a hand-written parser for every format below.
 | [Blender](SPEC.md#blender) | 3D models | .blend header and every file block, named by SDNA struct and ID name; DNA1 catalogue decoded. |
 | [3DS](SPEC.md#3ds) | 3D models | Chunk tree: materials and colours, objects with vertices, UVs, faces, material groups and matrix. |
 | [Granny 3D](SPEC.md#granny-3d) | 3D models | GR2 magic and byte order, header with checked CRC-32, section headers, section data, relocation and marshalling tables. |
+| [STL](SPEC.md#stl) | 3D models | Binary and ASCII: header, triangle count checked against the file size, normals checked against the vertices, bounding box, attribute colours of Materialise Magics and VisCAM. |
 | [Doom WAD](SPEC.md#doom-wad) | Game data | id Software game data: IWAD/PWAD header, lumps grouped by name with THINGS, LINEDEFS, SIDEDEFS, VERTEXES, SECTORS and PLAYPAL fields, directory with size-0 markers. |
 | [Quake PAK](SPEC.md#quake-pak) | Game data | Quake and Quake II PACK archive: header with the directory offset and length, one group per file named by its path, 64-byte directory entries with path, offset and size. |
 | [Heaps PAK](SPEC.md#heaps-pak) | Game data | Heaps engine resource pak: "PAK" header with sizes, tree of directory and file entries with positions, sizes and Adler-32 checksums, DATA marker, file bytes. |
@@ -108,7 +114,7 @@ Details and limits per format: [SPEC.md](SPEC.md).
 
 </details>
 
-- Formats are grouped by category: images, audio, video, archives, executables, documents, databases, certificates and keys, 3D models, game data.
+- Formats are grouped by category: images, audio, video, archives, executables, documents, databases and data files, certificates and keys, 3D models, game data.
 - Each format page shows a sample; open or drop your own file on any page. Files never leave the browser.
 - Click a byte, a field or a block in the structure ribbon to see its offset, size, value and description. Click a region's name in the ribbon to select the whole region.
 - The Contents tab lists the files inside an archive, and Open shows one of them in place of the archive, nested archives included: ZIP, DOCX, XLSX, PPTX, APK, tar, tar.gz, tar.xz, tar.lzma, gzip, XZ, LZMA, deb, static libraries (.a, .lib), ISO, UDF, MSI, Minecraft region chunks, RAR entries that are stored, and 7-Zip entries that are stored or packed with LZMA, LZMA2, BZip2, PPMd, Deflate, Deflate64 or Zstandard, also behind BCJ2 and the other filters. A compressed file may unpack to 64 MB; encrypted data and other methods are not opened, and the row says why.

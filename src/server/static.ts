@@ -9,14 +9,14 @@ export interface Entry {
   type: string;
   etag: string;
   cache: string;
-  /** llms.txt files are for AI agents, not search results: sent with X-Robots-Tag: noindex. */
+  /** Markdown for AI agents, samples and their .ksy/.hexpat specs are not search results: sent with X-Robots-Tag: noindex. */
   noindex: boolean;
 }
 
 const TEXT = /^(text\/|application\/(javascript|json|xml|wasm|manifest\+json))|\+xml|svg/;
 /** Bundler output names carry a content hash, e.g. main-04d0kme2.js: those never change. */
 const HASHED = /^assets\/[\w-]+-[a-z0-9]{8}\.\w+$/;
-const LLMS = /(^|\/)llms(-full)?\.txt$/;
+const NOINDEX = /(^|\/)(llms(-full)?\.txt|index\.md)$|^samples\//;
 
 /** Cache-Control for a path: hashed files for a year; the worker always fresh; the rest revalidated
  * by browsers and kept `edge` seconds by Cloudflare (purged on deploy). */
@@ -43,7 +43,7 @@ export async function loadSite(root: string, edge: number) {
       type,
       etag: `"${Bun.hash(body).toString(36)}"`,
       cache: cacheFor(path, edge),
-      noindex: LLMS.test(path),
+      noindex: NOINDEX.test(path),
     });
   }
   return files;

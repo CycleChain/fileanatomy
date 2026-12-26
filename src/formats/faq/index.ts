@@ -88,11 +88,17 @@ import { faq as fallout1dat } from './fallout1dat';
 import { faq as fallout2dat } from './fallout2dat';
 import { faq as ftldat } from './ftldat';
 import { faq as rws } from './rws';
+import { faq as stl } from './stl';
+import { faq as psd } from './psd';
+import { faq as gguf } from './gguf';
+import { faq as safetensors } from './safetensors';
+import { faq as parquet } from './parquet';
+import { faq as pcap } from './pcap';
 
 export type { Faq };
 
 const ALL: Record<string, (t: T) => Faq[]> = {
-  bmp, class: cls, elf, flac, gif, gzip, xz, lzma, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, rf64, aiff, caf, webp, x509, zip, deb, ar, coff, svg, tga, dds, aac, avi, mkv, webm, avif, heic, mov, sevenzip, rar, iso, docx, xlsx, pptx, apk, dmg, udf, msi, obj, gltf, fbx, blend, max3ds, gr2, dicom, tiff, gbr, icc, nitf, pcx, dcx, pif, tim, wmf, xwd, dbf, mo, tsm, wad, quakepak, heapspak, gtvol, vpp, allegro, md2, mdl, pud, nbt, mca, homm2bmp, dune2pak, agg, fallout1dat, fallout2dat, ftldat, rws,
+  bmp, class: cls, elf, flac, gif, gzip, xz, lzma, ico, jpeg, macho, mp3, mp4, ogg, pdf, pe, png, sqlite, tar, wasm, wav, rf64, aiff, caf, webp, x509, zip, deb, ar, coff, svg, tga, dds, aac, avi, mkv, webm, avif, heic, mov, sevenzip, rar, iso, docx, xlsx, pptx, apk, dmg, udf, msi, obj, gltf, fbx, blend, max3ds, gr2, dicom, tiff, gbr, icc, nitf, pcx, dcx, pif, tim, wmf, xwd, dbf, mo, tsm, wad, quakepak, heapspak, gtvol, vpp, allegro, md2, mdl, pud, nbt, mca, homm2bmp, dune2pak, agg, fallout1dat, fallout2dat, ftldat, rws, stl, psd, gguf, safetensors, parquet, pcap,
 };
 
 /** The FAQ of a format in the translator's language; empty when it has none. */

@@ -5,7 +5,7 @@
     @include('partials/open')
   </div>
   <div>
-    <h1>{{ format.name }}</h1>
+    <h1>{{ t(`${format.name} file format`, `${format.name} dosya formatı`) }}</h1>
     <p class="lede">{{ format.summary }}</p>
     <p class="meta">{{ format.exts }} · <code>{{ format.mime }}</code></p>
   </div>
@@ -28,7 +28,7 @@
   <div class="code" id="def-{{ d.id }}" role="tabpanel" aria-labelledby="tab-{{ d.id }}" {{ i === 0 ? '' : 'hidden' }}>
     <div class="ch">
       <code>{{ d.name }}</code>
-      <a class="pb" href="{{ d.href }}" download>{{ t('Download', 'İndir') }}</a>
+      <a class="pb" href="{{ d.href }}" rel="nofollow" download>{{ t('Download', 'İndir') }}</a>
       <button type="button" class="pb" cw-action="code#copy">{{ t('Copy', 'Kopyala') }}</button>
     </div>
     {{{ d.html }}}
@@ -58,6 +58,16 @@
     <p>{{ item.a }}</p>
   </details>
   @end
+</section>
+@end
+@if(siblings.items.length)
+<section class="band dlinks" aria-labelledby="more-h">
+  <h2 id="more-h">{{ siblings.heading }}</h2>
+  <ul class="chips">
+    @each(x in siblings.items)
+    <li><a href="{{ link(x.path) }}">{{ x.name }}</a></li>
+    @end
+  </ul>
 </section>
 @end
 @end

@@ -232,6 +232,22 @@ Limits:
 - At most 64 IFDs, 4096 entries per IFD, 16 SubIFDs and 50 000 strips or tiles per IFD are mapped.
 - Pixel data is not decompressed, and maker notes are shown as one value.
 
+### PSD
+
+Specification: [Adobe Photoshop File Formats Specification](https://www.adobe.com/devnet-apps/photoshop/fileformatashtml/), [media type image/vnd.adobe.photoshop (IANA)](https://www.iana.org/assignments/media-types/image/vnd.adobe.photoshop)
+
+Mapped structures:
+- 26-byte header: `8BPS`, version (1 PSD, 2 PSB), channels, height, width, bits per channel, colour mode; values outside the specified range are reported
+- Colour mode data: the colour table of an indexed image as three planes of 256 bytes, or the settings of a duotone
+- Image resources: signature, ID with its name, Pascal name, size and data. Fields of their own for resolution (1005), thumbnail (1033, 1036), grid and guides (1032) and version info (1057, with the flag for a real merged image); readable values for names, URLs, XMP, angles, digest and pixel aspect ratio
+- Layer section: lengths, layer count (a negative count is explained), and for each layer the edges, channels, blend mode, opacity, clipping, flags, mask, blending ranges, both names and the tagged blocks
+- Groups: the block `lsct` is matched from the top layer down, a layer shows the group it is in, and a folder without its divider is reported
+- Layers in the blocks `Lr16`, `Lr32` and `Layr` at the end of the section
+- Pixels of each channel and the merged image: compression, sizes of the PackBits rows, data. PackBits rows are unpacked and their length compared; ZIP data is inflated and its size and Adler-32 checked, up to 64 MB for a file
+- PSB: 8-byte lengths of the layer section, layer info, channel data and the tagged blocks the specification lists; 4-byte row sizes
+- Caps: 500 layers, 12,000 tagged blocks and 2,000 image resources have fields of their own; the rest is counted in one field
+- Not decoded: descriptors (effects, text, smart objects), the contents of ICC, Exif and IPTC blocks, and the picture itself, except that an uncompressed 8-bit grey image can be drawn
+
 ### GIMP brush
 
 Specification: [GIMP brush file format (devel-docs/gbr.txt)](https://gitlab.gnome.org/GNOME/gimp/-/blob/master/devel-docs/gbr.txt), GIMP project; [GIMP manual: Brushes](https://docs.gimp.org/en/gimp-concepts-brushes.html)
@@ -1044,7 +1060,7 @@ Mapped structures: the ZIP records, with presentation, slides, layouts, masters,
 
 Limits: as for DOCX.
 
-## Databases
+## Data files
 
 ### SQLite 3
 
@@ -1112,6 +1128,62 @@ Limits:
 - At most 2 000 index entries and blocks are mapped one by one; the rest are one field per run, but they are read too: every entry is checked against the file and every block against its CRC-32.
 - Block bytes no index entry points to are one field; without a valid index offset the blocks and index are one field.
 - Tombstone (.tombstone) and WAL (.wal) files are not parsed.
+
+### Parquet
+
+Specification: [Apache Parquet format](https://github.com/apache/parquet-format), [parquet.thrift](https://github.com/apache/parquet-format/blob/master/src/main/thrift/parquet.thrift), [Encodings](https://github.com/apache/parquet-format/blob/master/Encodings.md), [Modular encryption](https://github.com/apache/parquet-format/blob/master/Encryption.md), [Thrift compact protocol](https://github.com/apache/thrift/blob/master/doc/specs/thrift-compact-protocol.md)
+
+Mapped structures:
+- `PAR1` or `PARE` at both ends, the footer length, and data after the closing magic
+- FileMetaData field by field in the Thrift compact protocol: schema with logical types, row groups, column chunks, codecs, encodings, statistics shown in the type of the column, key-value metadata, column orders
+- Pages found through the footer: page headers (version 1 and 2, dictionary), CRC-32, repetition and definition levels
+- Values of uncompressed pages: PLAIN, dictionary indexes with their entries, BYTE_STREAM_SPLIT, RLE booleans, the header of DELTA_BINARY_PACKED; other encodings and compressed pages are one field
+- Column index, offset index and Bloom filter; the copy of the column metadata that old writers put behind a chunk
+- Encryption: FileCryptoMetaData, encrypted modules (length, nonce, ciphertext, tag), signature of a readable footer
+- Checks: offsets and sizes in range, value counts and sizes of pages against the footer, page index against pages, smallest value above the largest, number of columns and rows, required fields that are missing, dictionary numbers past the last entry
+- Without a usable footer the pages are walked from offset 4
+- Caps: 4,000 pages, 100 values per page and 8,000 per file, 1,500 column chunks and 2,000 schema elements shown one by one; the rest is grouped with its count
+
+### GGUF
+
+Specification: [GGUF](https://github.com/ggml-org/ggml/blob/master/docs/gguf.md), [gguf.cpp](https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/gguf.cpp) (the reader), [ggml.h](https://github.com/ggml-org/llama.cpp/blob/master/ggml/include/ggml.h) (tensor types), [ggml-common.h](https://github.com/ggml-org/llama.cpp/blob/master/ggml/src/ggml-common.h) (block layouts), [llama.h](https://github.com/ggml-org/llama.cpp/blob/master/include/llama.h) (file types)
+
+Mapped structures:
+- Header: magic, version with the byte order, tensor count, metadata count. Version 1 has 32-bit counts, lengths and dimensions
+- Metadata: key, value type and value for all 13 types, arrays with element type and count; `general.file_type` and token types in words
+- Tensor records: name, dimensions, type by name (F32, Q4_K, Q8_0, IQ and TQ types…), offset
+- Padding up to `general.alignment`, 32 when missing
+- Tensor data: one field for each tensor, with the first values of number types
+
+Checks: the version is known, types exist, keys and tensor names are not repeated and hold no zero byte, no key is empty, the alignment is usable, a row is a whole number of blocks, each offset is the padded sum of the sizes before it, the data ends inside the file.
+
+Limits: 4,000 metadata pairs, 40 strings of an array, 2,000 tensor records and 5,000 tensors get their own fields; the rest are grouped and a field says how many. Quantized blocks are sized, not decoded. A model split into parts is read one part at a time. Files up to 512 MB open in the page; the start of a larger one shows all metadata.
+
+### Safetensors
+
+Specification: [Safetensors, Format](https://github.com/huggingface/safetensors#format), [tensor.rs](https://github.com/huggingface/safetensors/blob/main/safetensors/src/tensor.rs) (the reader)
+
+Mapped structures:
+- Header length: 64-bit little-endian
+- Header: the JSON text member by member, `__metadata__` with its strings, the spaces that pad it
+- Tensor data: one field for each tensor in the order of the offsets, with type, shape and first values
+
+Checks: the length fits in the file and is at most 100 MB, the header is valid UTF-8 and complete JSON, types are known, shape × type gives the size between the offsets, the tensors follow each other without holes or overlaps, the last one ends where the file ends, no name is repeated.
+
+Limits: 5,000 header members and 10,000 tensors get their own fields; the rest are grouped and a field says how many. Models split over several files are read one file at a time; the `.index.json` next to them is not read. Files up to 512 MB open in the page.
+
+### PCAP / pcapng
+
+Specification: [PCAP Capture File Format (draft-ietf-opsawg-pcap)](https://datatracker.ietf.org/doc/draft-ietf-opsawg-pcap/), [pcapng (draft-ietf-opsawg-pcapng)](https://datatracker.ietf.org/doc/draft-ietf-opsawg-pcapng/), [link types (draft-ietf-opsawg-pcaplinktype)](https://datatracker.ietf.org/doc/draft-ietf-opsawg-pcaplinktype/), [tcpdump.org link types](https://www.tcpdump.org/linktypes.html)
+
+Mapped structures:
+- pcap file header: magic number in both byte orders, for microseconds and nanoseconds, version, SnapLen, link type, FCS length
+- Packet records: time, captured and original length; versions 2.0 to 2.3, whose two lengths may be swapped, are read like libpcap does
+- pcapng blocks: Section Header, Interface Description, Enhanced, Simple and the obsolete Packet Block, Name Resolution, Interface Statistics, Decryption Secrets, Custom; other types by their length. Options by name with their values, time units from `if_tsresol` and `if_tsoffset`, sections in different byte orders
+- Link layers: Ethernet with VLAN tags, BSD loopback, raw IP, Linux cooked capture v1 and v2; packets of other link types stay one field
+- Inside packets: ARP, IPv4, IPv6 with extension headers, TCP, UDP, ICMP, ICMPv6, DNS with compressed names; other protocols by EtherType, protocol number or port
+- Checks: lengths against the file, the block and SnapLen, both block lengths, interface ids, section length, fractions of a second; checksums of IPv4, TCP, UDP and ICMP, where a value left to the network card is told apart
+- The first 1,000 packets or blocks are split into fields, those up to 20,000 have one line each, the rest is one field whose lengths are still checked; at most 10,000 options have fields
 
 ## Certificates & keys
 
@@ -1233,6 +1305,23 @@ Mapped structures:
 
 Limits:
 - Oodle and BitKnit sections and their tables are not decompressed; at most 10 000 entries per table are mapped one by one, and objects are not decoded from their type descriptors.
+
+### STL
+
+Specification: [The StL Format](http://www.fabbers.com/tech/STL_Format) (after the StereoLithography Interface Specification, 3D Systems, 1989), [model/stl at IANA](https://www.iana.org/assignments/media-types/model/stl), [Library of Congress, STL binary](https://www.loc.gov/preservation/digital/formats/fdd/fdd000505.shtml)
+
+Mapped structures:
+- Binary: 80-byte header, triangle count, then for each triangle the normal, three vertices and the attribute word
+- Colour extensions: `COLOR=` and `,MATERIAL=` of Materialise Magics in the header, 15-bit colours in the attribute word by the Magics or the VisCAM/SolidView convention
+- ASCII: one field per statement, several solids, any line ends, several statements on one line
+- Bounding box and triangle count over the whole model
+
+Checks: file size against 84 + 50 × count, each normal against the vertex order and for length 1, unusable numbers, triangles that are one point, three vertices per facet, a missing endsolid. A normal of 0, 0, 0 is accepted.
+
+Limits:
+- STL has no signature. Binary files are recognised by their size, or by normals that fit their vertices when the size does not fit.
+- The first 5,000 triangles (35,000 lines of text) have fields of their own; the rest is one field, but is still counted and checked, up to 5 million binary triangles or 64 MiB of text.
+- Whether the surface is closed, and whether triangles overlap, is not checked. Units are not stored in the format.
 
 ## Game data
 

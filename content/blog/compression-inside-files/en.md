@@ -2,7 +2,7 @@
 title: Compression inside files: Deflate, zlib, gzip and more
 description: Where compressed bytes sit in PNG, PDF, ZIP, DOCX, gzip and 7z files, how to spot Deflate, zlib, gzip, LZMA2 and zstd by header, and what entropy tells you.
 date: 2026-12-11
-updated: 2026-12-24
+updated: 2026-12-26
 tags: compression, deflate, zlib, gzip, lzma, zstd, entropy
 formats: zip, gzip, png, pdf, docx, sevenzip, xz, lzma, blend
 ---
@@ -177,6 +177,8 @@ Deflate dates from the early 1990s and is limited to a 32 KiB window. Newer meth
 - **LZMA and LZMA2** (7-Zip, xz) use large dictionaries and range coding, and usually compress much better than Deflate at the cost of slower compression.
 - **Zstandard** (`28 B5 2F FD`) offers Deflate-like ratios at much higher speed, or better ratios at higher levels. Blender 3.0 and later write zstd-compressed `.blend` files when the Compress option is on. When you open one here, this site decompresses it first and shows the inner Blender file, with every offset referring to the decompressed bytes.
 - **Brotli**, used in WOFF2 fonts and HTTP, has no magic number of its own in raw form, which is why WOFF2 wraps it in a header that starts with `wOF2`.
+
+Quantization is a different thing. The weights of AI models hardly shrink under these methods, so [GGUF files](/blog/inside-gguf-and-safetensors-files/) store each number with fewer bits instead. That loses precision, and no reader can restore it.
 
 ## Decompression bombs and limits
 

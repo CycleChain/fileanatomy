@@ -32,6 +32,14 @@ test('pages declare their language, link both languages and use relative asset p
   expect(await formatPage('en', png, bytes)).toContain('IHDR chunk');
 });
 
+test('a format page is headed by what people search for and links the other formats of its category', async () => {
+  const png = FORMATS.find((f) => f.key === 'png')!;
+  const html = await formatPage('en', png, new Uint8Array(await Bun.file(`samples/${png.sample}`).arrayBuffer()));
+  expect(html).toContain('<h1>PNG file format</h1>');
+  expect(html).toContain('<h2 id="more-h">Image file formats</h2>');
+  for (const f of FORMATS.filter((x) => x.category === 'images' && x !== png)) expect(html).toContain(`<li><a href="../${f.key}/">`);
+});
+
 test('the compare page exists in both languages and the home page links to it', async () => {
   for (const lang of LANGS) {
     const html = await comparePage(lang);

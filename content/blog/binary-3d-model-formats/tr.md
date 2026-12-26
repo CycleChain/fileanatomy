@@ -2,7 +2,7 @@
 title: Binary 3D modeller sahneyi nasıl saklar: FBX, 3DS ve GR2
 description: FBX sahneyi düğüm kayıtları ağacı, 3DS 2 byte kimlikli ve 4 byte uzunluklu bloklar, Granny GR2 ise yeniden konumlamalarla düzeltilen bölümler olarak saklar.
 date: 2026-12-11
-updated: 2026-12-22
+updated: 2026-12-26
 tags: 3d modeller, fbx, 3ds, granny 3d, gr2, mesh, oyun varlıkları
 formats: fbx, max3ds, gr2, obj, gltf
 ---
@@ -141,6 +141,8 @@ Yeniden konumlama kaydı, 0. bölümün 0. ofsetindeki işaretçiyi 0. bölüm +
 ## Karşılaştırma için metin formatları
 
 [OBJ](/tr/obj/) aynı küpü metin satırları olarak yazar: köşe için `v -1 -1 -1`, 1'den başlayan dizinlerle yüz için `f 1 2 4`. Başlığı ve uzunluk alanı yoktur.
+
+3D baskıda en sık kullanılan [STL](/tr/stl/) formatının bir metin, bir de binary biçimi vardır ve ikisinde de köşeler paylaşılmaz: her üçgen kendi üç köşesini ve bir normali taşır. Binary biçim 80 byte'lık bir başlık, 32 bitlik bir sayı ve her üçgen için 50 byte'tan oluşur. [STL yazısı](/tr/blog/inside-an-stl-file/) böyle bir dosyayı byte byte okur.
 
 [glTF](/tr/gltf/) sahneyi JSON'da, köşe verisini binary tamponlarda tutar. Tek dosyalık `.glb` biçimi [`glTF`](/tr/magic/67-6c-54-46/) ile başlar; ardından sürüm ve toplam uzunluk gelir; sürüm 2'de bunları bir JSON bloğu ve isteğe bağlı bir binary blok izler. Daha eski glTF 1.0 kabının 20 byte'lık bir başlığı vardır, blokları yoktur. Bu kalıp hakkında daha fazlası: [bloklar, kutular ve atomlar](/tr/blog/container-formats-chunks-boxes-atoms/).
 

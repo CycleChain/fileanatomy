@@ -168,7 +168,7 @@ test.skipIf(!!why.Chrome)('Chrome: the first visit saves the code and the opened
   expect(asked.length).toBeLessThan(200);
   own.stop(true);
   await v.navigate(at('/tr/elf/'));
-  expect(await v.evaluate<string>(`document.querySelector('h1').textContent`)).toBe('ELF');
+  expect(await v.evaluate<string>(`document.querySelector('h1').textContent`)).toBe('ELF dosya formatı');
   await click(v, '#rib .seg:nth-child(2) .lb');
   await until(v, `document.querySelector('#hex i.rng')`);
   await v.navigate(at('/tr/png/'));
@@ -208,7 +208,7 @@ test.skipIf(!!why.Chrome)('Chrome: a page opened before a deploy works offline a
   await v.navigate(at('/tr/png/'));
   expect(await v.evaluate<string>(`document.querySelector('h1').textContent`)).toBe('PNG, second version');
   await v.navigate(at('/tr/elf/'));
-  expect(await v.evaluate<string>(`document.querySelector('h1').textContent`)).toBe('ELF');
+  expect(await v.evaluate<string>(`document.querySelector('h1').textContent`)).toBe('ELF dosya formatı');
 }, 60_000);
 
 browser('the slice picker lists another processor\'s code of a universal file', async (engine) => {
@@ -321,7 +321,7 @@ browser('a page swapped in without a reload never shows a file of the page befor
     } else await click(v, '#hex .r:nth-child(2) .h i');
     // links swap the page while the AI model is loaded
     await v.evaluate(`(() => { document.documentElement.dataset.ai = 'on'; const a = document.createElement('a'); a.href = '/tar/'; document.body.append(a); a.click(); })()`);
-    await until(v, `location.pathname === '/tar/' && document.querySelector('h1').textContent === 'tar'`);
+    await until(v, `location.pathname === '/tar/' && document.querySelector('h1').textContent === 'tar file format'`);
     const shown = `document.querySelector('#hex .a').textContent + ${NAME} + !!document.querySelector('${BACK}')`;
     const before = await v.evaluate<string>(shown);
     release();

@@ -58,6 +58,8 @@ export const MAGIC: [string, string, number][] = [
   ['dds', 'DDS |', 0],
   ['dcx', '\xb1\x68\xde\x3a', 0],
   ['md2', 'IDP2\x08\0\0\0', 0],
+  ['psd', '8BPS', 0],
+  ['gguf', 'GGUF', 0],
 ];
 
 /** Segments and fill bytes followed from a JPEG's start; its headers have far fewer. */
@@ -85,6 +87,8 @@ function jpegChain(b: Uint8Array, o: number) {
 /** Extra checks for signatures too short to trust: an MZ stub must point at a PE header, a header's fixed fields must hold valid values. */
 function plausible(key: string, b: Uint8Array, o: number) {
   if (key === 'jpeg') return jpegChain(b, o);
+  // GIF: four letters turn up by chance in data as large as model weights, so both versions are spelled out
+  if (key === 'gif') return at(b, o, 'GIF87a') || at(b, o, 'GIF89a');
   // FORM is a common piece of text, and other IFF files start with it too
   if (key === 'aiff') return at(b, o + 8, 'AIF');
   // ELF: EI_CLASS and EI_DATA are 1 or 2, EI_VERSION is 1

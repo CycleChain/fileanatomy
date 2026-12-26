@@ -2,7 +2,7 @@
 title: ZIP dosyası neden sondan okunur
 description: ZIP arşivi içindekiler tablosunu en sonda tutar. Bu, kendini açan arşivleri, eklenmiş veriyi ve yarım bir ZIP'in neden çoğu zaman açılamadığını açıklar.
 date: 2026-12-11
-updated: 2026-12-24
+updated: 2026-12-26
 tags: zip, arşivler, merkezi dizin, docx, apk
 formats: zip
 ---
@@ -73,6 +73,8 @@ Bu dört byte bazen sıkıştırılmış verinin ya da yorumun içinde tesadüfe
 ## Dizin neden sona kondu
 
 ZIP 1989'da yayımlandı. O yılın şubat ayına ait belgeleri, formatın birden çok diske, yani o günün disketlerine yayılacak şekilde tasarlandığını söyler. Baştaki bir tabloyu sonradan doldurmak, kullanıcıdan ilk disketi yeniden istemek demektir. Tablo sonda olunca arşivi yazan program, her dosyayı küçük bir yerel başlıkla sırayla yazıp geçebilir. Bütün dosyalar yazıldığında tüm ofsetleri bilir ve merkezi dizini tek geçişte yazar. Disk numarası alanları da bu tasarımın parçasıdır: son kayıt son diskettedir ve bu alanlar dizinin hangi diskte başladığını söyler.
+
+Parquet tabloları da aynı nedenle böyle yazılır: [Parquet dosyasının alt bilgisi](/tr/blog/inside-a-parquet-file/) en son yazılır, ilk okunur.
 
 Sırayla yazmanın bir inceliği daha var. Program, dosyayı sıkıştırdıktan sonra geri dönüp boyutunu başlığa yazamıyorsa genel amaçlı bayrakların 3. bitini açar ve boyutları ile CRC-32'yi dosya verisinden sonra bir veri tanımlayıcıya (data descriptor) yazar. Yerel başlıkta o zaman sıfırlar durur; okuyucu gerçek boyutları merkezi dizinden alır.
 

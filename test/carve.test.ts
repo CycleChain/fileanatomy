@@ -142,10 +142,14 @@ describe('carve', () => {
     }
   }, 20_000);
 
-  test('a signature followed by zeros or garbage is not an embedded file', () => {
+  test('a signature followed by zeros or garbage is not an embedded file', async () => {
     const sigs = ['\x89PNG\r\n\x1a\n', '\xcf\xfa\xed\xfe', '\x7fELF', "7z\xbc\xaf\x27\x1c", 'Rar!\x1a\x07', 'fLaC', '\x1a\x45\xdf\xa3', '\0asm\x01\0\0\0'];
     for (const sig of sigs) expect([sig, kinds(cat('xx', sig, new Uint8Array(300)))]).toEqual([sig, []]);
     expect(kinds(cat('x', '\x7fELFx'.repeat(100)))).toEqual([]);
+    // GIF8 without 7a or 9a turns up by chance in large data such as model weights, so the bytes of a GIF do not count after it
+    const gif = await load('sample.gif');
+    expect(kinds(cat('xx', gif))).toContain(`embedded:GIF@2+${gif.length}`);
+    expect(kinds(cat('xx', 'GIF8\x7f\xa6', gif.subarray(6)))).toEqual([]);
   });
 
   test('a parse that stopped on an error has no overlay', async () => {

@@ -2,7 +2,7 @@
 title: Why a ZIP file is read from the end
 description: A ZIP archive keeps its table of contents at the very end. That explains self-extracting archives, appended data and why a truncated ZIP often cannot be opened.
 date: 2026-12-11
-updated: 2026-12-24
+updated: 2026-12-26
 tags: zip, archives, central directory, docx, apk
 formats: zip
 ---
@@ -73,6 +73,8 @@ Sometimes those four bytes show up by accident inside compressed data or the com
 ## Why the directory went to the end
 
 ZIP was published in 1989, and its documentation from February of that year says the format was designed to span multiple disks, floppies at the time. Going back to fill in a table at the front would mean asking for the first disk again. With the table at the end, a writer can stream each file out with a small local header. Once every file is written it knows all the offsets, and it writes the central directory in one pass. The disk number fields serve the same design: the end record is on the last floppy, and they say on which disk the directory starts.
+
+Parquet tables are built the same way for the same reason: the [footer of a Parquet file](/blog/inside-a-parquet-file/) is written last and read first.
 
 Streaming has one more wrinkle. When a writer cannot go back to fill in a file's compressed size after compressing it, it sets bit 3 of the general purpose flags and writes the sizes and CRC-32 in a data descriptor after the file data. The local header then holds zeros, and a reader takes the true sizes from the central directory.
 

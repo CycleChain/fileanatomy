@@ -2,7 +2,7 @@
 title: Dosya imzaları: sihirli byte'lar için saha rehberi
 description: PNG, PDF, ZIP (50 4B 03 04), EXE (4D 5A), JPEG, gzip ve daha fazlası için hex, ASCII ve ofsetiyle dosya imzası tablosu; gerçek dosyalardan okundu.
 date: 2026-12-11
-updated: 2026-12-22
+updated: 2026-12-26
 tags: dosya imzaları, sihirli byte'lar, dosya türü tespiti, hex
 formats: png, pdf, zip, elf, pe, macho, class, wasm, tar, iso
 ---
@@ -34,6 +34,9 @@ Her satır bir örnek dosyadan `xxd` ile okundu. Hex sözlük sayfasına, format
 | [Java class](/tr/class/) | [`CA FE BA BE`](/tr/magic/ca-fe-ba-be/) | | 0 |
 | [WebAssembly](/tr/wasm/) | [`00 61 73 6D`](/tr/magic/00-61-73-6d/) | `.asm` | 0 |
 | [SQLite](/tr/sqlite/) | [`53 51 4C 69 74 65 20 66 6F 72 6D 61 74 20 33 00`](/tr/magic/53-51-4c-69/) | `SQLite format 3.` | 0 |
+| [Parquet](/tr/parquet/) | [`50 41 52 31`](/tr/magic/50-41-52-31/) | `PAR1` | 0 ve sondan 4 byte önce |
+| [GGUF](/tr/gguf/) | [`47 47 55 46`](/tr/magic/47-47-55-46/) | `GGUF` | 0 |
+| [PCAP](/tr/pcap/), little-endian | [`D4 C3 B2 A1`](/tr/magic/d4-c3-b2-a1/) | | 0 |
 | [WAV](/tr/wav/), [AVI](/tr/avi/), [WebP](/tr/webp/) | [`52 49 46 46`](/tr/magic/52-49-46-46/) | `RIFF` | 0 |
 | [RF64](/tr/rf64/), 4 GiB'ı aşan WAV | [`52 46 36 34`](/tr/magic/52-46-36-34/) | `RF64` | 0 |
 | [AIFF](/tr/aiff/) | [`46 4F 52 4D`](/tr/magic/46-4f-52-4d/) | `FORM` | 0 |
@@ -45,6 +48,7 @@ Her satır bir örnek dosyadan `xxd` ile okundu. Hex sözlük sayfasına, format
 | [Matroska](/tr/mkv/) / WebM | [`1A 45 DF A3`](/tr/magic/1a-45-df-a3/) | | 0 |
 | [BMP](/tr/bmp/) | [`42 4D`](/tr/magic/42-4d/) | `BM` | 0 |
 | [TIFF](/tr/tiff/), little-endian | [`49 49 2A 00`](/tr/magic/49-49-2a-00/) | `II*.` | 0 |
+| [PSD](/tr/psd/) | [`38 42 50 53`](/tr/magic/38-42-50-53/) | `8BPS` | 0 |
 | [MSI](/tr/msi/), eski Office dosyaları | [`D0 CF 11 E0 A1 B1 1A E1`](/tr/magic/d0-cf-11-e0/) | | 0 |
 | [Debian paketi](/tr/deb/) | [`21 3C 61 72 63 68 3E 0A`](/tr/magic/21-3c-61-72/) | `!<arch>.` | 0 |
 | [DMG](/tr/dmg/) | [`6B 6F 6C 79`](/tr/magic/6b-6f-6c-79/) | `koly` | sondan 512 byte önce |
@@ -140,6 +144,8 @@ Kayıt 2 girdi sayar ve 121 (0x79) ofsetindeki 116 byte'lık (0x74) merkezi dizi
 00000326: 7478 7265 660a 3538 370a 2525 454f 460a  txref.587.%%EOF.
 ```
 
+**Parquet.** Bir [Parquet dosyasının](/tr/blog/inside-a-parquet-file/) iki ucunda da `PAR1` bulunur. Sondakinin önündeki 4 byte alt bilginin uzunluğudur; yani okuyucu burada da sondan başlar.
+
 **TGA ve DMG.** TGA 2.0 dosyası 26 byte'lık bir altbilgiyle biter: 4'er byte'lık iki ofset, `TRUEVISION-XFILE`, bir nokta ve bir sıfır byte'ı. Altbilgisi olmayan bir TGA da geçerlidir, çünkü 1. sürümde altbilgi yoktu. DMG, `koly` son kaydını sondan 512 byte önce tutar.
 
 Başka formatlar sabit bir yapıyla kapanır: PNG IEND bloğuyla (son 8 byte'ı `49 45 4E 44 AE 42 60 82`), JPEG `FF D9` ile, gzip bir CRC-32 ve sıkıştırılmamış boyutla. Kesik bir dosya imzasını korur, bu yapıları kaybeder.
@@ -182,7 +188,7 @@ Kısa imzalar çakışır. Üç durum sürekli karşımıza çıkar.
 
 **`FF D8 FF`.** Başka verinin içinde üç byte yetmez. Aynı arama bir JPEG adayını ancak dördüncü byte makul bir ilk segment başlatıyorsa kabul eder: bir APPn işaretçisi (`E0`–`EF`), bir niceleme ya da Huffman tablosu, bir çerçeve başlığı ya da bir yorum.
 
-Bazı formatların kullanılabilir bir imzası hiç yoktur. BMP `BM` ile başlar, MP3 çerçeveleri 11 biti 1 olan bir eşitleme deseniyle başlar, TGA dosyasının isteğe bağlı alt bilgisi yoksa sihirli sayısı da yoktur, Wavefront OBJ ise düz metindir. Bu site bu formatlarda başlık alanlarının makul değerler taşıdığını kontrol eder ve onları başka dosyaların içinde aramaz; sıkıştırılmış verinin içinde tesadüfen ortaya çıkarlar.
+Bazı formatların kullanılabilir bir imzası hiç yoktur. BMP `BM` ile başlar, MP3 çerçeveleri 11 biti 1 olan bir eşitleme deseniyle başlar, TGA dosyasının isteğe bağlı alt bilgisi yoksa sihirli sayısı da yoktur, Wavefront OBJ ise düz metindir. Binary bir [STL dosyası](/tr/blog/inside-an-stl-file/) 80 byte'lık serbest metinle, bir [safetensors dosyası](/tr/blog/inside-gguf-and-safetensors-files/) ise başlığının uzunluğuyla başlar. Bu site bu formatlarda başlık alanlarının makul değerler taşıdığını kontrol eder ve onları başka dosyaların içinde aramaz; sıkıştırılmış verinin içinde tesadüfen ortaya çıkarlar.
 
 ## İmzaların içindeki byte sırası
 

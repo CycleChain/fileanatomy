@@ -2,7 +2,7 @@
 title: How binary 3D model files store a scene: FBX, 3DS and GR2
 description: FBX stores a scene as a tree of node records, 3DS as nested chunks with a 2-byte ID and 4-byte length, and Granny GR2 as sections fixed up by relocations.
 date: 2026-12-11
-updated: 2026-12-22
+updated: 2026-12-26
 tags: 3d models, fbx, 3ds, granny 3d, gr2, mesh, game assets
 formats: fbx, max3ds, gr2, obj, gltf
 ---
@@ -141,6 +141,8 @@ The relocation makes the pointer at offset 0 of section 0 point to section 0 + 8
 ## Text formats for contrast
 
 [OBJ](/obj/) writes the same cube as text lines: `v -1 -1 -1` for a vertex, `f 1 2 4` for a face with 1-based indexes. It has no header and no lengths.
+
+[STL](/stl/), the usual format for 3D printing, has a text and a binary form, and neither shares vertices: every triangle carries its own three corners and a normal. The binary form is an 80-byte header, a 32-bit count and 50 bytes for each triangle. The [STL post](/blog/inside-an-stl-file/) reads one byte by byte.
 
 [glTF](/gltf/) keeps the scene in JSON and the vertex data in binary buffers. Its `.glb` form starts with [`glTF`](/magic/67-6c-54-46/), a version and a total length; in version 2 a JSON chunk and an optional binary chunk follow. The older glTF 1.0 container has a 20-byte header and no chunks. More on this pattern: [chunks, boxes and atoms](/blog/container-formats-chunks-boxes-atoms/).
 

@@ -1,0 +1,15 @@
+[
+  { "id": "sample", "file": "sample.pcap", "en": "A web request", "tr": "Bir web isteği" },
+  { "id": "blocks", "file": "presets/blocks.pcapng", "en": "pcapng, IPv6", "tr": "pcapng, IPv6",
+    "note_en": "The same request over IPv6 in the newer pcapng format: an interface with a name, two host names, a comment on the first packet, times in nanoseconds and the packet counters at the end.",
+    "note_tr": "Aynı istek IPv6 üzerinden, daha yeni pcapng biçiminde: adı olan bir arayüz, iki makine adı, ilk pakette bir yorum, nanosaniyeli zamanlar ve sonda paket sayaçları." },
+  { "id": "nanoseconds", "file": "presets/nanoseconds.pcap", "en": "Nanoseconds, big-endian", "tr": "Nanosaniye, big-endian",
+    "note_en": "Two pings and their answers. The file starts with A1 B2 3C 4D: big-endian numbers and times in nanoseconds. Link type 101 means that packets start with the IP header.",
+    "note_tr": "İki ping ve yanıtları. Dosya A1 B2 3C 4D ile başlar: sayılar big-endian, zamanlar nanosaniye. 101 bağlantı türü, paketlerin IP başlığıyla başladığını gösterir." },
+  { "id": "snaplen", "file": "presets/snaplen.pcap", "en": "SnapLen 60", "tr": "SnapLen 60",
+    "note_en": "The sample captured with a limit of 60 bytes per packet. The original lengths show what was left out; the file itself is whole.",
+    "note_tr": "Örneğin paket başına 60 byte sınırıyla yakalanmış hâli. Özgün uzunluklar neyin dışarıda kaldığını gösterir; dosyanın kendisi eksiksizdir." },
+  { "id": "cut", "file": "presets/cut.pcap", "en": "Cut short", "tr": "Yarım kalmış",
+    "note_en": "The first 700 bytes of the sample. Seven packets are whole; the eighth says 91 bytes, but only 78 are there.",
+    "note_tr": "Örneğin ilk 700 byte’ı. Yedi paket tam; sekizincisi 91 byte olduğunu söylüyor, ama yalnızca 78 byte var." }
+]

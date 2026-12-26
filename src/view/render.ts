@@ -411,14 +411,14 @@ interface TreeNode {
 type FileKind = 'doc' | 'img' | 'aud' | 'vid' | 'arc' | 'code' | 'exe' | 'model' | 'db' | 'game' | 'file';
 const EXT_KIND: [FileKind, string][] = [
   ['doc', 'txt md pdf doc docx odt rtf xls xlsx ods csv ppt pptx odp epub html htm xml json yaml yml toml ini log'],
-  ['img', 'png jpg jpeg gif webp bmp svg ico tga dds tif tiff exif avif heic heif heics hif psd dcm dicom gbr icc icm ntf nitf nsf pcx pcc dcx pif tim wmf xwd'],
+  ['img', 'png jpg jpeg gif webp bmp svg ico tga dds tif tiff exif avif heic heif heics hif psd psb dcm dicom gbr icc icm ntf nitf nsf pcx pcc dcx pif tim wmf xwd'],
   ['aud', 'mp3 wav wave rf64 bw64 aif aiff aifc caf caff flac ogg opus aac m4a wma'],
   ['vid', 'mp4 mkv webm avi mov m4v wmv'],
   ['arc', 'zip gz tgz tar xz txz lzma tlz bz2 zst 7z rar iso udf img dmg deb rpm jar apk'],
   ['code', 'js ts jsx tsx c h cpp hpp cs java kt py rb go rs php sh swift css scss sql dex class wasm'],
   ['exe', 'exe dll so dylib msi bin elf o a lib rlib sys'],
   ['model', 'obj fbx gltf glb 3ds blend gr2 stl ply dae'],
-  ['db', 'sqlite sqlite3 db dbf mo gmo tsm'],
+  ['db', 'sqlite sqlite3 db dbf mo gmo tsm parquet gguf safetensors pcap pcapng cap'],
   // .dat and .bmp stay generic and image: most files with them are not game data
   ['game', 'wad pak agg pud vol vpp_pc md2 mdl dff txd rws nbt schematic mcstructure mca mcr'],
 ];

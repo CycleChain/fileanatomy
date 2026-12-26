@@ -2,6 +2,7 @@
 title: Magic numbers: how a file says what it is
 description: A magic number is the run of bytes that opens a file and names its format. A list of common ones in hex (PNG, PDF, ZIP, ELF, EXE) and what they catch.
 date: 2026-12-11
+updated: 2026-12-26
 tags: magic numbers, file signatures, file type detection
 formats: png, zip, tar, wav, elf
 ---
@@ -36,6 +37,8 @@ Some starting points: `25 50 44 46 2D` is a PDF, `7F 45 4C 46` is an ELF program
 | Windows PE (EXE, DLL) | `4D 5A` | `MZ` |
 | WebAssembly | `00 61 73 6D` | `.asm` |
 | SQLite | `53 51 4C 69 74 65 20 66 6F 72 6D 61 74 20 33 00` | `SQLite format 3.` |
+| [PSD](/psd/) | `38 42 50 53` | `8BPS` |
+| [GGUF](/gguf/) | `47 47 55 46` | `GGUF` |
 | Debian package | `21 3C 61 72 63 68 3E 0A` | `!<arch>.` |
 
 Most of these are readable as ASCII on purpose. Someone looking at a hex dump can tell what the file is without a lookup table. The [file signature table](/blog/file-signatures-guide/#file-signature-table) adds tar, ISO, MP4, RAR, 7-Zip and more, with offsets.
@@ -56,6 +59,8 @@ A PNG decoder that sees anything else knows the file was altered before it reads
 Several formats share one container, so the magic number names the container and not the content. A Word document, an Android app and a Java archive all start with `PK`, because they are ZIP files. To tell them apart a reader has to look inside: DOCX has a `word/document.xml` entry, an APK has `AndroidManifest.xml`. RIFF works the same way. `RIFF` opens WAV, AVI and WebP files, and the real type is the four bytes at offset 8: `WAVE`, `AVI ` or `WEBP`.
 
 Some signatures are not at offset 0 at all. A tar archive keeps `ustar` at offset 257, inside its first header. An ISO 9660 disc image has `CD001` at offset 32769, after a 32 KB system area whose contents the standard does not define.
+
+A magic number can also be a plain number. A [PCAP capture](/blog/inside-a-pcap-file/) starts with 0xA1B2C3D4, and the order of those four bytes tells the reader the byte order of all other numbers in the file header and the packet headers.
 
 Plain text formats such as CSV, JSON and Markdown have no signature. Tools guess them from the characters they contain, which is why a `.csv` file sometimes opens with the wrong encoding.
 

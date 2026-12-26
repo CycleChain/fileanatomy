@@ -2,7 +2,7 @@
 title: Dosyaların içinde sıkıştırma: Deflate, zlib, gzip ve dahası
 description: Sıkıştırılmış byte'lar PNG, PDF, ZIP, DOCX, gzip ve 7z dosyalarında nerede durur; Deflate, zlib, gzip, LZMA2 ve zstd başlıklarından nasıl tanınır.
 date: 2026-12-11
-updated: 2026-12-24
+updated: 2026-12-26
 tags: sıkıştırma, deflate, zlib, gzip, lzma, zstd, entropi
 formats: zip, gzip, png, pdf, docx, sevenzip, xz, lzma, blend
 ---
@@ -177,6 +177,8 @@ Deflate 1990'ların başından kalmadır ve 32 KiB'lık bir pencereyle sınırl�
 - **LZMA ve LZMA2** (7-Zip, xz) büyük sözlükler ve aralık kodlaması kullanır; sıkıştırma daha yavaş olsa da genellikle Deflate'ten çok daha iyi sıkıştırır.
 - **Zstandard** (`28 B5 2F FD`) Deflate'e benzer oranları çok daha yüksek hızda ya da yüksek düzeylerde daha iyi oranlar sunar. Blender 3.0 ve sonrası, Compress seçeneği açıkken zstd ile sıkıştırılmış `.blend` dosyaları yazar. Böyle bir dosyayı burada açtığınızda bu site önce onu açar ve içteki Blender dosyasını gösterir; tüm ofsetler açılmış byte'lara göredir.
 - **Brotli**, WOFF2 yazı tiplerinde ve HTTP'de kullanılır ve çıplak hâliyle kendine ait bir sihirli sayısı yoktur; WOFF2'nin onu `wOF2` ile başlayan bir başlıkla sarmasının sebebi budur.
+
+Kuantizasyon başka bir şeydir. Yapay zekâ modellerinin ağırlıkları bu yöntemlerle pek küçülmez; [GGUF dosyaları](/tr/blog/inside-gguf-and-safetensors-files/) bunun yerine her sayıyı daha az bitle saklar. Bu, kesinlik kaybettirir ve hiçbir okuyucu onu geri getiremez.
 
 ## Sıkıştırma bombaları ve sınırlar
 

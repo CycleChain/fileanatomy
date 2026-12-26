@@ -1,0 +1,15 @@
+[
+  { "id": "sample", "file": "sample.parquet", "en": "Eight orders", "tr": "Sekiz sipariş" },
+  { "id": "nested", "file": "presets/nested.parquet", "en": "Lists, maps and types", "tr": "Listeler, eşlemeler ve türler",
+    "note_en": "Three rows with a list, a map, a UUID, a decimal number, a time and more, in version 2 data pages. Several columns use an encoding of their own, such as DELTA_BINARY_PACKED.",
+    "note_tr": "Liste, eşleme, UUID, ondalık sayı, zaman ve başka türler içeren üç satır; sürüm 2 veri sayfalarıyla. Birçok sütun DELTA_BINARY_PACKED gibi kendine ait bir kodlama kullanır." },
+  { "id": "encrypted", "file": "presets/encrypted.parquet", "en": "Encrypted", "tr": "Şifreli",
+    "note_en": "The same orders with every column and the footer encrypted. The file starts and ends with PARE, and only the cipher and the hint for the key can be read.",
+    "note_tr": "Aynı siparişler, bütün sütunları ve alt bilgisi şifreli. Dosya PARE ile başlar ve biter; yalnızca şifreleme yöntemi ve anahtar için ipucu okunabilir." },
+  { "id": "damaged", "file": "presets/damaged.parquet", "en": "One changed byte", "tr": "Bir byte’ı değişmiş",
+    "note_en": "The sample with one byte changed, so that order 1002 reads 1001. The footer is intact, but the CRC-32 of the page shows the change.",
+    "note_tr": "Örneğin tek byte’ı değiştirilmiş hâli; 1002 numaralı sipariş 1001 olarak okunuyor. Alt bilgi sağlam, ama sayfanın CRC-32 değeri değişikliği gösterir." },
+  { "id": "cut", "file": "presets/cut.parquet", "en": "Cut short", "tr": "Yarım kalmış",
+    "note_en": "The first 380 bytes of the sample. The footer is missing, so readers refuse the file; the pages can still be walked, but not named.",
+    "note_tr": "Örneğin ilk 380 byte’ı. Alt bilgi olmadığı için okuyucular dosyayı reddeder; sayfalar yine de gezilebilir, ama adlandırılamaz." }
+]

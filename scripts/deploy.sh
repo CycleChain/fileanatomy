@@ -25,3 +25,6 @@ if [ -n "${CF_ZONE_ID:-}" ] && [ -n "${CF_API_TOKEN:-}" ]; then
 else
   echo "Cloudflare cache not purged (set CF_ZONE_ID and CF_API_TOKEN in .env.deploy); pages refresh within EDGE_TTL"
 fi
+
+# Other search engines than Google learn about changed pages at once; a failure here does not undo the deploy.
+bun scripts/indexnow.ts || echo "IndexNow not reached"

@@ -1,0 +1,15 @@
+[
+  { "id": "sample", "file": "sample.stl", "en": "Binary", "tr": "İkili" },
+  { "id": "ascii", "file": "presets/ascii.stl", "en": "ASCII", "tr": "ASCII",
+    "note_en": "The same wedge as text: solid, eight facets with their normals and vertices, endsolid. 1,060 bytes instead of 484.",
+    "note_tr": "Aynı kama metin olarak: solid, normalleri ve köşeleriyle sekiz yüz, endsolid. 484 yerine 1.060 byte." },
+  { "id": "magics", "file": "presets/magics.stl", "en": "Colour, Magics", "tr": "Renkli, Magics",
+    "note_en": "The colour convention of Materialise Magics: COLOR= and MATERIAL= in the header, and the two slope triangles with an orange of their own.",
+    "note_tr": "Materialise Magics’in renk düzeni: başlıkta COLOR= ve MATERIAL=, eğimli yüzün iki üçgeninde ise kendi turuncu rengi." },
+  { "id": "viscam", "file": "presets/viscam.stl", "en": "Colour, VisCAM; header “solid”", "tr": "Renkli, VisCAM; başlık “solid”",
+    "note_en": "The same orange by the VisCAM and SolidView convention, with red and blue in swapped places. The header starts with “solid”, yet the file is binary.",
+    "note_tr": "Aynı turuncu, VisCAM ve SolidView düzeniyle: kırmızı ile mavi yer değiştirir. Başlık “solid” ile başlar, ama dosya ikilidir." },
+  { "id": "cut", "file": "presets/cut.stl", "en": "Cut short", "tr": "Yarım kalmış",
+    "note_en": "The first 300 bytes of the sample: the count still says 8 triangles, but only four are whole and the fifth stops after 16 bytes.",
+    "note_tr": "Örneğin ilk 300 byte’ı: sayı hâlâ 8 üçgen der, ama yalnızca dördü tamdır ve beşincisi 16 byte sonra kesilir." }
+]

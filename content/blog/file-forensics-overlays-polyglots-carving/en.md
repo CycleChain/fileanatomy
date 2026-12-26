@@ -2,7 +2,7 @@
 title: File forensics: overlays, polyglots and carving
 description: Data after a format's end, files that are two formats at once, and files carved from raw bytes: how each works and how to detect it, with a 396-byte PNG+ZIP.
 date: 2026-12-11
-updated: 2026-12-22
+updated: 2026-12-26
 tags: forensics, overlay, polyglot, file carving, appended data, entropy
 formats: pe, png, zip, sqlite, jpeg, gif, pdf
 ---
@@ -89,6 +89,7 @@ This site runs a small carver on every file it opens, but only over the regions 
 | `FF D8 FF` | the next byte starts a plausible segment: APPn (`E0` to `EF`), DQT, DHT, SOF0 to SOF3 or a comment |
 | `7F 45 4C 46` | the class and data bytes are 1 or 2, and the version byte is 1 |
 | `89 50 4E 47 ...` | the first chunk is `IHDR` with length 13 |
+| `47 49 46 38` | `37 61` or `39 61` follows, so that it reads `GIF87a` or `GIF89a` |
 | `FORM` | `AIFF` or `AIFC` stands at offset 8 |
 | WebAssembly | a known section ID with a non-zero size follows the header |
 

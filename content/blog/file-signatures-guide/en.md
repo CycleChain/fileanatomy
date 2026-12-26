@@ -2,7 +2,7 @@
 title: File signatures: a field guide to magic bytes
 description: File signature table with hex, ASCII and offset for PNG, PDF, ZIP (50 4B 03 04), EXE (4D 5A), JPEG, gzip and more, read from real files.
 date: 2026-12-11
-updated: 2026-12-22
+updated: 2026-12-26
 tags: file signatures, magic bytes, file type detection, hex
 formats: png, pdf, zip, elf, pe, macho, class, wasm, tar, iso
 ---
@@ -34,6 +34,9 @@ Each row was read from a sample file with `xxd`. The hex links to the dictionary
 | [Java class](/class/) | [`CA FE BA BE`](/magic/ca-fe-ba-be/) | | 0 |
 | [WebAssembly](/wasm/) | [`00 61 73 6D`](/magic/00-61-73-6d/) | `.asm` | 0 |
 | [SQLite](/sqlite/) | [`53 51 4C 69 74 65 20 66 6F 72 6D 61 74 20 33 00`](/magic/53-51-4c-69/) | `SQLite format 3.` | 0 |
+| [Parquet](/parquet/) | [`50 41 52 31`](/magic/50-41-52-31/) | `PAR1` | 0, last 4 bytes |
+| [GGUF](/gguf/) | [`47 47 55 46`](/magic/47-47-55-46/) | `GGUF` | 0 |
+| [PCAP](/pcap/), little-endian | [`D4 C3 B2 A1`](/magic/d4-c3-b2-a1/) | | 0 |
 | [WAV](/wav/), [AVI](/avi/), [WebP](/webp/) | [`52 49 46 46`](/magic/52-49-46-46/) | `RIFF` | 0 |
 | [RF64](/rf64/), WAV over 4 GiB | [`52 46 36 34`](/magic/52-46-36-34/) | `RF64` | 0 |
 | [AIFF](/aiff/) | [`46 4F 52 4D`](/magic/46-4f-52-4d/) | `FORM` | 0 |
@@ -45,13 +48,14 @@ Each row was read from a sample file with `xxd`. The hex links to the dictionary
 | [Matroska](/mkv/) / WebM | [`1A 45 DF A3`](/magic/1a-45-df-a3/) | | 0 |
 | [BMP](/bmp/) | [`42 4D`](/magic/42-4d/) | `BM` | 0 |
 | [TIFF](/tiff/), little-endian | [`49 49 2A 00`](/magic/49-49-2a-00/) | `II*.` | 0 |
+| [PSD](/psd/) | [`38 42 50 53`](/magic/38-42-50-53/) | `8BPS` | 0 |
 | [MSI](/msi/), old Office files | [`D0 CF 11 E0 A1 B1 1A E1`](/magic/d0-cf-11-e0/) | | 0 |
 | [Debian package](/deb/) | [`21 3C 61 72 63 68 3E 0A`](/magic/21-3c-61-72/) | `!<arch>.` | 0 |
 | [DMG](/dmg/) | [`6B 6F 6C 79`](/magic/6b-6f-6c-79/) | `koly` | 512 bytes before the end |
 
 ## What a signature is, exactly
 
-A signature has two parts: the bytes and the offset where they must appear. A reader checks them with a plain comparison. Nothing is decoded, no checksum is computed, and the test costs a few byte reads, which is why every file manager, browser and upload filter can afford it on every file.
+A signature has two parts: the bytes and the offset where they must appear. A reader checks them with a plain comparison. Nothing is decoded and no checksum is computed, so every file manager, browser and upload filter can afford it on every file.
 
 Three properties make a good signature:
 
@@ -59,7 +63,7 @@ Three properties make a good signature:
 - **A fixed offset.** Offset 0 is the cheapest place to look. A signature at offset 32769 needs a file at least that long and a seek.
 - **Something checkable after it.** A version number, a header length or a second identifier lets the reader confirm the guess.
 
-Signatures are also called magic numbers or magic bytes. The [glossary](/glossary/) has the other terms.
+The [glossary](/glossary/) explains the terms used here.
 
 ## Try it on your own bytes
 
@@ -96,8 +100,6 @@ wasm   00000000: 0061 736d 0100 0000 010e 0360 027f 7f01  .asm.......`....
 - The class file holds minor version 0 and major version `0x003D`, which is 61, the class file version of Java 17.
 - The WebAssembly module carries version 1 as a 32-bit [little-endian](/glossary/endianness/) number at offset 4.
 - The 7-Zip archive says format version 0.4 in the two bytes at offset 6, then a CRC-32 of the next 20 bytes.
-
-The version field is the cheapest second check there is. A file that starts with `CA FE BA BE` but has a nonsense version is probably not a class file.
 
 ## Signatures that are not at offset 0
 
@@ -172,15 +174,13 @@ DOCX, XLSX, APK and JAR are ZIP archives with no magic bytes of their own; the [
 
 ## Collisions and short signatures
 
-Short signatures collide.
-
 **`CA FE BA BE`.** Java class files and Mach-O universal ("fat") binaries both start with these bytes. The bytes that follow differ: a class file has its version there (at least 45), a fat binary has the number of architectures it contains, a small number such as 2. This site's class matcher checks that the 16-bit value at offset 6 is 45 or higher for exactly this reason. The [CAFEBABE pattern page](/pattern/cafebabe/) collects other places this value turns up.
 
 **`4D 5A`.** Two bytes match in many places, including inside compressed data. When this site searches for embedded programs it only accepts an `MZ` whose pointer at offset 0x3C leads to a real `PE\0\0` header.
 
 **`FF D8 FF`.** Three bytes are not enough inside other data. The same search only accepts a JPEG candidate when the fourth byte starts a plausible first segment: an APPn marker (`E0` to `EF`), a quantisation or Huffman table, a frame header or a comment.
 
-Some formats have no usable signature at all. A BMP starts with `BM`, MP3 frames start with a sync pattern of 11 set bits, a TGA file has no magic number unless it carries the optional footer, and a Wavefront OBJ file is plain text. For these, this site checks the header fields for plausible values and does not search for them inside other files, because in compressed data they would turn up by chance.
+Some formats have no usable signature at all. A BMP starts with `BM`, MP3 frames start with a sync pattern of 11 set bits, a TGA file has no magic number unless it carries the optional footer, and a Wavefront OBJ file is plain text. A binary [STL](/blog/inside-an-stl-file/) opens with 80 bytes of free text. For these, this site checks the header fields for plausible values and does not search for them inside other files, because in compressed data they would turn up by chance.
 
 ## Byte order inside signatures
 
@@ -218,7 +218,7 @@ On Windows PowerShell, `Format-Hex` does the same:
 Format-Hex -Path .\photo.png -Count 16
 ```
 
-Compare the bytes with the table above, or open the file on this site: the byte map colours the signature field and names it, and nothing leaves your browser.
+Compare the bytes with the table above, or open the file on this site: the byte map colours the signature field and names it.
 
 ## What a signature does not prove
 
@@ -244,4 +244,4 @@ At offset 257, inside the first 512-byte header: `75 73 74 61 72` (`ustar`), fol
 
 ### Is changing a file's extension enough to change its type?
 
-No. The bytes stay the same, so any program that reads the signature still sees the original format. Only programs that trust the name alone are fooled.
+No. The bytes stay the same, so any program that reads the signature still sees the original format.

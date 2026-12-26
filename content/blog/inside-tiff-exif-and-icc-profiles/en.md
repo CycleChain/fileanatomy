@@ -2,12 +2,12 @@
 title: Inside TIFF, Exif and ICC profiles, byte by byte
 description: Exif is a TIFF directory tree, and an ICC profile is a 128-byte header plus a tag table. We walk a 496-byte TIFF and a 584-byte profile by hand.
 date: 2026-12-11
-updated: 2026-12-22
+updated: 2026-12-26
 tags: tiff, exif, icc, colour management, metadata
 formats: tiff, icc
 ---
 
-Besides pixels, a photo carries metadata (when, how and where it was taken) and a colour profile (what its numbers mean as colours). The metadata is almost always a TIFF directory, even inside a JPEG. The profile is an ICC profile, with the same layout in a JPEG, a PNG (zlib-compressed there), a TIFF or a `.icc` file.
+Besides pixels, a photo carries metadata (when, how and where it was taken) and a colour profile (what its numbers mean as colours). The metadata is almost always a TIFF directory, even inside a JPEG. The profile is an ICC profile, with the same layout in a JPEG, a PNG (zlib-compressed there), a TIFF or a `.icc` file. A [PSD file](/blog/inside-a-psd-file/) keeps both among its numbered resources: Exif in 1058 and the ICC profile in 1039.
 
 The examples come from two samples made for this site: a 496-byte [TIFF](/tiff/) with Exif and GPS directories, and a 584-byte [ICC profile](/icc/) for an sRGB-style display.
 

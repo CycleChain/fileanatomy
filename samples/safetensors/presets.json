@@ -1,0 +1,15 @@
+[
+  { "id": "sample", "file": "sample.safetensors", "en": "Four tensors", "tr": "Dört tensör" },
+  { "id": "lora", "file": "presets/lora.safetensors", "en": "LoRA names", "tr": "LoRA adları",
+    "note_en": "Named like a LoRA for an image model: each changed layer has a lora_down, a lora_up and an alpha tensor, and __metadata__ holds training notes.",
+    "note_tr": "Bir görüntü modeli LoRA’sı gibi adlandırılmış: değişen her katmanın lora_down, lora_up ve alpha tensörleri var, __metadata__ eğitim notlarını tutar." },
+  { "id": "types", "file": "presets/types.safetensors", "en": "Other types", "tr": "Diğer türler",
+    "note_en": "U64, F64, BF16, 8-bit float and I8 tensors, a scalar with the shape [] and an empty tensor that takes no bytes. Four spaces pad the header.",
+    "note_tr": "U64, F64, BF16, 8 bitlik kayan nokta ve I8 tensörleri, şekli [] olan bir skaler ve yer tutmayan boş bir tensör. Başlık dört boşlukla doldurulmuş." },
+  { "id": "hole", "file": "presets/hole.safetensors", "en": "Hidden bytes", "tr": "Gizli byte’lar",
+    "note_en": "Damaged on purpose: 32 bytes between the two tensors belong to neither. The safetensors library refuses such a file.",
+    "note_tr": "Bilerek bozulmuş: iki tensörün arasındaki 32 byte hiçbirine ait değil. safetensors kütüphanesi böyle bir dosyayı reddeder." },
+  { "id": "cut", "file": "presets/cut.safetensors", "en": "Cut short", "tr": "Yarım kalmış",
+    "note_en": "The first 1,000 bytes of the sample: the header is whole, but the third tensor ends early and the fourth is missing.",
+    "note_tr": "Örneğin ilk 1.000 byte’ı: başlık tam, ama üçüncü tensör yarıda bitiyor ve dördüncüsü yok." }
+]

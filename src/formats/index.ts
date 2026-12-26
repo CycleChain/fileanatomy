@@ -86,6 +86,12 @@ import { fallout1dat } from './fallout1dat';
 import { fallout2dat } from './fallout2dat';
 import { ftldat } from './ftldat';
 import { rws } from './rws';
+import { stl } from './stl';
+import { psd } from './psd';
+import { gguf } from './gguf';
+import { safetensors } from './safetensors';
+import { parquet } from './parquet';
+import { pcap } from './pcap';
 
 export type { CategoryKey };
 
@@ -102,7 +108,7 @@ export const CATEGORIES: Category[] = [
   { key: 'archives', name: (t) => t('Archives', 'Arşivler'), summary: (t) => t('Containers that pack and compress files: entries, directories, checksums.', 'Dosyaları paketleyip sıkıştıran kapsayıcılar: kayıtlar, dizinler, sağlamalar.') },
   { key: 'executables', name: (t) => t('Executables', 'Çalıştırılabilirler'), summary: (t) => t('Programs and libraries: headers, segments, sections the loader maps into memory.', 'Programlar ve kütüphaneler: yükleyicinin belleğe eşlediği başlıklar, segmentler, bölümler.') },
   { key: 'documents', name: (t) => t('Documents', 'Belgeler'), summary: (t) => t('Page and office document formats: PDF objects and cross-reference tables, Word, Excel and PowerPoint packages and their XML parts.', 'Sayfa ve ofis belgesi formatları: PDF nesneleri ve çapraz başvuru tabloları, Word, Excel ve PowerPoint paketleri ve XML parçaları.') },
-  { key: 'databases', name: (t) => t('Databases', 'Veritabanları'), summary: (t) => t('Single-file databases and data stores: SQLite pages and B-tree cells, dBASE records, gettext string tables and InfluxDB TSM blocks.', 'Tek dosyalık veritabanları ve veri depoları: SQLite sayfaları ve B-ağacı hücreleri, dBASE kayıtları, gettext dize tabloları ve InfluxDB TSM blokları.') },
+  { key: 'databases', name: (t) => t('Data files', 'Veri dosyaları'), summary: (t) => t('Databases and other data files: SQLite pages, Parquet columns, dBASE records, GGUF and safetensors models, PCAP network captures. Also gettext strings and InfluxDB TSM blocks.', 'Veritabanları ve diğer veri dosyaları: SQLite sayfaları, Parquet sütunları, dBASE kayıtları, GGUF ve safetensors modelleri, PCAP ağ yakalamaları. gettext dizeleri ve InfluxDB TSM blokları da buradadır.') },
   { key: 'security', name: (t) => t('Certificates & keys', 'Sertifikalar ve anahtarlar'), summary: (t) => t('Certificates and keys: ASN.1 DER structures, the algorithms they use and how private keys are encrypted.', 'Sertifikalar ve anahtarlar: ASN.1 DER yapıları, kullandıkları algoritmalar ve özel anahtarların nasıl şifrelendiği.') },
   { key: 'models', name: (t) => t('3D models', '3B modeller'), summary: (t) => t('3D model and scene files: meshes, vertices and faces, materials, node trees and binary chunks.', '3B model ve sahne dosyaları: ağlar, köşeler ve yüzler, malzemeler, düğüm ağaçları ve ikili bloklar.') },
   { key: 'games', name: (t) => t('Game data', 'Oyun verileri'), summary: (t) => t('Files games ship their data in: resource archives with their directories, maps, models, sprites and save data.', 'Oyunların verilerini taşıdığı dosyalar: dizinleriyle kaynak arşivleri, haritalar, modeller, sprite’lar ve kayıt verileri.') },
@@ -254,6 +260,21 @@ const ABOUT: Record<FormatKey, About> = {
     summary: (t) => t('InfluxDB TSM storage file: magic and version, data blocks with a checked CRC-32, block type and the encoding of each timestamp and value section, the key index with time ranges, and the footer.', 'InfluxDB TSM depolama dosyası: sihirli sayı ve sürüm, CRC-32’si denetlenen veri blokları, blok türü ve her zaman damgası ile değer bölümünün kodlaması, zaman aralıklarıyla anahtar dizini ve alt bilgi.'),
     sampleNote: (t) => t('Sample written byte by byte for this project after the tsm1 source: a float series cpu,host=a#!~#usage with four Gorilla-encoded points and an integer series with five run-length points, both on run-length timestamps (185 bytes).', 'Bu proje için tsm1 kaynağına göre byte byte yazılmış örnek: dört Gorilla kodlu noktalı cpu,host=a#!~#usage float serisi ve beş run-length noktalı bir tamsayı serisi, ikisi de run-length zaman damgalı (185 byte).'),
   },
+  parquet: {
+    parser: parquet, sample: 'parquet/sample.parquet', exts: ['parquet'], mime: 'application/vnd.apache.parquet',
+    summary: (t) => t('Apache Parquet file (.parquet): a table stored column by column, with row groups, compressed pages and a Thrift footer at the end that holds the schema. Every field of the footer, the page headers, column and offset indexes and Bloom filters is named, page checksums are compared, and values are shown for pages that are not compressed. Files with an encrypted footer (PARE) are read as far as they can be without the key.', 'Apache Parquet dosyası (.parquet): sütun sütun saklanan bir tablo; satır grupları, sıkıştırılmış sayfalar ve sonda şemayı tutan bir Thrift alt bilgisi içerir. Alt bilginin, sayfa başlıklarının, sütun ve ofset dizinlerinin ve Bloom filtrelerinin her alanı adlandırılır, sayfa sağlamaları karşılaştırılır, sıkıştırılmamış sayfaların değerleri gösterilir. Alt bilgisi şifreli dosyalar (PARE) anahtar olmadan okunabildiği kadar okunur.'),
+    sampleNote: (t) => t('Sample: eight orders in four columns and two row groups, with a dictionary, nulls, page checksums and a page index; written by Apache Arrow for this project (1 667 bytes).', 'Örnek: dört sütun ve iki satır grubunda sekiz sipariş; sözlük, null değerler, sayfa sağlamaları ve sayfa dizini içerir; bu proje için Apache Arrow ile yazıldı (1 667 byte).'),
+  },
+  gguf: {
+    parser: gguf, sample: 'gguf/sample.gguf', exts: ['gguf'], mime: 'application/octet-stream',
+    summary: (t) => t('GGUF model file (.gguf): the format of llama.cpp, Ollama and LM Studio, with the metadata, the tensor list and the weights, usually quantized, in one file. The page lists every metadata key, names the type of each tensor, such as Q4_K or Q8_0, and checks that its size and offset fit. Versions 1 to 3 and big-endian files are read.', 'GGUF model dosyası (.gguf): llama.cpp, Ollama ve LM Studio’nun formatı; meta veri, tensör listesi ve çoğunlukla kuantize edilmiş ağırlıklar tek dosyadadır. Sayfa bütün meta veri anahtarlarını listeler, her tensörün Q4_K ya da Q8_0 gibi türünü adlandırır, boyutunun ve ofsetinin tutup tutmadığını denetler. 1–3 arası sürümler ve big-endian dosyalar okunur.'),
+    sampleNote: (t) => t('Sample: a tiny llama-style model with 18 metadata pairs and three tensors stored as Q4_K, F32 and Q8_0; the weights are invented; made for this project (3 936 bytes).', 'Örnek: 18 meta veri çifti ve Q4_K, F32 ve Q8_0 olarak saklanan üç tensörü olan llama tarzı minik bir model; ağırlıkları uydurmadır; bu proje için üretildi (3 936 byte).'),
+  },
+  pcap: {
+    parser: pcap, sample: 'pcap/sample.pcap', exts: ['pcap', 'pcapng', 'cap'], mime: 'application/vnd.tcpdump.pcap',
+    summary: (t) => t('A PCAP file is a recording of network packets, as tcpdump and Wireshark save it: a 24-byte header, then each packet with its time and size. The newer pcapng format is a chain of blocks that also holds interfaces, comments and host names. Both are read here, with the Ethernet, IPv4, IPv6, TCP, UDP, ICMP, ARP and DNS headers inside the packets.', 'PCAP dosyası, tcpdump ve Wireshark’ın kaydettiği ağ paketlerinin kaydıdır: 24 byte’lık bir başlık, ardından zamanı ve boyutuyla her paket. Daha yeni olan pcapng biçimi, arayüzleri, yorumları ve makine adlarını da tutan bir blok zinciridir. İkisi de burada okunur; paketlerin içindeki Ethernet, IPv4, IPv6, TCP, UDP, ICMP, ARP ve DNS başlıkları da gösterilir.'),
+    sampleNote: (t) => t('Sample: a web request, made for this project: a DNS query, ARP and a short HTTP connection in 12 packets, with documentation addresses only (1 081 bytes).', 'Örnek: bu proje için üretilmiş bir web isteği; bir DNS sorgusu, ARP ve kısa bir HTTP bağlantısı, 12 paket, yalnızca belgelere ayrılmış adreslerle (1 081 byte).'),
+  },
   pdf: {
     parser: pdf, sample: 'pdf/sample.pdf', exts: ['pdf'], mime: 'application/pdf',
     summary: (t) => t('PDF document: header and binary marker, indirect objects with dictionaries and streams, cross-reference table entries checked against object offsets, trailer, startxref and %%EOF.', 'PDF belgesi: başlık ve ikili veri işareti, sözlük ve akışlarıyla dolaylı nesneler, nesne ofsetlerine göre doğrulanan çapraz başvuru tablosu kayıtları, trailer, startxref ve %%EOF.'),
@@ -334,6 +355,11 @@ const ABOUT: Record<FormatKey, About> = {
     summary: (t) => t('Scalable Vector Graphics: XML text with an optional prolog (XML declaration, comments, DOCTYPE) and an <svg> root element whose width, height and viewBox set the drawing size; each top-level element, tag and text run is a field.', 'Ölçeklenebilir vektör grafikleri: isteğe bağlı bir girişi (XML bildirimi, yorumlar, DOCTYPE) ve width, height ile viewBox öznitelikleri çizim boyutunu belirleyen bir <svg> kök öğesi olan XML metni; her üst düzey öğe, etiket ve metin parçası bir alandır.'),
     sampleNote: (t) => t('Sample: a 595-byte drawing with a gradient, a rectangle, a circle and a text label, written by hand for this project.', 'Örnek: bir gradyan, bir dikdörtgen, bir daire ve bir metin etiketi içeren 595 byte’lık çizim; bu proje için elle yazıldı.'),
   },
+  safetensors: {
+    parser: safetensors, sample: 'safetensors/sample.safetensors', exts: ['safetensors'], mime: 'application/octet-stream',
+    summary: (t) => t('Safetensors file (.safetensors): the weights of an AI model as named tensors, with a JSON header that gives the type, shape and offsets of each one. Language models, Stable Diffusion checkpoints and LoRA files use it. The page lists every tensor and the metadata, and checks that sizes match and no bytes are left over.', 'Safetensors dosyası (.safetensors): bir yapay zekâ modelinin ağırlıkları; her tensörün türünü, şeklini ve ofsetlerini veren JSON başlığıyla birlikte. Dil modelleri, Stable Diffusion modelleri ve LoRA dosyaları bu formatı kullanır. Sayfa bütün tensörleri ve meta veriyi listeler, boyutların tuttuğunu ve açıkta byte kalmadığını denetler.'),
+    sampleNote: (t) => t('Sample: four small tensors of the types I64, F32, F16 and BOOL with a title in the metadata; the values are invented; made for this project (1 488 bytes).', 'Örnek: I64, F32, F16 ve BOOL türlerinde dört küçük tensör ve meta veride bir başlık; değerler uydurmadır; bu proje için üretildi (1 488 byte).'),
+  },
   tga: {
     parser: tga, sample: 'tga/sample.tga', exts: ['tga', 'icb', 'vda', 'vst'], mime: 'image/x-tga',
     summary: (t) => t('Truevision TGA: an 18-byte header with the image type, size and pixel depth, an optional image ID and colour map, pixels stored raw or as run-length packets, and the TGA 2.0 extension area and footer at the end.', 'Truevision TGA: görüntü türünü, boyutu ve piksel derinliğini taşıyan 18 byte’lık başlık, isteğe bağlı görüntü kimliği ve palet, ham ya da run-length paketleri olarak saklanan pikseller, sonda da TGA 2.0 uzantı alanı ve alt bilgisi.'),
@@ -353,6 +379,11 @@ const ABOUT: Record<FormatKey, About> = {
     parser: tiff, sample: 'tiff/sample.tif', exts: ['tif', 'tiff', 'exif'], mime: 'image/tiff',
     summary: (t) => t('Tagged Image File Format, the same structure Exif metadata uses: an 8-byte header with the byte order (II or MM), the number 42 and the offset of IFD0. Each IFD lists 12-byte tag entries and the next IFD offset; strip offsets and byte counts point to the pixels.', 'Tagged Image File Format; Exif meta verisi de aynı yapıyı kullanır: byte sırasını (II ya da MM), 42 sayısını ve IFD0 ofsetini taşıyan 8 byte’lık başlık. Her IFD 12 byte’lık etiket girdilerini ve sonraki IFD ofsetini listeler; şerit ofsetleri ve byte sayıları piksellere işaret eder.'),
     sampleNote: (t) => t('Sample: an 8×4 RGB image with Exif and GPS IFDs and one uncompressed strip (496 bytes), written by Pillow for this project.', 'Örnek: Exif ve GPS IFD’leri ve sıkıştırmasız tek bir şeridi olan 8×4 RGB görüntü (496 byte); bu proje için Pillow ile yazıldı.'),
+  },
+  psd: {
+    parser: psd, sample: 'psd/sample.psd', exts: ['psd', 'psb'], mime: 'image/vnd.adobe.photoshop',
+    summary: (t) => t('The PSD file format of Adobe Photoshop keeps every layer, mask and blend mode of an image, with one merged picture at the end. A 26-byte header starts with 8BPS; then come colour mode data, image resources (8BIM blocks such as the ICC profile and XMP), layer records with their channels, and the merged image as raw, PackBits or ZIP data. PSB, the large document format, uses version 2 and 8-byte lengths.', 'Adobe Photoshop’un PSD dosya formatı, bir görüntünün bütün katmanlarını, maskelerini ve karıştırma modlarını, sonda da tek bir birleşik görüntüyü saklar. 26 byte’lık başlık 8BPS ile başlar; ardından renk modu verisi, görüntü kaynakları (ICC profili ve XMP gibi 8BIM blokları), kanallarıyla katman kayıtları ve ham, PackBits ya da ZIP verisi olarak birleşik görüntü gelir. Büyük belge biçimi PSB, sürüm 2’yi ve 8 byte’lık uzunlukları kullanır.'),
+    sampleNote: (t) => t('Sample: a 24×16 RGB document with a background, a group with one layer, and a hidden layer with a mask, made byte by byte for this project (2 120 bytes).', 'Örnek: arka planı, içinde bir katman olan bir grubu ve maskeli gizli bir katmanı bulunan 24×16 RGB belge; bu proje için byte byte üretildi (2 120 byte).'),
   },
   gbr: {
     parser: gbr, sample: 'gbr/sample.gbr', exts: ['gbr'], mime: 'image/x-gimp-gbr',
@@ -473,6 +504,11 @@ const ABOUT: Record<FormatKey, About> = {
     parser: gr2, sample: 'gr2/sample.gr2', exts: ['gr2'], mime: 'application/octet-stream',
     summary: (t) => t('Granny 3D (.gr2): the 16-byte signature with its byte order and pointer size, the file header with a checked CRC-32, root type and object references and tags, every 44-byte section header, section data, and the relocation and mixed-marshalling tables; those of compressed sections are shown as one block each.', 'Granny 3D (.gr2): bayt sırası ve işaretçi boyutuyla 16 byte’lık imza, denetlenen CRC-32’si, kök tür ve nesne başvuruları ve etiketleriyle dosya başlığı, her 44 byte’lık bölüm başlığı, bölüm verisi, yer değiştirme ve karma dönüştürme tabloları; sıkıştırılmış bölümlerin tabloları birer blok olarak gösterilir.'),
     sampleNote: (t) => t('Sample: a minimal little-endian 32-bit file with three uncompressed sections and one relocation (288 bytes), written byte by byte for this project from LSLib’s description of the format.', 'Örnek: üç sıkıştırılmamış bölüm ve bir yer değiştirme içeren en küçük little-endian 32 bit dosya (288 byte); bu proje için LSLib’in format tanımından byte byte yazıldı.'),
+  },
+  stl: {
+    parser: stl, sample: 'stl/sample.stl', exts: ['stl'], mime: 'model/stl',
+    summary: (t) => t('STL file for 3D printing: a list of triangles with their normals, in binary or ASCII form, shown byte by byte with triangle count and bounding box. The size is checked against the count and every normal against its vertices, and the colour conventions of Materialise Magics and VisCAM are decoded. STL does not store units.', '3D baskı için STL dosyası: normalleriyle üçgenlerin listesi, ikili ya da ASCII biçimde; üçgen sayısı ve sınırlayıcı kutuyla birlikte byte byte gösterilir. Boyut üçgen sayısıyla, her normal kendi köşeleriyle karşılaştırılır; Materialise Magics ve VisCAM renk düzenleri çözülür. STL birim saklamaz.'),
+    sampleNote: (t) => t('Sample: a wedge of 30 × 20 × 15 made of 8 triangles, binary; written byte by byte for this project (484 bytes).', 'Örnek: 8 üçgenden oluşan 30 × 20 × 15 boyutunda ikili bir kama; bu proje için byte byte yazıldı (484 byte).'),
   },
   wad: {
     parser: wad, sample: 'wad/sample.wad', exts: ['wad'], mime: 'application/x-doom',

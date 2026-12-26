@@ -41,6 +41,13 @@ export const EXTRA: [string[], string, number][] = [
   [['homm2bmp'], '\x21\0', 0],
   [['ar'], '!<thin>\n', 0],
   [['coff'], '\0\0\xff\xff', 0],
+  [['parquet'], 'PAR1', 0],
+  [['parquet'], 'PARE', 0],
+  [['pcap'], '\xd4\xc3\xb2\xa1', 0],
+  [['pcap'], '\xa1\xb2\xc3\xd4', 0],
+  [['pcap'], '\x4d\x3c\xb2\xa1', 0],
+  [['pcap'], '\xa1\xb2\x3c\x4d', 0],
+  [['pcap'], '\n\r\r\n', 0],
 ];
 
 /** The carve table keys some signatures on other bytes; the dictionary shows the real header. WebAssembly is found by the byte after its leading zero. */
@@ -123,6 +130,15 @@ export const APART: Record<string, Text> = {
   '49-44-50-4f': (t) => t('Quake II models start IDP2 and Half-Life models IDST; a Quake MDL starts IDPO followed by the 32-bit version 6. Hexen II uses the same IDPO header with version 6 too, and RAPO with version 50 for its newer models.', 'Quake II modelleri IDP2, Half-Life modelleri IDST ile başlar; Quake MDL IDPO ve ardından 32 bit sürüm 6 ile başlar. Hexen II de aynı IDPO başlığını 6 sürümüyle, yeni modellerinde ise RAPO’yu 50 sürümüyle kullanır.'),
   '57-41-52-32': (t) => t('A PUD starts with the section name TYPE and a short length, then WAR2 MAP at offset 8; text that merely mentions WAR2 MAP has no such header.', 'PUD, TYPE bölüm adı ve kısa bir uzunlukla başlar, ardından 8. ofsette WAR2 MAP gelir; WAR2 MAP’ten yalnızca söz eden metinde böyle bir başlık yoktur.'),
   '21-00': (t) => t('Windows BMP starts with “BM” (42 4D). Heroes II BMP starts 21 00 and must be exactly 6 + width × height bytes long.', 'Windows BMP “BM” (42 4D) ile başlar. Heroes II BMP 21 00 ile başlar ve tam olarak 6 + genişlik × yükseklik byte olmalıdır.'),
+  '38-42-50-53': (t) => t('Bytes 4-5 tell the two kinds apart: 00 01 is a PSD, 00 02 a PSB with longer lengths. 8BIM (38 42 49 4D) is a different mark: it starts blocks inside a PSD and also occurs in JPEG and TIFF files that Photoshop saved.', '4-5. ofsetlerdeki byte’lar iki türü ayırır: 00 01 PSD, 00 02 ise uzunlukları daha geniş olan PSB demektir. 8BIM (38 42 49 4D) başka bir işarettir: PSD içindeki blokların başında durur ve Photoshop’un kaydettiği JPEG ve TIFF dosyalarında da geçer.'),
+  '47-47-55-46': (t) => t('GGUF is followed by a 32-bit version: 03 00 00 00 in nearly all files, 00 00 00 03 in a big-endian one. The older formats of ggml start with other letters, and a Git LFS pointer saved in place of a model starts with “version https”.', 'GGUF’u 32 bitlik bir sürüm izler: neredeyse bütün dosyalarda 03 00 00 00, big-endian bir dosyada 00 00 00 03. ggml’nin daha eski biçimleri başka harflerle başlar; model yerine kaydedilmiş bir Git LFS işaretçisi ise “version https” ile başlar.'),
+  '50-41-52-31': (t) => t('PAR1 stands at both ends of a Parquet file. The byte after the first one is usually 0x15, the start of a page header or of the footer; the 4 bytes in front of the last one are the footer length. PARE in both places marks an encrypted footer. Parchive recovery files start with PAR2 or with PAR and a zero byte.', 'PAR1, Parquet dosyasının iki ucunda da bulunur. İlkinin ardından genellikle 0x15 byte’ı gelir; bu, bir sayfa başlığının ya da alt bilginin başlangıcıdır. Sonuncunun önündeki 4 byte alt bilginin uzunluğudur. İki yerde de PARE varsa alt bilgi şifrelidir. Parchive kurtarma dosyaları PAR2 ile ya da PAR ve bir sıfır byte ile başlar.'),
+  '50-41-52-45': (t) => t('PARE at both ends marks a Parquet file whose footer is encrypted; with a readable footer both are PAR1. Bytes 4 to 7 are the length of the first encrypted module, little-endian, so byte 7 is nearly always 00. A text that starts with a word such as PARENT has a letter there.', 'İki uçtaki PARE, alt bilgisi şifreli bir Parquet dosyasını gösterir; alt bilgi okunabiliyorsa ikisi de PAR1 olur. 4-7. ofsetlerdeki byte’lar ilk şifreli modülün little-endian uzunluğudur; bu yüzden 7. ofsetteki byte neredeyse her zaman 00’dır. PARENT gibi bir sözcükle başlayan metinde orada bir harf bulunur.'),
+  'd4-c3-b2-a1': (t) => t('The number 0xA1B2C3D4, little-endian; the big-endian form is A1 B2 C3 D4. The version follows: 02 00 04 00. 4D 3C B2 A1 is the same format with times in nanoseconds. pcapng files start with 0A 0D 0D 0A instead.', '0xA1B2C3D4 sayısının little-endian hâli; big-endian hâli A1 B2 C3 D4’tür. Ardından sürüm gelir: 02 00 04 00. 4D 3C B2 A1 aynı biçimin zamanları nanosaniye olan türüdür. pcapng dosyaları ise 0A 0D 0D 0A ile başlar.'),
+  'a1-b2-c3-d4': (t) => t('The big-endian form of the pcap magic number, followed by the version 00 02 00 04. Captures from PCs start with D4 C3 B2 A1. A1 B2 3C 4D is the same format with times in nanoseconds.', 'pcap sihirli sayısının big-endian hâli; ardından 00 02 00 04 sürümü gelir. PC’lerde alınan yakalamalar D4 C3 B2 A1 ile başlar. A1 B2 3C 4D aynı biçimin zamanları nanosaniye olan türüdür.'),
+  '4d-3c-b2-a1': (t) => t('The nanosecond form of the little-endian pcap magic number D4 C3 B2 A1; only the unit of the packet times differs. The version 02 00 04 00 follows at offset 4.', 'Little-endian pcap sihirli sayısı D4 C3 B2 A1’in nanosaniyeli hâli; yalnızca paket zamanlarının birimi farklıdır. 4 ofsetinde 02 00 04 00 sürümü gelir.'),
+  'a1-b2-3c-4d': (t) => t('The nanosecond form of the big-endian pcap magic number A1 B2 C3 D4; only the unit of the packet times differs. The version 00 02 00 04 follows at offset 4.', 'Big-endian pcap sihirli sayısı A1 B2 C3 D4’ün nanosaniyeli hâli; yalnızca paket zamanlarının birimi farklıdır. 4 ofsetinde 00 02 00 04 sürümü gelir.'),
+  '0a-0d-0d-0a': (t) => t('These bytes are only line breaks, so the match also needs 4D 3C 2B 1A or 1A 2B 3C 4D at offset 8, the byte-order magic. Between them is the length of the first block. A file that lost or gained a line-break byte there was changed by a text-mode transfer.', 'Bu byte’lar yalnızca satır sonlarıdır; bu yüzden eşleşme için 8 ofsetinde 4D 3C 2B 1A ya da 1A 2B 3C 4D byte sırası imzası da gerekir. Arada ilk bloğun uzunluğu durur. Burada bir satır sonu byte’ı eksik ya da fazlaysa dosyayı metin kipindeki bir aktarım değiştirmiştir.'),
 };
 
 /** The signature byte by byte, then the bytes a reader checks next, by slug: [offset in the file, hex, meaning]; xx is a byte that differs between files. */
@@ -309,6 +325,12 @@ export const BYTES: Record<string, [number, string, Text][]> = {
     [5, 'xx xx xx xx', (t) => t('After a one-byte size, usually 42 86 81 01: the EBMLVersion element, one byte long, value 1.', 'Tek byte’lık boyuttan sonra genellikle 42 86 81 01: bir byte uzunluğunda, değeri 1 olan EBMLVersion öğesi.')],
     [0x15, 'xx xx xx', (t) => t('After a one-byte size, usually 42 82, the DocType ID, then 88 for an 8-letter string or 84 for a 4-letter one.', 'Tek byte’lık boyuttan sonra genellikle DocType kimliği 42 82, ardından 8 harfli dize için 88, 4 harfli dize için 84.')],
   ],
+  '47-47-55-46': [
+    [0, '47 47 55 46', (t) => t('“GGUF” in ASCII.', 'ASCII olarak “GGUF”.')],
+    [4, '03 00 00 00', (t) => t('Version, a 32-bit number: 3 is the current one.', 'Sürüm, 32 bitlik bir sayı: güncel olanı 3.')],
+    [8, 'xx xx xx xx xx xx xx xx', (t) => t('Number of tensors, 64-bit.', 'Tensör sayısı, 64 bit.')],
+    [16, 'xx xx xx xx xx xx xx xx', (t) => t('Number of metadata pairs, 64-bit.', 'Meta veri çifti sayısı, 64 bit.')],
+  ],
 };
 
 /** Opening sentences for signatures people search by their hex, or that the generic one would overstate; the first is the meta description. */
@@ -341,6 +363,14 @@ export const LEAD: Record<string, Text> = {
   '1a-45-df-a3': (t) => t('1A 45 DF A3 starts the EBML header of an MKV or WebM file; the DocType string inside that header, “matroska” or “webm”, says which one it is.', '1A 45 DF A3 bir MKV ya da WebM dosyasının EBML başlığını başlatır; hangisi olduğunu başlığın içindeki DocType dizesi, “matroska” ya da “webm”, söyler.'),
   '49-44-33': (t) => t('49 44 33 (“ID3”) starts an ID3v2 metadata tag, which most MP3 files and some AAC files begin with; the audio frames come after the tag.', '49 44 33 (“ID3”) bir ID3v2 meta veri etiketini başlatır; çoğu MP3 ve bazı AAC dosyaları bununla başlar, ses çerçeveleri etiketten sonra gelir.'),
   '50-4b-05-06': (t) => t('At offset 0, the bytes 50 4B 05 06 (“PK..”) identify an empty ZIP archive: an end of central directory record with no entries before it.', '0 ofsetinde 50 4B 05 06 (“PK..”) byte’ları boş bir ZIP arşivini tanımlar: öncesinde hiç kayıt olmayan bir merkezi dizin sonu kaydı.'),
+  '47-47-55-46': (t) => t('47 47 55 46 (“GGUF”) starts a GGUF model file for llama.cpp, Ollama or LM Studio; the version follows at offset 4 and the number of tensors at offset 8.', '47 47 55 46 (“GGUF”) llama.cpp, Ollama ya da LM Studio için bir GGUF model dosyasını başlatır; sürüm 4 ofsetinde, tensör sayısı 8 ofsetinde gelir.'),
+  '38-42-50-53': (t) => t('38 42 50 53 (“8BPS”) starts an Adobe Photoshop file; 00 01 after it means PSD and 00 02 the large format PSB, and the image size is at offset 14.', '38 42 50 53 (“8BPS”) bir Adobe Photoshop dosyasını başlatır; ardından gelen 00 01 PSD, 00 02 büyük belge biçimi PSB demektir; görüntü boyutu 14 ofsetindedir.'),
+  '50-41-52-31': (t) => t('50 41 52 31 (“PAR1”) stands at the start and at the end of an Apache Parquet file; the 4 bytes before the last one are the length of the footer.', '50 41 52 31 (“PAR1”) Apache Parquet dosyasının hem başında hem sonunda durur; sondakinin önündeki 4 byte alt bilginin uzunluğudur.'),
+  'd4-c3-b2-a1': (t) => t('D4 C3 B2 A1 starts a little-endian PCAP network capture, as tcpdump and Wireshark save it; the version 02 00 04 00 follows at offset 4.', 'D4 C3 B2 A1, tcpdump ve Wireshark’ın kaydettiği little-endian bir PCAP ağ yakalamasını başlatır; 4 ofsetinde 02 00 04 00 sürümü gelir.'),
+  'a1-b2-c3-d4': (t) => t('A1 B2 C3 D4 starts a big-endian PCAP network capture with packet times in microseconds; the version 00 02 00 04 follows at offset 4.', 'A1 B2 C3 D4, paket zamanları mikrosaniye olan big-endian bir PCAP ağ yakalamasını başlatır; 4 ofsetinde 00 02 00 04 sürümü gelir.'),
+  '4d-3c-b2-a1': (t) => t('4D 3C B2 A1 starts a little-endian PCAP network capture with packet times in nanoseconds; the usual form, in microseconds, is D4 C3 B2 A1.', '4D 3C B2 A1, paket zamanları nanosaniye olan little-endian bir PCAP ağ yakalamasını başlatır; mikrosaniyeli olağan hâli D4 C3 B2 A1’dir.'),
+  'a1-b2-3c-4d': (t) => t('A1 B2 3C 4D starts a big-endian PCAP network capture with packet times in nanoseconds; the form in microseconds is A1 B2 C3 D4.', 'A1 B2 3C 4D, paket zamanları nanosaniye olan big-endian bir PCAP ağ yakalamasını başlatır; mikrosaniyeli hâli A1 B2 C3 D4’tür.'),
+  '0a-0d-0d-0a': (t) => t('0A 0D 0D 0A starts a pcapng network capture, the newer format of Wireshark; the byte-order magic 1A 2B 3C 4D, or its reverse, is at offset 8.', '0A 0D 0D 0A, Wireshark’ın yeni biçimi olan pcapng ağ yakalamasını başlatır; byte sırası imzası 1A 2B 3C 4D ya da tersi 8 ofsetindedir.'),
 };
 
 /** Glossary terms each signature belongs with. */
@@ -378,4 +408,13 @@ export const SIG_TERMS: Record<string, string[]> = {
   '42-45-41-30': ['sector'],
   '6b-6f-6c-79': ['zlib'],
   '4d-4d': ['chunk'],
+  '38-42-50-53': ['fourcc', 'endianness'],
+  '47-47-55-46': ['alignment', 'endianness'],
+  '50-41-52-31': ['varint', 'crc-32'],
+  '50-41-52-45': ['varint'],
+  'd4-c3-b2-a1': ['endianness', 'unix-timestamp'],
+  'a1-b2-c3-d4': ['endianness', 'unix-timestamp'],
+  '4d-3c-b2-a1': ['endianness', 'unix-timestamp'],
+  'a1-b2-3c-4d': ['endianness', 'unix-timestamp'],
+  '0a-0d-0d-0a': ['endianness', 'tlv'],
 };

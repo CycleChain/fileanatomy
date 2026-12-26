@@ -2,12 +2,12 @@
 title: TIFF, Exif ve ICC profillerinin içi, byte byte
 description: Exif bir TIFF dizin ağacıdır; ICC profili ise 128 byte'lık başlık ve etiket tablosudur. 496 byte'lık bir TIFF'i ve 584 byte'lık bir profili elle okuyoruz.
 date: 2026-12-11
-updated: 2026-12-22
+updated: 2026-12-26
 tags: tiff, exif, icc, renk yönetimi, üst veri
 formats: tiff, icc
 ---
 
-Bir fotoğraf piksellerinin yanında iki şey daha taşır: üst veri (ne zaman, nasıl ve nerede çekildiği) ve renk profili (sayılarının hangi renklere karşılık geldiği). Üst veri, JPEG'in içinde bile neredeyse her zaman bir TIFF dizinidir. Renk profili bir ICC profilidir ve JPEG'de, PNG'de (orada zlib ile sıkıştırılır), TIFF'te ya da tek başına bir `.icc` dosyasında aynı düzeni taşır.
+Bir fotoğraf piksellerinin yanında iki şey daha taşır: üst veri (ne zaman, nasıl ve nerede çekildiği) ve renk profili (sayılarının hangi renklere karşılık geldiği). Üst veri, JPEG'in içinde bile neredeyse her zaman bir TIFF dizinidir. Renk profili bir ICC profilidir ve JPEG'de, PNG'de (orada zlib ile sıkıştırılır), TIFF'te ya da tek başına bir `.icc` dosyasında aynı düzeni taşır. [PSD dosyası](/tr/blog/inside-a-psd-file/) ikisini de numaralı kaynaklarında tutar: Exif 1058, ICC profili 1039 numaradadır.
 
 Örnekler bu site için hazırlanmış iki dosyadan alındı: Exif ve GPS dizinleri olan 496 byte'lık bir [TIFF](/tr/tiff/) ve sRGB benzeri bir ekran için 584 byte'lık bir [ICC profili](/tr/icc/).
 

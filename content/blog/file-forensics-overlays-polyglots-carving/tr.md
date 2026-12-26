@@ -2,7 +2,7 @@
 title: Dosya adli analizi: overlay, polyglot ve carving
 description: Formatın sonundan sonraki veri, aynı anda iki format olan dosyalar ve ham byte'lardan kurtarılan dosyalar: nasıl çalışır ve nasıl tespit edilir.
 date: 2026-12-11
-updated: 2026-12-22
+updated: 2026-12-26
 tags: adli analiz, overlay, polyglot, dosya oyma, sona eklenmiş veri, entropi
 formats: pe, png, zip, sqlite, jpeg, gif, pdf
 ---
@@ -89,6 +89,7 @@ Bu site açtığı her dosyada küçük bir oyucu çalıştırır; ama yalnızca
 | `FF D8 FF` | sonraki byte makul bir segment başlatıyorsa: APPn (`E0`–`EF`), DQT, DHT, SOF0–SOF3 ya da yorum |
 | `7F 45 4C 46` | sınıf ve veri byte'ları 1 ya da 2, sürüm byte'ı 1 ise |
 | `89 50 4E 47 ...` | ilk blok 13 uzunluğunda `IHDR` ise |
+| `47 49 46 38` | ardından `37 61` ya da `39 61` geliyorsa, yani `GIF87a` ya da `GIF89a` okunuyorsa |
 | `FORM` | 8. ofsette `AIFF` ya da `AIFC` varsa |
 | WebAssembly | başlığı sıfırdan büyük boyutlu, bilinen bir bölüm kimliği izliyorsa |
 

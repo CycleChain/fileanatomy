@@ -111,7 +111,8 @@ const ld = (x: unknown) => JSON.stringify(x).replace(/</g, '\\u003c');
 const exts = (f: Format) => f.exts.map((e) => '.' + e).join(' ');
 const card = (f: Format, lang: Lang, t: T) => ({ name: f.name, path: pathOf(lang, f.key), exts: exts(f), summary: f.summary(t) });
 
-function base(lang: Lang, slug: string, title: string, description: string, ogType: string, jsonld: object[], imageAlt: string) {
+/** `md` is the page's Markdown for language models, when it is not the llms.txt next to it. */
+function base(lang: Lang, slug: string, title: string, description: string, ogType: string, jsonld: object[], imageAlt: string, md = pathOf(lang, slug) + 'llms.txt') {
   // search results show about 60 characters of a title: drop the site suffix when it would pass that
   if (title.length > 60) title = title.replace(/ · File Anatomy$/, '');
   description = clip(description);
@@ -125,7 +126,7 @@ function base(lang: Lang, slug: string, title: string, description: string, ogTy
     home: pathOf(lang),
     other,
     otherPath: pathOf(other, slug),
-    llms: here + 'llms.txt',
+    llms: md,
     nav: CATEGORIES.map((c) => ({ name: c.name(t), path: pathOf(lang, c.key), current: c.key === slug })),
     blog: { path: pathOf(lang, 'blog'), current: slug === 'blog' || slug.startsWith('blog/') },
     compare: { path: pathOf(lang, 'compare'), current: slug === 'compare' },
@@ -199,7 +200,7 @@ function panels(lang: Lang, bytes?: Uint8Array, name = '', note = '') {
 
 export function homePage(lang: Lang): Promise<string> {
   const t = translator(lang);
-  const title = t('File Anatomy · every byte of a file format, explained', 'File Anatomy · dosya formatlarının her byte’ı, açıklamalı');
+  const title = t('File Anatomy · hex viewer that explains every byte of a file', 'File Anatomy · dosyanın her byte’ını açıklayan hex görüntüleyici');
   const description = t(
     `See the binary structure of ${FORMATS.length} file formats byte by byte: offsets, sizes, decoded values and what each field means. Open your own file; it never leaves your browser.`,
     `${FORMATS.length} dosya formatının binary yapısını byte byte görün: ofsetler, boyutlar, çözülmüş değerler ve her alanın anlamı. Kendi dosyanızı açın; tarayıcınızdan çıkmaz.`,
@@ -233,10 +234,25 @@ export function homePage(lang: Lang): Promise<string> {
   return edge.render('home', { page, ...page, categories, src: '', ...panels(lang) });
 }
 
+/** What people search for: "image file formats", not the short name in the navigation. */
+const CATEGORY_TITLE: Record<Category['key'], (t: T) => string> = {
+  images: (t) => t('Image file formats', 'Görsel dosya formatları'),
+  audio: (t) => t('Audio file formats', 'Ses dosyası formatları'),
+  video: (t) => t('Video file formats', 'Video dosyası formatları'),
+  archives: (t) => t('Archive file formats', 'Arşiv dosyası formatları'),
+  executables: (t) => t('Executable file formats', 'Çalıştırılabilir dosya formatları'),
+  documents: (t) => t('Document file formats', 'Belge dosyası formatları'),
+  databases: (t) => t('Database and data file formats', 'Veritabanı ve veri dosyası formatları'),
+  security: (t) => t('Certificate and key file formats', 'Sertifika ve anahtar dosyası formatları'),
+  models: (t) => t('3D model file formats', '3B model dosyası formatları'),
+  games: (t) => t('Game file formats', 'Oyun dosyası formatları'),
+};
+
 export function categoryPage(lang: Lang, c: Category): Promise<string> {
   const t = translator(lang);
   const formats = FORMATS.filter((f) => f.category === c.key);
-  const title = t(`${c.name(t)} file formats, byte by byte · File Anatomy`, `${c.name(t)}: dosya formatları byte byte · File Anatomy`);
+  const h1 = CATEGORY_TITLE[c.key](t);
+  const title = `${h1}${t(', byte by byte', ', byte byte')} · File Anatomy`;
   const description = `${c.summary(t)} ${formats.map((f) => f.name).join(', ')}.`;
   const url = SITE + pathOf(lang, c.key);
   const page = base(lang, c.key, title, description, 'website', [
@@ -245,7 +261,7 @@ export function categoryPage(lang: Lang, c: Category): Promise<string> {
     { '@type': 'ItemList', numberOfItems: formats.length, itemListElement: formats.map((f, i) => ({ '@type': 'ListItem', position: i + 1, name: f.name, url: SITE + pathOf(lang, f.key), description: f.summary(t) })) },
     crumbs([['File Anatomy', SITE + pathOf(lang)], [c.name(t), url]]),
   ], c.name(t));
-  return edge.render('category', { page, ...page, category: { name: c.name(t), summary: c.summary(t), formats: formats.map((f) => card(f, lang, t)) } });
+  return edge.render('category', { page, ...page, category: { name: c.name(t), h1, summary: c.summary(t), formats: formats.map((f) => card(f, lang, t)) } });
 }
 
 /** Preset tabs, the page's own sample first (labelled by the manifest when it lists it); `src` is the path under the site root. */
@@ -263,7 +279,7 @@ export async function formatPage(lang: Lang, f: Format, bytes: Uint8Array, posts
   const t = translator(lang);
   const c = CATEGORIES.find((x) => x.key === f.category)!;
   const faq = faqFor(f.key, t);
-  const title = t(`${f.name} file format, byte by byte · File Anatomy`, `${f.name} dosya formatı, byte byte · File Anatomy`);
+  const title = t(`${f.name} file format: structure, byte by byte · File Anatomy`, `${f.name} dosya formatı: yapısı, byte byte · File Anatomy`);
   const description = `${f.summary(t)} ${t('Every field with its offset, size, value and meaning.', 'Her alan ofseti, boyutu, değeri ve anlamıyla.')}`;
   const url = SITE + pathOf(lang, f.key);
   const section = specOf(f.name);
@@ -311,6 +327,7 @@ export async function formatPage(lang: Lang, f: Format, bytes: Uint8Array, posts
     page,
     ...page,
     category: { name: c.name(t), path: pathOf(lang, c.key) },
+    siblings: { heading: CATEGORY_TITLE[c.key](t), items: FORMATS.filter((x) => x.category === c.key && x !== f).map((x) => ({ name: x.name, path: pathOf(lang, x.key) })) },
     format: { name: f.name, summary: f.summary(t), exts: exts(f), mime: f.mime },
     faq,
     defs: (await definitions(f)).map((d) => ({ ...d, href: link('samples/' + d.file), name: d.file.split('/')[1] })),
@@ -370,7 +387,7 @@ export function blogPage(lang: Lang, posts: Post[], n = 1): Promise<string> {
       blogPost: mine.map((p) => ({ '@id': SITE + pathOf(lang, 'blog/' + p.slug) + '#post' })),
     },
     crumbs([['File Anatomy', SITE + pathOf(lang)], ['Blog', blogUrl], ...(n > 1 ? [[t(`Page ${n}`, `Sayfa ${n}`), url] as [string, string]] : [])]),
-  ], BLOG_NAME(t));
+  ], BLOG_NAME(t), pathOf(lang, 'blog') + 'llms.txt');
   // later pages share the blog's OG card
   page.seo.image = SITE + ogPath(lang, 'blog');
   const at = (i: number) => (i < 1 || i > last ? undefined : pathOf(lang, blogSlug(i)));
@@ -408,7 +425,7 @@ export async function postPage(lang: Lang, p: Post): Promise<string> {
     },
     crumbs([['File Anatomy', SITE + pathOf(lang)], ['Blog', SITE + pathOf(lang, 'blog')], [p.title, url]]),
     ...faqNode(postFaq(p), url, t(`${p.title}: frequently asked questions`, `${p.title}: sık sorulan sorular`), lang, url + '#post'),
-  ], p.title);
+  ], p.title, pathOf(lang, slug) + 'index.md');
   return edge.render('post', {
     page, ...page,
     post: { ...postCard(p), html: p.html, toc: p.toc, updated: p.updated !== p.date ? dateText(lang, p.updated) : '', tags: p.tags, md: pathOf(lang, slug) + 'index.md' },
