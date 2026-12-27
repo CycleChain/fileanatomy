@@ -5,6 +5,7 @@ import { MAGIC } from '../src/core/carve';
 import { adler32, decode, parseHex, varint } from '../src/site/decode';
 import { bytesText, dictionary, entryMarkdown, entryPath, entryTitle, firstSentence, moreTitle, SECTIONS, sigSlug } from '../src/site/dict';
 import type { Entry } from '../src/site/dict';
+import { TERMS } from '../src/site/glossary';
 import { identify } from '../src/site/identify';
 import { PATTERNS } from '../src/site/patterns';
 import { identifyData } from '../src/site/dict';
@@ -340,13 +341,20 @@ test('byte-by-byte tables hold the signature, match every sample that shows it a
   expect(await dictEntryPage('en', d.get('magic', '66-4c-61-43')!, [])).not.toContain('id="bytes-h"');
 });
 
-test('four glossary terms have their own titles, the others keep the generic one', async () => {
+test('glossary terms people search for have their own titles, the others keep the generic one', async () => {
   const d = await dictionary();
   const titles = (slug: string) => [en, tr].map((t) => entryTitle(d.get('glossary', slug)!, t));
   expect(titles('rva')).toEqual(['RVA (relative virtual address): convert it to a file offset', 'RVA (göreli sanal adres): dosya ofsetine nasıl çevrilir?']);
   expect(titles('varint')).toEqual(['Varint: decode a variable-length integer byte by byte', 'Varint nedir? Değişken uzunluklu tamsayıyı byte byte çözme']);
   expect(titles('ifd')).toEqual(['IFD (image file directory): read TIFF and Exif tags in hex', 'IFD nedir? TIFF ve Exif etiketlerini hex olarak okuma']);
   expect(titles('dos-date-time')).toEqual(['DOS date and time: decode ZIP and FAT timestamps from hex', 'DOS tarihi ve saati: ZIP ve FAT zaman damgasını çözme']);
+  expect(titles('unix-timestamp')[0]).toBe('Unix timestamp format: decode hex bytes to a date');
+  // short enough for a search result, and no two alike
+  for (const t of [en, tr]) {
+    const own = TERMS.filter((x) => x.title).map((x) => x.title!(t));
+    for (const x of own) expect(x.length, x).toBeLessThanOrEqual(65);
+    expect(new Set(own).size).toBe(own.length);
+  }
   expect(titles('crc-32')[0]).toMatch(/^What is .*\? Binary format glossary$/);
   // their meta descriptions and the ones of the byte tables are whole sentences, not cut
   for (const e of [...['rva', 'varint', 'ifd', 'dos-date-time'].map((s) => d.get('glossary', s)!), ...Object.keys(BYTES).map((s) => d.get('magic', s)!)])

@@ -2,7 +2,7 @@
 title: Magic numbers: how a file says what it is
 description: A magic number is the run of bytes that opens a file and names its format. A list of common ones in hex (PNG, PDF, ZIP, ELF, EXE) and what they catch.
 date: 2026-12-11
-updated: 2026-12-26
+updated: 2026-12-28
 tags: magic numbers, file signatures, file type detection
 formats: png, zip, tar, wav, elf
 ---
@@ -61,6 +61,8 @@ Several formats share one container, so the magic number names the container and
 Some signatures are not at offset 0 at all. A tar archive keeps `ustar` at offset 257, inside its first header. An ISO 9660 disc image has `CD001` at offset 32769, after a 32 KB system area whose contents the standard does not define.
 
 A magic number can also be a plain number. A [PCAP capture](/blog/inside-a-pcap-file/) starts with 0xA1B2C3D4, and the order of those four bytes tells the reader the byte order of all other numbers in the file header and the packet headers.
+
+Not every well-known value is a magic number. `CDCDCDCD` and `BAADF00D` are [fill patterns that debugging tools write into memory](/blog/memory-fill-patterns/), and they name no format.
 
 Plain text formats such as CSV, JSON and Markdown have no signature. Tools guess them from the characters they contain, which is why a `.csv` file sometimes opens with the wrong encoding.
 

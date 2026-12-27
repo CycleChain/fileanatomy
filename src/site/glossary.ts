@@ -82,7 +82,7 @@ export const TERMS: Term[] = [
     uses: [{ kind: 'sig' }],
   },
   {
-    slug: 'fourcc', name: () => 'FourCC', also: ['four-character code', 'FourCC code', '4CC', 'chunk ID', 'box type'], demo: 'fourcc', see: ['chunk', 'box', 'riff'],
+    slug: 'fourcc', name: () => 'FourCC', title: (t) => t('FourCC codes: four letters that name chunks and codecs', 'FourCC kodu nedir? Chunk ve codec adlayan dört harf'), also: ['four-character code', 'FourCC code', '4CC', 'chunk ID', 'box type'], demo: 'fourcc', see: ['chunk', 'box', 'riff'],
     def: (t) => t(
       'A FourCC is a four-byte code made of printable ASCII letters that names a chunk, box or codec, such as 49 48 44 52 (“IHDR”) in PNG or 66 74 79 70 (“ftyp”) in MP4. It is cheap to compare as one 32-bit integer and still readable in a hex dump.',
       'FourCC, bir bloğu, kutuyu ya da codec’i adlandıran, yazdırılabilir ASCII harflerden oluşan dört byte’lık bir koddur; PNG’deki 49 48 44 52 (“IHDR”) ya da MP4’teki 66 74 79 70 (“ftyp”) gibi. Tek bir 32 bit tamsayı olarak ucuzca karşılaştırılır ve hex dökümünde okunabilir kalır.'),
@@ -92,7 +92,7 @@ export const TERMS: Term[] = [
     uses: [{ f: /^(Chunk type|Chunk ID|Box type|FourCC|Form type|List type|Sub-chunk ID|Handler type|Block code|Stream type|Handler)$/ }, { k: 'icc', f: /^(Tag signature|Type signature|Device class|Colour space|Profile connection space)$/ }, { k: 'psd', f: /^(Block key|Blend mode)$/ }],
   },
   {
-    slug: 'chunk', name: (t) => t('Chunk', 'Blok (chunk)'), also: ['block', 'segment'], see: ['fourcc', 'tlv', 'riff', 'box'],
+    slug: 'chunk', name: (t) => t('Chunk', 'Blok (chunk)'), title: (t) => t('Chunk: how PNG and RIFF files store data in blocks', 'Chunk nedir? PNG ve RIFF dosyalarında veri blokları'), also: ['block', 'segment'], see: ['fourcc', 'tlv', 'riff', 'box'],
     def: (t) => t(
       'A chunk is a self-describing block of a file: a length, a type code and the chunk data, so a reader can skip types it does not know. A PNG chunk is a 4-byte big-endian length, a FourCC such as 49 44 41 54 (“IDAT”), the data and a CRC-32.',
       'Blok (chunk), dosyanın kendini tanımlayan bir parçasıdır: bir uzunluk, bir tür kodu ve blok verisi; böylece okuyucu tanımadığı türleri atlayabilir. Bir PNG bloğu 4 byte’lık big-endian uzunluk, 49 44 41 54 (“IDAT”) gibi bir FourCC, veri ve bir CRC-32’den oluşur.'),
@@ -126,14 +126,14 @@ export const TERMS: Term[] = [
     uses: [{ k: 'mkv', f: /^(EBML|DocType|Element size|EBMLVersion)$/ }, { k: 'webm', f: /^(EBML|DocType|Element size|EBMLVersion)$/ }],
   },
   {
-    slug: 'tlv', name: (t) => t('TLV (type-length-value)', 'TLV (tür-uzunluk-değer)'), also: ['type-length-value', 'tag-length-value'], see: ['asn1-der', 'chunk', 'ebml'],
+    slug: 'tlv', name: (t) => t('TLV (type-length-value)', 'TLV (tür-uzunluk-değer)'), title: (t) => t('TLV (type-length-value): how tag, length and value work', 'TLV (type-length-value) nedir? Etiket, uzunluk ve değer'), also: ['type-length-value', 'tag-length-value'], see: ['asn1-der', 'chunk', 'ebml'],
     def: (t) => t(
       'TLV (type-length-value) is the pattern of writing each item as a type tag, then its length, then the value, so readers can skip what they do not understand. ASN.1 DER certificates are TLV all the way down: 30 82 03 1E opens a SEQUENCE of 0x31E bytes.',
       'TLV (tür-uzunluk-değer), her öğeyi önce bir tür etiketi, sonra uzunluğu, sonra değeri olarak yazma düzenidir; okuyucu anlamadığını atlayabilir. ASN.1 DER sertifikaları baştan sona TLV’dir: 30 82 03 1E, 0x31E byte’lık bir SEQUENCE açar.'),
     uses: [{ k: 'x509', f: /^(Certificate|TBSCertificate|Validity|SubjectPublicKeyInfo|Extension list)$/ }, { k: 'max3ds', f: /^Chunk (ID|length)$/ }, { k: 'dicom', f: /^(Tag|VR|Length|Value)$/ }],
   },
   {
-    slug: 'asn1-der', name: () => 'ASN.1 DER', also: ['DER', 'ASN.1', 'ASN 1', 'Abstract Syntax Notation One', 'DER encoding', 'Distinguished Encoding Rules', 'BER'], see: ['tlv', 'pem'],
+    slug: 'asn1-der', name: () => 'ASN.1 DER', title: (t) => t('ASN.1 and DER encoding: tags, lengths and values in hex', 'ASN.1 ve DER kodlaması: hex’te etiket, uzunluk ve değer'), also: ['DER', 'ASN.1', 'ASN 1', 'Abstract Syntax Notation One', 'DER encoding', 'Distinguished Encoding Rules', 'BER'], see: ['tlv', 'pem'],
     def: (t) => t(
       'ASN.1 (Abstract Syntax Notation One) is a language for describing data structures, and DER is its strict binary encoding, used by X.509 certificates and keys. Every DER value is a tag byte, a length and the content, such as 02 01 02 for the INTEGER 2. Exactly one encoding is allowed per value, so signatures over it are stable.',
       'ASN.1 (Abstract Syntax Notation One) veri yapılarını tanımlayan bir dildir; DER ise onun X.509 sertifikaları ve anahtarlarındaki katı ikili kodlamasıdır. Her DER değeri bir etiket byte’ı, bir uzunluk ve içerikten oluşur; 2 tamsayısı için 02 01 02 gibi. Her değer için tek bir kodlamaya izin verilir; bu yüzden üzerine atılan imzalar kararlıdır.'),
@@ -198,7 +198,7 @@ export const TERMS: Term[] = [
     uses: [{ k: 'pe', g: /^Rich header$/ }],
   },
   {
-    slug: 'dos-stub', name: (t) => t('DOS header and stub', 'DOS başlığı ve stub'), also: ['MZ header', 'e_lfanew'], see: ['rich-header', 'magic-number'],
+    slug: 'dos-stub', name: (t) => t('DOS header and stub', 'DOS başlığı ve stub'), title: (t) => t('DOS header and stub: the MZ bytes at the start of an EXE', 'DOS başlığı ve stub: EXE dosyasının başındaki MZ byte’ları'), also: ['MZ header', 'e_lfanew'], see: ['rich-header', 'magic-number'],
     def: (t) => t(
       'Every Windows PE file starts with a 64-byte DOS header, 4D 5A (“MZ”), and a tiny DOS program that prints “This program cannot be run in DOS mode.” The header’s e_lfanew field at offset 0x3C gives the offset of the real PE header, 50 45 00 00.',
       'Her Windows PE dosyası 64 byte’lık bir DOS başlığıyla, 4D 5A (“MZ”), ve “This program cannot be run in DOS mode.” yazan minik bir DOS programıyla başlar. Başlığın 0x3C ofsetindeki e_lfanew alanı asıl PE başlığının, 50 45 00 00, ofsetini verir.'),
@@ -218,7 +218,7 @@ export const TERMS: Term[] = [
     uses: [{ k: 'elf', f: /^(sh_name|sh_offset|sh_size|sh_type)$/ }, { k: 'pe', g: /^Section header/ }, { k: 'coff', g: /^Section header/ }, { k: 'macho', f: /^sectname$/ }, { k: 'wasm', f: /^Section (id|size)$/ }],
   },
   {
-    slug: 'segment', name: (t) => t('Segment', 'Segment'), also: ['program header', 'PT_LOAD', 'LC_SEGMENT'], see: ['section', 'load-command', 'alignment'],
+    slug: 'segment', name: (t) => t('Segment', 'Segment'), title: (t) => t('Segment vs section: what ELF and Mach-O loaders map', 'Segment ile section farkı: ELF ve Mach-O’da bellek eşleme'), also: ['program header', 'PT_LOAD', 'LC_SEGMENT'], see: ['section', 'load-command', 'alignment'],
     def: (t) => t(
       'A segment is a range of an executable that the loader maps into memory as one unit with one set of permissions, such as read and execute for code. ELF lists segments in program headers (PT_LOAD is type 01 00 00 00) and Mach-O in LC_SEGMENT_64 load commands.',
       'Segment, yükleyicinin tek bir izin kümesiyle (kod için okuma ve çalıştırma gibi) belleğe tek parça olarak eşlediği çalıştırılabilir aralığıdır. ELF segmentleri program başlıklarında (PT_LOAD türü 01 00 00 00), Mach-O ise LC_SEGMENT_64 yükleme komutlarında listeler.'),
@@ -228,7 +228,7 @@ export const TERMS: Term[] = [
     uses: [{ k: 'elf', f: /^(p_type|p_offset|p_vaddr|p_filesz|p_memsz)$/ }, { k: 'macho', f: /^(segname|vmaddr|vmsize|fileoff|filesize)$/ }],
   },
   {
-    slug: 'load-command', name: (t) => t('Load command (Mach-O)', 'Yükleme komutu (Mach-O)'), also: ['LC_SEGMENT_64', 'LC_MAIN'], see: ['segment', 'section'],
+    slug: 'load-command', name: (t) => t('Load command (Mach-O)', 'Yükleme komutu (Mach-O)'), title: (t) => t('Mach-O load commands: what they are and how to read them', 'Mach-O yükleme komutları nedir, hex olarak nasıl okunur?'), also: ['LC_SEGMENT_64', 'LC_MAIN'], see: ['segment', 'section'],
     def: (t) => t(
       'A load command is one entry in the table after a Mach-O header: a 32-bit command type and size, then its fields. 19 00 00 00 (LC_SEGMENT_64) maps a segment, LC_MAIN gives the entry point and LC_LOAD_DYLIB names a library to link.',
       'Yükleme komutu, Mach-O başlığından sonraki tablodaki bir kayıttır: 32 bit bir komut türü ve boyutu, ardından alanları. 19 00 00 00 (LC_SEGMENT_64) bir segment eşler, LC_MAIN giriş noktasını verir ve LC_LOAD_DYLIB bağlanacak bir kütüphaneyi adlandırır.'),
@@ -258,7 +258,7 @@ export const TERMS: Term[] = [
     uses: [{ f: /^(SectionAlignment|FileAlignment|p_align|sh_addralign|align|Alignment|Block align)$/ }],
   },
   {
-    slug: 'padding', name: (t) => t('Padding', 'Dolgu (padding)'), also: ['pad bytes', 'padding bytes', 'zero padding', 'filler'], see: ['alignment', 'sector'],
+    slug: 'padding', name: (t) => t('Padding', 'Dolgu (padding)'), title: (t) => t('Padding in files: pad bytes, alignment and zero filling', 'Dosyalarda padding (dolgu) nedir? Hizalama ve sıfır dolgu'), also: ['pad bytes', 'padding bytes', 'zero padding', 'filler'], see: ['alignment', 'sector'],
     def: (t) => t(
       'Padding is filler bytes, usually 00, that carry no data and only move the next structure to an aligned offset or fill a block to its size. A RIFF chunk with an odd length gets one 00 pad byte; a tar entry is padded with zeros to 512 bytes.',
       'Dolgu, veri taşımayan, yalnızca sonraki yapıyı hizalı bir ofsete taşıyan ya da bir bloğu boyutuna tamamlayan byte’lardır; genellikle 00. Tek uzunluklu bir RIFF bloğu bir 00 dolgu byte’ı alır; bir tar kaydı 512 byte’a sıfırlarla tamamlanır.'),
@@ -268,7 +268,7 @@ export const TERMS: Term[] = [
     uses: [{ f: /^(Padding|Pad byte|Block padding|Alignment padding|Mini sector padding)$/ }, { g: /padding/i }],
   },
   {
-    slug: 'bom', name: (t) => t('Byte order mark (BOM)', 'Byte sırası işareti (BOM)'), also: ['BOM', 'byte-order mark', 'byte order marker', 'U+FEFF', 'UTF-8 BOM', 'EF BB BF'], see: ['endianness'],
+    slug: 'bom', name: (t) => t('Byte order mark (BOM)', 'Byte sırası işareti (BOM)'), title: (t) => t('Byte order mark (BOM): EF BB BF, FF FE and FE FF explained', 'Byte order mark (BOM) nedir? EF BB BF, FF FE ve FE FF'), also: ['BOM', 'byte-order mark', 'byte order marker', 'U+FEFF', 'UTF-8 BOM', 'EF BB BF'], see: ['endianness'],
     def: (t) => t(
       'A byte order mark (BOM) is the character U+FEFF written at the start of a text file to name its Unicode encoding and, for UTF-16 and UTF-32, its byte order. The bytes give it away: EF BB BF is UTF-8, FF FE is UTF-16 little-endian, FE FF is UTF-16 big-endian, FF FE 00 00 is UTF-32 little-endian and 00 00 FE FF is UTF-32 big-endian. Compound files (MSI) reuse the idea: their header’s byte order field is FE FF.',
       'Byte sırası işareti (BOM), bir metin dosyasının başına yazılan ve Unicode kodlamasını, UTF-16 ile UTF-32’de ayrıca byte sırasını adlandıran U+FEFF karakteridir. Byte’lar onu ele verir: EF BB BF UTF-8, FF FE little-endian UTF-16, FE FF big-endian UTF-16, FF FE 00 00 little-endian UTF-32, 00 00 FE FF ise big-endian UTF-32’dir. Compound dosyalar (MSI) bu fikri yeniden kullanır: başlıklarındaki byte sırası alanı FE FF’tir.'),
@@ -278,14 +278,14 @@ export const TERMS: Term[] = [
     uses: [{ k: 'msi', f: /^Byte order$/ }],
   },
   {
-    slug: 'null-terminator', name: (t) => t('Null terminator', 'Null sonlandırıcı'), also: ['NUL', 'C string', 'zero-terminated'], see: ['padding'],
+    slug: 'null-terminator', name: (t) => t('Null terminator', 'Null sonlandırıcı'), title: (t) => t('Null terminator: the 00 byte that ends a C string', 'Null sonlandırıcı nedir? C dizesini bitiren 00 byte’ı'), also: ['NUL', 'C string', 'zero-terminated'], see: ['padding'],
     def: (t) => t(
       'A null terminator is the 00 byte that ends a C-style string, so the string’s length does not need storing: 66 6F 6F 00 is “foo”. PNG text chunks separate keyword and text with one, and gzip ends its stored file name with one.',
       'Null sonlandırıcı, C tarzı bir dizeyi bitiren 00 byte’ıdır; böylece dizenin uzunluğunu saklamak gerekmez: 66 6F 6F 00, “foo”dur. PNG metin blokları anahtar sözcük ile metni bununla ayırır, gzip ise sakladığı dosya adını bununla bitirir.'),
     uses: [{ k: 'png', f: /^Separator$/ }, { k: 'gzip', f: /^Terminator$/ }, { k: 'blend', f: /^Separator$/ }, { k: 'ar', f: /^Symbol names$/ }],
   },
   {
-    slug: 'offset-table', name: (t) => t('Offset table', 'Ofset tablosu'), also: ['pointer table', 'offset array', 'index'], see: ['central-directory', 'xref-table'],
+    slug: 'offset-table', name: (t) => t('Offset table', 'Ofset tablosu'), title: (t) => t('Offset table: how a file points to its own parts', 'Ofset tablosu nedir? Dosya içindeki konum listesi'), also: ['pointer table', 'offset array', 'index'], see: ['central-directory', 'xref-table'],
     def: (t) => t(
       'An offset table is a list of positions inside the file where other structures start, so a reader can jump straight to them instead of scanning. SQLite pages hold a cell pointer array, ICO files list each image’s data offset and ZIP’s central directory gives each entry’s local header offset. A Minecraft region file starts with a table of 1,024 chunk positions.',
       'Ofset tablosu, dosyada başka yapıların başladığı konumların, yani ofsetlerin listesidir; okuyucu dosyayı taramadan doğrudan o konumlara atlayabilir. SQLite sayfaları bir hücre işaretçi dizisi taşır, ICO dosyaları her görüntünün veri ofsetini listeler ve ZIP’in merkezi dizini her kaydın yerel başlık ofsetini verir. Minecraft bölge dosyası 1.024 chunk konumundan oluşan bir tabloyla başlar.'),
@@ -371,7 +371,7 @@ export const TERMS: Term[] = [
     uses: [{ f: /^(Sync word|Sync \/ version \/ layer|Sync code|Capture pattern)$/ }],
   },
   {
-    slug: 'id3', name: (t) => t('ID3 tag', 'ID3 etiketi'), also: ['ID3 metadata', 'ID3v2', 'ID3v2.3', 'ID3v2.4', 'ID3v1'], see: ['sync-word', 'padding'],
+    slug: 'id3', name: (t) => t('ID3 tag', 'ID3 etiketi'), title: (t) => t('ID3 tag format: ID3v1 and ID3v2, byte by byte', 'ID3 etiketi nedir? ID3v1 ve ID3v2, byte byte'), also: ['ID3 metadata', 'ID3v2', 'ID3v2.3', 'ID3v2.4', 'ID3v1'], see: ['sync-word', 'padding'],
     def: (t) => t(
       'An ID3 tag is the metadata block of an MP3 file that holds the song title, artist, album, year and cover art. ID3v2 sits at the start of the file and the older ID3v1 in its last 128 bytes. An ID3v2 tag starts 49 44 33 (“ID3”), then a version, flags and a size stored as four 7-bit bytes, then frames such as TIT2 for the title. An ID3v1 tag starts 54 41 47 (“TAG”).',
       'ID3 etiketi, bir MP3 dosyasının şarkı adını, sanatçısını, albümünü, yılını ve kapak resmini tutan meta veri bloğudur. ID3v2 dosyanın başında, eski ID3v1 ise son 128 byte’ında durur. Bir ID3v2 etiketi 49 44 33 (“ID3”) ile başlar, ardından bir sürüm, bayraklar ve dört 7 bitlik byte olarak saklanan bir boyut, sonra başlık için TIT2 gibi çerçeveler gelir. Bir ID3v1 etiketi 54 41 47 (“TAG”) ile başlar.'),
@@ -405,7 +405,7 @@ export const TERMS: Term[] = [
     uses: [{ k: 'msi', f: /^(Sector shift|Mini sector shift|FAT sector|Start sector)$/ }, { k: 'iso', f: /^(Logical block size|Extent location)$/ }, { k: 'udf', f: /^(Logical block size|Partition starting location)$/ }, { k: 'mca', f: /sector (offset|count)$/ }],
   },
   {
-    slug: 'import-table', name: (t) => t('Import table', 'İçe aktarma tablosu (import table)'), also: ['import address table', 'IAT', 'import lookup table', 'ILT', 'import name table', 'imports'], see: ['section', 'rva'],
+    slug: 'import-table', name: (t) => t('Import table', 'İçe aktarma tablosu (import table)'), title: (t) => t('PE import table and import address table (IAT) explained', 'PE import tablosu ve import adres tablosu (IAT) nedir?'), also: ['import address table', 'IAT', 'import lookup table', 'ILT', 'import name table', 'imports'], see: ['section', 'rva'],
     def: (t) => t(
       'The import table of a Windows PE file lists the DLLs a program needs and the functions it uses from each, such as ExitProcess from KERNEL32.dll. The import address table (IAT) is its writable half: the loader fills it with the functions’ real addresses at start-up, and the code calls through it.',
       'Bir Windows PE dosyasının içe aktarma tablosu, programın kullandığı DLL’leri ve her birinden aldığı fonksiyonları listeler; KERNEL32.dll’den ExitProcess gibi. İçe aktarma adres tablosu (IAT) onun yazılabilir yarısıdır: yükleyici başlangıçta onu fonksiyonların gerçek adresleriyle doldurur ve kod çağrılarını onun üzerinden yapar.'),
@@ -446,7 +446,7 @@ export const TERMS: Term[] = [
     uses: [{ k: 'class', g: /^Constant pool$/ }],
   },
   {
-    slug: 'bytecode', name: (t) => t('Bytecode', 'Bytecode'), also: ['bytecodes', 'byte code', 'p-code', 'opcode', 'instruction'], see: ['constant-pool', 'leb128'],
+    slug: 'bytecode', name: (t) => t('Bytecode', 'Bytecode'), title: (t) => t('Bytecode: what it is, with Java and WebAssembly examples', 'Bytecode nedir? Java ve WebAssembly örnekleriyle'), also: ['bytecodes', 'byte code', 'p-code', 'opcode', 'instruction'], see: ['constant-pool', 'leb128'],
     def: (t) => t(
       'Bytecode is a program compiled into compact instructions for a virtual machine instead of a real CPU, each one an opcode byte, sometimes followed by operands. In a Java class file 2A is aload_0 and B1 is return; in WebAssembly 20 is local.get and 6A is i32.add. The virtual machine interprets bytecode or compiles it to machine code at run time, so the same file runs on any processor.',
       'Bytecode, gerçek bir işlemci yerine bir sanal makine için kısa komutlara derlenmiş programdır; her komut bir işlem kodu (opcode) byte’ı ve bazen işlenenlerdir. Bir Java class dosyasında 2A aload_0, B1 return’dür; WebAssembly’de 20 local.get, 6A i32.add’dir. Sanal makine bytecode’u yorumlar ya da çalışma anında makine koduna derler; bu yüzden aynı dosya her işlemcide çalışır.'),
@@ -466,7 +466,7 @@ export const TERMS: Term[] = [
     uses: [{ k: 'pdf', g: /^(Cross-reference table|startxref)/ }],
   },
   {
-    slug: 'unix-timestamp', name: (t) => t('Unix timestamp', 'Unix zaman damgası'), also: ['epoch time', 'time_t', 'TimeDateStamp'], demo: 'unixtime', see: ['dos-date-time', 'endianness'],
+    slug: 'unix-timestamp', name: (t) => t('Unix timestamp', 'Unix zaman damgası'), title: (t) => t('Unix timestamp format: decode hex bytes to a date', 'Unix zaman damgası: hex byte’larını tarihe çevirme'), also: ['epoch time', 'time_t', 'TimeDateStamp'], demo: 'unixtime', see: ['dos-date-time', 'endianness'],
     def: (t) => t(
       'A Unix timestamp counts seconds since 1970-01-01 00:00:00 UTC; as a 32-bit little-endian field, 00 00 00 00 is the epoch and 80 8E 0A 66 is 2024-04-01. PE headers (TimeDateStamp), gzip (MTIME) and many others store one.',
       'Unix zaman damgası, 1970-01-01 00:00:00 UTC’den beri geçen saniyeleri sayar; 32 bit little-endian bir alan olarak 00 00 00 00 başlangıçtır ve 80 8E 0A 66, 2024-04-01’dir. PE başlıkları (TimeDateStamp), gzip (MTIME) ve birçok başka format bir tane saklar.'),
@@ -487,7 +487,7 @@ export const TERMS: Term[] = [
     uses: zips({ f: /^Modification (time|date) \(DOS\)$/ }),
   },
   {
-    slug: 'flags', name: (t) => t('Flags (bit field)', 'Bayraklar (bit alanı)'), also: ['bit flags', 'bit field', 'bitmask', 'flag bits'], see: ['endianness'],
+    slug: 'flags', name: (t) => t('Flags (bit field)', 'Bayraklar (bit alanı)'), title: (t) => t('Bit flags: how to read a flags field from hex', 'Bit bayrakları nedir? Bayrak alanı hex’ten nasıl okunur?'), also: ['bit flags', 'bit field', 'bitmask', 'flag bits'], see: ['endianness'],
     def: (t) => t(
       'A flags field, or a set of bit flags, packs several yes-or-no settings into the bits of one integer, one bit per setting. Bit 0 is the lowest bit of the value, so in the little-endian 16-bit field 08 00 only bit 3 is set. ZIP uses bit 3 of its general purpose flags to say a data descriptor follows.',
       'Bayrak alanı ya da bit bayrakları, birkaç evet-hayır ayarını her ayara bir bit düşecek şekilde tek bir tamsayının bitlerine sığdırır. Bit 0 değerin en düşük bitidir, bu yüzden little-endian 16 bit 08 00 alanında yalnızca bit 3 açıktır. ZIP, genel amaçlı bayraklarının 3. bitiyle ardından bir veri tanımlayıcısı geldiğini söyler.'),
@@ -497,7 +497,7 @@ export const TERMS: Term[] = [
     uses: [{ f: /^(General purpose flags|Flags|Characteristics|flags|Header flags|Flags \(FLG\)|Packed flags|Feature flags)$/ }],
   },
   {
-    slug: 'pem', name: () => 'PEM', also: ['PEM file', '.pem', 'PEM encoding', 'Privacy-Enhanced Mail', 'Base64 armour', '-----BEGIN CERTIFICATE-----'], see: ['asn1-der'],
+    slug: 'pem', name: () => 'PEM', title: (t) => t('PEM file format: what is between BEGIN and END', 'PEM dosyası nedir? BEGIN ile END arasındaki veri'), also: ['PEM file', '.pem', 'PEM encoding', 'Privacy-Enhanced Mail', 'Base64 armour', '-----BEGIN CERTIFICATE-----'], see: ['asn1-der'],
     def: (t) => t(
       'A PEM file is DER-encoded binary data, such as a certificate or a key, written as Base64 text between a “-----BEGIN …-----” line and an “-----END …-----” line. The text survives email and copy-paste, and the file starts with 2D 2D 2D 2D 2D 42 45 47 49 4E 20 (“-----BEGIN ”). The name comes from Privacy-Enhanced Mail, the 1993 standard that introduced the format.',
       'PEM dosyası, sertifika ya da anahtar gibi DER kodlu verinin “-----BEGIN …-----” ve “-----END …-----” satırları arasına Base64 metin olarak yazılmış halidir. Metin e-postadan ve kopyala-yapıştırdan sağ çıkar; dosya 2D 2D 2D 2D 2D 42 45 47 49 4E 20 (“-----BEGIN ”) ile başlar. Ad, formatı getiren 1993 tarihli Privacy-Enhanced Mail (gizliliği artırılmış posta) standardından gelir.'),
@@ -507,7 +507,7 @@ export const TERMS: Term[] = [
     uses: [{ k: 'x509', f: /^PEM (begin|end)/ }],
   },
   {
-    slug: 'uuid', name: (t) => t('UUID / GUID', 'UUID / GUID'), also: ['GUID', 'universally unique identifier', 'globally unique identifier', 'CLSID'], see: ['endianness'],
+    slug: 'uuid', name: (t) => t('UUID / GUID', 'UUID / GUID'), title: (t) => t('UUID vs GUID: structure and byte order in hex', 'UUID ile GUID farkı: yapısı ve hex’teki byte sırası'), also: ['GUID', 'universally unique identifier', 'globally unique identifier', 'CLSID'], see: ['endianness'],
     def: (t) => t(
       'A UUID (universally unique identifier), called a GUID on Windows, is a 16-byte value written as 32 hex digits in five groups, 8-4-4-4-12. GUID (globally unique identifier) and UUID mean the same 128-bit value; the difference shows up in binary, where Windows stores the first three groups little-endian and most other formats store all 16 bytes in order. Mach-O stores the build’s UUID in LC_UUID byte for byte, while MSI CLSIDs use the Windows layout, so the same GUID reads differently in a hex dump.',
       'UUID (evrensel benzersiz kimlik), Windows’ta GUID denen ve 8-4-4-4-12 düzeninde beş gruba ayrılmış 32 hex basamakla yazılan 16 byte’lık bir değerdir. GUID (globally unique identifier) ile UUID (universally unique identifier) aynı 128 bitlik değeri anlatır; fark ikili gösterimde ortaya çıkar: Windows ilk üç grubu little-endian saklar, diğer formatların çoğu ise 16 byte’ın hepsini sırasıyla saklar. Mach-O derlemenin UUID’sini LC_UUID’de byte byte saklar, MSI CLSID’leri ise Windows düzenini kullanır; bu yüzden aynı GUID hex dökümünde farklı okunur.'),

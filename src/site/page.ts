@@ -514,7 +514,7 @@ export async function dictIndexPage(lang: Lang, section: Section): Promise<strin
     // files dropped anywhere on this page go to the identify tool
     Object.assign(page, { drop: 'identify#drop' });
   }
-  return edge.render('dict', { page, ...page, section, name, h1: info.h1(t), rows, tool });
+  return edge.render('dict', { page, ...page, section, name, h1: info.h1(t), rows, tool, post: pathOf(lang, 'blog/memory-fill-patterns') });
 }
 
 export async function dictEntryPage(lang: Lang, e: Entry, posts: Post[]): Promise<string> {

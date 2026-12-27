@@ -64,6 +64,9 @@
     </tbody>
   </table>
   </div>
+  @if(section === 'pattern')
+  <p class="mu dnote"><a href="{{ link(post) }}">{{ t('What CDCDCDCD, FDFDFDFD and BAADF00D mean in memory', 'CDCDCDCD, FDFDFDFD ve BAADF00D bellekte ne demek?') }}</a></p>
+  @end
   <p class="mu dnote">{{ t('Entries with a link have a page with real bytes from a sample file; the others are listed here only, because no sample in this repository contains them yet.', 'Bağlantılı kayıtların, bir örnek dosyadan gerçek byte’lar gösteren bir sayfası vardır; diğerleri yalnızca burada listelenir, çünkü bu depodaki hiçbir örnek henüz onları içermiyor.') }} <a href="{{ link(llms) }}">llms.txt</a></p>
 </div>
 @end

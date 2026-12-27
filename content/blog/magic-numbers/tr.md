@@ -2,7 +2,7 @@
 title: Sihirli sayılar: dosya kendini nasıl tanıtır
 description: Sihirli sayı, dosyayı açan ve formatını adlandıran byte dizisidir. Yaygın olanların hex listesi (PNG, PDF, ZIP, ELF, EXE) ve neyi yakaladıkları.
 date: 2026-12-11
-updated: 2026-12-26
+updated: 2026-12-28
 tags: sihirli sayılar, dosya imzaları, dosya türü tespiti
 formats: png, zip, tar, wav, elf
 ---
@@ -61,6 +61,8 @@ Birçok format aynı kapsayıcıyı paylaşır. Bu durumda sihirli sayı içeri�
 Bazı imzalar 0. ofsette hiç değildir. tar arşivi `ustar` imzasını ilk başlığının içinde, 257. ofsette tutar. ISO 9660 disk görüntüsünde `CD001`, içeriğini standardın tanımlamadığı 32 KB'lık sistem alanından sonra, 32769. ofsettedir.
 
 Sihirli sayı gerçekten bir sayı da olabilir. Bir [PCAP yakalaması](/tr/blog/inside-a-pcap-file/) 0xA1B2C3D4 ile başlar; bu dört byte'ın sırası, okuyucuya dosya başlığındaki ve paket başlıklarındaki öteki sayıların byte sırasını söyler.
+
+Tanınan her değer sihirli sayı değildir. `CDCDCDCD` ve `BAADF00D`, [hata ayıklama araçlarının belleğe yazdığı dolgu desenleridir](/tr/blog/memory-fill-patterns/) ve hiçbir formatı adlandırmaz.
 
 CSV, JSON ve Markdown gibi düz metin formatlarının imzası yoktur. Araçlar bunları içerdikleri karakterlerden tahmin eder; bir `.csv` dosyasının bazen yanlış kodlamayla açılmasının sebebi budur.
 

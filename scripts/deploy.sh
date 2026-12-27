@@ -12,9 +12,10 @@ git diff --quiet && git diff --cached --quiet || { echo "Commit your changes fir
 git push origin HEAD
 bun run build
 bun build src/server/main.ts --target=bun --outfile=.deploy/server.js
-rsync -az --delete -e "${SSH[*]}" dist/ "$DEPLOY_HOST:$DIR/dist/"
+# Old hashed scripts stay 30 days: open tabs and Google's cached pages still ask for them.
+rsync -az --delete --filter='P /assets/*-????????.*' -e "${SSH[*]}" dist/ "$DEPLOY_HOST:$DIR/dist/"
 rsync -az -e "${SSH[*]}" .deploy/server.js "$DEPLOY_HOST:$DIR/"
-"${SSH[@]}" "$DEPLOY_HOST" "chown -R www-data:www-data '$DIR/dist' '$DIR/server.js' && systemctl restart fileanatomy && sleep 1 && systemctl is-active fileanatomy"
+"${SSH[@]}" "$DEPLOY_HOST" "find '$DIR/dist/assets' -maxdepth 1 -type f -name '*-????????.*' -mtime +30 -delete; chown -R www-data:www-data '$DIR/dist' '$DIR/server.js' && systemctl restart fileanatomy && sleep 1 && systemctl is-active fileanatomy"
 
 # Cloudflare keeps pages up to EDGE_TTL seconds; clear it so this deploy shows at once.
 # Needs CF_ZONE_ID and CF_API_TOKEN (a token with only Zone → Cache Purge) in .env.deploy.

@@ -95,10 +95,10 @@ export const PATTERNS: Pattern[] = [
       'Bir çökme dökümünde DD byte’larından oluşan bir işaretçi ya da uzunluk, serbest bırakıldıktan sonra kullanım hatasıdır.'),
   },
   {
-    slug: 'feeefeee', name: () => 'FEEEFEEE', hex: ['feeefeee'], keys: [], terms: [],
+    slug: 'feeefeee', name: () => 'FEEEFEEE', hex: ['feeefeee', 'eefeeefe'], keys: [], terms: [],
     what: (t) => t(
-      'FE EE FE EE is the value Windows HeapFree writes over freed heap memory when the heap runs with debugging enabled.',
-      'FE EE FE EE, Windows HeapFree’nin hata ayıklama açıkken serbest bırakılan heap belleğinin üzerine yazdığı değerdir.'),
+      'FE EE FE EE is the value Windows HeapFree writes over freed heap memory when the heap runs with debugging enabled. As a little-endian 32-bit value it is stored as EE FE EE FE.',
+      'FE EE FE EE, Windows HeapFree’nin hata ayıklama açıkken serbest bırakılan heap belleğinin üzerine yazdığı değerdir. Little-endian 32 bit değer olarak EE FE EE FE diye saklanır.'),
     where: (t) => t(
       'It works like DD DD DD DD one level lower, in the operating system heap rather than the C runtime.',
       'DD DD DD DD gibi çalışır, ama bir katman aşağıda: C çalışma zamanında değil, işletim sisteminin heap’inde.'),
