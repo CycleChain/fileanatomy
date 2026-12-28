@@ -1,8 +1,8 @@
 ---
-title: Dosya imzaları: sihirli byte'lar için saha rehberi
+title: Dosya imzaları listesi: dosya türüne göre sihirli byte'lar
 description: PNG, PDF, ZIP (50 4B 03 04), EXE (4D 5A), JPEG, gzip ve daha fazlası için hex, ASCII ve ofsetiyle dosya imzası tablosu; gerçek dosyalardan okundu.
 date: 2026-12-11
-updated: 2026-12-26
+updated: 2026-12-28
 tags: dosya imzaları, sihirli byte'lar, dosya türü tespiti, hex
 formats: png, pdf, zip, elf, pe, macho, class, wasm, tar, iso
 ---

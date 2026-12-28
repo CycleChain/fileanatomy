@@ -1,8 +1,8 @@
 ---
-title: File signatures: a field guide to magic bytes
+title: File signatures list: magic bytes by file type
 description: File signature table with hex, ASCII and offset for PNG, PDF, ZIP (50 4B 03 04), EXE (4D 5A), JPEG, gzip and more, read from real files.
 date: 2026-12-11
-updated: 2026-12-26
+updated: 2026-12-28
 tags: file signatures, magic bytes, file type detection, hex
 formats: png, pdf, zip, elf, pe, macho, class, wasm, tar, iso
 ---
