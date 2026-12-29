@@ -413,7 +413,7 @@ const EXT_KIND: [FileKind, string][] = [
   ['doc', 'txt md pdf doc docx odt rtf xls xlsx ods csv ppt pptx odp epub html htm xml json yaml yml toml ini log'],
   ['img', 'png jpg jpeg gif webp bmp svg ico tga dds tif tiff exif avif heic heif heics hif psd psb dcm dicom gbr icc icm ntf nitf nsf pcx pcc dcx pif tim wmf xwd'],
   ['aud', 'mp3 wav wave rf64 bw64 aif aiff aifc caf caff flac ogg opus aac m4a wma'],
-  ['vid', 'mp4 mkv webm avi mov m4v wmv'],
+  ['vid', 'mp4 mkv webm avi mov m4v wmv flv f4v swf'],
   ['arc', 'zip gz tgz tar xz txz lzma tlz bz2 zst 7z rar iso udf img dmg deb rpm jar apk'],
   ['code', 'js ts jsx tsx c h cpp hpp cs java kt py rb go rs php sh swift css scss sql dex class wasm'],
   ['exe', 'exe dll so dylib msi bin elf o a lib rlib sys'],

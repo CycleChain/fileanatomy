@@ -1,5 +1,5 @@
 // Gets the bytes of one archive entry: the page cuts its ranges out of the archive, the parse worker unpacks and checks them.
-import { adler32, crc32, inflate, INFLATE_MAX, inflateJs } from './bytes';
+import { adler32, concat, crc32, inflate, INFLATE_MAX, inflateJs } from './bytes';
 import { locale, translator } from './i18n';
 import type { Lang } from './i18n';
 import { gunzip } from './listing';
@@ -93,6 +93,7 @@ export async function unpack(b: Uint8Array, x: EntryData, lang: Lang): Promise<{
       p += n;
     }
   }
+  if (x.head && out.length) out = concat([Uint8Array.from(x.head), out], x.head.length + out.length);
   if (x.part) out = out.subarray(x.part[0], x.part[0] + x.part[1]);
   if (!out.length) throw new Error(t('its compressed data is damaged, and nothing could be unpacked.', 'sıkıştırılmış verisi bozuk, hiçbir kısmı açılamadı.'));
   const right = x.crc !== undefined && (x.size < 0 || out.length === x.size) && crc32(out, 0, out.length) === x.crc;

@@ -67,6 +67,8 @@ export const LOAD: Record<FormatKey, () => Promise<Parser>> = {
   wmf: () => import('./wmf').then((m) => m.wmf),
   xwd: () => import('./xwd').then((m) => m.xwd),
   avi: () => import('./avi').then((m) => m.avi),
+  flv: () => import('./flv').then((m) => m.flv),
+  swf: () => import('./swf').then((m) => m.swf),
   mkv: () => import('./mkv').then((m) => m.mkv),
   webm: () => import('./mkv').then((m) => m.mkv),
   sevenzip: () => import('./sevenzip').then((m) => m.sevenZip),
@@ -116,4 +118,5 @@ export const LISTINGS: Record<string, () => Promise<(b: Uint8Array) => ArchiveEn
   'Minecraft region': () => import('./mca').then((m) => m.mcaEntries),
   XZ: () => import('./xz').then((m) => m.xzEntries),
   LZMA: () => import('./lzma').then((m) => m.lzmaEntries),
+  SWF: () => import('./swf').then((m) => m.swfEntries),
 };

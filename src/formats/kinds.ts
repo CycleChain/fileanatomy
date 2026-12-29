@@ -16,6 +16,8 @@ import { id3End } from './id3';
 import { aiffMatch } from './aiff';
 import { aviMatch } from './avi';
 import { mkvMatch, webmMatch } from './mkv';
+import { flvMatch } from './flv';
+import { swfMatch } from './swf';
 import { sevenZipMatch } from './sevenzip';
 import { rarMatch } from './rar';
 import { isoMatch } from './iso';
@@ -137,6 +139,8 @@ export const KINDS = [
   kind('avi', 'AVI', 'video', aviMatch),
   kind('mkv', 'Matroska', 'video', mkvMatch),
   kind('webm', 'WebM', 'video', webmMatch),
+  kind('flv', 'FLV', 'video', flvMatch),
+  kind('swf', 'SWF', 'video', swfMatch),
   kind('sevenzip', '7-Zip', 'archives', sevenZipMatch),
   kind('rar', 'RAR', 'archives', rarMatch),
   kind('iso', 'ISO 9660', 'archives', isoMatch),

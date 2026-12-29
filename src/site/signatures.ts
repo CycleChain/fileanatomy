@@ -48,6 +48,10 @@ export const EXTRA: [string[], string, number][] = [
   [['pcap'], '\x4d\x3c\xb2\xa1', 0],
   [['pcap'], '\xa1\xb2\x3c\x4d', 0],
   [['pcap'], '\n\r\r\n', 0],
+  [['flv'], 'FLV\x01', 0],
+  [['swf'], 'FWS', 0],
+  [['swf'], 'CWS', 0],
+  [['swf'], 'ZWS', 0],
 ];
 
 /** The carve table keys some signatures on other bytes; the dictionary shows the real header. WebAssembly is found by the byte after its leading zero. */
@@ -132,6 +136,10 @@ export const APART: Record<string, Text> = {
   '21-00': (t) => t('Windows BMP starts with “BM” (42 4D). Heroes II BMP starts 21 00 and must be exactly 6 + width × height bytes long.', 'Windows BMP “BM” (42 4D) ile başlar. Heroes II BMP 21 00 ile başlar ve tam olarak 6 + genişlik × yükseklik byte olmalıdır.'),
   '38-42-50-53': (t) => t('Bytes 4-5 tell the two kinds apart: 00 01 is a PSD, 00 02 a PSB with longer lengths. 8BIM (38 42 49 4D) is a different mark: it starts blocks inside a PSD and also occurs in JPEG and TIFF files that Photoshop saved.', '4-5. ofsetlerdeki byte’lar iki türü ayırır: 00 01 PSD, 00 02 ise uzunlukları daha geniş olan PSB demektir. 8BIM (38 42 49 4D) başka bir işarettir: PSD içindeki blokların başında durur ve Photoshop’un kaydettiği JPEG ve TIFF dosyalarında da geçer.'),
   '47-47-55-46': (t) => t('GGUF is followed by a 32-bit version: 03 00 00 00 in nearly all files, 00 00 00 03 in a big-endian one. The older formats of ggml start with other letters, and a Git LFS pointer saved in place of a model starts with “version https”.', 'GGUF’u 32 bitlik bir sürüm izler: neredeyse bütün dosyalarda 03 00 00 00, big-endian bir dosyada 00 00 00 03. ggml’nin daha eski biçimleri başka harflerle başlar; model yerine kaydedilmiş bir Git LFS işaretçisi ise “version https” ile başlar.'),
+  '46-4c-56-01': (t) => t('FLV is followed by the version, always 01, and a flags byte: 05 for audio and video, 04 for audio only, 01 for video only. The four bytes 00 00 00 09 after it are the header length. An F4V file is not an FLV: it is an MP4 with ftyp at offset 4.', 'FLV’yi her zaman 01 olan sürüm ve bir bayrak byte’ı izler: ses ve video için 05, yalnızca ses için 04, yalnızca video için 01. Ardından gelen 00 00 00 09 başlık uzunluğudur. F4V dosyası FLV değildir: 4 ofsetinde ftyp bulunan bir MP4’tür.'),
+  '46-57-53': (t) => t('Three letters are little to go by. In a real movie the fourth byte is a version from 1 to about 50, and bytes 4 to 7 are exactly the file size, little-endian. CWS (43 57 53) and ZWS (5A 57 53) are the packed forms of the same format.', 'Üç harf tek başına yeterli değildir. Gerçek bir filmde dördüncü byte 1 ile yaklaşık 50 arasında bir sürüm, 4–7 ofsetleri ise little-endian olarak tam dosya boyutudur. CWS (43 57 53) ve ZWS (5A 57 53) aynı biçimin sıkıştırılmış hâlleridir.'),
+  '43-57-53': (t) => t('A zlib stream starts at offset 8, so the bytes there are 78 01, 78 5E, 78 9C or 78 DA. The length at offset 4 is that of the unpacked movie and is larger than the file. FWS is the plain form and ZWS the one packed with LZMA.', '8 ofsetinde bir zlib akışı başlar; oradaki byte’lar bu yüzden 78 01, 78 5E, 78 9C ya da 78 DA’dır. 4 ofsetindeki uzunluk açılmış filmindir ve dosyadan büyüktür. FWS sıkıştırılmamış, ZWS ise LZMA ile sıkıştırılmış hâlidir.'),
+  '5a-57-53': (t) => t('The version byte is 0D (13) or more. Offset 8 holds the length of the packed data, and the 5 LZMA property bytes at offset 12 usually start with 5D. Tools that read only FWS and CWS report such a file as damaged.', 'Sürüm byte’ı 0D (13) ya da daha büyüktür. 8 ofsetinde sıkıştırılmış verinin uzunluğu durur; 12 ofsetindeki 5 LZMA özellik byte’ı genellikle 5D ile başlar. Yalnızca FWS ve CWS okuyan araçlar böyle bir dosyayı bozuk sayar.'),
   '50-41-52-31': (t) => t('PAR1 stands at both ends of a Parquet file. The byte after the first one is usually 0x15, the start of a page header or of the footer; the 4 bytes in front of the last one are the footer length. PARE in both places marks an encrypted footer. Parchive recovery files start with PAR2 or with PAR and a zero byte.', 'PAR1, Parquet dosyasının iki ucunda da bulunur. İlkinin ardından genellikle 0x15 byte’ı gelir; bu, bir sayfa başlığının ya da alt bilginin başlangıcıdır. Sonuncunun önündeki 4 byte alt bilginin uzunluğudur. İki yerde de PARE varsa alt bilgi şifrelidir. Parchive kurtarma dosyaları PAR2 ile ya da PAR ve bir sıfır byte ile başlar.'),
   '50-41-52-45': (t) => t('PARE at both ends marks a Parquet file whose footer is encrypted; with a readable footer both are PAR1. Bytes 4 to 7 are the length of the first encrypted module, little-endian, so byte 7 is nearly always 00. A text that starts with a word such as PARENT has a letter there.', 'İki uçtaki PARE, alt bilgisi şifreli bir Parquet dosyasını gösterir; alt bilgi okunabiliyorsa ikisi de PAR1 olur. 4-7. ofsetlerdeki byte’lar ilk şifreli modülün little-endian uzunluğudur; bu yüzden 7. ofsetteki byte neredeyse her zaman 00’dır. PARENT gibi bir sözcükle başlayan metinde orada bir harf bulunur.'),
   'd4-c3-b2-a1': (t) => t('The number 0xA1B2C3D4, little-endian; the big-endian form is A1 B2 C3 D4. The version follows: 02 00 04 00. 4D 3C B2 A1 is the same format with times in nanoseconds. pcapng files start with 0A 0D 0D 0A instead.', '0xA1B2C3D4 sayısının little-endian hâli; big-endian hâli A1 B2 C3 D4’tür. Ardından sürüm gelir: 02 00 04 00. 4D 3C B2 A1 aynı biçimin zamanları nanosaniye olan türüdür. pcapng dosyaları ise 0A 0D 0D 0A ile başlar.'),
@@ -325,6 +333,14 @@ export const BYTES: Record<string, [number, string, Text][]> = {
     [5, 'xx xx xx xx', (t) => t('After a one-byte size, usually 42 86 81 01: the EBMLVersion element, one byte long, value 1.', 'Tek byte’lık boyuttan sonra genellikle 42 86 81 01: bir byte uzunluğunda, değeri 1 olan EBMLVersion öğesi.')],
     [0x15, 'xx xx xx', (t) => t('After a one-byte size, usually 42 82, the DocType ID, then 88 for an 8-letter string or 84 for a 4-letter one.', 'Tek byte’lık boyuttan sonra genellikle DocType kimliği 42 82, ardından 8 harfli dize için 88, 4 harfli dize için 84.')],
   ],
+  '46-4c-56-01': [
+    [0, '46 4C 56', (t) => t('“FLV” in ASCII.', 'ASCII olarak “FLV”.')],
+    [3, '01', (t) => t('Version, always 1.', 'Sürüm, her zaman 1.')],
+    [4, 'xx', (t) => t('Flags: 05 is audio and video, 04 audio only, 01 video only.', 'Bayraklar: 05 ses ve video, 04 yalnızca ses, 01 yalnızca video.')],
+    [5, '00 00 00 09', (t) => t('Header length, big-endian: 9 bytes.', 'Başlık uzunluğu, big-endian: 9 byte.')],
+    [9, '00 00 00 00', (t) => t('Size of the tag before the first one: there is none, so 0.', 'İlk etiketten önceki etiketin boyutu: öyle bir etiket olmadığı için 0.')],
+    [13, 'xx', (t) => t('Type of the first tag, usually 12: script data with onMetaData.', 'İlk etiketin türü, genellikle 12: onMetaData’lı betik verisi.')],
+  ],
   '47-47-55-46': [
     [0, '47 47 55 46', (t) => t('“GGUF” in ASCII.', 'ASCII olarak “GGUF”.')],
     [4, '03 00 00 00', (t) => t('Version, a 32-bit number: 3 is the current one.', 'Sürüm, 32 bitlik bir sayı: güncel olanı 3.')],
@@ -364,6 +380,10 @@ export const LEAD: Record<string, Text> = {
   '49-44-33': (t) => t('49 44 33 (“ID3”) starts an ID3v2 metadata tag, which most MP3 files and some AAC files begin with; the audio frames come after the tag.', '49 44 33 (“ID3”) bir ID3v2 meta veri etiketini başlatır; çoğu MP3 ve bazı AAC dosyaları bununla başlar, ses çerçeveleri etiketten sonra gelir.'),
   '50-4b-05-06': (t) => t('At offset 0, the bytes 50 4B 05 06 (“PK..”) identify an empty ZIP archive: an end of central directory record with no entries before it.', '0 ofsetinde 50 4B 05 06 (“PK..”) byte’ları boş bir ZIP arşivini tanımlar: öncesinde hiç kayıt olmayan bir merkezi dizin sonu kaydı.'),
   '47-47-55-46': (t) => t('47 47 55 46 (“GGUF”) starts a GGUF model file for llama.cpp, Ollama or LM Studio; the version follows at offset 4 and the number of tensors at offset 8.', '47 47 55 46 (“GGUF”) llama.cpp, Ollama ya da LM Studio için bir GGUF model dosyasını başlatır; sürüm 4 ofsetinde, tensör sayısı 8 ofsetinde gelir.'),
+  '46-4c-56-01': (t) => t('46 4C 56 01 (“FLV” and version 1) starts a Flash Video file; the next byte says whether it holds audio, video or both, and tags follow the header.', '46 4C 56 01 (“FLV” ve sürüm 1) bir Flash Video dosyasını başlatır; sonraki byte ses mi, video mu, ikisi mi taşıdığını söyler; ardından etiketler gelir.'),
+  '46-57-53': (t) => t('46 57 53 (“FWS”) starts an uncompressed Flash movie, a SWF file; the version is at offset 3 and the file size, little-endian, at offset 4.', '46 57 53 (“FWS”) sıkıştırılmamış bir Flash filmini, yani SWF dosyasını başlatır; sürüm 3, little-endian dosya boyutu 4 ofsetindedir.'),
+  '43-57-53': (t) => t('43 57 53 (“CWS”) starts a Flash movie (SWF) packed with zlib; the version and the unpacked size follow, and the zlib stream begins at offset 8.', '43 57 53 (“CWS”) zlib ile sıkıştırılmış bir Flash filmini (SWF) başlatır; sürüm ve açık boyut ardından gelir, zlib akışı 8 ofsetinde başlar.'),
+  '5a-57-53': (t) => t('5A 57 53 (“ZWS”) starts a Flash movie (SWF) packed with LZMA, which version 13 brought; the LZMA properties are at offset 12 and the data at offset 17.', '5A 57 53 (“ZWS”) LZMA ile sıkıştırılmış bir Flash filmini (SWF) başlatır; sürüm 13 ile geldi. LZMA özellikleri 12, veri 17 ofsetindedir.'),
   '38-42-50-53': (t) => t('38 42 50 53 (“8BPS”) starts an Adobe Photoshop file; 00 01 after it means PSD and 00 02 the large format PSB, and the image size is at offset 14.', '38 42 50 53 (“8BPS”) bir Adobe Photoshop dosyasını başlatır; ardından gelen 00 01 PSD, 00 02 büyük belge biçimi PSB demektir; görüntü boyutu 14 ofsetindedir.'),
   '50-41-52-31': (t) => t('50 41 52 31 (“PAR1”) stands at the start and at the end of an Apache Parquet file; the 4 bytes before the last one are the length of the footer.', '50 41 52 31 (“PAR1”) Apache Parquet dosyasının hem başında hem sonunda durur; sondakinin önündeki 4 byte alt bilginin uzunluğudur.'),
   'd4-c3-b2-a1': (t) => t('D4 C3 B2 A1 starts a little-endian PCAP network capture, as tcpdump and Wireshark save it; the version 02 00 04 00 follows at offset 4.', 'D4 C3 B2 A1, tcpdump ve Wireshark’ın kaydettiği little-endian bir PCAP ağ yakalamasını başlatır; 4 ofsetinde 02 00 04 00 sürümü gelir.'),
@@ -417,4 +437,8 @@ export const SIG_TERMS: Record<string, string[]> = {
   '4d-3c-b2-a1': ['endianness', 'unix-timestamp'],
   'a1-b2-3c-4d': ['endianness', 'unix-timestamp'],
   '0a-0d-0d-0a': ['endianness', 'tlv'],
+  '46-4c-56-01': ['tlv', 'fourcc'],
+  '46-57-53': ['tlv', 'bytecode'],
+  '43-57-53': ['zlib', 'adler-32'],
+  '5a-57-53': ['endianness', 'entropy'],
 };

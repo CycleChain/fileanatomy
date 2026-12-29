@@ -612,6 +612,42 @@ Mapped structures: the same EBML element tree as Matroska; the matcher picks Web
 
 Limits: as for Matroska.
 
+### FLV
+
+Specification: [Adobe Flash Video File Format Specification 10.1](https://veovera.org/docs/legacy/video-file-format-v10-1-spec.pdf) (Annex E and F), [Enhanced RTMP v2](https://veovera.org/docs/enhanced/enhanced-rtmp-v2)
+
+Mapped structures:
+- Header: signature, version, audio and video flags, header length
+- Tags: type and filter bit, 24-bit size, 24+8-bit timestamp, stream ID, and the size that follows each tag, checked against it
+- Script data: AMF0 numbers, booleans, strings, objects, ECMA and strict arrays, dates, long strings, references; codec numbers of onMetaData by name
+- Audio header bits, AAC packet type and AudioSpecificConfig
+- Video header bits, H.264 packet type, composition time and AVCDecoderConfigurationRecord with SPS and PPS; block and picture size of Screen video; seek commands
+- Enhanced RTMP: packet types, FourCC, composition time of AVC, HEVC and VVC, metadata tags
+
+Limits:
+- At most 5 000 tags are mapped one by one; the rest are one field.
+- Compressed frames, encrypted tags and Enhanced RTMP multitrack and ModEx packets are one field each.
+- The decoder configurations of Enhanced RTMP codecs (vpcC, av1C, hvcC, OpusHead) are one field.
+
+### SWF
+
+Specification: [SWF File Format Specification 19](https://open-flash.github.io/mirrors/swf-spec-19.pdf). The packed length of a ZWS file and the tags 41, 63, 72 and 94 are not in it; they are mapped as existing players and compilers use them.
+
+Mapped structures:
+- Header: signature (FWS, CWS, ZWS), version, file length, frame size as a bit-packed RECT, frame rate, frame count
+- Every tag with its code, name, short or long length, grouped by frame; the tags inside a sprite
+- Fields of FileAttributes, Metadata, SetBackgroundColor, FrameLabel, scene and label names, ScriptLimits, ExportAssets, ImportAssets, SymbolClass, ProductInfo, PlaceObject and RemoveObject, DefineSound, SoundStreamHead, video streams, bitmaps, binary data, fonts and the bounds of shapes and texts
+- ActionScript 1 and 2: one field per instruction, with the addresses and labels it names; ActionScript 3: flags, name and ABC version
+- CWS and ZWS: zlib header, packed data checked by unpacking it, Adler-32
+- Contents tab: the unpacked movie of a CWS or ZWS file; JPEG, PNG and GIF images, MP3 sounds and embedded data of an FWS file
+
+Limits:
+- At most 20 000 tags, instructions and list entries are mapped one by one; the rest are one field.
+- Shape edges, glyph outlines, button records, matrices, colour transforms and filters are one field each.
+- ActionScript 3 bytecode is not disassembled, and the operands of most ActionScript 1 and 2 instructions are not decoded.
+- Packed movies are unpacked up to 64 MB.
+- The alpha channel of DefineBitsJPEG3 and 4 is not joined with the saved JPEG; zlib-packed bitmaps and shapes are not listed as files.
+
 ### QuickTime
 
 Specification: [QuickTime File Format](https://developer.apple.com/documentation/quicktime-file-format)

@@ -37,6 +37,8 @@ export interface EntryData {
   crc?: number;
   /** The entry is only this part of what the runs unpack to. */
   part?: Runs[number];
+  /** Bytes to put in front of what comes out: a packed SWF movie keeps its first eight outside the packed data. */
+  head?: number[];
   /** For 'lzma', in the order of unpacking, and each of `runs` is one packed stream. */
   coders?: Coder[];
   /** For 'lzma': what the runs unpack to in all, when that is not `size`; -1 when only an end marker tells. */
@@ -50,7 +52,7 @@ export interface EntryData {
 }
 
 /** An entry's `data`, or why it has none. Stored data may be as large as the archive; ranges that add up to more overlap. */
-export function held(b: Uint8Array, codec: EntryData['codec'], runs: Runs, size: number, crc?: number, part?: Runs[number], more?: Pick<EntryData, 'coders' | 'full' | 'how' | 'unchecked'>): Pick<ArchiveEntry, 'data' | 'no'> {
+export function held(b: Uint8Array, codec: EntryData['codec'], runs: Runs, size: number, crc?: number, part?: Runs[number], more?: Pick<EntryData, 'coders' | 'full' | 'how' | 'unchecked' | 'head'>): Pick<ArchiveEntry, 'data' | 'no'> {
   const n = runs.reduce((a, r) => a + r[1], 0);
   if (!n || (!size && !crc)) return { no: 'empty' };
   if (runs.some(([o, k]) => o >= 0 && o + k > b.length)) return { no: 'cut' };

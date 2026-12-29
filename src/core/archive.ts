@@ -1,5 +1,5 @@
 // The files inside any archive the site knows: 7-Zip from its header, unpacked when it is encoded, RAR from its file headers,
-// ISO 9660 and UDF from their directory records, MSI from its compound file directory, a Minecraft region from its location table, XZ and LZMA after unpacking them, the rest from listing.ts.
+// ISO 9660 and UDF from their directory records, MSI from its compound file directory, a Minecraft region from its location table, XZ and LZMA after unpacking them, a Flash movie from its tags, the rest from listing.ts.
 import { arEntries } from '../formats/ar';
 import { debEntries } from '../formats/deb';
 import { isoEntries } from '../formats/iso';
@@ -9,6 +9,7 @@ import { mcaEntries } from '../formats/mca';
 import { msiEntries } from '../formats/msi';
 import { rarEntries } from '../formats/rar';
 import { sevenZipEntries } from '../formats/sevenzip';
+import { swfEntries } from '../formats/swf';
 import { udfEntries } from '../formats/udf';
 import { xzEntries } from '../formats/xz';
 import { listing } from './listing';
@@ -27,5 +28,6 @@ export function archiveEntries(fmt: string, b: Uint8Array): ArchiveEntry[] | nul
   if (fmt === 'Minecraft region') return mcaEntries(b);
   if (fmt === 'XZ') return xzEntries(b);
   if (fmt === 'LZMA') return lzmaEntries(b);
+  if (fmt === 'SWF') return swfEntries(b);
   return listing(fmt, b);
 }

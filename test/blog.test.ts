@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { LANGS } from '../src/core/i18n';
 import { loadPosts } from '../src/site/blog';
+import { dictionary, SECTIONS } from '../src/site/dict';
 import { FORMATS } from '../src/formats';
 
 test('every post exists in every language, with valid front matter and known formats', async () => {
@@ -58,17 +59,15 @@ test('internal links in posts stay in the post language and point at pages that 
   const { CATEGORIES } = await import('../src/formats');
   const posts = await loadPosts();
   const pages = new Set(['', 'compare', 'blog', ...FORMATS.map((f) => f.key), ...CATEGORIES.map((c) => c.key), ...posts.map((p) => 'blog/' + p.slug)]);
+  // an entry that no sample shows has no page of its own, only a row on the index
+  const dict = await dictionary();
+  for (const x of SECTIONS) for (const path of [x, ...dict[x].filter((e) => e.page).map((e) => `${x}/${e.slug}`)]) pages.add(path);
   for (const p of posts) {
     for (const [, href] of p.md.matchAll(/\]\((\/[^)\s#]*)/g)) {
       const prefix = p.lang === 'en' ? '/' : `/${p.lang}/`;
       expect(href!.startsWith(prefix), `${p.slug}/${p.lang}: ${href}`).toBe(true);
       if (p.lang === 'en') expect(LANGS.some((l) => l !== 'en' && href!.startsWith(`/${l}/`)), `${p.slug}/en: ${href}`).toBe(false);
       const path = href!.slice(prefix.length).replace(/\/$/, '');
-      // the dictionaries (/magic/, /pattern/, /glossary/) are their own pages; check the URL scheme they use
-      if (/^(magic|pattern|glossary)(\/|$)/.test(path)) {
-        expect(path, `${p.slug}/${p.lang}: ${href}`).toMatch(/^(magic(\/[0-9a-f]{2}(-[0-9a-f]{2})*)?|pattern(\/[a-z0-9-]+)?|glossary(\/[a-z0-9-]+)?)$/);
-        continue;
-      }
       expect(pages.has(path), `${p.slug}/${p.lang}: ${href}`).toBe(true);
     }
   }

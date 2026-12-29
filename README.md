@@ -11,7 +11,7 @@ Built by [CycleChain](https://github.com/CycleChain). Site: [fileanatomy.com](ht
 Early preview, with a hand-written parser for every format below.
 
 <details>
-<summary><b>Supported formats (94)</b></summary>
+<summary><b>Supported formats (96)</b></summary>
 
 | Format | Category | What is mapped |
 |---|---|---|
@@ -50,6 +50,8 @@ Early preview, with a hand-written parser for every format below.
 | [AVI](SPEC.md#avi) | Video | RIFF/LIST chunks, main and stream headers, BITMAPINFOHEADER, WAVEFORMATEX, movi frames per stream, idx1 index. |
 | [Matroska](SPEC.md#matroska) | Video | EBML header, Segment, SeekHead, Info, Tracks, Clusters with SimpleBlock headers, Cues, Tags; unknown sizes. |
 | [WebM](SPEC.md#webm) | Video | The Matroska EBML tree with DocType webm: VP8/VP9/AV1 and Opus/Vorbis tracks, clusters, blocks, cues. |
+| [FLV](SPEC.md#flv) | Video | Header, tags with type, size and time, onMetaData (AMF0), H.264 and AAC configurations, older codecs, Enhanced RTMP. |
+| [SWF](SPEC.md#swf) | Video | Header, stage size, tags by frame, ActionScript 1/2 instructions, images, sounds; zlib (CWS) and LZMA (ZWS) movies unpacked. |
 | [QuickTime](SPEC.md#quicktime) | Video | Atoms: ftyp qt, wide, mdat, moov with track headers, sample descriptions and sample tables. |
 | [ZIP](SPEC.md#zip) | Archives | Local headers, file data with CRC check, central directory, end record. |
 | [gzip](SPEC.md#gzip) | Archives | Single compressed file (RFC 1952): a small header with optional name, comment and extra field, a DEFLATE stream and a CRC-32/size trailer. |

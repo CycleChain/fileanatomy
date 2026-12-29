@@ -41,6 +41,8 @@ import { dds } from './dds';
 import { aac } from './aac';
 import { avi } from './avi';
 import { mkv } from './mkv';
+import { flv } from './flv';
+import { swf } from './swf';
 import { sevenZip } from './sevenzip';
 import { rar } from './rar';
 import { iso } from './iso';
@@ -434,6 +436,16 @@ const ABOUT: Record<FormatKey, About> = {
     parser: avi, sample: 'avi/sample.avi', exts: ['avi'], mime: 'video/x-msvideo',
     summary: (t) => t('Audio Video Interleave: a RIFF form of chunks. LIST hdrl holds the main header and one stream list per track (stream header, BITMAPINFOHEADER or WAVEFORMATEX), LIST movi holds the interleaved frames, and idx1 indexes them.', 'Audio Video Interleave: parçalardan oluşan bir RIFF formu. LIST hdrl ana başlığı ve her iz için bir akış listesini (akış başlığı, BITMAPINFOHEADER ya da WAVEFORMATEX), LIST movi iç içe kareleri taşır, idx1 bunları dizinler.'),
     sampleNote: (t) => t('Sample: one second of a 16×16 MJPEG test pattern at 2 fps with 8 kHz PCM audio (18 894 bytes, most of it OpenDML padding), written by FFmpeg for this project.', 'Örnek: 2 fps hızında 16×16 MJPEG test deseni ve 8 kHz PCM sesten oluşan bir saniye (18 894 byte, çoğu OpenDML dolgusu); bu proje için FFmpeg ile yazıldı.'),
+  },
+  flv: {
+    parser: flv, sample: 'flv/sample.flv', exts: ['flv'], mime: 'video/x-flv',
+    summary: (t) => t('Flash Video: a 9-byte header, then audio, video and script tags one after another. Each tag has a type, a 24-bit size and a time in milliseconds, and its own size follows it. It carried web video for years and is still what RTMP streams are recorded to.', 'Flash Video: 9 byte’lık başlık, ardından peş peşe ses, video ve betik etiketleri. Her etiketin türü, 24 bitlik boyutu ve milisaniye olarak zamanı vardır; ardından kendi boyutu gelir. Web videosunu yıllarca taşıdı; RTMP yayınları hâlâ bu biçimde kaydedilir.'),
+    sampleNote: (t) => t('Sample: 0.6 seconds of a 64×48 H.264 test pattern at 10 fps with a 440 Hz AAC tone and an onMetaData tag (3 174 bytes), written by FFmpeg for this project.', 'Örnek: 10 fps hızında 64×48 H.264 test deseninin 0,6 saniyesi, 440 Hz AAC ton ve bir onMetaData etiketi (3 174 byte); bu proje için FFmpeg ile yazıldı.'),
+  },
+  swf: {
+    parser: swf, sample: 'swf/sample.swf', exts: ['swf'], mime: 'application/vnd.adobe.flash.movie',
+    summary: (t) => t('A Flash movie: an 8-byte header, the stage size, the frame rate and a list of tags that define shapes, images, sounds and ActionScript and place them frame by frame. FWS files are plain, CWS packed with zlib and ZWS with LZMA.', 'Flash filmi: 8 byte’lık başlık, sahne boyutu, kare hızı ve şekilleri, resimleri, sesleri ve ActionScript’i tanımlayıp kare kare yerleştiren bir etiket listesi. FWS dosyaları sıkıştırılmamıştır; CWS zlib, ZWS ise LZMA ile sıkıştırılır.'),
+    sampleNote: (t) => t('Sample: an uncompressed 160×120 movie of two frames with a shape, a JPEG, an MP3 sound, a sprite and one ActionScript link (1 491 bytes), written byte by byte for this project.', 'Örnek: bir şekil, bir JPEG, bir MP3 sesi, bir sprite ve bir ActionScript bağlantısı olan iki karelik, sıkıştırılmamış 160×120 film (1 491 byte); bu proje için byte byte yazıldı.'),
   },
   mkv: {
     parser: mkv, sample: 'mkv/sample.mkv', exts: ['mkv', 'mka', 'mks', 'mk3d'], mime: 'video/x-matroska',
